@@ -1,0 +1,136 @@
+namespace happy.workspace
+
+priv struct DeviceRead {
+    priv watching: bool = false,
+    priv id: u32 = 0,
+    priv deadline: u64 = 0,
+    priv credential_revision: u64 = 0,
+    priv cache_until: u64 = 0,
+    priv cache: Vec<Device> = [],
+}
+
+priv fn devices_capability(mut s: Store, available: bool) needs { happy.Platform } {
+    if s.devices.available == available { return }
+    happy.io.cancel(s.actions.devices.id)
+    s.actions.devices = DeviceRead {}
+    s.devices = DeviceDirectory { available: available, revision: s.devices.revision + 1 }
+    s.revision += 1
+}
+
+/// The directory is requested only while visible. A short-lived in-memory
+/// cache avoids repeated reads when stepping between settings pages.
+pub fn devices_watch(mut s: Store, visible: bool) needs { happy.Platform } {
+    if !s.devices.available || visible == s.actions.devices.watching { return }
+    s.actions.devices.watching = visible
+    if !visible {
+        happy.io.cancel(s.actions.devices.id)
+        s.actions.devices.id = 0
+        if s.devices.phase == .Ready && s.actions.now_ms < s.actions.devices.cache_until {
+            std.mem.swap(mut s.actions.devices.cache, mut s.devices.items)
+        } else {
+            s.actions.devices.cache_until = 0
+            s.actions.devices.cache.clear()
+        }
+        s.devices = DeviceDirectory { available: true, revision: s.devices.revision + 1 }
+    } else if s.actions.now_ms < s.actions.devices.cache_until {
+        std.mem.swap(mut s.actions.devices.cache, mut s.devices.items)
+        s.devices.phase = .Ready
+        s.devices.revision += 1
+    } else {
+        s.actions.devices.cache.clear()
+        s.devices.phase = .Loading
+        happy.ui.wake(1)
+    }
+    s.revision += 1
+}
+
+priv fn devices_failure(mut s: Store, reason: str) {
+    s.actions.devices.id = 0
+    s.devices.phase = .Failed
+    s.devices.error = reason.clone()
+    s.revision += 1
+}
+
+priv fn devices_dispatch(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if !s.actions.devices.watching || s.devices.phase != .Loading { return }
+    if s.actions.devices.id != 0 {
+        if e.now_ms >= s.actions.devices.deadline {
+            happy.io.cancel(s.actions.devices.id)
+            devices_failure(mut s, "Loading devices timed out.")
+        } else if e.kind == .Tick {
+            happy.ui.wake((s.actions.devices.deadline - e.now_ms).to_u32())
+        }
+        return
+    }
+    let id = happy.io.http("GET", "${connection.base_url}/v0/me/devices", connection.token, "")
+    if id == 0 {
+        devices_failure(mut s, "Could not load your devices.")
+        return
+    }
+    s.actions.devices.id = id
+    s.actions.devices.credential_revision = connection.credential_revision
+    s.actions.devices.deadline = e.now_ms + 15000
+    happy.ui.wake(15000)
+}
+
+priv fn devices_response(mut s: Store, e: happy.ui.Event, credential_revision: u64) {
+    if e.kind != .Http || e.id == 0 || e.id != s.actions.devices.id || !s.actions.devices.watching { return }
+    s.actions.devices.id = 0
+    if e.status == 401 {
+        if s.actions.devices.credential_revision == credential_revision { unauthorized(mut s) }
+        return
+    }
+    if e.status != 200 {
+        devices_failure(mut s, "Could not load your devices.")
+        return
+    }
+    let .Some(devices) = devices_decode(e.text) else {
+        devices_failure(mut s, "Could not read the device list.")
+        return
+    }
+    s.devices.items = move devices
+    s.devices.phase = .Ready
+    s.devices.error = ""
+    s.devices.revision += 1
+    s.revision += 1
+    s.actions.devices.cache_until = e.now_ms + 30000
+}
+
+priv fn devices_decode(text: str) -> Option<Vec<Device>> {
+    if text.len() > 1048576 { return .None }
+    devices_list(text) ?? .None
+}
+
+priv fn devices_list(text: str) -> Option<Vec<Device>> fails { std.json.Bad } {
+    let documents = std.json.Cursor.new(text)
+    let .Some(root) = documents.next_doc()? else { return .None }
+    if !documents.at_end() { return .None }
+    let list = root.field("devices")?
+    let items: Vec<Device> = []
+    let ids: Set<str> = Set.new()
+    while list.next_elem()? is .Some(item) {
+        let id = item.field("id")?.as_str()?
+        if id.is_empty() || id.len() > 512 || items.len() == 256 || !ids.insert(id.clone()) { return .None }
+        let servers = item.field("servers")?
+        let names: Vec<happy.session.Server> = []
+        while servers.next_elem()? is .Some(server) {
+            if names.len() == 256 { return .None }
+            names.push(happy.session.Server { id: server.field("id")?.as_str()?, name: server.field("name")?.as_str()? })
+        }
+        items.push(Device {
+            id: move id,
+            current: item.field("current")?.as_bool()?,
+            name: item.str_or("name", "")?,
+            kind: item.str_or("kind", "")?,
+            platform: item.str_or("platform", "")?,
+            model: item.str_or("model", "")?,
+            os_version: item.str_or("osVersion", "")?,
+            app_version: item.str_or("appVersion", "")?,
+            servers: move names,
+            account: item.field("account")?.as_bool()?,
+            created_at: item.field("createdAt")?.as_str()?,
+            last_used_at: item.field("lastUsedAt")?.as_str()?,
+        })
+    }
+    .Some(move items)
+}

@@ -1,0 +1,34 @@
+namespace happy.workspace
+
+test "Devices keep server order, current device and nullable descriptions" {
+    let wire = """
+        {"devices":[
+          {"id":"d1","current":true,"name":null,"kind":"desktop","model":null,"appVersion":"1","osVersion":"15","platform":"macos","servers":[{"id":"a","name":"Studio"}],"account":true,"createdAt":"2026-11-01T00:00:00Z","lastUsedAt":"2026-12-31T00:00:00Z"},
+          {"id":"d2","current":false,"name":"Laptop","platform":null,"servers":[],"account":false,"createdAt":"2026-11-01T00:00:00Z","lastUsedAt":"2026-12-30T00:00:00Z"}
+        ]}
+        """
+    let items = devices_decode(wire) ?? []
+    assert items.len() == 2 && items[0].current && items[0].name.is_empty()
+    assert items[0].servers.len() == 1 && items[0].servers[0].name == "Studio"
+    assert items[1].id == "d2" && items[1].platform.is_empty()
+    assert devices_decode("{\"devices\":[]}").is_some()
+    assert devices_decode("{}").is_none()
+    assert devices_decode("{\"devices\":[{}]}").is_none()
+    assert devices_decode("{\"devices\":[]} trailing").is_none()
+}
+
+test "An unavailable device service differs from an empty list and a stale reply" {
+    let s = Store { devices: DeviceDirectory { available: true, phase: .Loading } }
+    s.actions.devices = DeviceRead { id: 42, watching: true }
+    devices_response(mut s, happy.ui.Event { kind: .Http, id: 41, status: 401 }, 0)
+    assert s.devices.phase == .Loading && s.revision == 0 && !take_unauthorized(mut s)
+    devices_response(mut s, happy.ui.Event { kind: .Http, id: 42, status: 503, text: "private" }, 0)
+    assert s.devices.phase == .Failed && !s.devices.error.contains("private")
+    s.actions.devices.id = 43
+    devices_response(mut s, happy.ui.Event { kind: .Http, id: 43, status: 200, text: "{\"devices\":[]}" }, 0)
+    assert s.devices.phase == .Ready && s.devices.items.is_empty()
+    assert s.devices.error.is_empty() && s.devices.revision == 1
+    s.actions.devices.watching = false
+    devices_response(mut s, happy.ui.Event { kind: .Http, id: 43, status: 401 }, 0)
+    assert s.devices.phase == .Ready && !take_unauthorized(mut s)
+}

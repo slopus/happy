@@ -144,3 +144,22 @@ test "split labels stay live and the two halves stay adjacent" {
     assert sidebar_split_title(s.rows, 6) == "Review"
     assert sidebar_split_title(s.rows, s.rows.len()) == ""
 }
+
+test "first frame requires the preferences array and allows fresh member defaults" {
+    let text = sidebar_example()
+    let prefs = "[{\"key\":\"sidebar.hideSubtasks\",\"value\":true}]"
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(saved) = decoded else { return }
+    assert saved.user_settings == prefs && !saved.account_devices
+    assert !saved.mentions_after.is_empty()
+    let fresh = text.replace(prefs, " [ ] ").replace("\"config\":", "\"health\":{\"capabilities\":{\"accountDevices\":true}},\"config\":")
+    let empty = snapshot_decode(fresh, "avery")
+    assert empty.is_some()
+    let .Some(defaults) = empty else { return }
+    assert defaults.account_devices && defaults.user_settings == "[ ]"
+    assert saved.rows == defaults.rows && saved.spaces == defaults.spaces
+    assert snapshot_decode(text.replace(prefs, "null"), "avery").is_none()
+    assert snapshot_decode(text.replace(prefs, "{}"), "avery").is_none()
+    assert snapshot_decode(text.replace("userSettings", "missing"), "avery").is_none()
+}

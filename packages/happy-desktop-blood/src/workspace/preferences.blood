@@ -4,6 +4,7 @@ priv struct Actions {
     priv now_ms: u64 = 0,
     priv native: bool = false,
     priv search: SearchRequest = SearchRequest {},
+    priv devices: DeviceRead = DeviceRead {},
     priv preferences: Preferences = Preferences {},
     priv local: DevicePreferences = DevicePreferences {},
     priv storage_key: str = "",
@@ -22,11 +23,11 @@ priv fn actions_begin(mut s: Store, native: bool) needs { happy.Platform } {
             }
         }
     }
-    preferences_publish(mut s)
 }
 
 priv fn actions_reset(mut s: Store) needs { happy.Platform } {
     happy.io.cancel(s.actions.search.id)
+    happy.io.cancel(s.actions.devices.id)
     happy.io.cancel(s.actions.preferences.write.id)
     s.actions = Actions {}
 }
@@ -38,15 +39,24 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
             search_response(mut s, e, connection.credential_revision)
         } else if e.id == s.actions.preferences.write.id {
             preference_response(mut s, e, connection.credential_revision)
+        } else if e.id == s.actions.devices.id {
+            devices_response(mut s, e, connection.credential_revision)
         }
     }
     if connection.paused || s.blocked != .Allowed { return }
     if s.search.phase == .Loading { search_dispatch(mut s, connection, e) }
     if s.settings.saving { preference_dispatch(mut s, connection, e) }
+    if s.devices.phase == .Loading { devices_dispatch(mut s, connection, e) }
 }
 
-priv fn actions_snapshot(mut s: Store, text: str) needs { happy.Platform } {
-    if preference_snapshot(mut s.actions.preferences, text) { preferences_publish(mut s) }
+priv fn actions_snapshot(mut s: Store, items: Vec<PreferenceValue>, account_devices: bool) needs { happy.Platform } {
+    preferences_install(mut s, items)
+    devices_capability(mut s, account_devices)
+}
+
+priv fn preferences_install(mut s: Store, items: Vec<PreferenceValue>) {
+    for item in items { let _ = preference_accept(mut s.actions.preferences, item) }
+    preferences_publish(mut s)
 }
 
 priv fn actions_event(mut s: Store, text: str) needs { happy.Platform } {
