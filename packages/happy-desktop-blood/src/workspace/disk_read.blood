@@ -84,7 +84,9 @@ priv fn disk_install(mut s: Store, mut r: DiskRead, c: happy.session.Connection,
     fresh.engine.base_url = h.origin.clone()
     let pages = OfflinePages {}
     std.mem.swap(mut r.pages, mut pages)
+    let discarded = pages.progress.discarded
     if !offline_install(mut fresh, move pages, h.rows, h.hits) ||
+        (discarded && !disk_filter_navigation(mut fresh)) ||
         !actions_restore(mut fresh, r.actions, e.native) { return false }
     fresh.engine.layout_cursor = h.layout.clone()
     fresh.engine.task_gaps = h.task_gaps.clone()
@@ -106,6 +108,7 @@ priv fn disk_install(mut s: Store, mut r: DiskRead, c: happy.session.Connection,
     std.mem.swap(mut r.index, mut fresh.disk.index)
     fresh.disk.cursor = h.cursor.clone()
     std.mem.swap(mut fresh.disk.baseline, mut r.actions)
+    if discarded { disk_layout(mut fresh) }
     disk_resumed(mut fresh, e.now_ms)
     s = move fresh
     true

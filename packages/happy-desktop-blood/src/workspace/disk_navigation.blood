@@ -1,0 +1,58 @@
+namespace happy.workspace
+
+// Saved row patches address original positions. Remove unavailable destinations
+// only after the last patch, before exposing any row or replaying pending edits.
+priv fn disk_filter_navigation(mut s: Store) -> bool {
+    let kept: Vec<Row> = Vec.with_capacity(s.rows.len())
+    let offsets: Vec<u64> = Vec.with_capacity(s.rows.len() + 1)
+    let lifted = false
+    for i in 0..s.rows.len() {
+        offsets.push(kept.len())
+        let row = Row {}
+        std.mem.swap(mut row, mut s.rows[i])
+        if row.depth == 0 { lifted = false }
+        if sidebar_discarded(row.item) { continue }
+        if row.kind == .Split {
+            for j in (i + 1)..std.num.min(i + 3, s.rows.len()) {
+                if s.rows[j].parent_kind == .Split && s.rows[j].parent_id == row.id && sidebar_discarded(s.rows[j].item) {
+                    lifted = true
+                }
+            }
+            if lifted { continue }
+        }
+        if lifted {
+            row.depth -= 1
+            if row.depth == 0 { row.parent_id = ""; row.parent_kind = .Other }
+        }
+        kept.push(move row)
+    }
+    offsets.push(kept.len())
+    for i in 0..s.spaces.len() {
+        let space = s.spaces[i].clone()
+        space.row_start = offsets[space.row_start]
+        space.row_end = offsets[space.row_end]
+        space.recents_start = offsets[space.recents_start]
+        for j in 0..space.widgets.len() {
+            space.widgets[j].row_start = offsets[space.widgets[j].row_start]
+            space.widgets[j].row_end = offsets[space.widgets[j].row_end]
+        }
+        s.spaces[i] = move space
+    }
+    let scan = OfflineProgress { members: s.member_count, ancestors: Vec.filled(35, 0) }
+    let meta = std.json.decode<OfflineMeta>(offline_meta(s)) ?? return false
+    if !offline_layout(mut scan, meta) { return false }
+    let index = RowIndex {}
+    let rows: Vec<Row> = Vec.with_capacity(kept.len())
+    for i in 0..kept.len() {
+        if !offline_position(mut scan, mut index, rows, kept[i]) { return false }
+        let row = Row {}
+        std.mem.swap(mut row, mut kept[i])
+        rows.push(move row)
+    }
+    for i in 0..s.directory.len() {
+        if !offline_directory_hit(mut scan, mut index, i, s.directory[i]) { return false }
+    }
+    s.rows = move rows
+    s.index = move index
+    true
+}
