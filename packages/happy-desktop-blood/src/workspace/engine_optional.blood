@@ -103,7 +103,11 @@ priv fn config_result(mut s: Store, e: happy.ui.Event) {
     if s.links_offered != features.links_offered {
         s.links_offered = features.links_offered
         s.rows_revision += 1
-        links_schedule(mut s, e.now_ms)
+        forget_links(mut s)
+        if s.links_offered {
+            s.engine.link_refresh = .Required
+            links_schedule(mut s, e.now_ms)
+        }
         changed = true
     }
     if !features.server_name.is_empty() && features.server_name != s.server_name {
