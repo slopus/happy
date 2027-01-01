@@ -1,0 +1,74 @@
+namespace happy.search
+
+priv fn long_list(count: u64) -> happy.workspace.Store {
+    let store = studio()
+    for i in 2..count { store.rows.push(happy.workspace.search_test_task("$i", "Review project $i", "", "")) }
+    store.rows[count - 1].title = "Überblick · 京都 · Fjäderholm · S50T05000"
+    store
+}
+
+test "the last of 5000 tasks needs no network response and at most five timer calls" {
+    let store = long_list(5000)
+    let s = State { field: happy.controls.field("S50T05000"), text: "S50T05000", scope: .Agents }
+    rebuild(mut s, store, window(), true)
+    let count: u64 = 0
+    while scanning(s.index) {
+        let start = s.index.more.cursor
+        assert s.results.notice == "Searching…"
+        let changed = scan_step(mut s.index, store)
+        assert s.index.more.cursor > start && s.index.more.cursor <= start + 1024
+        if changed { rebuild(mut s, store, window(), false) }
+        count += 1
+    }
+    assert count <= 5 && active_key(s) == "task:4999"
+    assert s.index.labels.len() == 5000 - 128
+    s.text = "京都"
+    rebuild(mut s, store, window(), true)
+    let _ = settle(mut s, store)
+    assert active_key(s) == "task:4999"
+}
+
+test "interrupted and skipped changes keep indexed labels fresh" {
+    let store = long_list(500)
+    let s = State { field: happy.controls.field("京都"), text: "京都", scope: .Agents }
+    rebuild(mut s, store, window(), true)
+    let _ = settle(mut s, store)
+    assert active_key(s) == "task:499"
+    s.text = "different"
+    rebuild(mut s, store, window(), true)
+    store.rows[499].title = "different"
+    store.changed_rows_revision += 1
+    store.changed_rows = [499]
+    let _ = needs_results(mut s, store)
+    let _ = settle(mut s, store)
+    assert active_key(s) == "task:499"
+    store.rows[499].title = "A different label"
+    store.changed_rows_revision += 2
+    assert needs_results(mut s, store) && s.index.labels.is_empty()
+    rebuild(mut s, store, window(), false)
+    let _ = settle(mut s, store)
+    assert s.results.lines[0].choice.title == "A different label"
+    store.rows = store.rows.slice(0, 400)
+    store.rows_revision += 1
+    assert needs_results(mut s, store) && s.index.labels.is_empty()
+    rebuild(mut s, store, window(), false)
+    let _ = settle(mut s, store)
+    assert s.results.lines.is_empty()
+}
+
+test "long labels and tasks beyond the cache remain searchable" {
+    let store = long_list(8500)
+    let title = ""
+    for _ in 0..50 { title.push("Résumé 京都 ") }
+    title.push("Harbor bridge")
+    store.rows[455].title = move title
+    let s = State { field: happy.controls.field("harbor"), text: "harbor", scope: .Agents }
+    rebuild(mut s, store, window(), true)
+    let _ = settle(mut s, store)
+    assert active_key(s) == "task:455" && s.index.labels.len() == 8192
+    assert s.index.labels[455 - 128].is_empty()
+    s.text = "S50T05000"
+    rebuild(mut s, store, window(), true)
+    let _ = settle(mut s, store)
+    assert active_key(s) == "task:8499" && s.index.labels.len() == 8192
+}

@@ -238,7 +238,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     }
     if e.kind == .Tick && scanning(s.index) {
         let start = s.index.more.cursor
-        let changed = advance(mut s.index, store)
+        let changed = scan_step(mut s.index, store)
         happy.ui.work(s.index.more.cursor - start, 0, 0)
         let finished_empty = !scanning(s.index) && s.results.lines.is_empty() && store.search.phase != .Loading
         if changed || finished_empty {
