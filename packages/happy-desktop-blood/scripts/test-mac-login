@@ -1,0 +1,5 @@
+#!/bin/bash
+source "$(dirname "$0")/env"
+out=${HB_OUTPUT:-"$TOOLS/out"}
+ditto -x -k "$out/qa/Happy-Blood.zip" "$TMPDIR/app"
+node tests/qa/mac-login.mjs "$TMPDIR/app/Happy Blood.app" "$out/qa/evidence"
