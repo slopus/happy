@@ -6,6 +6,12 @@ for per-file provenance and its notes about unconfirmed upstream licensing for
 cloud-variation, closed-lock, llama and tree. Both original MIT notices travel
 with the artwork. These files are local test build assets.
 
+- `Grain.metal` ports the two passes in Desktop’s `onboardingGrainShader.ts`
+  and the composited fades from `styles/onboarding-sky.css`. Use the original
+  base and four corner colors from `theme.css`, a top-left coordinate system
+  and one third of elapsed seconds. The static packed field is independent of
+  time and the palette. The Metal resource contains no app or scheduling code.
+  The original Apache 2.0 notice and license are included.
 - `sky-{light,dark}{,-2x}.webp` contain the time-zero output of Desktop’s
   `onboardingGrainFieldShader` and `onboardingGrainFragmentShader`. Render
   the field to an RGBA8 texture at 1280 × 800 or 2560 × 1600, then sample
