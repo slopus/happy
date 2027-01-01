@@ -8,6 +8,7 @@ import { createSessions } from './fixtures/sessions.mjs';
 import { checkRoster } from './integration-roster.mjs';
 import { checkProfiles } from './integration-profiles.mjs';
 import { checkNotice } from './integration-notice.mjs';
+import { checkAdoption } from './integration-adoption.mjs';
 import { checkPicker } from './integration-picker.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(process.argv[2]));
@@ -24,7 +25,7 @@ before(() => { Date.now = () => 1700000000000; });
 after(() => { Date.now = clock; });
 
 function profile(sharedStudio = false) {
-    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0, removals: 0, signal: '', renewal: '', descriptor: '', logout: '', purges: [], layouts: new Set(), removedPrefixes: [] };
+    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0, removals: 0, signal: '', renewal: '', owner: '', retired: [], edits: new Set(), descriptor: '', logout: '', purges: [], layouts: new Set(), removedPrefixes: [] };
 }
 
 function controller({ saved = profile(), native = true, tab = new Map() } = {}) {
@@ -89,7 +90,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             saved.rejectOnce = false;
             return enqueue(name, 9, 401);
         }
-        if (name === 'webSession' && tab.has('cloud.return')) assert.equal(saved.signal, '');
+        if (name === 'webSession' && tab.has('cloud.return') && !calls.includes('localAdopt')) assert.ok(!saved.signal);
         const reply = sessions.respond(name, url, headers, body);
         if (grant && reply.body?.refresh_token) {
             const server = url.pathname.split('/')[3];
@@ -213,11 +214,43 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         },
         hb_local(op, ap, an, sp, sn, kp, kn, vp, vn) {
             const account = text(ap, an), scope = text(sp, sn);
+            if (op === 7) {
+                const key = text(kp, kn), descriptor = text(vp, vn);
+                assert.ok(!native && account && scope === 'auth' && /^[0-9a-f]{32}$/.test(key));
+                assert.ok(vn <= 65536 && !/(?:access_token|refresh_token|id_token|bearer |fixture_session|authorization)/i.test(descriptor));
+                assert.ok(!saved.cookie || !descriptor.includes(saved.cookie));
+                const profile = JSON.parse(descriptor);
+                assert.ok(profile.account.id === account && profile.signal === key && profile.origin === origin);
+                if (saved.adoptMode === 'blocked') {
+                    calls.push('localAdopt');
+                    return 0;
+                }
+                const id = enqueue('localAdopt', 18, saved.adoptMode === 'fail' ? 0 : 1);
+                const item = queue.at(-1);
+                // Test the controller against a guarded atomic ownership change.
+                // A committed transaction can still have a delayed callback.
+                item.commitOwner = () => {
+                    if (item.committed) return;
+                    if (!item.status || item.canceled || saved.signal !== key || saved.logout) {
+                        item.status = 0;
+                        return;
+                    }
+                    if (saved.owner && saved.owner !== account) {
+                        saved.retired.push(saved.owner);
+                        saved.edits.delete(saved.owner);
+                    }
+                    saved.owner = account;
+                    saved.descriptor = descriptor;
+                    item.committed = true;
+                };
+                return id;
+            }
             if (op === 5 || op === 6) {
                 assert.ok(account === avery.accountId || account === mina.accountId);
                 assert.equal(!!scope, op === 5);
                 assert.ok(!kn && !vn);
                 saved.purges.push({ account, scope });
+                if (!scope) saved.edits.delete(account);
                 return enqueue(op === 5 ? 'clearServer' : 'clearAccount', 18, 1);
             }
             assert.ok(!native && !account && scope === 'auth' && text(kp, kn) === 'profile');
@@ -319,6 +352,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         const index = queue.findIndex((item) => item.name === name);
         assert.ok(index >= 0, `Missing ${name} response`);
         const [item] = queue.splice(index, 1);
+        if (item.commitOwner && (status === undefined || status === 1)) item.commitOwner();
         return event(status === undefined ? item : { ...item, status, body: '' });
     }
     function settle() {
@@ -396,7 +430,7 @@ function signedIn(native = true) {
     const hosted = controller({ native, saved: login.saved, tab: login.tab });
     hosted.settle();
     hosted.ready();
-    assert.deepEqual(hosted.calls, ['webSession', 'localWrite']);
+    assert.deepEqual(hosted.calls, ['webSession', 'localAdopt']);
     assert.equal(hosted.saved.signals, 1);
     assert.equal(hosted.tab.size, 0);
     return hosted;
@@ -651,6 +685,7 @@ test('two tabs recheck the shared cookie before showing any old or replacement w
     assert.equal(averyPage.observe(8), 0n);
     assert.equal(averyPage.queue.length, 1);
     averyPage.deliver('webSession');
+    averyPage.settle();
     averyPage.ready(mina);
     assert.ok(averyPage.observe(1) > epoch);
     assert.equal(averyPage.observe(7), 0n);
@@ -1058,3 +1093,4 @@ checkProfiles({ controller, profile, avery, mina, studio, orbit, signedIn, selec
 
 checkRoster({ controller, profile, avery, awaitingDirectory, chooseFirst, select });
 checkNotice({ controller, profile, signedIn, mina, orbit });
+checkAdoption({ controller, profile, avery, mina });
