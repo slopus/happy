@@ -28,6 +28,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         happy.ui.invalidate()
         return
     }
+    link_notice_update(mut s, e)
     let palette_was_open = s.searching
     let palette_version = happy.search.visible_revision(s.search)
     let settings_was_open = s.surface == .Settings

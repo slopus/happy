@@ -1,0 +1,29 @@
+namespace happy.shell
+
+test "only a fresh explicit input can resolve an enabled personal link index" {
+    let store = long_store(5)
+    store.links_offered = true
+    store.rows[2].kind = .Link
+    store.rows[2].id = "personal"
+    store.rows[2].item = "link:personal"
+    let side = Sidebar {}
+    reindex(mut side, store)
+    let tab = row_tab(store.rows[2])
+    let e = happy.ui.Event { kind: .Key, text: "Enter" }
+    assert (link_index(tab, side, store, e) ?? 999) == 2
+    e.kind = .Up
+    assert (link_index(tab, side, store, e) ?? 999) == 2
+    e.secondary = true
+    assert link_index(tab, side, store, e).is_none()
+    e.secondary = false
+    e.kind = .Tick
+    assert link_index(tab, side, store, e).is_none()
+    e.kind = .Down
+    store.rows_revision += 1
+    assert link_index(tab, side, store, e).is_none()
+    reindex(mut side, store)
+    store.rows[2].item = "link:another"
+    assert link_index(tab, side, store, e).is_none()
+    store.links_offered = false
+    assert link_index(tab, side, store, e).is_none()
+}

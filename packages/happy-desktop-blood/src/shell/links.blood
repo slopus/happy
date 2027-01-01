@@ -1,0 +1,41 @@
+namespace happy.shell
+
+/// A personal link opens in the reader's browser only on direct activation.
+/// Resolve from the current scoped row. Saved history and search snippets
+/// never supply a destination URL, and redirects do not replace this window.
+priv fn link_index(tab: Tab, side: Sidebar, store: happy.workspace.Store, e: happy.ui.Event) -> Option<u64> {
+    if tab.kind != .Link || tab.id.starts_with("nav:") || !store.links_offered || e.secondary { return .None }
+    if !(e.kind is .Down | .Up) && !(e.kind == .Key && (e.text == "Enter" || e.text == " ")) { return .None }
+    if needs_index(side, store) { return .None }
+    let .Some(i) = side.identities.lookup(entity_key(.Link, tab.id)) else { return .None }
+    if i >= store.rows.len() { return .None }
+    let row = store.rows[i]
+    if row.id != tab.id || row.kind != .Link || row.space_id != store.space_id || !happy.workspace.row_available(store, row) { return .None }
+    if tab.destination is .Some(hit) && (hit.key != row.item || hit.kind != .Link || hit.id != row.id) { return .None }
+    .Some(i)
+}
+
+priv fn open_link(mut s: State, store: happy.workspace.Store, tab: Tab, e: happy.ui.Event) needs { happy.Platform } {
+    let .Some(i) = link_index(tab, s.side, store, e) else { return }
+    if happy.workspace.web_link_at(store, i) is .Some(url) && happy.io.open_url(url) { return }
+    s.link_notice = e.now_ms + 3200
+    happy.ui.wake(3200)
+    happy.ui.invalidate()
+}
+
+priv fn link_notice_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    if s.link_notice == 0 { return }
+    if e.now_ms >= s.link_notice || e.kind is .Down | .Key | .Blur | .Cancel {
+        s.link_notice = 0
+        happy.ui.invalidate()
+    } else if e.kind == .Tick { happy.ui.wake((s.link_notice - e.now_ms).to_u32()) }
+}
+
+priv fn link_notice_draw(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    if s.link_notice <= e.now_ms || s.surface != .Workspace || s.searching { return }
+    let x = e.width * 0.5 - 106.0
+    let y = e.height - 66.0
+    happy.ui.shadow(x, y, 212.0, 36.0, 10.0, 0.0, 3.0, 12.0, 0x00000029)
+    happy.ui.rect(x, y, 212.0, 36.0, 10.0, p.surface)
+    happy.controls.center("This app can't open this link", x + 106.0, y + 18.0, 13.0, 500, p.text)
+}

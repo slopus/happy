@@ -129,7 +129,7 @@ priv fn slot_activate(mut s: State, mut store: happy.workspace.Store, e: happy.u
                 if face < store.rows.len() { activate_tab(mut s, store, e, row_tab(store.rows[face])) }
             } else if target.control == .Fold || (slot.children && store.rows[slot.row].kind == .Folder) {
                 fold(mut s, store, e, i)
-            } else if !selected(s.tabs, store.rows[slot.row].id, store.rows[slot.row].kind) {
+            } else if store.rows[slot.row].kind == .Link || !selected(s.tabs, store.rows[slot.row].id, store.rows[slot.row].kind) {
                 activate_tab(mut s, store, e, row_tab(store.rows[slot.row]))
             }
         },
