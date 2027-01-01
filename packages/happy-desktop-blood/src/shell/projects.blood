@@ -37,17 +37,18 @@ priv fn draw_empty(s: State, panel: f64, width: f64, height: f64, p: happy.contr
     happy.ui.rect(cx - 24.0, cy - 82.0, 48.0, 48.0, 10.0, p.inset)
     happy.ui.stroke(cx - 24.0, cy - 82.0, 48.0, 48.0, 10.0, 1.0, p.divider)
     happy.controls.icon("files", cx, cy - 58.0, 20.0, p.secondary)
-    happy.controls.center("No project open", cx, cy - 8.0, 15.0, 700, p.text)
-    if width >= 252.0 { happy.controls.center("Pick one in the sidebar, or add a project.", cx, cy + 17.0, 13.0, 400, p.secondary) }
+    happy.controls.center(s.language.empty, cx, cy - 8.0, 15.0, 700, p.text)
+    if width >= 252.0 || s.language.locale != "en" { happy.controls.center(s.language.prompt, cx, cy + 17.0, 13.0, 400, p.secondary) }
     else {
         happy.controls.center("Pick one in the sidebar,", cx, cy + 12.0, 13.0, 400, p.secondary)
         happy.controls.center("or add a project.", cx, cy + 28.0, 13.0, 400, p.secondary)
     }
     let over = s.hover.control == .AddProject && s.hover.index == 0
     let focus = s.focus == .Content && s.keyboard && !s.searching && !s.project_visible
-    happy.ui.rect(cx - 62.0, cy + 46.0, 124.0, 36.0, 18.0, if over { p.selected } else { p.raised })
-    happy.ui.stroke(cx - 62.0, cy + 46.0, 124.0, 36.0, 18.0, 1.0, if focus { p.focus } else { p.divider })
-    happy.controls.icon("plus", cx - 39.0, cy + 64.0, 16.0, p.text)
-    happy.ui.text("Add project", cx - 25.0, cy + 64.0, 13.0, 700, p.text, 0)
+    let button = s.language.project_width
+    happy.ui.rect(cx - 0.5 * button, cy + 46.0, button, 36.0, 18.0, if over { p.selected } else { p.raised })
+    happy.ui.stroke(cx - 0.5 * button, cy + 46.0, button, 36.0, 18.0, 1.0, if focus { p.focus } else { p.divider })
+    happy.controls.icon("plus", cx - 0.5 * button + 23.0, cy + 64.0, 16.0, p.text)
+    happy.ui.text(s.language.project, cx - 0.5 * button + 37.0, cy + 64.0, 13.0, 700, p.text, 0)
     happy.ui.restore()
 }

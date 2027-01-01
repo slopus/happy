@@ -28,6 +28,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     if s.session.loaded && !owns_view(s.session, store) { cancel_pair(mut s); cancel_quest(mut s, store); rail_cancel(mut s); cancel_gesture(mut s); s = new() }
     s.scale = std.num.max(1.0, e.scale)
     s.native = e.native
+    let language_changed = localize(mut s.language, e.locale)
     if !s.session.loaded {
         restore_session(mut s, store, e)
         reconcile_pair(mut s, store)
@@ -42,6 +43,10 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     reconcile_rail(mut s, store, e)
     if s.session.space != store.space_id { cancel_pair(mut s); cancel_quest(mut s, store); change_space(mut s, store, e) }
     reconcile(mut s, store, e)
+    if language_changed {
+        geometry_changed(mut s, store, e)
+        happy.ui.invalidate()
+    }
     settle_tick(mut s, store, e)
     reconcile_pair(mut s, store)
     reconcile_quest(mut s, store)
