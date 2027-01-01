@@ -25,6 +25,7 @@ priv struct Stream {
 
 priv struct Engine {
     priv proof: WriteProof = WriteProof {},
+    priv draft: DraftRequest = DraftRequest {},
     priv link_refresh: LinkRefresh = .Unchecked,
     priv base_url: str = "",
     priv instance_id: str = "",
@@ -100,6 +101,7 @@ priv fn pause_reads(mut engine: Engine) {
 pub fn reset(mut s: Store) needs { happy.Platform } {
     if s.phase == .Idle { return }
     disk_exit(mut s)
+    draft_retire(mut s)
     proof_pause(mut s)
     cancel_reads(s.engine)
     actions_reset(mut s)
@@ -268,6 +270,7 @@ priv fn sooner(a: u64, b: u64) -> u64 {
 
 priv fn next_wake(s: Store, suspended: bool) -> u64 {
     let due = sooner(s.dirty.due, s.engine.stream.expires)
+    due = sooner(due, s.engine.draft.expires)
     let optional = !suspended && s.engine.read.kind == .None
     due = sooner(due, optional_wake(s.engine.config, optional))
     due = sooner(due, optional_wake(s.engine.profile, optional))
@@ -389,7 +392,7 @@ priv fn current_request(s: Store, id: u32) -> bool {
     if id == s.engine.sidebar.id { return s.engine.sidebar.credential == revision }
     if id == s.engine.cards.id { return s.engine.cards.credential == revision }
     if id == s.engine.repositories.id { return s.engine.repositories.credential == revision }
-    proof_current(s, id) || action_current(s, id)
+    proof_current(s, id) || draft_current(s, id) || action_current(s, id)
 }
 
 priv fn access_lost(s: Store, e: happy.ui.Event) -> bool {
@@ -407,6 +410,7 @@ priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happ
     if connection.paused {
         if !s.engine.paused {
             forget_links(mut s)
+            draft_suspend(mut s)
             proof_pause(mut s)
             cancel_reads(s.engine)
             pause_reads(mut s.engine)
@@ -458,7 +462,8 @@ priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happ
         }
         proof_step(mut s, connection, e)
         if s.blocked != .Allowed || !s.restored { return }
-        actions_update(mut s, connection, e)
+        draft_step(mut s, connection, e)
+        if s.blocked == .Allowed { actions_update(mut s, connection, e) }
         if s.blocked != .Allowed {
             proof_pause(mut s)
             return

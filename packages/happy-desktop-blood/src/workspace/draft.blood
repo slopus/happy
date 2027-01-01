@@ -1,0 +1,106 @@
+namespace happy.workspace
+
+@derive(Copy, Eq, std.Json)
+pub enum DraftPhase { Idle, Pending, Confirmed, Failed }
+
+/// Scoped to this workspace and member. A restored pending tab remains local
+/// until another explicit open. Completion never selects a tab or a row.
+@derive(Eq, std.Json)
+pub struct TaskDraft {
+    pub operation: u64 = 0,
+    pub phase: DraftPhase = .Idle,
+    pub dormant: bool = false,
+    pub task_id: str = "",
+    pub agent_id: str = "",
+}
+
+priv struct DraftRequest {
+    priv mutation: str = "",
+    priv serial: u64 = 0,
+    priv id: u32 = 0,
+    priv credential: u64 = 0,
+    priv expires: u64 = 0,
+    priv previous: u64 = 0,
+}
+
+@derive(std.Json, Eq)
+priv struct SavedDraft {
+    priv mutation: str,
+    priv phase: DraftPhase,
+    priv task: str,
+    priv agent: str,
+}
+
+// Thirteen hex digits fit exactly in the shell's JSON number on both hosts.
+// The full random mutation ID remains internal and stable through a restart.
+priv fn draft_operation(mutation: str) -> u64 {
+    if !saved_mutation(mutation) { return 0 }
+    let value: u64 = 0
+    for i in 0..13 {
+        let b = mutation.byte(i).to_u64()
+        value = value * 16 + if b <= 57 { b - 48 } else { b - 87 }
+    }
+    value + 1
+}
+
+priv fn saved_draft(s: Store) -> Option<SavedDraft> {
+    if s.task_draft.operation == 0 { return .None }
+    .Some(SavedDraft { mutation: s.engine.draft.mutation.clone(), phase: s.task_draft.phase,
+        task: s.task_draft.task_id.clone(), agent: s.task_draft.agent_id.clone() })
+}
+
+priv fn restore_draft(mut s: Store, record: Option<SavedDraft>) -> bool {
+    let .Some(item) = record else { return true }
+    let operation = draft_operation(item.mutation)
+    if operation == 0 || item.phase == .Idle { return false }
+    if item.phase == .Confirmed {
+        if !sidebar_agent_id(item.task) || !sidebar_agent_id(item.agent) || item.agent == item.task { return false }
+    } else if !item.task.is_empty() || !item.agent.is_empty() { return false }
+    s.task_draft = TaskDraft { operation, phase: item.phase, dormant: item.phase == .Pending,
+        task_id: item.task.clone(), agent_id: item.agent.clone() }
+    s.engine.draft = DraftRequest { mutation: item.mutation.clone() }
+    true
+}
+
+priv fn draft_changed(mut s: Store) needs { happy.Platform } {
+    let serial = disk_actions(mut s)
+    s.engine.draft.serial = serial
+    s.revision += 1
+    happy.ui.wake(1)
+}
+
+priv fn draft_begin(mut s: Store, mutation: str) -> u64 {
+    let operation = draft_operation(mutation)
+    if operation == 0 || operation == s.engine.draft.previous { return 0 }
+    s.engine.draft = DraftRequest { mutation: mutation.clone() }
+    s.task_draft = TaskDraft { operation, phase: .Pending }
+    operation
+}
+
+/// Explicit New Tab only. The caller immediately shows its scoped local slot.
+pub fn task_draft_open(mut s: Store) -> u64 needs { happy.Platform } {
+    if !s.restored || !s.task_drafts || s.blocked == .Unavailable || s.user_id.is_empty() { return 0 }
+    if s.task_draft.phase == .Pending && !s.task_draft.dormant { return s.task_draft.operation }
+    let mutation = if s.task_draft.phase == .Pending || s.task_draft.phase == .Failed {
+        s.engine.draft.mutation.clone()
+    } else { happy.io.random_hex(16) }
+    let operation = draft_begin(mut s, mutation)
+    if operation != 0 { draft_changed(mut s) }
+    operation
+}
+
+priv fn draft_retire(mut s: Store) needs { happy.Platform } {
+    if s.engine.draft.id != 0 { happy.io.cancel(s.engine.draft.id) }
+    s.engine.draft.expires = 0
+    s.engine.draft.id = 0
+}
+
+/// Closing a tab discards only the local request. A task already accepted by
+/// Cloud remains in the member's normal history and receives no other write.
+pub fn task_draft_close(mut s: Store, operation: u64) needs { happy.Platform } {
+    if operation == 0 || operation != s.task_draft.operation { return }
+    draft_retire(mut s)
+    s.engine.draft = DraftRequest { previous: operation }
+    s.task_draft = TaskDraft {}
+    draft_changed(mut s)
+}

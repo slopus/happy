@@ -37,6 +37,8 @@ priv struct SavedActions {
     priv bots: Vec<BotAttention> = [],
     priv member: SavedMember = SavedMember {},
     priv placement: SavedPlacement,
+    @std.Json(omit_empty)
+    priv draft: Option<SavedDraft> = .None,
     priv devices: SavedDevices,
 }
 
@@ -90,7 +92,7 @@ priv fn actions_encode(s: Store) -> str {
         format: 1, account: s.account_id.clone(), server: s.server_id.clone(),
         instance: s.instance_id.clone(), user: s.user_id.clone(),
         local: s.actions.local.clone(), saved: saved_choices(s.actions.preferences.saved),
-        edits: saved_choices(s.actions.preferences.edits),
+        edits: saved_choices(s.actions.preferences.edits), draft: saved_draft(s),
         profile: SavedProfile {
             available: s.status.available, stamp: status.updated_at,
             text: status.confirmed_text.clone(), emoji: status.confirmed_emoji.clone(),
@@ -137,7 +139,7 @@ priv fn decode_actions(s: Store, text: str) -> Option<SavedActions> {
 priv fn restore_actions(mut s: Store, move record: SavedActions) -> bool {
     let .Some(saved) = restored_choices(record.saved, false) else { return false }
     let .Some(edits) = restored_choices(record.edits, true) else { return false }
-    if !attention_restore(mut s.actions.attention, record.bots) { return false }
+    if !attention_restore(mut s.actions.attention, record.bots) || !restore_draft(mut s, record.draft) { return false }
     if !restore_profile(mut s, record.profile) || !restore_member(mut s, record.member) || !restore_placement(mut s, record.placement) ||
         !restore_devices(mut s, record.devices) { return false }
     s.actions.local = move record.local

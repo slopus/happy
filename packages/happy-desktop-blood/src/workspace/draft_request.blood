@@ -1,0 +1,80 @@
+namespace happy.workspace
+
+// Omitting id and agentId asks the service to find the owner's actual empty
+// draft. The sidebar cannot establish absence of messages or composer text.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct DraftCreate { priv draft: bool, priv mutation_id: str }
+
+@derive(std.Json)
+priv struct DraftResponse { priv task: SidebarRoot, priv membership: SidebarMembership }
+
+priv fn draft_accept(mut draft: TaskDraft, text: str, member: str) -> bool {
+    if member.is_empty() || text.len() > 1048576 { return false }
+    let reply = std.json.decode<DraftResponse>(text) ?? return false
+    let task = reply.task
+    let .Some(agent) = task.agent else { return false }
+    if !task.draft || task.status != "active" || task.about.is_some() || task.archived_at.is_some() ||
+        task.archiving_at.is_some() || task.owner_left_at.is_some() || (task.owner_user_id ?? "") != member ||
+        task.id != reply.membership.task_id || reply.membership.user_id != member ||
+        !sidebar_agent_id(task.id) || !sidebar_agent_id(agent.id) || agent.id == task.id ||
+        agent.archived_at.is_some() || agent.archiving_at.is_some() { return false }
+    draft.task_id = task.id.clone()
+    draft.agent_id = agent.id.clone()
+    draft.phase = .Confirmed
+    true
+}
+
+priv fn draft_demand(s: Store) -> bool {
+    s.task_draft.phase == .Pending && !s.task_draft.dormant && s.engine.draft.id == 0 &&
+        s.engine.draft.serial != 0 && s.engine.draft.serial <= s.disk.confirmed
+}
+
+priv fn draft_current(s: Store, id: u32) -> bool {
+    id != 0 && id == s.engine.draft.id && s.engine.draft.credential == s.engine.credential
+}
+
+// A canceled transport may already have been accepted. A new user action can
+// ask Cloud to reopen the same empty task. Never automatically repeat a POST.
+priv fn draft_suspend(mut s: Store) needs { happy.Platform } {
+    if s.engine.draft.id == 0 { return }
+    draft_retire(mut s)
+    s.task_draft.dormant = true
+    s.revision += 1
+}
+
+priv fn draft_failed(mut s: Store) needs { happy.Platform } {
+    draft_retire(mut s)
+    s.task_draft.phase = .Failed
+    draft_changed(mut s)
+}
+
+priv fn draft_step(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if s.task_draft.phase != .Pending || s.task_draft.dormant { return }
+    if !s.task_drafts { draft_failed(mut s); return }
+    if s.engine.draft.id != 0 {
+        if s.engine.draft.credential != c.credential_revision { draft_suspend(mut s); return }
+        if e.now_ms >= s.engine.draft.expires { draft_failed(mut s); return }
+        if e.kind != .Http || !draft_current(s, e.id) { return }
+        s.engine.draft.id = 0
+        s.engine.draft.expires = 0
+        if e.status == 401 { unauthorized(mut s) }
+        if (e.status != 200 && e.status != 201) || !draft_accept(mut s.task_draft, e.text, s.user_id) {
+            draft_failed(mut s)
+            return
+        }
+        draft_changed(mut s)
+        return
+    }
+    if !draft_demand(s) || !proof_ready(s) || s.phase != .Ready || !s.engine.stream.hello ||
+        s.engine.credential != c.credential_revision || c.paused { return }
+    // A server without taskDrafts can silently make an ordinary task instead.
+    // Require current server evidence, even if saved capabilities said yes.
+    if !s.engine.proof.drafts { draft_failed(mut s); return }
+    let body = std.json.encode(DraftCreate { draft: true, mutation_id: s.engine.draft.mutation.clone() })
+    let id = happy.io.http("POST", "${c.base_url}/v0/tasks", c.token, body)
+    if id == 0 { draft_failed(mut s); return }
+    s.engine.draft.id = id
+    s.engine.draft.credential = c.credential_revision
+    s.engine.draft.expires = e.now_ms + 30000
+}
