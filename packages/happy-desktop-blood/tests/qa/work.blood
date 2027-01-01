@@ -1,0 +1,5 @@
+namespace happy.ui
+
+pub fn work(visited: u64, drawn: u64, reindexed: u64) needs { happy.Platform } {
+    happy.Platform.work(visited, drawn, reindexed)
+}

@@ -34,3 +34,11 @@ pub fn cursor(kind: u32) needs { happy.Platform } { happy.Platform.cursor(kind) 
 pub fn invalidate() needs { happy.Platform } { happy.Platform.invalidate() }
 pub fn wake(delay_ms: u32) needs { happy.Platform } { happy.Platform.wake(delay_ms) }
 pub fn drag() needs { happy.Platform } { happy.Platform.drag() }
+
+pub fn tracked_text(value: str, x: f64, y: f64, size: f64, weight: u32, color: u32, font: u32, tracking: f64) needs { happy.Platform } {
+    happy.Platform.tracked_text(value, x, y, size, weight, color, font, tracking)
+}
+
+pub fn tracked_measure(value: str, size: f64, weight: u32, font: u32, tracking: f64) -> f64 needs { happy.Platform } {
+    happy.Platform.tracked_measure(value, size, weight, font, tracking)
+}

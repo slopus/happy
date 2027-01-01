@@ -99,35 +99,71 @@ static NSFont *typeface(double size, uint32_t weight, uint32_t font) {
     return face;
 }
 
-static CTLineRef textLine(NSString *value, NSFont *font) CF_RETURNS_RETAINED {
+static CTLineRef textLine(NSString *value, NSFont *font, double tracking) CF_RETURNS_RETAINED {
     NSDictionary *style = @{NSFontAttributeName:font, (__bridge NSString *)kCTForegroundColorFromContextAttributeName:@YES};
+    if (tracking != 0) {
+        NSMutableDictionary *spaced = [style mutableCopy];
+        spaced[(__bridge NSString *)kCTKernAttributeName] = @(tracking);
+        style = spaced;
+    }
     NSAttributedString *string = [[NSAttributedString alloc] initWithString:value attributes:style];
     return CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)string);
 }
 
-double hb_measure(const uint8_t *p, size_t n, double size, uint32_t weight, uint32_t font) {
+double hb_tracked_measure(const uint8_t *p, size_t n, double size, uint32_t weight, uint32_t font, double tracking) {
     if (!n || size <= 0) return 0;
-    CTLineRef line = textLine(utf8(p, n), typeface(size, weight, font));
+    CTLineRef line = textLine(utf8(p, n), typeface(size, weight, font), tracking);
     double width = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
     CFRelease(line);
     return width;
 }
 
-void hb_text(const uint8_t *p, size_t n, double x, double y, double size, uint32_t weight, uint32_t color, uint32_t font) {
+void hb_tracked_text(const uint8_t *p, size_t n, double x, double y, double size, uint32_t weight, uint32_t color, uint32_t font, double tracking) {
     if (!n || size <= 0) return;
     NSFont *face = typeface(size, weight, font);
-    CTLineRef line = textLine(utf8(p, n), face);
+    CTLineRef line = textLine(utf8(p, n), face, tracking);
     CGContextSetFillColorWithColor(canvas, rgba(color).CGColor);
     CGContextSetTextMatrix(canvas, CGAffineTransformMakeScale(1, -1));
     CGContextSetTextPosition(canvas, x, y + (face.ascender + face.descender) / 2);
+    CGContextSetShouldSmoothFonts(canvas, false);
     CTLineDraw(line, canvas);
     CFRelease(line);
+}
+
+double hb_measure(const uint8_t *p, size_t n, double size, uint32_t weight, uint32_t font) {
+    return hb_tracked_measure(p, n, size, weight, font, 0);
+}
+
+void hb_text(const uint8_t *p, size_t n, double x, double y, double size, uint32_t weight, uint32_t color, uint32_t font) {
+    hb_tracked_text(p, n, x, y, size, weight, color, font, 0);
 }
 
 // All cache bookkeeping is on the main queue. Only decoding runs off-thread.
 static NSCache *images;
 static NSMutableSet<NSString *> *pending, *visibleImages, *previousImages;
 static dispatch_queue_t decoder;
+
+// ImageIO may defer conversion until the first composite. Materialize the
+// native pixel format here on the decoder queue, once per visible asset.
+static CGImageRef decodeImage(NSURL *url) CF_RETURNS_RETAINED {
+    CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+    if (!src) return NULL;
+    CGImageRef image = CGImageSourceCreateImageAtIndex(src, 0, NULL);
+    CFRelease(src);
+    if (!image) return NULL;
+    size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef bitmap = CGBitmapContextCreate(NULL, w, h, 8, 0, space,
+        kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
+    CGColorSpaceRelease(space);
+    if (!bitmap) return image;
+    CGContextSetBlendMode(bitmap, kCGBlendModeCopy);
+    CGContextDrawImage(bitmap, CGRectMake(0, 0, w, h), image);
+    CGImageRef result = CGBitmapContextCreateImage(bitmap);
+    CGContextRelease(bitmap);
+    CGImageRelease(image);
+    return result;
+}
 
 static void finishImages(void) {
     [previousImages minusSet:visibleImages];
@@ -139,10 +175,12 @@ static void finishImages(void) {
 void hb_image(const uint8_t *p, size_t n, double x, double y, double w, double h, double alpha) {
     if (!n || n > 1024 || w <= 0 || h <= 0) return;
     NSString *path = utf8(p, n);
-    if (![path.pathExtension isEqualToString:@"png"] || path.isAbsolutePath || [path.pathComponents containsObject:@".."]) return;
+    NSString *ext = path.pathExtension;
+    if ((![ext isEqual:@"png"] && ![ext isEqual:@"webp"]) || path.isAbsolutePath ||
+        [path.pathComponents containsObject:@".."]) return;
     if (!images) {
         images = [NSCache new];
-        images.totalCostLimit = 48 * 1024 * 1024;
+        images.totalCostLimit = 56 * 1024 * 1024;
         images.countLimit = 128;
         pending = [NSMutableSet set];
         decoder = dispatch_queue_create("app.graphics.images", DISPATCH_QUEUE_SERIAL);
@@ -155,10 +193,7 @@ void hb_image(const uint8_t *p, size_t n, double x, double y, double w, double h
         [pending addObject:path];
         NSURL *url = asset(path);
         dispatch_async(decoder, ^{ @autoreleasepool {
-            CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
-            NSDictionary *options = @{(__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES};
-            CGImageRef image = src ? CGImageSourceCreateImageAtIndex(src, 0, (__bridge CFDictionaryRef)options) : NULL;
-            if (src) CFRelease(src);
+            CGImageRef image = decodeImage(url);
             dispatch_async(dispatch_get_main_queue(), ^{
                 [pending removeObject:path];
                 if ([previousImages containsObject:path]) {

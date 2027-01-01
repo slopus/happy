@@ -12,18 +12,47 @@ async function loadFont(family, index) {
   document.fonts.add(await face.load())
 }
 
+async function loadWasm(env) {
+  const response = await fetch(new URL('./happy.wasm', import.meta.url))
+  if (!response.ok) throw new Error('Could not load happy.wasm')
+  const source = response.headers.get('Content-Type') === 'application/wasm'
+    ? await WebAssembly.instantiateStreaming(response, { env })
+    : await WebAssembly.instantiate(await response.arrayBuffer(), { env })
+  return source.instance.exports
+}
+
 function color(value) {
   return '#' + (value >>> 0).toString(16).padStart(8, '0')
 }
 
 function drawing(ctx, read, invalidate) {
   const images = new Map()
+  const used = new Set()
+  const clips = []
   const cursors = ['default', 'pointer', 'text', 'col-resize']
   let cursor = 'default'
 
-  function font(size, weight, index) {
+  function viewport(width, height) {
+    clips.length = 1
+    clips[0] = { left: 0, top: 0, right: width, bottom: height }
+  }
+
+  function font(size, weight, index, tracking) {
     const fallback = index === 3 ? 'monospace' : 'system-ui'
     ctx.font = `${weight || 400} ${size}px ${families[index] ?? fallback}, ${fallback}`
+    const spacing = tracking ? `${tracking}px` : '0px'
+    if (ctx.letterSpacing !== spacing) ctx.letterSpacing = spacing
+  }
+
+  function text(p, n, x, y, size, weight, rgba, index, tracking) {
+    font(size, weight, index, tracking)
+    ctx.fillStyle = color(rgba)
+    ctx.fillText(read(p, n), x, y)
+  }
+
+  function measure(p, n, size, weight, index, tracking) {
+    font(size, weight, index, tracking)
+    return ctx.measureText(read(p, n)).width
   }
 
   function box(x, y, w, h, radius) {
@@ -35,9 +64,11 @@ function drawing(ctx, read, invalidate) {
     if (ctx.canvas.style.cursor !== cursor) ctx.canvas.style.cursor = cursor
     cursor = 'default'
     for (const [path, entry] of images) {
-      if (!entry.used) images.delete(path)
-      entry.used = false
+      if (used.has(path)) continue
+      if (!entry.ready) entry.image.removeAttribute('src')
+      images.delete(path)
     }
+    used.clear()
   }
 
   const imports = {
@@ -61,24 +92,23 @@ function drawing(ctx, read, invalidate) {
       ctx.lineWidth = width
       ctx.stroke()
     },
-    hb_text(p, n, x, y, size, weight, rgba, index) {
-      font(size, weight, index)
-      ctx.fillStyle = color(rgba)
-      ctx.fillText(read(p, n), x, y)
-    },
-    hb_measure(p, n, size, weight, index) {
-      font(size, weight, index)
-      return ctx.measureText(read(p, n)).width
-    },
+    hb_text: text,
+    hb_tracked_text: text,
+    hb_measure: measure,
+    hb_tracked_measure: measure,
     hb_image(p, n, x, y, w, h, alpha) {
+      const bounds = clips.at(-1)
+      // A transparent call may explicitly preload a sprite for a later frame.
+      if (alpha > 0 && (Math.max(x, bounds.left) >= Math.min(x + w, bounds.right) ||
+                        Math.max(y, bounds.top) >= Math.min(y + h, bounds.bottom))) return
       const path = read(p, n)
+      if (used.size >= 64 && !used.has(path)) return
       let entry = images.get(path)
       if (!entry) {
         // Only bundled images. No absolute, escaped, or parent paths from Wasm.
-        if (!/^(?:[\w-]+\/)*[\w.-]+\.png$/i.test(path)) return
-        if (images.size >= 16) return
+        if (!/^(?:[\w-]+\/)*[\w.-]+\.(?:png|webp)$/i.test(path)) return
         const image = new Image()
-        entry = { image, ready: false, used: true }
+        entry = { image, ready: false }
         images.set(path, entry)
         image.decoding = 'async'
         image.src = new URL(path, assets)
@@ -86,25 +116,32 @@ function drawing(ctx, read, invalidate) {
           entry.ready = true
           if (images.get(path) === entry) invalidate()
         }, () => {})
-        return
       }
-      entry.used = true
+      used.add(path)
       if (!entry.ready || alpha <= 0) return
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
       ctx.drawImage(entry.image, x, y, w, h)
       ctx.globalAlpha = 1
     },
     hb_clip(x, y, w, h) {
+      const parent = clips.at(-1)
+      clips.push({
+        left: Math.max(parent.left, x), right: Math.min(parent.right, x + w),
+        top: Math.max(parent.top, y), bottom: Math.min(parent.bottom, y + h),
+      })
       ctx.save()
       ctx.beginPath()
       ctx.rect(x, y, w, h)
       ctx.clip()
     },
-    hb_restore() { ctx.restore() },
+    hb_restore() {
+      if (clips.length > 1) clips.pop()
+      ctx.restore()
+    },
     hb_cursor(kind) { cursor = cursors[kind] ?? 'default' },
     hb_invalidate: invalidate,
   }
-  return { imports, finish }
+  return { imports, viewport, finish }
 }
 
 // A fixed-size sample window, enabled only by the browser QA harness before boot.
@@ -132,8 +169,9 @@ async function boot() {
   const profile = window.happyBloodProfile === true
   const events = profile && timings()
   const draws = profile && timings()
+  let visited = 0, drawn = 0, reindexed = 0, projection
   let wasm, slot = 0n, frame = null, timer, deadline = Infinity
-  let width = 0, height = 0, x = -1, y = -1
+  let width = 0, height = 0, scale = 1, x = -1, y = -1
 
   function read(p, n) {
     return decoder.decode(new Uint8Array(wasm.memory.buffer, p >>> 0, n >>> 0))
@@ -143,7 +181,8 @@ async function boot() {
     const now = performance.now()
     const flags = (dark.matches ? 1 : 0) | (reduced.matches ? 2 : 0) |
       (e?.metaKey ? 8 : 0) | (e?.shiftKey ? 16 : 0) | (e?.altKey ? 32 : 0) |
-      (e?.ctrlKey ? 64 : 0) | (document.fullscreenElement ? 128 : 0)
+      (e?.ctrlKey ? 64 : 0) | (document.fullscreenElement ? 128 : 0) |
+      (Math.min(255, Math.round(16 * scale)) << 8)
     const bytes = text ? encoder.encode(text) : null
     const len = bytes?.length ?? 0
     const p = len ? wasm.blood_alloc(len, 16) >>> 0 : 0
@@ -162,6 +201,7 @@ async function boot() {
   function invalidate() {
     if (frame !== null || document.hidden) return
     frame = requestAnimationFrame(() => {
+      if (scale !== window.devicePixelRatio) resize()
       send(0)
       frame = null
       const start = profile && performance.now()
@@ -196,37 +236,53 @@ async function boot() {
     },
     hb_wake: wake,
     hb_drag() {}, // Native window chrome only.
+    hb_work(rows, painted, indexed) {
+      if (!profile) return
+      visited += Number(rows)
+      drawn += Number(painted)
+      reindexed += Number(indexed)
+    },
+    hb_projection(p, n) {
+      if (profile && projection !== undefined) projection = read(p, n)
+    },
     hb_clipboard(p, n) {
       if (!navigator.clipboard?.writeText || !navigator.userActivation?.isActive) return 0
       navigator.clipboard.writeText(read(p, n)).catch(() => {})
       return 1
     },
   }
-  const [response] = await Promise.all([
-    fetch(new URL('./happy.wasm', import.meta.url)),
-    Promise.allSettled(families.map(loadFont)),
-  ])
-  if (!response.ok) throw new Error('Could not load happy.wasm')
-  const source = response.headers.get('Content-Type') === 'application/wasm'
-    ? await WebAssembly.instantiateStreaming(response, { env })
-    : await WebAssembly.instantiate(await response.arrayBuffer(), { env })
-  wasm = source.instance.exports
+  const [exports] = await Promise.all([loadWasm(env), Promise.allSettled(families.map(loadFont))])
+  wasm = exports
   wasm.__wasm_call_ctors?.()
   if (profile) {
-    window.happyBloodProfile = reset => ({
-      event: events.snapshot(reset), draw: draws.snapshot(reset), wasmBytes: wasm.memory.buffer.byteLength,
-    })
+    window.happyBloodProfile = reset => {
+      const work = { visited, drawn, reindexed }
+      if (reset) visited = drawn = reindexed = 0
+      return { event: events.snapshot(reset), draw: draws.snapshot(reset), work, wasmBytes: wasm.memory.buffer.byteLength }
+    }
+    if (wasm.hb_dump) window.happyBloodDump = () => {
+      projection = ''
+      try {
+        wasm.hb_dump()
+        return projection
+      } finally {
+        projection = undefined
+      }
+    }
   }
 
   function resize() {
     width = canvas.clientWidth
     height = canvas.clientHeight
-    const scale = window.devicePixelRatio || 1
+    scale = window.devicePixelRatio || 1
     const w = Math.round(width * scale), h = Math.round(height * scale)
     if (canvas.width !== w) canvas.width = w
     if (canvas.height !== h) canvas.height = h
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.textBaseline = 'middle'
+    // Match the desktop renderer's grayscale text antialiasing.
+    ctx.textRendering = 'geometricPrecision'
+    surface.viewport(width, height)
     send(11)
     invalidate()
   }
@@ -252,8 +308,9 @@ async function boot() {
   resize()
 
   const focus = () => input.focus({ preventScroll: true })
-  window.addEventListener('focus', () => { focus(); send(7) })
-  window.addEventListener('blur', () => send(8))
+  // Opening a window can synchronously change focus inside a Wasm import.
+  window.addEventListener('focus', () => { focus(); queueMicrotask(() => send(7)) })
+  window.addEventListener('blur', () => queueMicrotask(() => send(8)))
   focus()
 
   function pointer(kind, e, dx, dy) {

@@ -3,6 +3,8 @@ namespace happy
 /// The complete platform authority of the app. The same calls lower to C symbols
 /// on Apple silicon and env imports on freestanding wasm32.
 pub extern service Platform {
+    fn work(visited: u64, drawn: u64, reindexed: u64) = "hb_work"
+    fn projection(value: [u8]) = "hb_projection"
     fn slot(value: u64) -> u64 = "hb_slot"
     fn wake(delay_ms: u32) = "hb_wake"
     fn drag() = "hb_drag"
@@ -13,6 +15,8 @@ pub extern service Platform {
     fn line(x1: f64, y1: f64, x2: f64, y2: f64, line_width: f64, color: u32) = "hb_line"
     fn text(value: [u8], x: f64, y: f64, size: f64, weight: u32, color: u32, font: u32) = "hb_text"
     fn measure(value: [u8], size: f64, weight: u32, font: u32) -> f64 = "hb_measure"
+    fn tracked_text(value: [u8], x: f64, y: f64, size: f64, weight: u32, color: u32, font: u32, tracking: f64) = "hb_tracked_text"
+    fn tracked_measure(value: [u8], size: f64, weight: u32, font: u32, tracking: f64) -> f64 = "hb_tracked_measure"
     fn image(path: [u8], x: f64, y: f64, w: f64, h: f64, alpha: f64) = "hb_image"
     fn clip(x: f64, y: f64, w: f64, h: f64) = "hb_clip"
     fn restore() = "hb_restore"

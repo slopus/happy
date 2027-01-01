@@ -7,6 +7,7 @@ pub struct Event {
     pub kind: Kind = .Tick
     pub width: f64 = 0.0
     pub height: f64 = 0.0
+    pub scale: f64 = 1.0
     pub x: f64 = 0.0
     pub y: f64 = 0.0
     pub dx: f64 = 0.0

@@ -1,0 +1,234 @@
+import { createModel, cursor, envelope, scopes } from './model.mjs';
+export { cursor, envelope, scopes };
+
+const routes = new Map([
+  ['GET /v0/bootstrap/desktop', 'bootstrap'],
+  ['GET /v0/conversation-reads', 'mentions'],
+  ['GET /v0/events/stream', 'stream'],
+  ['GET /v0/events', 'events'],
+  ['GET /v0/me/devices', 'devices'],
+  ['POST /v0/search', 'search'],
+  ...['sidebar.hideSubtasks', 'tasks.autoJoin', 'surfaces.autoJoin', 'receipts.send', 'ui.theme', 'ui.theme.overrides']
+    .map(key => [`PUT /v0/user-settings/${key}`, 'write']),
+]);
+
+function frame(event) {
+  return `id: ${event.cursor}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+}
+
+function createServer(name, options) {
+  const model = createModel(name, options);
+  const endpoints = {};
+  const streams = new Set();
+  const pages = [];
+  const gates = new Set();
+  const faults = [];
+  const history = new Map();
+  let sequence = 10;
+  let floor = sequence;
+  let opened = 0;
+  let frames = 0;
+  let fetched = 0;
+  let closed = false;
+  const latest = () => cursor(sequence);
+  const snapshot = () => model.snapshot(latest());
+  const metrics = () => structuredClone({ cursor: latest(), endpoints, pages, streams: opened,
+    activeStreams: streams.size, closedStreams: opened - streams.size, frames, fetched });
+
+  function write(stream, text) {
+    if (stream.destroyed || stream.writableEnded) return;
+    endpoints['GET /v0/events/stream'].responseBytes += Buffer.byteLength(text);
+    stream.write(text);
+  }
+
+  function replay(events) {
+    if (!streams.size || !events.length) return;
+    const text = events.map(frame).join('');
+    for (const stream of streams) {
+      write(stream, text);
+      frames += events.length;
+    }
+  }
+
+  function publish(events, { deliver = true, filtered = false } = {}) {
+    for (const event of events) {
+      if (event.cursor !== cursor(sequence + 1)) throw new Error('Expected consecutive workspace cursor');
+      const change = structuredClone(event);
+      history.set(++sequence, filtered ? null : change);
+      if (!filtered) model.apply(change);
+      if (sequence - floor > 8192) history.delete(++floor);
+    }
+    if (deliver && !filtered) replay(events);
+  }
+
+  function disconnect() {
+    for (const stream of streams) stream.end();
+    streams.clear();
+  }
+
+  function gap(events = []) {
+    publish(events, { deliver: false });
+    history.clear();
+    floor = sequence;
+    disconnect();
+  }
+
+  function position(value) {
+    if (!value) return undefined;
+    const n = Number.parseInt(value.slice(-12, -6), 16);
+    return Number.isInteger(n) && n >= floor && n <= sequence && cursor(n) === value ? n : undefined;
+  }
+
+  function read(from, to) {
+    const events = [];
+    for (let n = from + 1; n <= to; n++) {
+      const event = history.get(n);
+      if (event) events.push(event);
+    }
+    return events;
+  }
+
+  function stream(res, after) {
+    const start = position(after);
+    const gap = Boolean(after) && start === undefined;
+    const hello = { cursor: cursor(start ?? sequence), gap, resumed: start !== undefined,
+      connectedAt: Date.now(), draining: false, drain: null, streamId: `qa-${++opened}` };
+    streams.add(res);
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+    write(res, `event: hello\ndata: ${JSON.stringify(hello)}\n\n`);
+    if (start !== undefined && start < sequence) {
+      const replayed = read(start, sequence);
+      write(res, replayed.map(frame).join(''));
+      frames += replayed.length;
+    }
+    const timer = setInterval(() => write(res, ': keepalive\n\n'), 15000);
+    timer.unref();
+    res.once('close', () => {
+      clearInterval(timer);
+      streams.delete(res);
+    });
+  }
+
+  // QA faults and response gates are local process controls, never HTTP routes.
+  function holdNext(operation) {
+    const arrived = Promise.withResolvers();
+    const wait = Promise.withResolvers();
+    const gate = { operation, arrived, wait, busy: false };
+    gates.add(gate);
+    return { entered: arrived.promise, release: () => wait.resolve() };
+  }
+
+  function failNext(operation, status = 503, code = 'service_unavailable') {
+    faults.push({ operation, status, code });
+  }
+
+  async function respond(req, res) {
+    const { pathname, searchParams: params } = new URL(req.url, 'http://127.0.0.1');
+    const path = `${req.method} ${pathname}`;
+    const operation = routes.get(path);
+    if (!operation || closed) return res.writeHead(closed ? 503 : 404).end();
+    const counts = endpoints[path] ??= { requests: 0, requestBytes: 0, responseBytes: 0, errors: 0 };
+    counts.requests++;
+    const matches = item => item.operation === operation || item.operation === path;
+    const gate = [...gates].find(g => !g.busy && matches(g));
+    if (gate) gate.busy = true;
+    const failed = faults.findIndex(matches);
+    const fault = failed < 0 ? null : faults.splice(failed, 1)[0];
+    async function release() {
+      if (!gate) return;
+      gate.arrived.resolve();
+      await gate.wait.promise;
+      gates.delete(gate);
+    }
+    async function send(status, value) {
+      const text = JSON.stringify(value);
+      await release();
+      if (res.destroyed) return;
+      if (status >= 400) counts.errors++;
+      counts.responseBytes += Buffer.byteLength(text);
+      res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(text);
+    }
+    const invalid = () => send(400, { code: 'invalid_request' });
+    let body;
+    if (req.method !== 'GET') {
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        counts.requestBytes += chunk.length;
+        if (size <= 65536) chunks.push(chunk);
+      }
+      if (size > 65536) return invalid();
+      try { body = JSON.parse(Buffer.concat(chunks)); } catch { return invalid(); }
+      if (!body || typeof body !== 'object') return invalid();
+    }
+    if (fault) return send(fault.status, { code: fault.code });
+    const after = params.get('after');
+    switch (operation) {
+      case 'bootstrap':
+        if (params.get('view') !== 'sidebar') return invalid();
+        return send(200, snapshot());
+      case 'mentions':
+        if (params.get('mentionsOnly') !== 'true') return invalid();
+        return send(200, { ...model.mentions(after ?? ''), cursor: latest() });
+      case 'devices': return send(200, model.devices());
+      case 'stream':
+        await release();
+        if (!closed && !res.destroyed) stream(res, after);
+        return;
+      case 'events': {
+        const from = position(after);
+        const until = params.get('until');
+        const end = until ? position(until) : sequence;
+        const limit = Number(params.get('limit') ?? 100);
+        if (from === undefined || end === undefined) return send(409, { code: 'cursor_unavailable', cursor: latest() });
+        if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || end < from) return invalid();
+        const to = Math.min(end, from + limit);
+        const events = read(from, to);
+        const page = { events, cursor: cursor(to), latestCursor: latest() };
+        pages.push({ after, until, limit, cursor: page.cursor, count: events.length });
+        if (pages.length > 32) pages.shift();
+        fetched += events.length;
+        return send(200, page);
+      }
+      case 'search': {
+        const { q, types, limit = 30 } = body;
+        if (typeof q !== 'string' || !q.trim() || [...q].length > 256 ||
+            (types !== undefined && !Array.isArray(types)) || !Number.isInteger(limit) || limit < 1 || limit > 100) return invalid();
+        return send(200, model.search(body));
+      }
+      case 'write': {
+        const key = pathname.split('/').at(-1);
+        const value = body.value;
+        if (key === 'ui.theme' ? typeof value !== 'string' :
+            key === 'ui.theme.overrides' ? value?.version !== 1 : typeof value !== 'boolean') return invalid();
+        const setting = { key, value, updatedAt: Date.now(), version: cursor(sequence + 1) };
+        publish([envelope(sequence + 1, 'user_settings.updated', { setting })]);
+        return send(200, { setting });
+      }
+    }
+  }
+
+  function close() {
+    closed = true;
+    for (const gate of gates) gate.wait.resolve();
+    gates.clear();
+    disconnect();
+  }
+  const controls = { snapshot, metrics, publish, replay, disconnect, gap, holdNext, failNext,
+    orderedTasks: model.orderedTasks, seedTasks: model.seedTasks, sequence: () => sequence,
+    heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
+  return { controls, respond, close };
+}
+
+export function createWorkspace(options = {}) {
+  const names = Object.keys(scopes);
+  const servers = new Map(names.map(name => [name, createServer(name, options)]));
+  async function workspace(req, res, scope) {
+    const name = names.find(key => ['accountId', 'serverId', 'userId'].every(field => scopes[key][field] === scope?.[field]));
+    if (!name) return res.writeHead(401).end();
+    return servers.get(name).respond(req, res);
+  }
+  return { workspace, server: name => servers.get(name).controls,
+    close: () => { for (const server of servers.values()) server.close(); } };
+}

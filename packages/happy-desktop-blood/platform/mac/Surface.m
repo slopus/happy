@@ -12,7 +12,12 @@ static double clockMS(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1
 static double launched, started;
 static NSDictionary<NSString *, NSString *> *options;
 static NSMutableArray *draws, *inputs;
-static NSUInteger drawCount, eventCount;
+static NSMutableDictionary *launchStages;
+
+static void markLaunch(NSString *stage) {
+    if (launchStages) launchStages[stage] = @(clockMS() - launched);
+}
+static NSUInteger drawCount, eventCount, inputCount, linkFrames, timerFrames;
 static BOOL insideBlood, requested, dragRequested, capturing;
 static uint32_t cursor;
 static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
@@ -41,7 +46,8 @@ static uint32_t flags(void) {
     NSAppearanceName mode = [surface.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
     NSString *override = options[@"HAPPY_BLOOD_REDUCED_MOTION"];
     BOOL reduced = override ? override.boolValue : NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
-    return 4 | ([mode isEqual:NSAppearanceNameDarkAqua] ? 1 : 0) | (reduced ? 2 : 0) |
+    uint32_t scale = (uint32_t)MIN(255, round(16 * surface.window.backingScaleFactor));
+    return (scale << 8) | 4 | ([mode isEqual:NSAppearanceNameDarkAqua] ? 1 : 0) | (reduced ? 2 : 0) |
            (surface.window.styleMask & NSWindowStyleMaskFullScreen ? 128 : 0);
 }
 
@@ -59,7 +65,7 @@ static void deliver(uint32_t kind, double dx, double dy, uint32_t mods, uint32_t
     NSSize size = surface.bounds.size;
     NSPoint p = surface.pointer;
     eventCount++;
-    hb_event(kind, size.width, size.height, p.x, p.y, dx, dy, clockMS(), flags() | mods,
+    hb_event(kind, size.width, size.height, p.x, p.y, dx, dy, clockMS() - launched, flags() | mods,
              identifier, status, bytes, length);
     insideBlood = NO;
 }
@@ -69,6 +75,7 @@ void hb_receive(uint32_t kind, uint32_t identifier, uint32_t status, const uint8
 }
 
 static void input(uint32_t kind, double dx, double dy, uint32_t mods, NSString *value, double scheduled) {
+    inputCount++;
     if (inputs && inputs.count < 32768) [inputs addObject:@[@(kind), @(scheduled), @(clockMS() - started)]];
     deliver(kind, dx, dy, mods, 0, 0, (const uint8_t *)value.UTF8String, [value lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);
 }
@@ -102,6 +109,7 @@ void hb_invalidate(void) {
         NSInteger hz = surface.window.screen.maximumFramesPerSecond;
         frameTimer = [NSTimer timerWithTimeInterval:1.0 / (hz ?: 60) repeats:NO block:^(__unused NSTimer *timer) {
             frameTimer = nil;
+            timerFrames++;
             [surface frameTick];
         }];
         [NSRunLoop.mainRunLoop addTimer:frameTimer forMode:NSRunLoopCommonModes];
@@ -123,7 +131,7 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (void)displayLinkFired:(id)sender { [self frameTick]; }
+- (void)displayLinkFired:(id)sender { linkFrames++; [self frameTick]; }
 - (void)frameTick {
     if (@available(macOS 14.0, *)) displayLink.paused = YES;
     [frameTimer invalidate];
@@ -137,6 +145,7 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
 - (void)drawRect:(NSRect)dirtyRect {
     if (!started || insideBlood) return;
     insideBlood = YES;
+    if (drawCount == 0) markLaunch(@"firstDraw");
     double begin = draws ? clockMS() - started : 0;
     canvas = NSGraphicsContext.currentContext.CGContext;
     cursor = 0;
@@ -291,13 +300,16 @@ static void installMenus(void) {
 
 @implementation HBApplication
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
+    markLaunch(@"delegate");
     installMenus();
+    markLaunch(@"menus");
     CGFloat w = options[@"HAPPY_BLOOD_WIDTH"].integerValue ?: 1280;
     CGFloat h = options[@"HAPPY_BLOOD_HEIGHT"].integerValue ?: 800;
     NSRect rect = NSMakeRect(0, 0, MIN(MAX(w, 720), 8192), MIN(MAX(h, 500), 8192));
     NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable |
                               NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView;
     _window = [[NSWindow alloc] initWithContentRect:rect styleMask:style backing:NSBackingStoreBuffered defer:NO];
+    markLaunch(@"window");
     _window.releasedWhenClosed = NO;
     _window.restorable = NO;
     _window.tabbingMode = NSWindowTabbingModeDisallowed;
@@ -323,13 +335,17 @@ static void installMenus(void) {
     }
     [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(windowDidResize:)
          name:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil];
+    markLaunch(@"view");
     prepareCapture();
     started = clockMS();
     hb_receive(Resize, 0, 0, NULL, 0);
+    markLaunch(@"firstEvent");
     [_window makeKeyAndOrderFront:nil];
+    markLaunch(@"orderFront");
     alignControls();
     if (@available(macOS 14.0, *)) [NSApp activate];
     else [NSApp activateIgnoringOtherApps:YES];
+    markLaunch(@"activate");
     surface.needsDisplay = YES;
     scheduleCapture();
 }
@@ -352,10 +368,17 @@ int main(void) {
     @autoreleasepool {
         launched = clockMS();
         options = NSProcessInfo.processInfo.environment;
+        if (options[@"HAPPY_BLOOD_PROFILE"].isAbsolutePath && options[@"HAPPY_BLOOD_DIAGNOSTICS"].isAbsolutePath) {
+            launchStages = [NSMutableDictionary dictionary];
+        }
+        markLaunch(@"init");
         NSApplication *app = NSApplication.sharedApplication;
+        markLaunch(@"app");
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+        markLaunch(@"policy");
         __attribute__((objc_precise_lifetime)) HBApplication *delegate = [HBApplication new];
         app.delegate = delegate;
+        markLaunch(@"run");
         [app run];
     }
     return 0;

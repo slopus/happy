@@ -13,6 +13,12 @@ if [[ $(uname) == Darwin ]]; then
             -framework AppKit -framework Security -framework AuthenticationServices \
             platform/mac/IO.m tests/platform/io/native.m -o "$TMPDIR/mac-$qa"
     done
+    nm -u "$TMPDIR/mac-1" > "$TMPDIR/imports"
+    if grep -E 'SecItem|ASWebAuthenticationSession|NSWorkspace' "$TMPDIR/imports"; then
+        echo 'Unexpected credential or launch API linked in QA build' >&2
+        exit 1
+    fi
+    echo 'Mac QA binary imports no Keychain item or external browser launch APIs'
     "$TMPDIR/mac-0"
 fi
 node tests/platform/io/loopback.mjs

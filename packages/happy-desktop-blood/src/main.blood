@@ -3,6 +3,8 @@ namespace happy
 priv struct Application {
     event: happy.ui.Event = happy.ui.Event {}
     started: bool = false
+    store: happy.workspace.Store = happy.workspace.new()
+    monitor: Monitor = Monitor {}
     session: happy.auth.State = happy.auth.new()
 }
 
@@ -18,8 +20,10 @@ priv fn input(raw: u32, flags: u32) -> happy.ui.Event {
     let native = flags & 4u32 != 0
     let fullscreen = flags & 128u32 != 0
     let inset = native && !fullscreen
+    let scale = (flags >> 8u32) & 255u32
     happy.ui.Event {
         kind: happy.ui.kind(raw),
+        scale: if scale == 0 { 1.0 } else { scale.to_f64() / 16.0 },
         dark: flags & 1u32 != 0,
         reduced_motion: flags & 2u32 != 0,
         native,
@@ -50,12 +54,14 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
     std.hot.with_box_mut<Application, ()>(slot) { mut app =>
         let resize = !app.started || e.width != app.event.width || e.height != app.event.height || e.dark != app.event.dark
         let previous = app.session.phase
+        let revision = app.store.revision
         happy.auth.update(mut app.session, e)
         if resize || app.session.phase != previous || e.kind == .Resize { happy.ui.invalidate() }
         if app.session.phase == .Ready && e.kind == .Key && e.text == "Escape" {
             happy.auth.sign_out(mut app.session)
             happy.ui.invalidate()
         }
+        record(mut app.monitor, raw, revision, app.store.revision)
         app.started = true
         app.event = move e
         app.event.text = ""
@@ -75,6 +81,8 @@ pub fn draw() needs { Platform } {
 }
 
 test "only a windowed Mac reserves traffic light space" {
+    assert input(11, 4).scale == 1.0
+    assert input(11, 8196).scale == 2.0
     assert input(11, 4).traffic_width == 84.0
     assert input(11, 132).traffic_width == 0.0
     assert input(11, 0).titlebar_height == 0.0

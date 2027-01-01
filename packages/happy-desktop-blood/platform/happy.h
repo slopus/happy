@@ -39,3 +39,5 @@ uint32_t hb_navigate(const uint8_t *url, size_t len);
 uint32_t hb_secret(uint32_t op, const uint8_t *key, size_t key_len, const uint8_t *value, size_t value_len);
 
 void hb_drag(void);
+void hb_tracked_text(const uint8_t *value, size_t len, double x, double y, double size, uint32_t weight, uint32_t color, uint32_t font, double tracking);
+double hb_tracked_measure(const uint8_t *value, size_t len, double size, uint32_t weight, uint32_t font, double tracking);

@@ -34,7 +34,10 @@ async function stream(reader, activity, emit, signal) {
                         used = line = 0;
                         if (++count >= 64 || performance.now() - start >= 4) {
                             // Pull the next bytes only as fast as the application can handle them.
-                            await new Promise(resolve => setTimeout(resolve, 0));
+                            // Nested timers can cost a frame per batch. Yield to the browser
+                            // without forcing a delay when its scheduling API is available.
+                            if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+                            else await new Promise(resolve => setTimeout(resolve, 0));
                             count = 0;
                             start = performance.now();
                         }
@@ -168,7 +171,11 @@ export function createIO({memory, receive}) {
         },
         hb_navigate(p, n) {
             try {
-                location.assign(hostedURL(text(p, n, 16384)).href);
+                const dest = text(p, n, 16384);
+                // Only the hosted picker can change origins, and only to a bare server root.
+                const server = location.origin === 'https://happybases.com' &&
+                    /^https:\/\/[a-z0-9][a-z0-9-]{1,30}[a-z0-9]\.happybases\.com\/$/.test(dest);
+                location.assign(server ? dest : hostedURL(dest).href);
                 return 1;
             } catch { return 0; }
         },
