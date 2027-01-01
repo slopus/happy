@@ -1,0 +1,71 @@
+namespace happy.settings
+
+test "Status editing follows the active verified server and its capabilities" {
+    let store = happy.workspace.new()
+    let s = new()
+    store.phase = .Ready
+    store.restored = true
+    store.epoch = 8
+    assert entries(store, .Account, true, true, "status emoji").is_empty()
+    store.status.available = true
+    assert entries(store, .Account, true, true, "status emoji")[0] == .Status
+    store.status.text = "Deep work"
+    reconcile_status(mut s, store)
+    assert !status_enabled(s.draft, store, .Save)
+    assert status_enabled(s.draft, store, .Clear)
+    s.draft.text = happy.controls.field("   Deep work   ")
+    assert !status_enabled(s.draft, store, .Save)
+    s.draft.text = happy.controls.field("New draft")
+    assert status_enabled(s.draft, store, .Save)
+    store.epoch = 9
+    store.status.text = "Other server"
+    assert !status_enabled(s.draft, store, .Save)
+    reconcile_status(mut s, store)
+    assert s.draft.text.value == "Other server"
+    store.status.available = false
+    reconcile_status(mut s, store)
+    assert !s.draft.loaded && s.draft.text.value.is_empty()
+}
+
+test "A failed save keeps the draft and a confirmed clear resets it" {
+    let store = happy.workspace.new()
+    let s = new()
+    store.phase = .Ready
+    store.restored = true
+    store.status.available = true
+    store.status.text = "Away"
+    reconcile_status(mut s, store)
+    s.draft.text = happy.controls.field("In the office")
+    s.draft.text.anchor = 3
+    store.status.text = "On a call"
+    reconcile_status(mut s, store)
+    assert s.draft.text.value == "In the office" && s.draft.text.anchor == 3
+    store.status.saving = true
+    reconcile_status(mut s, store)
+    assert !status_enabled(s.draft, store, .Save) && !status_enabled(s.draft, store, .Clear)
+    store.status.saving = false
+    store.status.error = "Status not changed"
+    reconcile_status(mut s, store)
+    assert s.draft.text.value == "In the office" && s.draft.text.anchor == 3
+    assert status_enabled(s.draft, store, .Save)
+    store.status.saving = true
+    reconcile_status(mut s, store)
+    store.status.saving = false
+    store.status.text = ""
+    store.status.error = ""
+    reconcile_status(mut s, store)
+    assert s.draft.text.value.is_empty() && !status_enabled(s.draft, store, .Clear)
+}
+
+test "The status picker follows the field above the viewport edge" {
+    let f = frame(happy.ui.Event { width: 760.0, height: 670.0 }, 56.0, 360.0)
+    let g = status_geometry(f, 618.0, 646.0)
+    let (x, y) = picker_rect(f, g)
+    assert y + 76.0 < g.cy && x >= f.x && x + 204.0 <= f.x + f.w
+    assert picker_hit(f, g, happy.ui.Event { x: x + 22.0, y: y + 22.0 }) == .Some(0)
+    assert picker_hit(f, g, happy.ui.Event { x: x + 182.0, y: y + 54.0 }) == .Some(11)
+    let s = new()
+    s.draft.index = 11
+    choose_emoji(mut s)
+    assert s.draft.emoji == "🌙" && s.focus == .Item(.Status)
+}

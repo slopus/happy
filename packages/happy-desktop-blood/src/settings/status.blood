@@ -1,0 +1,147 @@
+namespace happy.settings
+
+@derive(Copy, Eq)
+priv enum StatusControl { Emoji, Remove, Clear, Save }
+
+/// The saved status stays in the workspace. Hold a draft only for the editor,
+/// keyed to this session, so a refresh cannot erase unsubmitted text.
+priv struct StatusDraft {
+    priv loaded: bool = false
+    priv epoch: u64 = 0
+    priv baseline_text: str = ""
+    priv baseline_emoji: str = ""
+    priv text: happy.controls.Field = happy.controls.field("")
+    priv emoji: str = ""
+    priv saving: bool = false
+    priv picker: bool = false
+    priv index: u64 = 0
+    priv pressed: Option<u64> = .None
+}
+
+priv fn read_status(store: happy.workspace.Store) -> StatusDraft {
+    StatusDraft {
+        loaded: true, epoch: store.epoch, saving: store.status.saving,
+        text: happy.controls.field(store.status.text), emoji: store.status.emoji.clone(),
+        baseline_text: store.status.text.clone(), baseline_emoji: store.status.emoji.clone(),
+    }
+}
+
+priv fn status_focus(target: Target) -> bool { target is .Status(_) | .Item(.Status) }
+
+priv fn status_dirty(d: StatusDraft, current: happy.workspace.ProfileStatus) -> bool {
+    d.text.value.trim() != current.text || d.emoji != current.emoji
+}
+
+priv fn reconcile_status(mut s: State, store: happy.workspace.Store) {
+    let current = store.status
+    if !current.available || !store.restored {
+        if s.draft.loaded { s.draft = StatusDraft {} }
+        if status_focus(s.focus) { s.focus = if s.filtering { .Search } else { .Category(s.page) } }
+        return
+    }
+    if !s.draft.loaded || s.draft.epoch != store.epoch {
+        s.draft = read_status(store)
+        return
+    }
+    if current.saving { s.draft.saving = true
+        return
+    }
+    let finished = s.draft.saving
+    s.draft.saving = false
+    if finished && !current.error.is_empty() { return }
+    if !finished && s.draft.baseline_text == current.text && s.draft.baseline_emoji == current.emoji { return }
+    let unedited = s.draft.text.value == s.draft.baseline_text && s.draft.emoji == s.draft.baseline_emoji
+    if (finished || unedited) && (s.draft.text.value != current.text || s.draft.emoji != current.emoji) {
+        s.draft = read_status(store)
+    } else {
+        s.draft.baseline_text = current.text.clone()
+        s.draft.baseline_emoji = current.emoji.clone()
+    }
+}
+
+priv fn status_enabled(d: StatusDraft, store: happy.workspace.Store, part: StatusControl) -> bool {
+    if !store.restored || !store.status.available || !d.loaded || d.epoch != store.epoch || store.status.saving { return false }
+    match part {
+        .Emoji => true,
+        .Remove => !d.emoji.is_empty(),
+        .Clear => store.phase == .Ready && (!store.status.text.is_empty() || !store.status.emoji.is_empty()),
+        .Save => store.phase == .Ready && status_dirty(d, store.status),
+    }
+}
+
+priv fn status_action(mut s: State, mut store: happy.workspace.Store, part: StatusControl) needs { happy.Platform } {
+    if !status_enabled(s.draft, store, part) { return }
+    match part {
+        .Emoji => {
+            s.draft.picker = true
+            s.draft.index = 0
+            s.draft.pressed = .None
+            let emojis = status_emojis()
+            for i in 0..emojis.len() { if emojis[i] == s.draft.emoji { s.draft.index = i } }
+        },
+        .Remove => {
+            s.draft.emoji = ""
+            s.focus = .Item(.Status)
+        },
+        .Save | .Clear => {
+            let emoji = if part == .Clear { "" } else { s.draft.emoji.clone() }
+            let text = if part == .Clear { "" } else { s.draft.text.value.trim() }
+            happy.workspace.profile_status_update(mut store, emoji, text)
+            s.draft.saving = store.status.saving
+            s.focus = .Item(.Status)
+        },
+    }
+}
+
+@derive(Copy)
+priv struct StatusGeometry {
+    priv x: f64
+    priv right: f64
+    priv cy: f64
+    priv buttons: f64
+    priv narrow: bool
+}
+
+priv fn status_action_height(room: f64) -> f64 { if room < 296.0 { 106.0 } else { 72.0 } }
+
+priv fn status_geometry(f: Frame, cy: f64, bottom: f64) -> StatusGeometry {
+    let right = f.x + f.w - 16.0
+    StatusGeometry { x: std.num.max(f.x + 16.0, right - 312.0), right, cy, buttons: bottom + 26.0, narrow: f.w - 32.0 < 296.0 }
+}
+
+priv fn status_rect(s: State, f: Frame) -> Option<StatusGeometry> {
+    for row in s.form.rows {
+        if row.entry == .Status {
+            let offset = 48.0 - s.scroll
+            return .Some(status_geometry(f, row.cy + offset, row.top + offset + row.height))
+        }
+    }
+    .None
+}
+
+priv fn status_button(g: StatusGeometry, part: StatusControl) -> (f64, f64, f64) {
+    let y = if g.narrow { g.buttons + 34.0 } else { g.buttons }
+    match part {
+        .Emoji => (g.x, g.cy, 32.0),
+        .Save => (g.right - 66.0, y, 66.0),
+        .Clear => (g.right - 166.0, y, 94.0),
+        .Remove => (g.right - if g.narrow { 112.0 } else { 284.0 }, g.buttons, 112.0),
+    }
+}
+
+priv fn status_hit(s: State, store: happy.workspace.Store, g: StatusGeometry, e: happy.ui.Event) -> Hit {
+    if !status_enabled(s.draft, store, .Emoji) { return Hit {} }
+    if happy.controls.hit(e, g.x + 40.0, g.cy - 16.0, g.right - g.x - 40.0, 32.0) { return Hit { target: .Item(.Status) } }
+    for part in [StatusControl.Emoji, .Remove, .Clear, .Save] {
+        let (x, y, w) = status_button(g, part)
+        if happy.controls.hit(e, x, y - 14.0, w, 28.0) && status_enabled(s.draft, store, part) { return Hit { target: .Status(part) } }
+    }
+    Hit {}
+}
+
+priv fn status_field(mut s: State, f: Frame, e: happy.ui.Event) needs { happy.Platform } {
+    if s.draft.saving && e.kind != .Blur { return }
+    if status_rect(s, f) is .Some(g) {
+        let _ = happy.controls.field_update(mut s.draft.text, e, g.x + 50.0, g.cy, g.right - g.x - 60.0, 30.0, 13.0, 400, 100)
+    }
+}

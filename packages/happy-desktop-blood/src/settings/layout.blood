@@ -29,10 +29,10 @@ priv fn frame(e: happy.ui.Event, rail: f64, sidebar: f64) -> Frame {
 }
 
 @derive(Copy, Eq)
-priv enum Entry { Preference(Preference), Identity, SwitchServer, SignOut, Destination(Page) }
+priv enum Entry { Preference(Preference), Identity, Status, SwitchServer, SignOut, Destination(Page) }
 
 @derive(Copy, Eq)
-priv enum Group { Appearance, Notifications, Cloud, Profile, Connection, More }
+priv enum Group { Appearance, Notifications, Cloud, Profile, Status, Connection, More }
 
 priv fn group(entry: Entry) -> Group {
     match entry {
@@ -40,6 +40,7 @@ priv fn group(entry: Entry) -> Group {
         .Preference(.JoinTasks) => .Connection,
         .Preference(_) => .Appearance,
         .Identity => .Profile,
+        .Status => .Status,
         .Destination(_) => .More,
         .SwitchServer | .SignOut => .Cloud,
     }
@@ -51,6 +52,7 @@ priv fn group_title(group: Group, store: happy.workspace.Store) -> str {
         .Notifications => "Notifications",
         .Cloud => "Happy Cloud",
         .Profile => "Profile",
+        .Status => "Status",
         .Connection => store.server_name.clone(),
         .More => "Settings",
     }
@@ -60,6 +62,7 @@ priv fn entry_width(entry: Entry) -> f64 {
     match entry {
         .Preference(pref) => width(pref),
         .Identity => 44.0,
+        .Status => 312.0,
         .SwitchServer => 104.0,
         .SignOut => 68.0,
         .Destination(_) => 16.0,
@@ -70,6 +73,7 @@ priv fn entry_description(entry: Entry, native: bool) -> str {
     match entry {
         .Preference(pref) => description(pref),
         .Identity => "",
+        .Status => "An emoji and a few words, shown next to your name",
         .Destination(page) => subtitle(page),
         .SwitchServer => "Pick another of your servers.",
         .SignOut => if native { "Sign out of Happy Cloud on this computer." } else { "Sign out of Happy Cloud in this browser." },
@@ -80,6 +84,7 @@ priv fn entry_label(entry: Entry, store: happy.workspace.Store, native: bool) ->
     match entry {
         .Preference(pref) => preference_label(pref),
         .Destination(page) => title(page),
+        .Status => "Status",
         .Identity => if store.account_name.is_empty() { "Happy account" } else { store.account_name.clone() },
         .SignOut if !native && store.servers.len() > 1 => "Sign out",
         _ => if store.server_name.is_empty() { "Happy Cloud" } else { "@${store.server_name}" },
@@ -90,6 +95,7 @@ priv fn matches(entry: Entry, words: Vec<str>) -> bool {
     if words.is_empty() { return true }
     let text = match entry {
         .Identity => "Account profile name email",
+        .Status => "Account profile status emoji",
         .Destination(page) => "${title(page)} ${keywords(page)}",
         .SwitchServer => "Happy Cloud Account switch server",
         .SignOut => "Happy Cloud Account sign out logout",
@@ -119,6 +125,7 @@ priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filterin
             if !native && store.servers.len() > 1 && matches(.SwitchServer, words) { items.push(.SwitchServer) }
             if matches(.SignOut, words) { items.push(.SignOut) }
             if matches(.Identity, words) { items.push(.Identity) }
+            if store.status.available && matches(.Status, words) { items.push(.Status) }
         } else {
             for pref in preferences() {
                 if preference_page(pref) == category && offered(store, pref) && matches(.Preference(pref), words) {
@@ -145,6 +152,7 @@ priv struct Layout {
     priv w: f64 = -1.0
     priv native: bool = false
     priv device: bool = false
+    priv status: bool = false
     priv switcher: bool = false
     priv devices: bool = false
 }
@@ -170,7 +178,7 @@ priv fn lines(text: str, room: f64) -> Vec<str> needs { happy.Platform } {
 }
 
 priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: bool) -> Layout needs { happy.Platform } {
-    let result = Layout { w: w, native: native, devices: store.devices.available, device: store.settings.theme_device_available, switcher: store.servers.len() > 1 }
+    let result = Layout { w: w, native: native, status: store.status.available, devices: store.devices.available, device: store.settings.theme_device_available, switcher: store.servers.len() > 1 }
     let room = std.num.max(1.0, w - 32.0)
     let y: f64 = 8.0
     let previous: Option<Group> = .None
@@ -186,12 +194,13 @@ priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: 
         let intro = entry_description(entry, native)
         let detail = lines(intro, if stacked { room } else { max_text })
         let text_h: f64 = if entry == .Identity { 44.0 } else if detail.is_empty() { 20.0 } else { 24.0 + 16.0 * detail.len().to_f64() }
-        let control_h: f64 = if entry is .Preference(pref) && !segmented(pref) { 16.0 } else { 28.0 }
+        let control_h: f64 = if entry is .Preference(pref) && !segmented(pref) { 16.0 } else if entry == .Status { 32.0 } else { 28.0 }
         let content_h = if stacked { text_h + 12.0 + control_h } else { std.num.max(text_h, control_h) }
         let cy = if stacked { y + 12.0 + content_h - control_h / 2.0 } else { y + 12.0 + content_h / 2.0 }
         let h = content_h + 25.0
         result.rows.push(Row { entry: entry, top: y, height: h, cy: cy, lines: detail, stacked: stacked })
         y += h
+        if entry == .Status { y += status_action_height(room) }
     }
     result.height = y + 48.0
     result

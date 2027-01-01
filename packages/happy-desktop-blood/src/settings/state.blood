@@ -4,7 +4,7 @@ namespace happy.settings
 pub enum Action { None, Close, SignOut, SwitchServer(str) }
 
 @derive(Copy, Eq)
-priv enum Target { None, Back, Search, Clear, Category(Page), Item(Entry), Server(u64), Scrollbar }
+priv enum Target { None, Back, Search, Clear, Category(Page), Item(Entry), Server(u64), Scrollbar, Status(StatusControl) }
 
 @derive(Copy, Eq)
 priv struct Hit {
@@ -17,6 +17,7 @@ pub struct State {
     priv directory: Directory = Directory {}
     priv watching_devices: bool = false
     priv filtering: bool = false
+    priv draft: StatusDraft = StatusDraft {}
     priv query: happy.controls.Field = happy.controls.field("")
     priv focus: Target = .Category(.General)
     priv keyboard: bool = false
@@ -59,7 +60,7 @@ priv fn search(mut s: State) {
 }
 
 priv fn stale(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> bool {
-    s.form.w != f.w || s.form.native != native || s.form.devices != store.devices.available ||
+    s.form.status != store.status.available || s.form.w != f.w || s.form.native != native || s.form.devices != store.devices.available ||
         s.form.device != store.settings.theme_device_available || s.form.switcher != (store.servers.len() > 1)
 }
 
@@ -93,6 +94,7 @@ priv fn prepare(mut s: State, mut store: happy.workspace.Store, f: Frame, native
         if !s.form.switcher { s.menu = false }
     }
     if directory_page(s) { prepare_directory(mut s, store, f) }
+    if s.draft.loaded || s.page == .Account || s.filtering { reconcile_status(mut s, store) }
 }
 
 priv fn step(index: u64, size: u64, backwards: bool) -> u64 {
@@ -113,7 +115,13 @@ priv fn focus_step(mut s: State, store: happy.workspace.Store, backwards: bool, 
     for row in s.form.rows {
         if row.entry == .Identity { continue }
         if row.entry is .Preference(pref) && !available(store, pref) { continue }
-        order.push(.Item(row.entry))
+        if row.entry == .Status {
+            order.push(.Status(.Emoji))
+            order.push(.Item(.Status))
+            for part in [StatusControl.Remove, .Clear, .Save] {
+                if status_enabled(s.draft, store, part) { order.push(.Status(part)) }
+            }
+        } else { order.push(.Item(row.entry)) }
     }
     let index: u64 = 0
     for i in 0..order.len() { if order[i] == s.focus { index = i } }
@@ -123,10 +131,12 @@ priv fn focus_step(mut s: State, store: happy.workspace.Store, backwards: bool, 
 }
 
 priv fn reveal_focus(mut s: State, h: f64) {
-    if s.focus is .Item(entry) {
+    let target = if s.focus is .Status(_) { Target.Item(.Status) } else { s.focus }
+    if target is .Item(entry) {
         for row in s.form.rows {
             if row.entry == entry {
-                let offset = happy.controls.reveal(s.scroll, row.top - 4.0, row.top + row.height + 4.0, h)
+                let actions = if entry == .Status { status_action_height(s.form.w - 32.0) } else { 0.0 }
+                let offset = happy.controls.reveal(s.scroll, row.top - 4.0, row.top + row.height + actions + 4.0, h)
                 s.scroll = happy.controls.scroll(offset, 0.0, s.form.height, h)
                 return
             }
@@ -158,6 +168,7 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit) -> Ac
             s.keyboard = keyboard
         },
         .Item(.SignOut) => return .SignOut,
+        .Status(part) => status_action(mut s, mut store, part),
         .Item(.SwitchServer) => {
             if s.form.native || store.servers.len() < 2 { return .None }
             begin_server_menu(mut s, store)
@@ -184,6 +195,10 @@ priv fn key(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, f
     let k = e.text.clone()
     s.keyboard = true
     if k == "Escape" {
+        if status_focus(s.focus) && status_dirty(s.draft, store.status) {
+            s.draft = read_status(store)
+            return .None
+        }
         if s.filtering && !s.query.value.is_empty() {
             s.query = happy.controls.field("")
             search(mut s)
@@ -199,6 +214,11 @@ priv fn key(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, f
     }
     if k == "Tab" {
         focus_step(mut s, store, e.shift, f.h)
+        return .None
+    }
+    if s.focus == .Item(.Status) {
+        if k == "Enter" { status_action(mut s, mut store, .Save) }
+        else { status_field(mut s, f, e) }
         return .None
     }
     if s.focus == .Search && s.filtering {
