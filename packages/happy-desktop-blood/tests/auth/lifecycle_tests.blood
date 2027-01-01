@@ -135,6 +135,10 @@ test "Peer changes are limited to the hosted session signal and persisted resume
     assert signal_event(s, happy.ui.Event { kind: .Resume })
     assert !signal_event(s, happy.ui.Event { kind: .Focus })
     assert !signal_event(s, happy.ui.Event { kind: .Storage, text: "layout" })
+    s.operation = .WebLogout
+    assert !signal_event(s, signal)
+    assert !signal_event(s, happy.ui.Event { kind: .Resume })
+    s.operation = .Idle
     s.native = true
     assert !signal_event(s, signal)
     s.native = false
@@ -152,4 +156,22 @@ test "A verified peer change preserves the same profile but drops a different ac
     confirm_profile(mut s, Account { id: "second" })
     assert s.phase == .Boot && s.epoch > 3 && s.active.account_id.is_empty()
     assert s.profile.id == "second" && connection(s).is_none()
+}
+
+test "A failed web identity check stops retrying and forgets the prior account" {
+    let s = State { phase: .Ready, epoch: 3, origin: "https://studio.happybases.com", checking_account: true }
+    s.active = happy.session.Connection { account_id: "first", server_id: "studio", epoch: 3, paused: true }
+    s.profile.id = "first"
+    s.saved.account_id = "first"
+    s.target = "studio"
+    assert retry_delay(s, .WebSession) == 1000
+    s.attempts = 1
+    assert retry_delay(s, .WebSession) == 4000
+    s.attempts = 2
+    assert retry_delay(s, .WebSession) == 0
+    fail_closed(mut s)
+    assert s.phase == .Failed && !checking(s) && s.epoch > 3
+    assert s.active.account_id.is_empty() && s.profile.id.is_empty() && s.saved.account_id.is_empty()
+    assert s.target.is_empty() && !can_sign_out(s) && connection(s).is_none()
+    assert next_deadline(s) == 0 && s.operation == .Idle
 }

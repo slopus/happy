@@ -6,9 +6,13 @@ priv const RETRY_MESSAGE: str = "Happy Cloud couldn’t be reached. Try again."
 priv const BAD_RESPONSE: str = "Happy Cloud couldn’t verify this sign-in."
 priv const STORAGE_FAILURE: str = "Your saved sign-in couldn’t be updated. Please try again."
 
-priv fn show_error(mut s: State, message: str) needs { happy.Platform } {
-    advance(mut s)
+priv fn fail_closed(mut s: State) {
+    if checking(s) { forget(mut s) } else { advance(mut s) }
     s.phase = .Failed
+}
+
+priv fn show_error(mut s: State, message: str) needs { happy.Platform } {
+    fail_closed(mut s)
     s.error = message.clone()
     happy.ui.invalidate()
 }

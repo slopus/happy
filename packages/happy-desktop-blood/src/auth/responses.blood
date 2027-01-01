@@ -75,6 +75,8 @@ priv fn web_received(mut s: State, text: str) needs { happy.Platform } {
     if !session.signedIn { signed_out(mut s); return }
     let .Some(profile) = session.account else { show_error(mut s, BAD_RESPONSE); return }
     if profile.id.is_empty() { show_error(mut s, BAD_RESPONSE); return }
+    let expires = session.expiresAt ?? 0
+    if expires > 9999999999 { show_error(mut s, BAD_RESPONSE); return }
     let peer = checking(s)
     confirm_profile(mut s, profile)
     if login && !peer { notify_peers() }
@@ -83,8 +85,6 @@ priv fn web_received(mut s: State, text: str) needs { happy.Platform } {
     let .Some(name) = workspace_host(s.origin) else { show_error(mut s, BAD_RESPONSE); return }
     s.target = s.origin.clone()
     s.roster = [Membership { id: s.target.clone(), name: name }]
-    let expires = session.expiresAt ?? 0
-    if expires > 9999999999 { show_error(mut s, BAD_RESPONSE); return }
     ready(mut s, expires * 1000)
 }
 
