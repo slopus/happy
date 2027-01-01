@@ -11,8 +11,10 @@ case ${1:-all} in
 esac
 mkdir -p "$TMPDIR/source" "$TMPDIR/profile"
 cp -R src/{auth,io,session,ui,platform.blood} "$TMPDIR/source/"
+cp src/shell/motion.blood "$TMPDIR/source/"
 cp "$here/driver.blood" "$TMPDIR/source/"
 compile_both "$TMPDIR/source" "$TMPDIR/out"
+if [[ ${1:-all} == compile || ${1:-all} == web || ${1:-all} == all ]]; then node "$here/preflight.mjs"; fi
 flags=(-std=gnu11 -Wall -Werror -O2 -fobjc-arc -mmacosx-version-min=15.0 -DHB_QA=1 -Iplatform -I"$TMPDIR/out")
 libs=(-framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO -lsqlite3)
 if [[ ${1:-all} == offline || ${1:-all} == all ]]; then
