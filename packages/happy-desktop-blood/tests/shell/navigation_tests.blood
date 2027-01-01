@@ -77,3 +77,30 @@ test "multiple server spaces expose only the active rows and no footer switch co
         assert target_at(s, store, pointer(x.to_f64(), 780.0)).control == .None
     }
 }
+
+test "split halves refresh the one painted parent and its open document" {
+    let store = long_store(80)
+    store.rows[1].kind = .Split
+    for i in 2..4 {
+        store.rows[i].parent_kind = .Split
+        store.rows[i].parent_id = "task-1"
+        store.rows[i].depth = 1
+    }
+    let s = new()
+    reindex(mut s.side, store)
+    assert s.side.slots.len() == 81 && !s.side.slots[4].children
+    assert !s.side.positions.contains(2) && !s.side.positions.contains(3)
+    let tab = row_tab(store.rows[1])
+    assert current_title(tab, s.side, store) == "Task 2, Task 3"
+    store.rows[3].title = "New title"
+    store.revision = 2
+    store.changed_rows_revision = 2
+    store.changed_rows = [3]
+    let e = pointer(0.0, 0.0)
+    assert store_visible(s, store, e, 1)
+    assert current_title(tab, s.side, store) == "Task 2, New title"
+    s.side.offset = 1800.0
+    assert !store_visible(s, store, e, 1)
+    open_tab(mut s.tabs, move tab, 50)
+    assert store_visible(s, store, e, 1)
+}

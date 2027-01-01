@@ -86,8 +86,9 @@ priv fn refresh_index(mut s: State, store: happy.workspace.Store) needs { happy.
 priv fn tab_changed(tabs: Tabs, store: happy.workspace.Store) -> bool {
     for i in store.changed_rows {
         if i >= store.rows.len() { return true }
+        let row = store.rows[i]
         for tab in tabs.items {
-            if same(tab, store.rows[i].id, store.rows[i].kind) { return true }
+            if same(tab, row.id, row.kind) || (row.parent_kind == .Split && same(tab, row.parent_id, .Split)) { return true }
         }
     }
     false
@@ -105,6 +106,13 @@ pub fn store_visible(s: State, store: happy.workspace.Store, e: happy.ui.Event, 
     if !s.hidden {
         for index in store.changed_rows {
             if row_visible(s.side, index, viewport(e)) { return true }
+            if index >= store.rows.len() { return true }
+            let row = store.rows[index]
+            if row.parent_kind == .Split && row.space_id == s.side.space {
+                if s.side.identities.lookup(entity_key(.Split, row.parent_id)) is .Some(parent) {
+                    if row_visible(s.side, parent, viewport(e)) { return true }
+                }
+            }
         }
     }
     tab_changed(s.tabs, store)

@@ -29,7 +29,7 @@ priv fn selected(tabs: Tabs, id: str, kind: happy.workspace.Kind) -> bool {
 
 priv fn current_title(tab: Tab, side: Sidebar, store: happy.workspace.Store) -> str {
     if side.identities.lookup(entity_key(tab.kind, tab.id)) is .Some(i) {
-        if i < store.rows.len() && store.rows[i].kind == tab.kind { return store.rows[i].title.clone() }
+        if i < store.rows.len() && store.rows[i].kind == tab.kind { return happy.workspace.sidebar_split_title(store.rows, i) }
     }
     tab.title.clone()
 }
@@ -122,7 +122,10 @@ priv fn position_tabs(mut tabs: Tabs, width: f64) {
 priv fn layout_tabs(mut tabs: Tabs, side: Sidebar, store: happy.workspace.Store, width: f64) needs { happy.Platform } {
     for item in mut tabs.items {
         if side.identities.lookup(entity_key(item.kind, item.id)) is .Some(i) {
-            if store.rows[i].kind == item.kind && store.rows[i].title != item.title {
+            if item.kind == .Split {
+                let title = happy.workspace.sidebar_split_title(store.rows, i)
+                if item.title != title { item.title = title; item.natural = 0.0 }
+            } else if store.rows[i].kind == item.kind && store.rows[i].title != item.title {
                 item.title = store.rows[i].title.clone()
                 item.natural = 0.0
             }
