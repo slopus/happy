@@ -7,6 +7,10 @@ enum { localMaxKeys = 4096, localMaxBytes = 32 * MiB, localMaxWire = 40 * MiB };
 static dispatch_queue_t localQueue;
 static sqlite3 *localDB;
 
+static void localStart(void) {
+    if (!localQueue) localQueue = dispatch_queue_create("engineering.happy.desktop.blood.local", DISPATCH_QUEUE_SERIAL);
+}
+
 static BOOL localOpen(void) {
     if (localDB) return YES;
     int dir = privateDirectory();
@@ -29,6 +33,8 @@ static BOOL localOpen(void) {
             "CREATE TABLE IF NOT EXISTS records(a TEXT,s TEXT,k TEXT,v BLOB NOT NULL,PRIMARY KEY(a,s,k)) WITHOUT ROWID;"
             "CREATE TABLE IF NOT EXISTS checkpoints(a TEXT,s TEXT,g INTEGER NOT NULL,bytes INTEGER NOT NULL,n INTEGER NOT NULL,PRIMARY KEY(a,s)) WITHOUT ROWID;"
             "CREATE TABLE IF NOT EXISTS revisions(id INTEGER PRIMARY KEY CHECK(id=1),g INTEGER NOT NULL);"
+            "CREATE TABLE IF NOT EXISTS revoked(a TEXT,s TEXT,g INTEGER NOT NULL,PRIMARY KEY(a,s)) WITHOUT ROWID;"
+            "CREATE TABLE IF NOT EXISTS pictures(id INTEGER PRIMARY KEY,a TEXT,s TEXT,url TEXT,revision TEXT,v BLOB NOT NULL,UNIQUE(a,s,url,revision));"
             "INSERT OR IGNORE INTO revisions VALUES(1,0);";
         if (sqlite3_exec(db, schema, NULL, NULL, NULL) == SQLITE_OK) { localDB = db; return YES; }
     }
@@ -188,6 +194,8 @@ static uint32_t localApply(HBOperation *op, uint32_t action, NSString *account, 
 #endif
         if (!localExec(all ? "DELETE FROM records WHERE a=?" : "DELETE FROM records WHERE a=? AND s=?", where)) return 0;
         counts->writes = sqlite3_changes(localDB);
+        if (!localExec(all ? "DELETE FROM pictures WHERE a=?" : "DELETE FROM pictures WHERE a=? AND s=?", where)) return 0;
+        if (all && !localExec("DELETE FROM revoked WHERE a=?", where)) return 0;
         if (!localExec(all ? "DELETE FROM checkpoints WHERE a=?" : "DELETE FROM checkpoints WHERE a=? AND s=?", where)) return 0;
     } else {
         sqlite3_stmt *info = localStatement("SELECT bytes,n FROM checkpoints WHERE a=? AND s=?", identity);
@@ -227,6 +235,7 @@ static uint32_t localApply(HBOperation *op, uint32_t action, NSString *account, 
     int64_t next = localNumber("SELECT g FROM revisions WHERE id=1", @[]);
     if (next <= generation || !localExec("INSERT OR REPLACE INTO checkpoints(a,s,g,bytes,n) VALUES(?,?,?,?,?)",
         @[account, scope, @(next), @(total), @(count)])) return 0;
+    if (action >= 5 && !localExec("INSERT OR REPLACE INTO revoked(a,s,g) VALUES(?,?,?)", @[account, scope, @(next)])) return 0;
     if (action == 4) *result = utf8(@(next).stringValue);
     return 1;
 }
@@ -267,7 +276,8 @@ uint32_t hb_local(uint32_t action, const uint8_t *ap, size_t an, const uint8_t *
     HBOperation *op = begin(18);
     if (!op) return 0;
     if (action == 4) { op.localAccount = account; op.localScope = scope; }
-    if (!localQueue) localQueue = dispatch_queue_create("engineering.happy.desktop.blood.local", DISPATCH_QUEUE_SERIAL);
+    localStart();
+    if (action >= 5) avatarRevoke(account, scope);
     NSData *value = [NSData dataWithBytes:vp length:vn];
     requests++;
     bytesQueued += vn;
@@ -278,7 +288,7 @@ uint32_t hb_local(uint32_t action, const uint8_t *ap, size_t an, const uint8_t *
         HBLocalCounts delta = {0};
         // Only this queue touches committedRevision. A chained edit still goes
         // through compare-and-swap inside its own transaction.
-        NSString *compare = predecessor ? predecessor.committedRevision : key;
+        NSString *compare = predecessor ? (predecessor.localCanceled ? nil : predecessor.committedRevision) : key;
         uint32_t status = compare ? localRun(op, action, account, scope, compare, value, &result, &delta) : 0;
         if (action == 4 && status == 1) op.committedRevision = string(result.bytes, result.length, 32);
 #if HB_QA
@@ -303,4 +313,48 @@ uint32_t hb_local(uint32_t action, const uint8_t *ap, size_t an, const uint8_t *
         });
     }});
     return op.number;
+}
+
+// The deletion epoch changes only on access loss. Ordinary checkpoint edits do
+// not make a pending image fetch stale. The serial worker owns all SQLite calls.
+static int64_t localImageEpoch(NSArray *identity) {
+    return localNumber("SELECT coalesce(max(g),0) FROM revoked WHERE a=? AND s IN (?, '')", identity);
+}
+
+static NSData *localImageRead(NSArray *name, int64_t *epoch) {
+    *epoch = -1;
+    if (!localOpen() || !localExec("BEGIN", @[])) return nil;
+    int64_t generation = localImageEpoch(@[name[0], name[1]]);
+    sqlite3_stmt *stmt = localStatement("SELECT v FROM pictures WHERE a=? AND s=? AND url=? AND revision=?", name);
+    NSData *value = nil;
+    if (stmt && sqlite3_step(stmt) == SQLITE_ROW) {
+        int n = sqlite3_column_bytes(stmt, 0);
+        if (n > 0 && n <= MiB) value = [NSData dataWithBytes:sqlite3_column_blob(stmt, 0) length:(NSUInteger)n];
+    }
+    sqlite3_finalize(stmt);
+    if (generation < 0 || !localExec("COMMIT", @[])) { localExec("ROLLBACK", @[]); return nil; }
+    *epoch = generation;
+    return value;
+}
+
+static BOOL localImageStore(NSArray *name, int64_t epoch, NSData *data) {
+    if (epoch < 0 || !data.length || data.length > MiB || !localOpen() || !localExec("BEGIN IMMEDIATE", @[])) return NO;
+    NSArray *scope = @[name[0], name[1]];
+    BOOL ok = localImageEpoch(scope) == epoch && localExec("INSERT OR REPLACE INTO pictures(a,s,url,revision,v) VALUES(?,?,?,?,?)",
+        [name arrayByAddingObject:data]);
+    // Evict by insertion order, without turning a cache hit into a write.
+    if (ok) {
+        int64_t total = localNumber("SELECT coalesce(sum(length(v)),0) FROM pictures", @[]);
+        int64_t count = localNumber("SELECT count(*) FROM pictures", @[]);
+        ok = total >= 0 && count >= 0;
+        while (ok && (total > 128 * MiB || count > 4096)) {
+            int64_t n = localNumber("SELECT length(v) FROM pictures ORDER BY id LIMIT 1", @[]);
+            ok = n > 0 && localExec("DELETE FROM pictures WHERE id=(SELECT min(id) FROM pictures)", @[]);
+            total -= n;
+            count--;
+        }
+    }
+    if (ok && localExec("COMMIT", @[])) return YES;
+    localExec("ROLLBACK", @[]);
+    return NO;
 }

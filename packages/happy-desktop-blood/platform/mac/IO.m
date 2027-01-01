@@ -355,6 +355,7 @@ uint32_t hb_open(const uint8_t *p, size_t n) {
 @property (nonatomic, strong) NSURLSessionDataTask *task;
 @property (nonatomic, copy) NSString *callback;
 @property (nonatomic, copy) NSString *localAccount, *localScope, *committedRevision;
+@property (atomic) BOOL localCanceled;
 @property (nonatomic, strong) NSTimer *timeout;
 @property (nonatomic, strong) NSMutableData *data;
 @property NSUInteger offset, start, line;
@@ -386,6 +387,7 @@ static void finish(HBOperation *op, uint32_t status, NSData *data) {
 void hb_cancel(uint32_t number) {
     HBOperation *op = pending[@(number)];
     [pending removeObjectForKey:@(number)];
+    op.localCanceled = YES;
     [op.timeout invalidate];
     [op.task cancel];
 #if !HB_QA
@@ -633,6 +635,8 @@ static NSURL *fixture(NSURL *url) {
 }
 #endif
 
+static void avatarRevoke(NSString *account, NSString *scope);
+#include "Local.h"
 #include "Avatar.h"
 
 uint32_t hb_request(uint32_t mode, const uint8_t *mp, size_t mn, const uint8_t *up, size_t un,
@@ -700,5 +704,3 @@ uint32_t hb_authorize(const uint8_t *p, size_t n, const uint8_t *cp, size_t cn) 
     return op.number;
 #endif
 }
-
-#include "Local.h"
