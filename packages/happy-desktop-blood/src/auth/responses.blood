@@ -90,6 +90,7 @@ priv fn loaded(mut s: State, text: str) needs { happy.Platform } {
         s.stored_grant = s.current_grant
     }
     let local = s.saved.local.clone()
+    if restore_chooser(mut s, local) { happy.ui.invalidate(); return }
     if !open_local(mut s, local) { read_directory(mut s) }
 }
 

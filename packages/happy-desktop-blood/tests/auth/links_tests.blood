@@ -218,3 +218,28 @@ test "Only a verified and active Mac account may check the directory on menu ope
     s.native = false
     assert !can_check_directory(s)
 }
+
+test "An account without a selected server restores just the saved directory, never a workspace" {
+    let s = link_state()
+    discard_server(mut s)
+    s.target = ""
+    let profile = profile_for_save(s)
+    assert profile.version == 1 && profile.target.is_empty() && profile.opened.is_empty()
+    let loaded = State { native: true, saved: s.saved.clone() }
+    assert !install_profile(mut loaded, profile)
+    assert restore_chooser(mut loaded, profile)
+    assert choosing_server(loaded) && loaded.chooser.local_only
+    assert connection(loaded).is_none() && loaded.opened.is_empty() && loaded.roster.len() == 3
+    let wrong = State { native: true, saved: s.saved.clone() }
+    wrong.saved.account_id = "other"
+    assert !restore_chooser(mut wrong, profile)
+    wrong.saved.account_id = "owner"
+    wrong.saved.server_name = "orbit"
+    assert !restore_chooser(mut wrong, profile)
+    wrong.saved.server_name = ""
+    wrong.native = false
+    assert !restore_chooser(mut wrong, profile)
+    wrong.native = true
+    profile.opened = ["one"]
+    assert !restore_chooser(mut wrong, profile)
+}

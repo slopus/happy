@@ -17,8 +17,30 @@ priv struct LocalProfile {
 // Revocation can leave a candidate selected internally until its first grant.
 // Keep that candidate out of the descriptor used by the next cold launch.
 priv fn profile_for_save(s: State) -> LocalProfile {
+    if unselected_account(s) && s.roster.len() > 1 && s.profile.id == s.saved.account_id {
+        return LocalProfile { version: 1, account: s.profile.clone(), servers: s.roster.clone() }
+    }
     if s.native && s.saved.server_id != s.target && !s.opened.contains(s.target) { return LocalProfile {} }
     snapshot_profile(s)
+}
+
+priv fn unselected_account(s: State) -> bool {
+    s.native && !s.saved.account_id.is_empty() && s.target.is_empty() && s.opened.is_empty() &&
+    s.saved.server_id.is_empty() && s.saved.server_name.is_empty() && s.saved.server_expires == 0 &&
+    s.saved.server.access_token.is_empty() && s.saved.server.refresh_token.is_empty()
+}
+
+// Only the native secure record can represent a verified account before a
+// server has been selected. This cannot unlock any workspace or edit queue.
+priv fn restore_chooser(mut s: State, profile: LocalProfile) -> bool {
+    if !unselected_account(s) || profile.version != 1 || profile.servers.len() < 2 { return false }
+    if !profile.origin.is_empty() || !profile.signal.is_empty() || !profile.target.is_empty() || !profile.opened.is_empty() { return false }
+    if profile.account.id != s.saved.account_id || eligible(profile.servers).len() != profile.servers.len() { return false }
+    s.profile = profile.account.clone()
+    s.roster = profile.servers.clone()
+    s.chooser = Chooser { active: true, local_only: true }
+    s.phase = .Boot
+    true
 }
 
 priv fn snapshot_profile(s: State) -> LocalProfile {
