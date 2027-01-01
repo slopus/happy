@@ -97,6 +97,7 @@ priv fn disk_install(mut s: Store, mut r: DiskRead, c: happy.session.Connection,
     if h.cards { optional_request(mut fresh.engine.cards, h.cursor, 1) }
     if h.config { optional_request(mut fresh.engine.config, h.cursor, 1) }
     if h.sidebar || h.target > fresh.sidebar_revision { optional_request(mut fresh.engine.sidebar, h.cursor, 1) }
+    fresh.engine.principal_epoch = s.engine.principal_epoch
     fresh.engine.credential = s.engine.credential
     fresh.engine.paused = s.engine.paused
     fresh.restored = true

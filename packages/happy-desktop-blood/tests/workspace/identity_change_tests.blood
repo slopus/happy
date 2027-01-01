@@ -1,0 +1,24 @@
+namespace happy.workspace
+
+test "switching servers keeps a final flush only for the same login" {
+    let s = Store { account_id: "account", user_id: "member1", server_id: "one", epoch: 1 }
+    s.engine.principal_epoch = 12
+    s.engine.base_url = "https://one.example.test"
+    let c = happy.session.Connection { account_id: "account", server_id: "one", user_id: "member1", epoch: 1,
+        principal_epoch: 12, base_url: "https://one.example.test" }
+    assert same_session(s, c) && !replacing_principal(s, c)
+    c.credential_revision += 1
+    assert same_session(s, c) && !replacing_principal(s, c)
+    c.principal_epoch = 13
+    assert !same_session(s, c) && replacing_principal(s, c)
+    c.principal_epoch = 12
+    c.user_id = "member2"
+    assert replacing_principal(s, c)
+    c.base_url = "https://two.example.test"
+    c.server_id = "two"
+    c.epoch = 3
+    assert !replacing_principal(s, c) && !same_session(s, c)
+    c.account_id = "another"
+    assert replacing_principal(s, c)
+    assert replacing_principal(s, happy.session.Connection {})
+}
