@@ -45,3 +45,23 @@ test "Verified offline scopes can edit server and local choices" {
     assert available(store, .JoinTasks)
     assert preference_page(.JoinTasks) == .Sharing
 }
+
+
+test "Shimmer follows the single stored setting in both directions without a startup write" {
+    let store = happy.workspace.new()
+    store.restored = true
+    store.account_id = "fixture"
+    store.server_id = "studio"
+    assert value(store, .TitleShimmer) == 1
+    assert !can_select(store, .TitleShimmer, 1)
+    store.settings.title_shimmer = false
+    assert value(store, .TitleShimmer) == 0
+    assert can_select(store, .TitleShimmer, 1)
+    assert !can_select(store, .TitleShimmer, 0)
+    store.phase = .Reconnecting
+    assert entries(store, .General, true, true, "running titles")[0] == .Preference(.TitleShimmer)
+    assert value(store, .TitleShimmer) == 0
+    store.settings.title_shimmer = true
+    assert value(store, .TitleShimmer) == 1
+    assert can_select(store, .TitleShimmer, 0)
+}
