@@ -52,6 +52,12 @@ describe('loadBasePrompt', () => {
         expect(text).toMatch(/high-level product flow/);
         expect(text).toMatch(/without internal prompt, state, file, tool, or transition mechanics/);
     });
+
+    it('describes the work mode without TDD when development guidance is off', async () => {
+        const text = await loadBasePrompt({ developmentGuidance: false });
+        expect(text).toMatch(/\*\*work\*\* — implement the product/);
+        expect(text).not.toMatch(/TDD|Kent-Beck/);
+    });
 });
 
 describe('composeStepGuide', () => {
@@ -85,6 +91,21 @@ describe('composeStepGuide', () => {
         expect(guide).toMatch(/Step: free/);
         expect(guide).toMatch(/full-stack/i);
         expect(guide).toMatch(/TDD/);
+    });
+
+    // Saycode specs/development-guidance-opt-out R2 — the stage stays, the way to develop is the user's own.
+    it.each(['work', 'free'] as const)('keeps the %s stage but not how to develop when development guidance is off', async (step) => {
+        const guide = await composeStepGuide(step, { developmentGuidance: false });
+
+        expect(guide).toContain(`## Step: ${step}`);
+        expect(guide).toContain('.ax/state.json');
+        expect(guide).toContain('**Suggesting transition**');
+        expect(guide).not.toMatch(/TDD|Kent Beck|Tidy First|[Ss]urgical|test-driven|Refactor|speculative code/);
+        expect(guide).not.toMatch(/\n{3,}/);
+    });
+
+    it.each(['plan', 'design'] as const)('leaves the %s stage as it is when development guidance is off', async (step) => {
+        expect(await composeStepGuide(step, { developmentGuidance: false })).toBe(await composeStepGuide(step));
     });
 
 });

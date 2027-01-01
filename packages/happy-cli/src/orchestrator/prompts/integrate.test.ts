@@ -205,6 +205,21 @@ describe('applyAxOrchestration', () => {
         expect(result!.appendSystemPrompt).toMatch(/Step: plan/);
     });
 
+    it('drops the development guidance from the stage guide only when this user turned it off', async () => {
+        await bootstrapWorkspace(workspace, 'free');
+        const apply = (saycodePromptBlocks?: { developmentGuidance: boolean }, currentAppendSystemPrompt?: string) => applyAxOrchestration({
+            workspaceRoot: workspace, userText: 'hi', saycodeSystemPromptEnabled: false, saycodePromptBlocks, currentAppendSystemPrompt,
+        });
+
+        const before = await apply();
+        expect(before!.appendSystemPrompt).toMatch(/TDD/);
+
+        const off = await apply({ developmentGuidance: false }, before!.appendSystemPrompt);
+        expect(off!.appendSystemPrompt).toMatch(/Step: free/);
+        expect(off!.appendSystemPrompt).toMatch(/<ax-dynamic-context>/);
+        expect(off!.appendSystemPrompt).not.toMatch(/TDD/);
+    });
+
     it('is idempotent — re-applying does not duplicate the base prompt', async () => {
         await bootstrapWorkspace(workspace, 'plan');
         const first = await applyAxOrchestration({

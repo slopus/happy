@@ -20,6 +20,22 @@ export function mergeAplusMcpServers(
     }
 }
 
+const SAYCODE_INSTRUCTIONS_HEADER = 'X-Aplus-Saycode-Instructions'
+
+/**
+ * Saycode specs/development-guidance-opt-out R3 — the common server writes the pre-work routing and the skill catalog itself,
+ * so a conversation with development guidance off has to ask it to leave those out. A Studio from before the value ignores it.
+ */
+export function withDevelopmentGuidance<T extends McpServersMap>(servers: T, enabled: boolean): T {
+    const common = servers['aplus-common'] as { headers?: Record<string, string> } | undefined
+    if (!common || (enabled && !common.headers?.[SAYCODE_INSTRUCTIONS_HEADER])) return servers
+    const { [SAYCODE_INSTRUCTIONS_HEADER]: _previous, ...headers } = common.headers ?? {}
+    return {
+        ...servers,
+        'aplus-common': { ...common, headers: enabled ? headers : { ...headers, [SAYCODE_INSTRUCTIONS_HEADER]: 'no-development' } },
+    }
+}
+
 export function bridgeAplusMcpServers(
     aplusMcpServers: AplusMcpServersMap,
     opts: {

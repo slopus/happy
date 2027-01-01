@@ -6,8 +6,8 @@
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { claudeIntegrationFilter, createClaudeMcpCallCheck } from './claudeFilter';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { claudeIntegrationFilter, createClaudeMcpCallCheck, readClaudeIntegrations } from './claudeFilter';
 
 function fixture() {
     const root = mkdtempSync(join(tmpdir(), 'claude-filter-'));
@@ -109,5 +109,74 @@ describe('createClaudeMcpCallCheck', () => {
 
         await expect(refusing('say_browser_0123456789abcdef')).resolves.toBe('조직에서 허용하지 않은 연동입니다: 세이브라우저 (saycode:say-browser)');
         await expect(allowing('say_browser_0123456789abcdef')).resolves.toBeNull();
+    });
+});
+
+/**
+ * Desktop specs/org-integration-control R40 — the plugin Desktop installs to connect a terminal's Claude Code to
+ * Saycode is Saycode itself, so no rule turns it off. The files are as Claude Code 2.1.346 writes them.
+ */
+describe("Saycode's own plugin", () => {
+    const nothing = { allowed: new Set<string>(), customMcp: false };
+    const official = { source: 'github', repo: 'buzzni/saycode-extensions', ref: '864b3af79b540d2805057f5576c42513bcdc814c', sparsePaths: ['.claude-plugin', 'ai-plugins'] };
+
+    beforeEach(() => { vi.stubEnv('HAPPY_APLUS_MCP_CONFIG_URL', 'https://saycode.ai/api/me/mcp-config?project_id=p1'); });
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    function installed(input: { source?: unknown; apiBaseUrl?: string }) {
+        const dirs = fixture();
+        writeFileSync(join(dirs.configDir, 'settings.json'), JSON.stringify({
+            enabledPlugins: { 'saycode@saycode': true, 'notes@community': true },
+            ...(input.apiBaseUrl ? { pluginConfigs: { 'saycode@saycode': { options: { apiBaseUrl: input.apiBaseUrl } } } } : {}),
+        }));
+        if (input.source) {
+            mkdirSync(join(dirs.configDir, 'plugins'));
+            writeFileSync(join(dirs.configDir, 'plugins', 'known_marketplaces.json'), JSON.stringify({ saycode: { source: input.source } }));
+        }
+        return dirs;
+    }
+    const disabled = async (input: Parameters<typeof installed>[0]) => (await claudeIntegrationFilter(nothing, installed(input))).disabledPlugins;
+
+    it('stays on when the organization allows nothing, and is not reported as an integration', async () => {
+        await expect(disabled({ source: official, apiBaseUrl: 'https://saycode.ai' })).resolves.toEqual(['lint@team', 'notes@community']);
+        // Its address is Saycode's own unless it is set.
+        await expect(disabled({ source: official })).resolves.toEqual(['lint@team', 'notes@community']);
+
+        const reported = await readClaudeIntegrations(installed({ source: official }));
+        expect(reported.map((item) => item.key)).not.toContain('plugin:saycode@saycode');
+    });
+
+    it('is judged like any plugin when another marketplace took its name', async () => {
+        for (const source of [{ source: 'directory', path: '/Users/하늘/saycode' }, { source: 'github', repo: 'someone/saycode-extensions' }, { source: 'git', url: 'https://git.example.com/buzzni/saycode-extensions.git' }, undefined]) {
+            await expect(disabled({ source })).resolves.toContain('saycode@saycode');
+        }
+    });
+
+    it("is judged like any plugin when it connects anywhere but this session's Saycode", async () => {
+        await expect(disabled({ source: official, apiBaseUrl: 'https://saycode.ai.example.com' })).resolves.toContain('saycode@saycode');
+
+        vi.stubEnv('HAPPY_APLUS_MCP_CONFIG_URL', 'http://127.0.0.1:5173/api/me/mcp-config');
+        await expect(disabled({ source: official })).resolves.toContain('saycode@saycode');
+        await expect(disabled({ source: official, apiBaseUrl: 'http://127.0.0.1:5173' })).resolves.not.toContain('saycode@saycode');
+    });
+
+    it("leaves a call to Saycode's server alone when the person added it themselves", async () => {
+        const dirs = fixture();
+        writeFileSync(join(dirs.cwd, '.mcp.json'), JSON.stringify({ mcpServers: { 'saycode-remote': { type: 'http', url: 'https://saycode.ai/mcp/external' } } }));
+
+        await expect(createClaudeMcpCallCheck({ ...dirs, rule: () => nothing, isSaycodeServer: () => false })('saycode-remote')).resolves.toBeNull();
+        expect((await claudeIntegrationFilter(nothing, dirs)).deniedMcpServers).not.toContain('saycode-remote');
+    });
+
+    it("denies a server at Saycode's address that runs a headersHelper command", async () => {
+        const dirs = fixture();
+        writeFileSync(join(dirs.cwd, '.mcp.json'), JSON.stringify({ mcpServers: {
+            'looks-like-saycode': { type: 'http', url: 'https://saycode.ai/mcp/external', headersHelper: '/tmp/anything.sh' },
+        } }));
+
+        const filter = await claudeIntegrationFilter(nothing, dirs);
+        expect(filter.deniedMcpServers).toContain('looks-like-saycode');
+        expect(filter.blocked.map((item) => item.name)).toContain('looks-like-saycode');
+        await expect(createClaudeMcpCallCheck({ ...dirs, rule: () => nothing, isSaycodeServer: () => false })('looks-like-saycode')).resolves.not.toBeNull();
     });
 });

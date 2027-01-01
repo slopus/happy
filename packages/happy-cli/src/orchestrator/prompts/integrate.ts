@@ -30,7 +30,7 @@ export interface ApplyAxOrchestrationInput {
     currentAppendSystemPrompt?: string;
     explicitStep?: AxStep;
     saycodeSystemPromptEnabled?: boolean;
-    /** Per-block overrides; 'axBase' with no override inherits saycodeSystemPromptEnabled. */
+    /** Per-block overrides; 'axBase' with no override inherits saycodeSystemPromptEnabled, 'developmentGuidance' stays on. */
     saycodePromptBlocks?: SaycodePromptBlockOverrides;
 }
 
@@ -62,10 +62,11 @@ export async function applyAxOrchestration(
         state = { ...state, step: input.explicitStep };
     }
 
+    const developmentGuidance = isSaycodePromptBlockEnabled('developmentGuidance', input.saycodePromptBlocks, input.saycodeSystemPromptEnabled);
     const [guide, context, base] = await Promise.all([
-        composeStepGuide(state.step),
+        composeStepGuide(state.step, { developmentGuidance }),
         composeDynamicContext(input.workspaceRoot, state),
-        isSaycodePromptBlockEnabled('axBase', input.saycodePromptBlocks, input.saycodeSystemPromptEnabled) ? loadBasePrompt() : undefined,
+        isSaycodePromptBlockEnabled('axBase', input.saycodePromptBlocks, input.saycodeSystemPromptEnabled) ? loadBasePrompt({ developmentGuidance }) : undefined,
     ]);
 
     const userText = input.userText;

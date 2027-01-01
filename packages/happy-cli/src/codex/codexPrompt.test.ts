@@ -63,12 +63,13 @@ describe('buildCodexDeveloperInstructions', () => {
         })).toBe('CONNECTOR FACTS\n\n# MCP Server Instructions\n\n## aplus-company\n# 사용 가능한 스킬\n\n' + SAYCODE_API_GATEWAY_PROMPT);
     });
 
-    it('leaves the Saycode skill catalogs out when Saycode instructions are off', () => {
+    // Saycode specs/development-guidance-opt-out R4 — the list of connected skills is not behavioral guidance.
+    it('keeps the Saycode skill catalogs when Saycode instructions are off', () => {
         expect(buildCodexDeveloperInstructions({
             connectorGuidance: 'CONNECTOR FACTS',
             mcpServerInstructions: '# MCP Server Instructions',
             mode: { saycodeSystemPromptEnabled: false },
-        })).toBe('CONNECTOR FACTS');
+        })).toBe('CONNECTOR FACTS\n\n# MCP Server Instructions');
     });
 
     it('uses replaceable developer instructions for explicit-policy clients', () => {

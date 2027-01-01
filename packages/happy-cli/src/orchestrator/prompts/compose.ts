@@ -4,9 +4,9 @@
  * Three layers are produced here (Layer 4 is workspace CLAUDE.md, loaded by
  * Claude Code automatically):
  *
- * - L1 (base): inlined `BASE_PROMPT`, injected into the subprocess via
+ * - L1 (base): inlined `basePrompt`, injected into the subprocess via
  *   `--append-system-prompt` (idempotent — see `integrate.ts`).
- * - L2 (step guide): one of `STEP_PLAN`/`STEP_DESIGN`/`STEP_WORK`/`STEP_FREE`,
+ * - L2 (step guide): one of `STEP_PLAN`/`STEP_DESIGN`/`stepWork`/`stepFree`,
  *   injected each turn.
  * - L3 (dynamic context): a JSON state summary plus references to step-related
  *   md files. File bodies are intentionally not embedded every turn; the agent
@@ -19,21 +19,23 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AxState, AxStep, DESIGN_MD_FILENAME } from '../state/schema';
-import { BASE_PROMPT, STEP_PLAN, STEP_DESIGN, STEP_WORK, STEP_FREE } from './assets';
+import { basePrompt, STEP_PLAN, STEP_DESIGN, stepWork, stepFree } from './assets';
 
-const STEP_GUIDES: Record<AxStep, string> = {
-    plan: STEP_PLAN,
-    design: STEP_DESIGN,
-    work: STEP_WORK,
-    free: STEP_FREE,
+const STEP_GUIDES: Record<AxStep, (developmentGuidance: boolean) => string> = {
+    plan: () => STEP_PLAN,
+    design: () => STEP_DESIGN,
+    work: stepWork,
+    free: stepFree,
 };
 
-export async function loadBasePrompt(): Promise<string> {
-    return BASE_PROMPT;
+type GuidanceOptions = { developmentGuidance?: boolean };
+
+export async function loadBasePrompt({ developmentGuidance = true }: GuidanceOptions = {}): Promise<string> {
+    return basePrompt(developmentGuidance);
 }
 
-export async function composeStepGuide(step: AxStep): Promise<string> {
-    return STEP_GUIDES[step];
+export async function composeStepGuide(step: AxStep, { developmentGuidance = true }: GuidanceOptions = {}): Promise<string> {
+    return STEP_GUIDES[step](developmentGuidance);
 }
 
 export async function composeDynamicContext(workspaceRoot: string, state: AxState): Promise<string> {

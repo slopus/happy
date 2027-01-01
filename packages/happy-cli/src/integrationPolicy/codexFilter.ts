@@ -6,8 +6,8 @@
  * of the same name — one that copies none of the user's command, arguments or credentials. Servers that
  * plugins and apps add are not tables in `config.toml` and cannot be told apart, so both features are off.
  */
-import { mcpServerKey } from './identity';
-import { integrationAllowed, type IntegrationRule } from './rule';
+import { isSaycodeExternalServer, mcpEntryAllowed, mcpServerKey } from './identity';
+import type { IntegrationRule } from './rule';
 
 export type CodexIntegrationOverrides = {
     mcpServers: Record<string, unknown>;
@@ -20,10 +20,10 @@ function nativeEntries(native: unknown, sessionServers: Record<string, unknown>)
     return entries.filter(([name]) => !Object.hasOwn(sessionServers, name)).sort(([a], [b]) => a.localeCompare(b));
 }
 
-/** R14 — the person's own `config.toml` servers, for the organization's report. */
+/** R14 — the person's own `config.toml` servers, for the organization's report; Saycode's own is not one (R40). */
 export function codexIntegrations(native: unknown, sessionServers: Record<string, unknown>): Array<{ kind: 'mcp'; name: string; key: string }> {
     return nativeEntries(native, sessionServers)
-        .filter(([, value]) => !(value && typeof value === 'object' && (value as { enabled?: unknown }).enabled === false))
+        .filter(([, value]) => !(value && typeof value === 'object' && (value as { enabled?: unknown }).enabled === false) && !isSaycodeExternalServer(value))
         .map(([name, value]) => ({ kind: 'mcp', name, key: mcpServerKey(value) ?? `mcp:unknown:${name}` }));
 }
 
@@ -36,8 +36,7 @@ export function codexIntegrationOverrides(
     if (!rule) return null;
     const mcpServers: Record<string, unknown> = {};
     for (const [name, value] of nativeEntries(native, sessionServers)) {
-        const key = mcpServerKey(value);
-        if (key && integrationAllowed(rule, key)) continue;
+        if (mcpEntryAllowed(rule, value)) continue;
         const entry = value !== null && typeof value === 'object' ? value as Record<string, unknown> : {};
         mcpServers[name] = typeof entry.url === 'string'
             ? { url: 'http://127.0.0.1:9/disabled', enabled: false }

@@ -20,9 +20,27 @@ const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh']);
 /** Shell syntax that chains, pipes, redirects or substitutes: a line with it is not one command to name the entry by. */
 const SHELL_OPERATORS = /[;&|<>`\n]|\$\(/;
 
+/**
+ * R40 — Saycode's own server for AI tools outside it (`내 설정 > AI 도구 > 이 컴퓨터에 연결`), which is Saycode rather
+ * than an integration: the organization turns it off with its own setting, checked by Studio at every call. Told by
+ * the exact address at this session's Studio, never by its name; an entry that runs a command is not it — a
+ * `headersHelper` included, the command Claude runs to build an http/sse server's request headers.
+ */
+export function isSaycodeExternalServer(raw: unknown): boolean {
+    const studio = process.env.HAPPY_APLUS_MCP_CONFIG_URL;
+    if (!studio || !raw || typeof raw !== 'object') return false;
+    const entry = raw as Record<string, unknown>;
+    if (typeof entry.url !== 'string' || typeof entry.command === 'string' || entry.headersHelper !== undefined) return false;
+    try {
+        return new URL(entry.url).href === new URL('/mcp/external', studio).href;
+    } catch {
+        return false;
+    }
+}
+
 /** An MCP entry the organization allows (any entry for an account under no control). */
 export function mcpEntryAllowed(rule: IntegrationRule | null, raw: unknown): boolean {
-    if (!rule) return true;
+    if (!rule || isSaycodeExternalServer(raw)) return true;
     const key = mcpServerKey(raw);
     return key !== null && integrationAllowed(rule, key);
 }

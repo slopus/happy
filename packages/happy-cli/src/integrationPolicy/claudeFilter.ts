@@ -1,6 +1,6 @@
 /**
  * Which of a person's own Claude plugins and MCP servers this launch turns off
- * (aplus-dev-studio-desktop specs/org-integration-control R12·R12a·R27).
+ * (aplus-dev-studio-desktop specs/org-integration-control R12·R12a·R27·R40).
  *
  * Read again at every launch — including a restart inside the same conversation — so a plugin or server
  * the agent added with `claude plugin install` or `claude mcp add` is judged before Claude can load it.
@@ -10,7 +10,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { LaunchMcpServer } from '@/aplus/launchMcpServers';
 import { readClaudeHostServers } from '@/toolPolicy/hostToolCatalog';
-import { launchMcpEntryAllowed, mcpServerKey, pluginKey } from './identity';
+import { isSaycodeExternalServer, launchMcpEntryAllowed, mcpEntryAllowed, mcpServerKey, pluginKey } from './identity';
 import { integrationAllowed, type IntegrationRule } from './rule';
 
 export type BlockedIntegration = { kind: 'plugin' | 'mcp'; name: string; key: string };
@@ -28,6 +28,33 @@ function enabledPlugins(file: string): string[] {
     }
 }
 
+/** The plugin Desktop installs to connect this computer's Claude Code to Saycode, and where it comes from. */
+const SAYCODE_PLUGIN = 'saycode@saycode';
+const SAYCODE_MARKETPLACE_REPO = 'buzzni/saycode-extensions';
+/** The plugin's own default for the address it connects to (`userConfig.apiBaseUrl`). */
+const SAYCODE_PLUGIN_DEFAULT_ADDRESS = 'https://saycode.ai';
+
+/**
+ * R40 — whether the installed `saycode@saycode` is Saycode's. Anyone can name a marketplace and plugin that, so it is
+ * told by the repository Claude Code recorded for the marketplace and by the address it connects to. Claude Code takes
+ * that address from the user's settings only, not from a project's (measured on 2.1.346).
+ */
+function isSaycodePluginInstalled(configDir: string): boolean {
+    try {
+        const { saycode } = JSON.parse(readFileSync(join(configDir, 'plugins', 'known_marketplaces.json'), 'utf8')) as {
+            saycode?: { source?: { source?: unknown; repo?: unknown } };
+        };
+        if (saycode?.source?.source !== 'github' || String(saycode.source.repo).toLowerCase() !== SAYCODE_MARKETPLACE_REPO) return false;
+        const settings = JSON.parse(readFileSync(join(configDir, 'settings.json'), 'utf8')) as {
+            pluginConfigs?: Record<string, { options?: { apiBaseUrl?: unknown } } | undefined>;
+        };
+        const address = settings.pluginConfigs?.[SAYCODE_PLUGIN]?.options?.apiBaseUrl ?? SAYCODE_PLUGIN_DEFAULT_ADDRESS;
+        return isSaycodeExternalServer({ url: `${address}/mcp/external` });
+    } catch {
+        return false;
+    }
+}
+
 type ClaudeConfigDirs = {
     /** Where Claude's settings.json lives (`CLAUDE_CONFIG_DIR`, else `~/.claude`). */
     configDir: string;
@@ -36,13 +63,13 @@ type ClaudeConfigDirs = {
     cwd: string;
 };
 
-/** Every plugin and MCP server this launch would load from the person's own config, with its key. */
+/** Every plugin and MCP server this launch would load from the person's own config, with its key; Saycode's own are not integrations (R40). */
 export async function readClaudeIntegrations(input: ClaudeConfigDirs): Promise<BlockedIntegration[]> {
     const plugins = [...new Set([
         ...enabledPlugins(join(input.configDir, 'settings.json')),
         ...enabledPlugins(join(input.cwd, '.claude', 'settings.json')),
         ...enabledPlugins(join(input.cwd, '.claude', 'settings.local.json')),
-    ])].sort();
+    ])].filter((id) => id !== SAYCODE_PLUGIN || !isSaycodePluginInstalled(input.configDir)).sort();
     const integrations: BlockedIntegration[] = plugins.map((id) => ({ kind: 'plugin', name: id, key: pluginKey(id) }));
     let servers: Record<string, unknown> = {};
     try {
@@ -52,6 +79,7 @@ export async function readClaudeIntegrations(input: ClaudeConfigDirs): Promise<B
     }
     for (const [name, raw] of Object.entries(servers).sort(([a], [b]) => a.localeCompare(b))) {
         if (raw && typeof raw === 'object' && (raw as { enabled?: unknown }).enabled === false) continue;
+        if (isSaycodeExternalServer(raw)) continue;
         integrations.push({ kind: 'mcp', name, key: mcpServerKey(raw) ?? `mcp:unknown:${name}` });
     }
     return integrations;
@@ -110,8 +138,7 @@ export function createClaudeMcpCallCheck(input: {
             if (injected.featureId) return `조직에서 허용하지 않은 연동입니다: 세이브라우저 (saycode:${injected.featureId})`;
             return `조직에서 허용하지 않은 연동입니다: ${serverName} (${injected.extensionId ? `extension:${injected.extensionId}` : mcpServerKey(injected) ?? '식별할 수 없는 서버'})`;
         }
-        const key = mcpServerKey(configured[serverName]);
-        if (key && integrationAllowed(rule, key)) return null;
-        return `조직에서 허용하지 않은 연동입니다: ${serverName} (${key ?? '식별할 수 없는 서버'})`;
+        if (mcpEntryAllowed(rule, configured[serverName])) return null;
+        return `조직에서 허용하지 않은 연동입니다: ${serverName} (${mcpServerKey(configured[serverName]) ?? '식별할 수 없는 서버'})`;
     };
 }

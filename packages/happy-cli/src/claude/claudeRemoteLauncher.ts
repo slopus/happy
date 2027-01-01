@@ -2438,7 +2438,7 @@ function describeProfileChange(before: EnhancedMode, after: EnhancedMode): strin
     const format = (mode: EnhancedMode) => mode.sessionPromptHash === undefined ? 'legacy' : 'session';
     const previous = launchPromptBlocks(before.saycodePromptBlocks);
     const current = launchPromptBlocks(after.saycodePromptBlocks);
-    const keys = ['agentOrchestration', 'coAuthoredCredit', 'workerDelegation', 'axBase', 'nextSteps', 'archiveRequest'] as const;
+    const keys = ['agentOrchestration', 'coAuthoredCredit', 'workerDelegation', 'axBase', 'developmentGuidance', 'nextSteps', 'archiveRequest'] as const;
     const changed = keys.filter(key => previous?.[key] !== current?.[key]);
     return [
         `${format(before)}->${format(after)}`,
