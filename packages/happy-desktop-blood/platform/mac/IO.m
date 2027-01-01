@@ -2,6 +2,7 @@
 #import <AuthenticationServices/AuthenticationServices.h>
 #import <CommonCrypto/CommonDigest.h>
 #import <Security/Security.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -74,51 +75,48 @@ static int privateDirectory(void) {
 
 // File names contain no externally supplied path segments. All file operations are
 // relative to an owned, private directory descriptor, including the atomic replace.
-static uint32_t fileValue(uint32_t op, BOOL secret, NSString *key, NSData *value, NSData **output) {
-    int dir = privateDirectory();
-    if (dir < 0) return 0;
-    NSString *name = [(secret ? @"s-" : @"v-") stringByAppendingString:base64url(sha256(utf8(key)))];
-    const char *path = name.UTF8String;
+static uint32_t readValue(int dir, const char *path, NSUInteger limit, NSData **output) {
+    int fd = openat(dir, path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return errno == ENOENT ? 2 : 0;
+    struct stat info;
     uint32_t result = 0;
-    if (op == 2) {
-        result = !unlinkat(dir, path, 0) || errno == ENOENT;
-    } else {
-        int fd = openat(dir, path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-        if (fd < 0) {
-            if (errno == ENOENT) result = 2;
-        } else {
-            struct stat info;
-            if (!fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_nlink == 1 &&
-                info.st_uid == geteuid() && info.st_size >= 0 && info.st_size <= maxValue) {
-                NSMutableData *data = [NSMutableData dataWithLength:(NSUInteger)info.st_size];
-                if (!data.length || read(fd, data.mutableBytes, data.length) == info.st_size) {
-                    *output = data;
-                    result = 1;
-                }
-            }
-            close(fd);
-        }
-        if (op == 1 && result && ![value isEqualToData:*output]) {
-            NSString *tmp = NSUUID.UUID.UUIDString;
-            fd = openat(dir, tmp.UTF8String, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-            result = 0;
-            if (fd >= 0) {
-                BOOL ok = write(fd, value.bytes, value.length) == (ssize_t)value.length;
-                if (close(fd) == 0 && ok && !renameat(dir, tmp.UTF8String, dir, path)) result = 1;
-                else unlinkat(dir, tmp.UTF8String, 0);
-            }
+    if (!fstat(fd, &info) && S_ISREG(info.st_mode) && info.st_nlink == 1 && info.st_uid == geteuid() &&
+        info.st_size >= 0 && (NSUInteger)info.st_size <= limit) {
+        NSMutableData *data = [NSMutableData dataWithLength:(NSUInteger)info.st_size];
+        if (!data.length || read(fd, data.mutableBytes, data.length) == info.st_size) {
+            *output = data;
+            result = 1;
         }
     }
-    close(dir);
+    close(fd);
     return result;
 }
 
-static uint32_t storage(uint32_t op, BOOL secret, NSString *key, NSData *value, NSData **output) {
-    if (!key.length || op > 2 || (op == 1 && (!value || value.length > maxValue))) return 0;
+static BOOL replaceValue(int dir, const char *path, NSData *value) {
+    if (!value) return !unlinkat(dir, path, 0) || errno == ENOENT;
+    NSString *tmp = NSUUID.UUID.UUIDString;
+    int fd = openat(dir, tmp.UTF8String, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+    if (fd < 0) return NO;
+    BOOL ok = !value.length || write(fd, value.bytes, value.length) == (ssize_t)value.length;
+    if (!close(fd) && ok && !renameat(dir, tmp.UTF8String, dir, path)) return YES;
+    unlinkat(dir, tmp.UTF8String, 0);
+    return NO;
+}
+
+static uint32_t secretValue(uint32_t op, NSString *key, NSData *value, NSData **output) {
+    if (isolated()) {
+        int dir = privateDirectory();
+        if (dir < 0) return 0;
+        NSString *name = [@"s-" stringByAppendingString:base64url(sha256(utf8(key)))];
+        uint32_t result = op == 2 ? replaceValue(dir, name.UTF8String, nil)
+                                 : readValue(dir, name.UTF8String, maxValue, output);
+        if (op == 1 && result && ![value isEqualToData:*output]) result = replaceValue(dir, name.UTF8String, value);
+        close(dir);
+        return result;
+    }
 #if HB_QA
-    return fileValue(op, secret, key, value, output);
+    return 0;
 #else
-    if (!secret || isolated()) return fileValue(op, secret, key, value, output);
     NSDictionary *item = @{(__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
         (__bridge id)kSecAttrService:service, (__bridge id)kSecAttrAccount:key};
     if (op == 2) {
@@ -149,24 +147,135 @@ static uint32_t storage(uint32_t op, BOOL secret, NSString *key, NSData *value, 
 #endif
 }
 
+// Main owns the live map. The serial queue owns the private directory and durable
+// snapshot. Only immutable values cross between them, never credentials or Blood buffers.
+enum { maxPreferences = 256, maxPreferenceBytes = 4 * MiB };
+static NSMutableDictionary<NSString *, NSData *> *preferences;
+static NSUInteger preferenceBytes;
+static dispatch_queue_t preferenceQueue;
+static dispatch_group_t preferenceWork;
+static BOOL scheduled, saving, changed;
+static int preferenceDir = -1;
+static NSMutableDictionary<NSString *, NSData *> *persisted;
+
+static void preloadPreferences(void) {
+    preferenceDir = privateDirectory();
+    if (preferenceDir < 0) return;
+    int scan = dup(preferenceDir);
+    if (scan < 0) return;
+    DIR *dir = fdopendir(scan);
+    if (!dir) { close(scan); return; }
+    persisted = [NSMutableDictionary dictionary];
+    NSUInteger total = 0;
+    for (unsigned i = 0; i < 1024 && persisted.count < maxPreferences; i++) {
+        struct dirent *entry = readdir(dir);
+        if (!entry) break;
+        const char *name = entry->d_name;
+        if (entry->d_namlen != 45 || strncmp(name, "v-", 2) ||
+            strspn(name + 2, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != 43) continue;
+        NSData *value = nil;
+        if (readValue(preferenceDir, name, MIN(maxValue, maxPreferenceBytes - total), &value) == 1) {
+            persisted[@(name)] = value;
+            total += value.length;
+        }
+    }
+    closedir(dir);
+}
+
+void hb_preferences_preload(void (^ready)(void)) {
+    if (!preferenceQueue) {
+        preferenceQueue = dispatch_queue_create("engineering.happy.desktop.blood.preferences", DISPATCH_QUEUE_SERIAL);
+        preferenceWork = dispatch_group_create();
+        dispatch_group_enter(preferenceWork);
+        dispatch_async(preferenceQueue, ^{
+            preloadPreferences();
+            NSMutableDictionary *values = [persisted mutableCopy];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                preferences = values;
+                for (NSData *data in values.allValues) preferenceBytes += data.length;
+                dispatch_group_leave(preferenceWork);
+            });
+        });
+    }
+    dispatch_group_notify(preferenceWork, dispatch_get_main_queue(), ready);
+}
+
+static void savePreferences(void) {
+    if (saving || !changed) return;
+    saving = YES;
+    changed = NO;
+    NSDictionary<NSString *, NSData *> *snapshot = [preferences copy];
+    dispatch_group_enter(preferenceWork);
+    dispatch_async(preferenceQueue, ^{
+        for (NSString *name in persisted.allKeys) {
+            if (!snapshot[name] && replaceValue(preferenceDir, name.UTF8String, nil)) [persisted removeObjectForKey:name];
+        }
+        for (NSString *name in snapshot) {
+            NSData *data = snapshot[name];
+            if (![data isEqualToData:persisted[name]] && replaceValue(preferenceDir, name.UTF8String, data)) {
+                persisted[name] = data;
+            }
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            saving = NO;
+            // A change during a write joins this flush before termination can complete.
+            if (changed) savePreferences();
+            dispatch_group_leave(preferenceWork);
+        });
+    });
+}
+
+void hb_preferences_flush(void (^done)(void)) {
+    if (!preferenceWork) { dispatch_async(dispatch_get_main_queue(), done); return; }
+    savePreferences();
+    dispatch_group_notify(preferenceWork, dispatch_get_main_queue(), done);
+}
+
+static void markPreferencesChanged(void) {
+    changed = YES;
+    if (scheduled || saving) return;
+    scheduled = YES;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        scheduled = NO;
+        savePreferences();
+    });
+}
+
+static NSString *preferenceKey(uint32_t secret, const uint8_t *key, size_t n) {
+    if (secret || !preferences || !key || !n || n > 1024) return nil;
+    return [@"v-" stringByAppendingString:base64url(sha256([NSData dataWithBytes:key length:n]))];
+}
+
 uint32_t hb_load(uint32_t secret, const uint8_t *key, size_t n, uint8_t *out, size_t capacity) {
-    if (secret) return 0; // Only hb_secret can reach Keychain, always off the main thread.
-    NSData *data = nil;
-    if (storage(0, secret, string(key, n, 1024), nil, &data) != 1) return 0;
+    NSString *name = preferenceKey(secret, key, n);
+    if (!name) return 0;
+    NSData *data = preferences[name];
     if (data.length <= capacity && data.length && out) memcpy(out, data.bytes, data.length);
     return (uint32_t)data.length;
 }
 
 uint32_t hb_store(uint32_t secret, const uint8_t *key, size_t n, const uint8_t *value, size_t length) {
-    if (secret || length > maxValue) return 0;
-    NSData *previous = nil;
-    return storage(1, secret, string(key, n, 1024), [NSData dataWithBytes:value length:length], &previous);
+    NSString *name = preferenceKey(secret, key, n);
+    if (!name || length > maxValue || (length && !value)) return 0;
+    NSData *old = preferences[name];
+    if (old && old.length == length && (!length || !memcmp(old.bytes, value, length))) return 1;
+    if ((!old && preferences.count >= maxPreferences) || preferenceBytes - old.length + length > maxPreferenceBytes) return 0;
+    preferenceBytes = preferenceBytes - old.length + length;
+    preferences[name] = [NSData dataWithBytes:value length:length];
+    markPreferencesChanged();
+    return 1;
 }
 
 uint32_t hb_remove(uint32_t secret, const uint8_t *key, size_t n) {
-    if (secret) return 0;
-    NSData *previous = nil;
-    return storage(2, secret, string(key, n, 1024), nil, &previous);
+    NSString *name = preferenceKey(secret, key, n);
+    if (!name) return 0;
+    NSData *old = preferences[name];
+    if (old) {
+        preferenceBytes -= old.length;
+        [preferences removeObjectForKey:name];
+        markPreferencesChanged();
+    }
+    return 1;
 }
 
 uint32_t hb_random(uint8_t *out, size_t length) {
@@ -255,7 +364,7 @@ uint32_t hb_secret(uint32_t action, const uint8_t *key, size_t n, const uint8_t 
     queued++;
     dispatch_async(queue, ^{
         NSData *output = nil;
-        uint32_t result = storage(action, YES, name, input, &output);
+        uint32_t result = secretValue(action, name, input, &output);
         if (action != 0) output = nil;
         dispatch_async(dispatch_get_main_queue(), ^{ queued--; finish(op, result, output); });
     });

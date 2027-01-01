@@ -19,6 +19,12 @@ if [[ $(uname) == Darwin ]]; then
         exit 1
     fi
     echo 'Mac QA binary imports no Keychain item or external browser launch APIs'
+    "$TMPDIR/mac-0" seed
+    HAPPY_BLOOD_PROFILE="$TMPDIR/other" "$TMPDIR/mac-1" empty
+    "$TMPDIR/mac-1" restore
+    "$TMPDIR/mac-0" empty
+    echo 'Mac preference preload, immediate termination flush, isolation and relaunch passed'
     "$TMPDIR/mac-0"
 fi
+if [[ ${1:-} == --offline ]]; then exit 0; fi
 node tests/platform/io/loopback.mjs
