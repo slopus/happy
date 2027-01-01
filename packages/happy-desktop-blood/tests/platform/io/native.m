@@ -72,6 +72,29 @@ static void checkPreferences(const char *phase) {
     NSString *folder = [root stringByAppendingPathComponent:@"io"];
     NSFileManager *files = NSFileManager.defaultManager;
     uint8_t buf[64];
+    if (!strcmp(phase, "before-logout")) {
+        uint32_t write = hb_secret(1, S("session"), S("synthetic"));
+        assert(write);
+        hb_cancel(write);
+        flush();
+        return;
+    }
+    if (!strcmp(phase, "logout")) {
+        expect(hb_secret(0, S("session"), S("")), 15, 1);
+        assert([text isEqualToString:@"synthetic"]);
+        uint32_t late = hb_secret(1, S("session"), S("refresh"));
+        uint32_t remove = hb_secret(2, S("session"), S(""));
+        assert(late && remove);
+        hb_cancel(late);
+        hb_cancel(remove);
+        flush();
+        return;
+    }
+    if (!strcmp(phase, "after-logout")) {
+        expect(hb_secret(0, S("session"), S("")), 15, 2);
+        puts("Mac immediate exit preserves ordered credential removal across fresh processes");
+        return;
+    }
     if (!strcmp(phase, "seed")) {
         assert(!hb_load(0, S("layout"), buf, sizeof buf));
         const CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();

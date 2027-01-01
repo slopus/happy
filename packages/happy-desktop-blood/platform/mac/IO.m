@@ -398,7 +398,7 @@ void hb_cancel(uint32_t number) {
 uint32_t hb_secret(uint32_t action, const uint8_t *key, size_t n, const uint8_t *value, size_t length) {
     static NSUInteger queued;
     NSString *name = string(key, n, 1024);
-    if (action > 2 || !name.length || length > maxValue || queued >= 32) return 0;
+    if (action > 2 || !name.length || length > maxValue || (length && (!value || action != 1)) || queued >= 32) return 0;
     HBOperation *op = begin(Secret);
     if (!op) return 0;
     NSData *input = [NSData dataWithBytes:value length:length];
@@ -407,11 +407,17 @@ uint32_t hb_secret(uint32_t action, const uint8_t *key, size_t n, const uint8_t 
     // Mutations run to completion in request order. Canceling only suppresses delivery,
     // so an older write cannot resurrect a credential after a later sign-out.
     queued++;
+    dispatch_group_t mutations = action ? preferenceWork : nil;
+    if (mutations) dispatch_group_enter(mutations);
     dispatch_async(queue, ^{
         NSData *output = nil;
         uint32_t result = secretValue(action, name, input, &output);
         if (action != 0) output = nil;
-        dispatch_async(dispatch_get_main_queue(), ^{ queued--; finish(op, result, output); });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            queued--;
+            finish(op, result, output);
+            if (mutations) dispatch_group_leave(mutations);
+        });
     });
     return op.number;
 }

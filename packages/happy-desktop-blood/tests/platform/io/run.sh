@@ -39,6 +39,9 @@ if [[ $(uname) == Darwin ]]; then
     HAPPY_BLOOD_PROFILE="$TMPDIR/local-other" "$TMPDIR/local" empty
     HAPPY_BLOOD_PROFILE="$TMPDIR/local-one" HAPPY_BLOOD_QA_FAIL_COMMIT=1 "$TMPDIR/local" fault
     HAPPY_BLOOD_PROFILE="$TMPDIR/local-one" "$TMPDIR/local" restore
+    for phase in before-logout logout after-logout; do
+        HAPPY_BLOOD_PROFILE="$TMPDIR/logout" "$TMPDIR/mac-1" "$phase"
+    done
     "$TMPDIR/mac-0" seed
     HAPPY_BLOOD_PROFILE="$TMPDIR/other" "$TMPDIR/mac-1" empty
     "$TMPDIR/mac-1" restore
