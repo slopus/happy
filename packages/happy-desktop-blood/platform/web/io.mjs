@@ -39,7 +39,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
             store = globalThis[storageName];
             if (storageName === 'sessionStorage') {
                 // Pending login or picker state must survive a crowded tab.
-                for (const key of [arrivalKey, prefix + 'cloud.login', prefix + 'cloud.switch']) {
+                for (const key of [arrivalKey, returnKey, prefix + 'cloud.login', prefix + 'cloud.switch']) {
                     const value = store.getItem(key);
                     if (value != null) accept(key, value);
                 }
@@ -204,6 +204,7 @@ async function readBody(reader) {
 }
 
 const arrivalKey = prefix + 'cloud.pick.arrival';
+const returnKey = prefix + 'cloud.return';
 const workspaceRoot = /^https:\/\/([a-z0-9][a-z0-9-]{1,30}[a-z0-9])\.happybases\.com\/$/;
 const pickerFragment = /^#pick=\d{13}\.[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/;
 
@@ -243,11 +244,33 @@ function captureSwitch(tab) {
     } catch { /* Referrer policy or session storage may suppress this hint. */ }
 }
 
+// External login can replace the HttpOnly cookie without an app-owned intent.
+// Navigation evidence can only postpone restore until Blood verifies the session.
+function captureReturn(origin) {
+    if (!workspaceRoot.test(origin + '/') || globalThis.top !== globalThis.self || location.pathname !== '/') return false;
+    let redirect = false;
+    try { redirect = performance.getEntriesByType('navigation')[0]?.redirectCount > 0; }
+    catch { /* The browser may not expose navigation timing. */ }
+    if (!redirect) {
+        try {
+            if (!document.referrer) return false;
+            const source = new URL(document.referrer);
+            if (source.origin !== location.origin || source.username || source.password ||
+                (source.pathname !== '/auth/login' && source.pathname !== '/auth/handoff')) return false;
+        } catch { return false; }
+    }
+    // Set this before the bounded tab preload so a full cache cannot hide it.
+    // Retain the pending indication in memory even if persistence is denied.
+    try { sessionStorage.setItem(returnKey, 'pending'); } catch { /* Memory only. */ }
+    return true;
+}
+
 export function createIO({memory, receive, context, invalidate, storageWorker}, hostOrigin = globalThis.location?.origin) {
     const pending = new Map();
     let binding, announced, queuedRecheck;
     const {revoke, ...avatars} = createAvatars({context, invalidate, capture, current}, text);
     const preferences = createPreferences('localStorage', maxValue, maxPreferences, maxPreferenceBytes);
+    let pendingReturn = captureReturn(hostOrigin);
     const tab = createPreferences('sessionStorage', 1024, 16, 16 * 1024);
     captureSwitch(tab);
     let blockedArrival = capturePicker(tab, hostOrigin);
@@ -399,7 +422,9 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
         hb_load(mode, p, n, out, capacity) {
             try {
                 const key = preferenceKey(p, n);
-                const data = mode === 2 && key === arrivalKey && blockedArrival ? encoder.encode('invalid') : preferenceStore(mode).read(key);
+                let data = preferenceStore(mode).read(key);
+                if (mode === 2 && key === arrivalKey && blockedArrival) data = encoder.encode('invalid');
+                if (mode === 2 && key === returnKey && pendingReturn) data = encoder.encode('pending');
                 if (!data) return 0;
                 if (data.length <= capacity) bytes(out, data.length).set(data);
                 return data.length;
@@ -413,7 +438,10 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
         hb_remove(mode, p, n) {
             try {
                 if (mode === 3) return preferences.removePrefix(preferenceKey(p, n));
-                return preferenceStore(mode).update(preferenceKey(p, n), undefined);
+                const key = preferenceKey(p, n);
+                const removed = preferenceStore(mode).update(key, undefined);
+                if (removed && mode === 2 && key === returnKey) pendingReturn = false;
+                return removed;
             } catch { return 0; }
         },
         hb_random(out, capacity) {
