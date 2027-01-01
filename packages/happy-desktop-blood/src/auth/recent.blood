@@ -47,7 +47,8 @@ priv fn park_server(mut s: State, now: u64) needs { happy.Platform } {
         expires: s.saved.server_expires, grant: s.saved.server.clone()
     }
     discard_server(mut s)
-    if s.active.paused || s.operation != .Idle || !reusable(s, entry, now) {
+    let locally_held = s.local_wait || (s.reconciling && s.operation == .Directory)
+    if (!locally_held && (s.active.paused || s.operation != .Idle)) || !reusable(s, entry, now) {
         revoke(entry.grant.refresh_token)
         return
     }
@@ -101,7 +102,7 @@ priv fn choice_saved(mut s: State, status: u32) needs { happy.Platform } {
     s.choice_write = 0
     if status == 1 { s.stored_grant = s.writing_grant }
     s.writing_grant = 0
-    if s.phase != .Ready || s.operation != .Idle { s.choice_dirty = false; return }
+    if s.phase != .Ready { s.choice_dirty = false; return }
     if s.choice_dirty { save_choice(mut s); return }
     if status != 1 { s.previous = .Save; show_error(mut s, STORAGE_FAILURE) }
 }
