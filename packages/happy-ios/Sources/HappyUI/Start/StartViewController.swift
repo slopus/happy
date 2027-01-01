@@ -162,8 +162,8 @@ final class StartViewController: UIViewController {
         }
 
         func layout(size: CGSize, safeArea: LayoutInsets) -> StartLayout {
-            let sizes = buttons.map { $0.layout(width: StartLayout.Metrics.buttonMinWidth).size }
-            let button = CGSize(width: sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).max() ?? 0)
+            let button = CGSize(width: buttons.map(\.pillWidth).max() ?? 0,
+                                height: buttons.map { $0.layout(width: StartLayout.Metrics.buttonMinWidth).size.height }.max() ?? 0)
             func slides(_ top: CGFloat?) -> StartLayout {
                 StartLayout(size: size, safeArea: safeArea, button: button, cloud: button, slides: self.slides.slides, dots: self.slides.dotsSize, galleryTop: top)
             }

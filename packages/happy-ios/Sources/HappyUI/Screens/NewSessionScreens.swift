@@ -762,13 +762,15 @@ final class NewSessionViewController: UIViewController {
         guard model.canSend, !launching else { return }
         closePicker()
         let drafts = composer.drafts
-        let started = drafts.draft
-        let bot = drafts.bot
-        let prompt = started.input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let input = drafts.draft.input
+        let prompt = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let composer = composer
         launching = true
         render()
         Task { @MainActor [weak self] in
+            await composer.waitForIdle()
+            let started = drafts.draft
+            let bot = drafts.bot
             let resolved = await composer.launchPrepared(prompt: prompt, attachments: [])
             guard let self else { return }
             self.launching = false
@@ -791,7 +793,7 @@ final class NewSessionViewController: UIViewController {
                 return
             }
             // Only what was sent is cleared: edits made while it ran stay.
-            if drafts.draft.input == started.input { drafts.setInput("") }
+            if drafts.draft.input == input { drafts.setInput("") }
             self.openSession(sessionId)
         }
     }

@@ -318,7 +318,7 @@ final class HostedChatProfileTests: XCTestCase {
 
         // The head: `ProfileHeaderView`, at `ProfileHeaderLayout`'s frames,
         // in the page's readable column (the whole width on a phone).
-        let width = ChatColumn(rowWidth: info.view.bounds.width, maxContentWidth: ContentWidth.maxWidth).width
+        let width = ChatColumn(rowWidth: info.view.bounds.width, maxContentWidth: ContentWidth.maxWidth, sides: LayoutInsets(info.view.safeAreaInsets)).width
         let head = ProfileHeaderLayout(width: width, nameHeight: info.header.nameHeight, nameWidth: info.header.nameWidth, subtitleHeight: info.header.subtitleHeight)
         XCTAssertEqual(info.header.sessionAvatar?.frame, head.mark)
         XCTAssertEqual(info.header.name.frame, head.name)

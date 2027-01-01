@@ -1,6 +1,39 @@
 import ObjectiveC
 import XCTest
 
+extension XCUIApplication {
+    /// The bar's first button: Back, where something is pushed. An open Duo
+    /// keeps its bar's buttons at the window's side, in a toolbar outside
+    /// the navigation bar.
+    var barButton: XCUIElement {
+        let bar = navigationBars.buttons.firstMatch, side = toolbars.buttons
+        if side["BackButton"].firstMatch.exists, side["BackButton"].firstMatch.isHittable { return side["BackButton"].firstMatch }
+        return bar.exists || !side.firstMatch.exists ? bar : side.firstMatch
+    }
+
+    /// The buttons a conversation's bar has beside Back and the name, the
+    /// ones an open Duo keeps at the side included.
+    func barExtras(bar: XCUIElement, back: XCUIElement) -> [String] {
+        let frame = back.frame
+        return (bar.buttons.allElementsBoundByIndex + toolbars.buttons.allElementsBoundByIndex)
+            .filter { ![back.identifier, "BackButton", "chat-title"].contains($0.identifier) && $0.frame != frame }.map(\.identifier)
+    }
+}
+
+extension XCUIElement {
+    /// Waits for it to stand still: a tap while its list still glides from
+    /// a swipe only stops the list.
+    func waitToSettle() {
+        var last = CGRect.null
+        for _ in 0..<25 {
+            let now = frame
+            if now == last { return }
+            last = now
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+    }
+}
+
 /// XCUITest waits for the app to be idle before and after every action, and
 /// gives up only after a minute. The harness's chat never goes idle for it,
 /// so each action would wait out the minute. Best effort: the wait is
@@ -174,7 +207,9 @@ final class ChatScrollUITests: XCTestCase {
         XCTAssertEqual(state["renderer"] as? String, "UltraList")
         let window = try XCTUnwrap(state["window"] as? [NSNumber]).map { CGFloat($0.doubleValue) }
         let height = window[1]
-        let resting = height - number((state["safeArea"] as? [NSNumber])?[2])
+        let foot = height - number((state["safeArea"] as? [NSNumber])?[2])
+        // The agents' glass card rests lower than the safe area (`dockRest`).
+        let resting = state["dockRest"] == nil ? foot : number(state["dockRest"]) + number(state["dockBelow"])
         // The list's middle, including when it sits beside an iPad sidebar.
         let list = try XCTUnwrap(frame(state["list"]))
         let x = list.midX
@@ -197,8 +232,8 @@ final class ChatScrollUITests: XCTestCase {
             XCTAssertEqual(number(state["dockMaxY"]) + number(state["dockBelow"]), min(resting, number(state["keyboardTop"])), accuracy: 1, "\(label): the dock sits on the keyboard")
         }
         func assertDown(_ state: [String: Any], _ label: String) {
-            XCTAssertGreaterThanOrEqual(number(state["keyboardTop"]), resting - 1, "\(label): the keyboard is down")
-            XCTAssertEqual(number(state["dockMaxY"]) + number(state["dockBelow"]), resting, accuracy: 1, "\(label): the dock rests on the safe area")
+            XCTAssertGreaterThanOrEqual(number(state["keyboardTop"]), foot - 1, "\(label): the keyboard is down")
+            XCTAssertEqual(number(state["dockMaxY"]) + number(state["dockBelow"]), resting, accuracy: 1, "\(label): the dock is at rest")
         }
         func assertDriver(_ state: [String: Any], _ label: String) {
             XCTAssertEqual(state["keyboard"] as? String, "controller", "\(label): who moves the keyboard")

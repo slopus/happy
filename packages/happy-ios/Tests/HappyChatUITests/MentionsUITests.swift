@@ -45,7 +45,8 @@ final class MentionsUITests: XCTestCase {
         keep("palette @an")
 
         row("Anna Petrova").tap()
-        XCTAssertEqual(composer.value as? String, "Ask @Anna Petrova ")
+        // A chip: her name between narrow spaces, then a mark that draws nothing.
+        XCTAssertEqual(composer.value as? String, "Ask \u{202F}@Anna Petrova\u{202F}\u{2060} ")
         XCTAssertTrue(row("Anna Petrova").waitForNonExistence(timeout: 3), "the palette closes after the pick")
         return composer
     }

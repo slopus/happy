@@ -13,6 +13,46 @@ private struct AgentToolsSockets: WebSocketConnector {
     func connect(to url: URL) async throws -> WebSocketConnection { throw URLError(.notConnectedToInternet) }
 }
 
+/// A computer whose home was read once and which is out of reach since, as
+/// one the person used before is: its one task, whose agent the chat shows.
+/// Until home says what a conversation is, its chat shows none of an agent's
+/// own controls (`ConversationKind`).
+enum KnownHome {
+    static func answer(_ path: String, agentId: String, title: String) throws -> HTTP1Response? {
+        let health: JSONValue = .object(["ready": .bool(true), "version": .object(["protocol": .number(27)]), "capabilities": .object([:])])
+        let value: JSONValue
+        switch path.prefix(while: { $0 != "?" }) {
+        case "/v0/health": value = health
+        case "/v0/automata": value = .object(["automata": .array([])])
+        case "/v0/bootstrap/desktop":
+            value = .object([
+                "cursor": .string("c1"), "health": health, "profile": .object(["userId": .null]), "userSettings": .array([]), "bots": .array([]),
+                "tasks": .array([.object(["id": .string("known"), "name": .string(title), "status": .string("active"), "agent": .object([
+                    "id": .string(agentId), "workspaceId": .string("w"), "title": .string(title), "status": .string("idle"), "subtasks": .array([]), "lastActivityAt": .number(1_000),
+                ])])]),
+                "taskMemberships": .array([.object(["taskId": .string("known")])]), "surfaces": .array([]), "projects": .array([]), "workspaces": .array([]),
+            ])
+        default: return nil
+        }
+        return HTTP1Response(status: 200, body: try JSONEncoder().encode(value))
+    }
+
+    static func stream(_ path: String) -> HTTP1Stream {
+        let (body, continuation) = AsyncThrowingStream<Data, Error>.makeStream()
+        continuation.yield(Data("event: hello\ndata: {\"cursor\":\"c1\",\"resumed\":true}\n\n".utf8))
+        return HTTP1Stream(status: 200, body: body)
+    }
+
+    /// Reads home once, then leaves the computer.
+    @MainActor
+    static func read(_ account: AccountController, session: Session, agentId: String) async {
+        await account.agentConnections.setForeground(true)
+        for _ in 0..<100 where !session.home.allRows.contains(where: { $0.agentId == agentId }) { try? await Task.sleep(for: .milliseconds(50)) }
+        await account.agentConnections.setForeground(false)
+        if !session.home.allRows.contains(where: { $0.agentId == agentId }) { print("KNOWN_HOME never read") }
+    }
+}
+
 /// One agent, `tools`, whose one finished turn ran a call of each kind
 /// its screen draws: an exploration, a command, edits, a plan, a search,
 /// an MCP tool the reviewer let through and a command that failed. Its
@@ -165,7 +205,7 @@ private struct AgentToolsComputer: AgentTransport {
         let data: Data
         if path.contains("/agents/tools/messages?") {
             data = Data(#"{"hasMore":false,"runs":["#.utf8) + Data(Self.run.utf8) + Data("]}".utf8)
-        } else if path.hasSuffix("/agents/tools/bootstrap") {
+        } else if path.prefix(while: { $0 != "?" }).hasSuffix("/agents/tools/bootstrap") {
             let status = working ? "running_tools" : "idle"
             data = Data(#"{"agent":{"id":"tools","workspaceId":"w","status":"\#(status)"},"pending":[],"slashCommands":[]}"#.utf8)
         } else if path.hasSuffix("/workspaces/w/git") {
@@ -177,15 +217,15 @@ private struct AgentToolsComputer: AgentTransport {
                 return HTTP1Response(status: 404, body: Data(#"{"error":"missing"}"#.utf8))
             }
             data = try JSONEncoder().encode(["content": Data(text.utf8).base64EncodedString()])
+        } else if let answer = try KnownHome.answer(path, agentId: "tools", title: "Flaky cache test") {
+            return answer
         } else {
             throw URLError(.cannotConnectToHost)
         }
         return HTTP1Response(status: 200, body: data)
     }
 
-    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream {
-        throw URLError(.cannotConnectToHost)
-    }
+    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream { KnownHome.stream(path) }
 
     func reset() async {}
     func close() async {}
@@ -230,6 +270,7 @@ final class AgentToolsHarness {
             if arguments.contains("-page") || arguments.contains("-pages") { account.localSettings.chatPages = true }
             // `-whiteSend`: the chat pages' send setting switched off.
             account.localSettings.subtleSendButton = !arguments.contains("-whiteSend")
+            await KnownHome.read(account, session: session, agentId: "tools")
             let chat = ChatViewController(session: session, agentId: "tools", title: "Flaky cache test", spaceId: nil, intro: nil)
             navigation.pushViewController(chat, animated: false)
             // `-page activity|changes|browser`: swiped to that page. Swiped

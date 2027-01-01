@@ -79,6 +79,10 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
 
     deinit { follow?.cancel() }
 
+    /// The step's own side, and what stands between two of the sheet's parts.
+    private static let side = StartLayout.Metrics.sidePadding
+    private static let band: CGFloat = 16
+
     /// As a sheet over the step, as tall as the tallest of what it shows.
     func inSheet() -> UIViewController {
         modalPresentationStyle = .pageSheet
@@ -97,7 +101,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         loadViewIfNeeded()
         let width = view.bounds.width > 0 ? view.bounds.width : view.window?.bounds.width ?? UIScreen.main.bounds.width
         if let stable, stable.width == width { return stable.height }
-        let height = ceil(tallestColumn(width: width - 40)) + 20 + 12 + 12 + PrimaryButton.height + 16
+        let height = ceil(tallestColumn(width: width - 2 * Self.side)) + Self.band + 12 + 12 + PrimaryButton.height + 16
         stable = (width, height)
         return height
     }
@@ -144,7 +148,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         view.addSubview(scroll)
         // The actions stay at the foot, over the keyboard while it is up.
         actions.axis = .horizontal
-        actions.spacing = 10
+        actions.spacing = CloudStageLayout.Metrics.actionGap
         actions.distribution = .fillEqually
         actions.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(actions)
@@ -157,41 +161,39 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scroll.bottomAnchor.constraint(equalTo: actions.topAnchor, constant: -12),
-            column.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 20),
+            column.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: Self.band),
             column.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -12),
-            column.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: 20),
-            column.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -20),
+            column.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: Self.side),
+            column.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -Self.side),
         ])
 
         column.addArrangedSubview(header())
-        column.setCustomSpacing(18, after: column.arrangedSubviews[0])
+        column.setCustomSpacing(Self.band, after: column.arrangedSubviews[0])
         buildWayPart()
         column.addArrangedSubview(wayPart)
-        column.setCustomSpacing(20, after: wayPart)
+        column.setCustomSpacing(Self.band, after: wayPart)
         body.axis = .vertical
-        body.spacing = 18
+        body.spacing = Self.band
         column.addArrangedSubview(body)
-        column.setCustomSpacing(10, after: body)
+        column.setCustomSpacing(12, after: body)
         problem.font = Self.font(.regular, 14)
         problem.textColor = UIColor(Palette.textDestructive)
         problem.numberOfLines = 0
         problem.accessibilityIdentifier = "provider-sheet-problem"
         column.addArrangedSubview(problem)
         NSLayoutConstraint.activate([
-            actions.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 20),
-            actions.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -20),
+            actions.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: Self.side),
+            actions.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -Self.side),
             actions.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -16),
         ])
         render(rebuild: true)
     }
 
     private func header() -> UIView {
-        let mark = UIImageView(image: OnboardingProviderMark.tile(provider, side: 36))
-        mark.layer.cornerRadius = 10
+        let mark = UIImageView(image: OnboardingProviderMark.tile(provider, side: SetupStepCardLayout.Metrics.tile))
+        mark.layer.cornerRadius = SetupStepCardLayout.Metrics.tileRadius
         mark.layer.cornerCurve = .continuous
         mark.clipsToBounds = true
-        mark.layer.borderWidth = 1
-        mark.layer.borderColor = UIColor(Palette.startText).withAlphaComponent(0.06).cgColor
         let name = UILabel()
         name.text = Text.name(provider)
         name.font = Self.font(.semiBold, 20)
@@ -208,7 +210,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         row.spacing = 12
         row.alignment = .center
         NSLayoutConstraint.activate([
-            mark.widthAnchor.constraint(equalToConstant: 36), mark.heightAnchor.constraint(equalToConstant: 36),
+            mark.widthAnchor.constraint(equalToConstant: SetupStepCardLayout.Metrics.tile), mark.heightAnchor.constraint(equalToConstant: SetupStepCardLayout.Metrics.tile),
             close.widthAnchor.constraint(equalToConstant: 32), close.heightAnchor.constraint(equalToConstant: 32),
             row.heightAnchor.constraint(equalToConstant: 44),
         ])
@@ -357,7 +359,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
             commandRow.isLayoutMarginsRelativeArrangement = true
             commandRow.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 6)
             commandRow.backgroundColor = UIColor(Palette.onboardingField)
-            commandRow.layer.cornerRadius = 10
+            commandRow.layer.cornerRadius = SheetField.radius
             let token = field("token", placeholder: Text.tokenPlaceholder, secret: true)
             return [
                 Self.step(1, Text.runCommand, [commandRow]),
@@ -659,7 +661,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
 
     private static func pair(_ wide: UIView, _ narrow: UIView) -> UIView {
         let stack = UIStackView(arrangedSubviews: [wide, narrow])
-        stack.spacing = 10
+        stack.spacing = 12
         stack.alignment = .top
         narrow.widthAnchor.constraint(equalTo: wide.widthAnchor, multiplier: 0.55).isActive = true
         return stack
@@ -682,7 +684,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
         content.axis = .vertical
         content.spacing = 8
         let row = UIStackView(arrangedSubviews: [n, content])
-        row.spacing = 10
+        row.spacing = 12
         row.alignment = .top
         return row
     }
@@ -733,10 +735,12 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
 
 /// A field in the sheet: a rounded box, its text inset.
 private final class SheetField: UITextField {
+    static let radius: CGFloat = 14
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = UIColor(Palette.onboardingField)
-        layer.cornerRadius = 14
+        layer.cornerRadius = Self.radius
         layer.cornerCurve = .continuous
         layer.borderWidth = 1
         layer.borderColor = UIColor(Palette.startText).withAlphaComponent(0.1).cgColor

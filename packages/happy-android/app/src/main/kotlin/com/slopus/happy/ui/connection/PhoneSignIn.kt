@@ -247,7 +247,7 @@ internal fun PhoneSignInEntry(graph: AppGraph, nav: NavHostController, entry: Na
 
 /**
  * A computer signing this phone in, in the Happy Cloud frame ([CloudFrame],
- * pinned and raised, as the onboarding steps): the TV, "Confirm on your
+ * a Status step, as the notifications ask): the TV, "Confirm on your
  * computer", the four emoji the computer shows too, in one row, and Cancel
  * alone. No Approve, no Done: the computer confirms, and the server opens
  * here by itself. A code that is over says so with OK; one that couldn't be
@@ -264,6 +264,7 @@ internal fun PhoneSignInScreen(step: PhoneStep, onCancel: () -> Unit, onRetry: (
         else -> null
     }
     CloudFrame(
+        template = StepTemplate.Status,
         title = stringResource(if (failed != null) R.string.team_server_failed else R.string.phone_sign_in_title),
         body = when (failed) {
             null -> stringResource(R.string.phone_sign_in_body)
@@ -281,9 +282,6 @@ internal fun PhoneSignInScreen(step: PhoneStep, onCancel: () -> Unit, onRetry: (
         },
         secondary = CloudAction(stringResource(R.string.common_cancel), onCancel, enabled = step !is PhoneStep.Opening, control = com.slopus.happy.analytics.Control.Cancel)
             .takeUnless { failed != null && !retry },
-        pinActions = true,
-        raised = true,
-        keepsSecondaryRoom = true,
     ) {
         when {
             emoji != null -> Row(

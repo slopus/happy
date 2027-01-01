@@ -2561,8 +2561,6 @@ extension FrenchText {
     public var native_chatGPTSignIn_notMatched: String { "La réponse de ChatGPT ne correspondait pas à cette connexion. Réessayez." }
     public var native_chatPages_setting: String { "Pages de discussion (aperçu)" }
     public var native_chatPages_settingFooter: String { "Balayez depuis une discussion pour accéder à son activité, ses modifications et son navigateur, avec de petits onglets sous le champ de message. S’applique aux discussions que vous ouvrirez ensuite." }
-    public var native_chatPages_contextRing: String { "Anneau de contexte" }
-    public var native_chatPages_contextRingFooter: String { "Avec les pages de discussion, le remplissage du contexte s’affiche sous forme de petit anneau après le modèle, ou de ligne sous le champ de message." }
     public var native_chatPages_subtleSend: String { "Bouton d’envoi discret" }
     public var native_chatPages_subtleSendFooter: String { "Avec les pages de discussion, le bouton d’envoi et du micro est d’une nuance différente du champ de message, ou blanc." }
     public var native_chatPages_chat: String { "Discussion" }
@@ -6721,6 +6719,11 @@ extension FrenchText {
     public func native_shares_shareNamed(name: String) -> String {
         "Partager \(name)"
     }
+    public var native_shares_shareFolder: String { "Partager le dossier" }
+    public var native_shares_shareDocument: String { "Partager le document" }
+    public var native_shares_peopleWithAccess: String { "Personnes ayant accès" }
+    public var native_shares_everyoneHasIt: String { "Tout le monde ici y a déjà accès." }
+    public var native_shares_documentNote: String { "Les personnes que vous ajoutez peuvent lire et modifier ce document et toute sa conversation, et demander à son agent d’agir en votre nom." }
     public var native_shares_shareFile: String { "Partager le fichier" }
     public var native_happyCards_noAccess: String { "Aucun accès" }
     public var native_happyCards_noAccessDetail: String { "Vous n’avez pas accès à ceci." }

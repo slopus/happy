@@ -78,6 +78,14 @@ enum SidebarLineChanges {
         CTLineGetBoundsWithOptions(CTLineCreateWithAttributedString(text), .useGlyphPathBounds)
     }
 
+    /// The people glyph of a folder or a private document other people have
+    /// too, in the lane nothing else of the row's is in.
+    nonisolated static let sharedGlyph: CGFloat = 16
+
+    nonisolated static func showsShared(_ row: Row) -> Bool {
+        row.isShared && row.formAlert == nil && !row.isDraft && !row.badge.isCapsule && row.count == nil && text(row.lineChanges).length == 0
+    }
+
     nonisolated static func draw(_ changes: GitLineChanges?, in box: CGRect, scale: CGFloat = 3) {
         guard box.width > 0, let context = UIGraphicsGetCurrentContext() else { return }
         let text = text(changes)

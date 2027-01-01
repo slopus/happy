@@ -80,9 +80,11 @@ public final class NewSessionComposer {
         refresh()
     }
 
-    /// A drain seam for callers which must inspect settled draft corrections.
+    /// Until the draft's own corrections are in. A start waits for them
+    /// before it takes the draft as its target: one landing after Send is
+    /// no other pick of the person's, and would stop it with nothing said.
     /// Interactive screens receive the same result through onChange.
-    func waitForIdle() async {
+    public func waitForIdle() async {
         while let task = refreshTask {
             let generation = refreshGeneration
             await task.value

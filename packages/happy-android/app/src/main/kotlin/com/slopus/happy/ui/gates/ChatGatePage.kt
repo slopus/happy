@@ -39,7 +39,6 @@ import com.slopus.happy.onboarding.playStoreUrl
 import com.slopus.happy.ui.connection.CloudBar
 import com.slopus.happy.ui.connection.CloudProfileScreen
 import com.slopus.happy.ui.connection.GetHelpMenu
-import com.slopus.happy.ui.connection.LocalHeaderOver
 import com.slopus.happy.ui.connection.LocalOnboardingHeader
 import com.slopus.happy.ui.connection.rememberPersonSeed
 import com.slopus.happy.ui.page
@@ -124,7 +123,7 @@ private fun ChatGatePage(graph: AppGraph, nav: NavHostController, route: ChatGat
     )
     val ink = if (HappyTheme.colors.dark) StartSpec.darkText else StartSpec.lightText
     Box(Modifier.fillMaxSize().testTag(ChatGateTags.page(route.gateId))) {
-        CompositionLocalProvider(LocalOnboardingHeader provides { _ -> }, LocalHeaderOver provides false) {
+        CompositionLocalProvider(LocalOnboardingHeader provides { _ -> }) {
             when (val kind = gate?.kind) {
                 OnboardingGate.Kind.Profile -> {
                     val profile by session.profile.state.collectAsStateWithLifecycle()

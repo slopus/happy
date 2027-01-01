@@ -5,7 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.connection.ChatAvatar
 import com.slopus.happy.connection.ChatInput
@@ -15,8 +17,8 @@ import com.slopus.happy.connection.ChatOption
 import com.slopus.happy.connection.ChatRole
 import com.slopus.happy.connection.ChatStatus
 import com.slopus.happy.ui.PHONE
+import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
-import com.slopus.happy.ui.chat.MarkdownSpec
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import org.junit.Assert.assertEquals
@@ -35,6 +37,9 @@ import org.robolectric.annotation.Config
 class OnboardingChatAnchorTest {
     @get:Rule val rule = createComposeRule()
 
+    /** 30% down what is seen under the bar and over the field's place (48, and 12 under it). */
+    private fun restingLine(column: DpRect) = column.top + (column.bottom - column.top - 60.dp) * 0.3f
+
     private val earlier = (0 until 8).flatMap { n ->
         listOf(ChatItem("a$n", ChatRole.Agent, "Question number $n, asked at some length so it takes a line or two.", null, "t"), ChatItem("u$n", ChatRole.User, "Answer $n", null, "t", replyTo = "a$n"))
     }
@@ -47,9 +52,8 @@ class OnboardingChatAnchorTest {
         rule.waitForIdle()
         val column = rule.node(OnboardingChatTags.LIST).bounds
         val words = rule.onNodeWithText("Which AI do you use today?", useUnmergedTree = true).bounds
-        // The batch's bubble (its words 11 in) starts 30% down the column, give or take a line.
-        val share = column.top + (column.bottom - column.top) * AnchorSpec.SHARE
-        assertTrue("words at ${words.top}, a third down is $share", words.top - 11.dp > share - 24.dp && words.top - 11.dp < share + 24.dp)
+        // The batch's bubble rests 30% down the column, over the field's place.
+        assertDp("the batch", restingLine(column), rule.node(OnboardingChatTags.bubble("agent-8")).bounds.top)
         // What it offers is under it, in view, near the middle.
         val offered = rule.node(OnboardingChatTags.OPTIONS).bounds
         assertTrue(offered.bottom < column.bottom)
@@ -69,10 +73,8 @@ class OnboardingChatAnchorTest {
             )
         }
         val column = rule.node(OnboardingChatTags.LIST).bounds
-        val words = rule.onNodeWithText("Which AI do you use today?", useUnmergedTree = true).bounds
-        // The first message reads from 30% down, where every batch after it does (iOS's lead).
-        val share = column.top + (column.bottom - column.top) * AnchorSpec.SHARE
-        assertTrue("words at ${words.top}, a third down is $share", words.top - 11.dp > share - 24.dp && words.top - 11.dp < share + 24.dp)
+        // The first message rests 30% down, where every batch after it does.
+        assertDp("the first message", restingLine(column), rule.node(OnboardingChatTags.bubble("agent-0")).bounds.top)
     }
 
     /** Kirill, 2026-12-21: the dots before the first read sat on the screen's foot, then the words jumped to its top. */
@@ -83,15 +85,29 @@ class OnboardingChatAnchorTest {
         rule.waitForIdle()
         val column = rule.node(OnboardingChatTags.LIST).bounds
         val dots = rule.node(OnboardingChatTags.TYPING).bounds
-        val share = column.top + (column.bottom - column.top) * AnchorSpec.SHARE
-        assertTrue("dots at ${dots.top}, a third down is $share", dots.top > share - 24.dp && dots.top < share + 24.dp)
+        assertDp("the dots", restingLine(column), dots.top)
         // The first read: the dots grow into its words, where they stood.
         state = OnboardingChatState(items = listOf(asked), status = ChatStatus.Waiting, input = options, awaiting = "q", steady = true, avatar = ChatAvatar.Founder)
         // Past the bubble's growth and the words' fade.
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
-        // The words' bubble: their paragraph's own margin and the bubble's padding over them.
-        val words = rule.onNodeWithText("Which AI do you use today?", useUnmergedTree = true).bounds
-        assertEquals(dots.top.value, (words.top - MarkdownSpec.textMarginTop - OnboardingChatSpec.paddingVertical).value, 1f)
+        assertDp("the words where the dots were", dots.top, rule.node(OnboardingChatTags.bubble("agent-0")).bounds.top)
+    }
+
+    /** With large text too the dots' bubble is one line of words tall: a one-line message grows out of it without the row changing height. */
+    @Test fun theDotsAreAsTallAsOneLineOfLargeText() {
+        val short = asked.copy(text = "Which AI?")
+        var state by mutableStateOf(OnboardingChatState())
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(androidx.compose.ui.platform.LocalDensity.current.density, 1.6f)) {
+                OnboardingChatScreen(state, onSend = {}, onPick = {}, onComplete = {}, onRetry = {}, onBack = {})
+            }
+        }
+        rule.waitForIdle()
+        val dots = rule.node(OnboardingChatTags.TYPING).bounds.height
+        state = OnboardingChatState(items = listOf(short), status = ChatStatus.Waiting, input = options, awaiting = "q", steady = true, avatar = ChatAvatar.Founder)
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertDp("one line", dots, rule.node(OnboardingChatTags.bubble("agent-0")).bounds.height)
     }
 }

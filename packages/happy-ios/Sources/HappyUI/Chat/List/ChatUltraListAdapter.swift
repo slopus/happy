@@ -495,10 +495,11 @@ final class ChatUltraListAdapter {
             // animation it is in.
             if self.insets != insets {
                 self.insets = insets
-                // A new size keeps the row read at the top where it is,
-                // not the distance from the composer.
+                // A new width keeps the row read at the top where it is,
+                // not the distance from the composer, whatever `keyboard`
+                // says: an iPad's panel turning narrow moves the dock too.
                 list.applyChanges(newInsets: .init(top: insets.top, bottom: insets.bottom), anchorMode: .preserveVisibleContent,
-                                  compensatesInsetChange: keyboard?.compensates ?? false, transition: keyboard?.transition ?? .none)
+                                  compensatesInsetChange: false, transition: keyboard?.transition ?? .none)
             }
             list.resize(to: frame)
             viewportSize = size
@@ -507,13 +508,21 @@ final class ChatUltraListAdapter {
         }
         self.insets = insets
         viewportSize = size
-        if list.frame.origin != frame.origin { list.frame.origin = frame.origin }
+        // Another height alone (an iPad's composer growing under its docked
+        // list): the list has to be that high itself, or its next layout
+        // takes the old height back and its end stands under the composer.
+        // Not laid out here: the pass below moves the rows there on
+        // `keyboard`'s motion, and no UIView animation may.
+        if list.frame != frame { UIView.performWithoutAnimation { list.frame = frame } }
         guard changed else {
             if keyboard?.finishes == true { list.finishViewportTransition() }
             return
         }
+        // A new size keeps the row read at the top where it is here too: an
+        // iPad's panel turning narrow floats its dock, whose inset is no
+        // keyboard come up.
         list.applyChanges(newSize: keyboard == nil || sizeChanged ? size : nil, newInsets: .init(top: insets.top, bottom: insets.bottom), anchorMode: .preserveVisibleContent,
-                          compensatesInsetChange: keyboard?.compensates ?? !list.isTracking, transition: keyboard?.transition ?? .none)
+                          compensatesInsetChange: keyboard?.compensates ?? !(sizeChanged || list.isTracking), transition: keyboard?.transition ?? .none)
         flight?.follow(in: list)
     }
 

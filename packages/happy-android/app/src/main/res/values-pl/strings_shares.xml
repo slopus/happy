@@ -2,9 +2,7 @@
 <resources>
     <string name="shares_share">Udostępnij</string>
     <string name="shares_share_link">Udostępnij link</string>
-    <string name="shares_title">Udostępnij „%1$s”</string>
     <string name="shares_search_people">Szukaj osób</string>
-    <string name="shares_message_hint">Dodaj wiadomość (opcjonalnie)</string>
     <string name="shares_send">Udostępnij</string>
     <string name="shares_no_people">Na tym serwerze nie ma jeszcze nikogo innego.</string>
     <string name="shares_done">Udostępniono</string>
@@ -15,4 +13,10 @@
     <string name="shares_error_failed">Happy nie mógł się połączyć, aby to udostępnić. Spróbuj ponownie.</string>
     <string name="shares_new">Nowe</string>
     <string name="shares_shared_by">Udostępnione przez: %1$s</string>
+    <string name="share_people_folder">Udostępnij folder</string>
+    <string name="share_people_document">Udostępnij dokument</string>
+    <string name="share_people_conversation">Dodane osoby będą mogły czytać i edytować ten dokument oraz całą jego rozmowę, a także prosić jego agenta o działanie w Twoim imieniu.</string>
+    <string name="share_people_has">Kto ma dostęp</string>
+    <string name="share_people_unread">Nie udało się wczytać, kto ma dostęp.</string>
+    <string name="share_people_everyone">Wszyscy tutaj mają już dostęp.</string>
 </resources>

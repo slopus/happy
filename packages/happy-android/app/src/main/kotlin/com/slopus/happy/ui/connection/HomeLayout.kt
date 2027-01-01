@@ -80,7 +80,6 @@ class HomeLayoutWords(
     val addToFolder: String = "",
     val removeFromFolder: String = "",
     val rename: String = "",
-    val copyLink: String = "",
     val ungroup: String = "",
     val share: String = "",
     val edit: String = "",
@@ -163,9 +162,8 @@ class HomeLayout internal constructor(
                 val edit = folderEdit
                 if (edit != null) add(HoldAction(words.edit, Ionicon.CreateOutline, enabled = !folder.id.startsWith(SidebarOp.LOCAL)) { edit(folder, blocks.blocks[key]?.firstOrNull() as? AgentFeedRow.TabFolder) })
                 else add(HoldAction(words.rename, Ionicon.CreateOutline) { renaming = folder })
-                // Share… picks people to share it with (`capabilities.sidebarFolderShares`).
-                folderShare?.let { share -> add(HoldAction(words.share, Ionicon.Share) { share(folder) }) }
-                folderLink?.let { copy -> add(HoldAction(words.copyLink, Ionicon.LinkOutline) { copy(folder.id) }) }
+                // Share… picks people to share it with (`capabilities.sidebarFolderShares`), once the server has the folder.
+                folderShare?.let { share -> add(HoldAction(words.share, Ionicon.Share, enabled = !folder.id.startsWith(SidebarOp.LOCAL)) { share(folder) }) }
                 if (widget != null) add(HoldAction(words.unpin, Ionicon.PinOutline) { store.unpin(key) })
                 else add(HoldAction(words.pin, Ionicon.PinOutline) { store.pin(key, SidebarWidgetKind.List) })
                 add(HoldAction(words.ungroup, Ionicon.FolderOpenOutline) { store.ungroup(folder.id) })
@@ -213,9 +211,6 @@ class HomeLayout internal constructor(
 
     /** The server keeps tab folders (`capabilities.sidebarFolders`): items go into them from here. */
     internal var folders = false
-
-    /** Copies a folder's link, by its ID; set by home, null where it has none. */
-    internal var folderLink: ((String) -> Unit)? = null
 
     /** Shares a folder with people; set by home where the server shares folders, else null. */
     internal var folderShare: ((SidebarFolder) -> Unit)? = null
@@ -1006,7 +1001,6 @@ fun rememberHomeLayout(
     blocks: HomeLayoutBlocks,
     separates: Boolean = false,
     folders: Boolean = false,
-    folderLink: ((String) -> Unit)? = null,
     folderShare: ((SidebarFolder) -> Unit)? = null,
     folderSeen: (String) -> Unit = {},
     folderEdit: ((SidebarFolder, AgentFeedRow.TabFolder?) -> Unit)? = null,
@@ -1019,7 +1013,6 @@ fun rememberHomeLayout(
     layout.state = state
     layout.separates = separates
     layout.folders = folders
-    layout.folderLink = folderLink
     layout.folderShare = folderShare
     layout.folderSeen = folderSeen
     layout.folderEdit = folderEdit
@@ -1039,7 +1032,6 @@ fun rememberHomeLayout(
         stringResource(R.string.sidebar_layout_add_to_folder),
         stringResource(R.string.sidebar_layout_remove_from_folder),
         stringResource(R.string.sidebar_layout_rename_folder),
-        stringResource(R.string.sidebar_layout_copy_link),
         stringResource(R.string.sidebar_layout_ungroup),
         stringResource(R.string.sidebar_layout_share_folder),
         stringResource(R.string.entity_icon_edit),

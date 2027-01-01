@@ -263,7 +263,7 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
 
     /// The rows and the spinner while the list is first read.
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
-        let rowItems = steady ? [] : order.map { CloudColumnLayout.Item(height: rows[$0]?.height ?? CloudServerRowLayout.height(), gap: 8) }
+        let rowItems = steady ? [] : order.map { CloudColumnLayout.Item(height: rows[$0]?.height ?? CloudServerRowLayout.height(), gap: OnboardingToolsLayout.Metrics.rowGap) }
         return rowItems + [
             .init(size: CGSize(width: 44, height: spinner.isAnimating ? 44 : 0), gap: 12, centred: true),
         ]
@@ -279,12 +279,12 @@ final class OnboardingInferenceViewController: CloudStageViewController, Onboard
     }
 }
 
-/// A provider's mark on a white tile, as desktop's rows and dialog draw
-/// it (CloudOnboardingProviderMark): the vendor's own where there is one
+/// A provider's mark on the neutral tile, the chat card's own
+/// (`SetupStepCardView.faint`), on either theme: the vendor's own where there is one
 /// (`AssistantMark`: OpenAI's for ChatGPT, Claude's, Grok's for xAI), else
-/// desktop's glyph, Bedrock's a cloud and Custom's code. The tile is white
-/// in both themes, so every ink is fixed, never the theme's: the vendors'
-/// marks fill the same square, edge to edge, and look one size.
+/// desktop's glyph, Bedrock's a cloud and Custom's code. Claude's keeps its
+/// orange; the rest are in the text's ink. The vendors' marks fill the same
+/// square, edge to edge, and look one size.
 @MainActor
 enum OnboardingProviderMark {
     private static var cache: [String: UIImage] = [:]
@@ -292,22 +292,32 @@ enum OnboardingProviderMark {
     static func tile(_ provider: ProviderRow.Provider, side: CGFloat) -> UIImage? {
         let key = "\(provider.rawValue)-\(side)"
         if let cached = cache[key] { return cached }
+        // One image for both themes: an image view shows its own theme's.
+        let asset = UIImageAsset()
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            asset.register(draw(provider, side: side, traits), with: traits)
+        }
+        let image = asset.image(with: UITraitCollection(userInterfaceStyle: .light))
+        cache[key] = image
+        return image
+    }
+
+    private static func draw(_ provider: ProviderRow.Provider, side: CGFloat, _ traits: UITraitCollection) -> UIImage {
         let glyph = side * 0.5
         let square = CGRect(x: (side - glyph) / 2, y: (side - glyph) / 2, width: glyph, height: glyph)
-        let ink = UIColor(Palette.assistantInk).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
-        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { renderer in
-            UIColor.white.setFill()
+        let ink = UIColor(Palette.startText).resolvedColor(with: traits)
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { renderer in
+            SetupStepCardView.faint(traits).resolvedColor(with: traits).setFill()
             UIRectFill(CGRect(x: 0, y: 0, width: side, height: side))
             switch provider {
-            case .chatGPT: draw(.openai, in: square, renderer.cgContext)
-            case .claude: draw(.claude, in: square, renderer.cgContext)
-            case .xai: draw(.grok, in: square, renderer.cgContext)
+            case .chatGPT: draw(.openai, ink, in: square, renderer.cgContext)
+            case .claude: draw(.claude, UIColor(AssistantMark.claude.color).resolvedColor(with: traits), in: square, renderer.cgContext)
+            case .xai: draw(.grok, ink, in: square, renderer.cgContext)
             case .bedrock: draw(.ionicons("cloud-outline"), ink, centredIn: square)
             case .custom: draw(.ionicons("code-slash-outline"), ink, centredIn: square)
             }
         }
-        cache[key] = image
-        return image
     }
 
     /// A glyph at the square's size, in the box RN gives it, centred on the square.
@@ -316,10 +326,10 @@ enum OnboardingProviderMark {
         image.draw(at: CGPoint(x: square.midX - image.size.width / 2, y: square.midY - image.size.height / 2))
     }
 
-    private static func draw(_ mark: AssistantMark, in square: CGRect, _ context: CGContext) {
+    private static func draw(_ mark: AssistantMark, _ ink: UIColor, in square: CGRect, _ context: CGContext) {
         let scale = square.width / AssistantMark.viewBox.width
         context.addPath(mark.path.applying(scale: scale, offset: square.origin).cgPath)
-        context.setFillColor(UIColor(mark.color).resolvedColor(with: UITraitCollection(userInterfaceStyle: .light)).cgColor)
+        context.setFillColor(ink.cgColor)
         context.fillPath(using: .evenOdd)
     }
 }

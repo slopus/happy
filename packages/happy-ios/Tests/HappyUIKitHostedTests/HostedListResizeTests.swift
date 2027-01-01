@@ -121,6 +121,20 @@ final class HostedListResizeTests: XCTestCase {
                 ("sidebar's width given back", .size(size)),
             ]
         }
+        // An open iPhone Duo refuses to be turned from code ("the current
+        // windowing mode does not allow for programmatic changes to
+        // interface orientation"), so its window takes the sizes folding,
+        // opening and turning give it.
+        if window.traitCollection.verticalBarEdgeIsSet, min(size.width, size.height) >= HomeRail.compactBelow {
+            return [
+                ("narrowed as folded", .size(CGSize(width: size.height * 0.7, height: size.height))),
+                ("opened again", .size(size)),
+                // As wide as it is turned; a window can't be taller than the
+                // screen it is on.
+                ("as wide as turned", .size(CGSize(width: size.height, height: size.height))),
+                ("turned back", .size(size)),
+            ]
+        }
         return [
             ("turned on its left side", .turn(.landscapeLeft)),
             ("turned upright", .turn(.portrait)),
@@ -152,6 +166,8 @@ final class HostedListResizeTests: XCTestCase {
             // iOS 27 draws a navigation controller's toolbar, its search
             // field and buttons, in a floating bar of its own.
             guard !NSStringFromClass(type(of: view)).hasPrefix("_UIFloatingBar") else { return }
+            // Compose stands at the foot of an iPhone Duo's bar, in its side.
+            guard !(view.accessibilityIdentifier == "compose" && window.traitCollection.verticalBarEdgeIsSet) else { return }
             let frame = view.convert(view.bounds, to: window)
             let reads = view is UILabel || view is UITextView || view is UITextField || view is UIControl || view is UIImageView || view is ListRowView
             if reads, frame.width > 1, frame.height > 1, frame.intersects(window.bounds), frame.minX < minX || frame.maxX > maxX {
@@ -471,10 +487,11 @@ final class HostedListResizeTests: XCTestCase {
             try await resize(window, to: change, "settings, \(name)") {
                 // The cards stand centred in the page at its new width, in
                 // the readable column the scroll view's insets leave.
-                let bounds = page.view.bounds
+                // An iPhone Duo's bar takes one side only.
+                let bounds = page.view.bounds.inset(by: UIEdgeInsets(top: 0, left: page.view.safeAreaInsets.left, bottom: 0, right: page.view.safeAreaInsets.right))
                 return bounds.width < 1 ? [] : navigation.view.subviews.isEmpty ? ["no page"] : Self.cards(in: pageScroll()).compactMap { card in
                     let frame = card.convert(card.bounds, to: page.view)
-                    return abs(frame.midX - bounds.midX) > 0.5 || frame.minX < -0.5 || frame.maxX > bounds.width + 0.5 ? "a card at \(frame) in a page \(bounds.width) wide" : nil
+                    return abs(frame.midX - bounds.midX) > 0.5 || frame.minX < bounds.minX - 0.5 || frame.maxX > bounds.maxX + 0.5 ? "a card at \(frame) in a page \(bounds.width) wide" : nil
                 }
             }
         }

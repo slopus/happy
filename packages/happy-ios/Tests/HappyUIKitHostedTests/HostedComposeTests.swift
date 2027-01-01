@@ -635,6 +635,32 @@ final class HostedComposeTests: XCTestCase {
         XCTAssertFalse(log.spawned.contains { $0.happyAgentTarget?["kind"]?.stringValue == "bot" }, "a bot was made")
     }
 
+    /// A bot kept in the draft becomes a session again, and a moment later
+    /// the draft goes from the bot's agent back to the one picked. Sent in
+    /// that moment, the message still goes, to the agent picked.
+    func testLegacySendWhileTheDraftSettlesStarts() async throws {
+        let log = SpawnLog()
+        let (home, navigation, window, _, _) = try await legacyHome(happyAgent: true, log: log)
+        defer { window.isHidden = true }
+        home.compose()
+        try await settle(navigation)
+        let chat = try XCTUnwrap(navigation.topViewController as? LegacyChatViewController)
+        let card = try await composerCard(in: chat)
+        let start = try XCTUnwrap(chat.composeStart)
+        try await until { start.kinds == [.session, .task] }
+        card.setText("Plan the release", selection: NSRange(location: 16, length: 0))
+        card.delegate?.agentInputCardDidChangeText(card)
+        try await Task.sleep(for: .milliseconds(200))
+        start.drafts.setCreatesBot(true)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while start.drafts.createsBot || start.drafts.draft.agentType != .rig, ContinuousClock.now < deadline { await Task.yield() }
+        XCTAssertEqual(start.kind, .session)
+        XCTAssertEqual(start.drafts.draft.agentType, .rig, "the draft has settled already: nothing is shown here")
+        card.delegate?.agentInputCardDidPressSend(card)
+        try await until { !chat.isComposing }
+        XCTAssertEqual(log.spawned.map(\.agent), ["claude"])
+    }
+
     /// The panel is centred between the bar and the composer when it fits;
     /// short of room its first control stops at the bar's foot and the rest
     /// stays clear of the composer.
@@ -694,19 +720,22 @@ final class HostedComposeTests: XCTestCase {
         // iPhone's Settings is its drawer's.
         let trailing = UIDevice.current.userInterfaceIdiom == .phone ? ["voice-call"] : ["settings", "voice-call"]
         XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier), trailing)
-        XCTAssertTrue(home.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true)
-        XCTAssertFalse(navigation.isToolbarHidden)
+        try HostedHeaderBarTests.assertCompose(home)
         // Search heads the list, under the header.
         let field = home.search.field
         let rest = field.convert(field.bounds, to: window)
         XCTAssertGreaterThanOrEqual(rest.minY, navigation.navigationBar.frame.maxY)
         XCTAssertLessThan(rest.maxY, navigation.navigationBar.frame.maxY + 80)
+        // In line with the list under it, narrower than home on an iPad.
+        let list = try XCTUnwrap(Self.subview(SidebarList.self, in: home.view)).list
+        XCTAssertEqual(rest.midX, list.convert(list.bounds, to: window).midX, accuracy: 0.5)
         let selector = try XCTUnwrap(home.navigationItem.accountSwitcher)
         let name = try XCTUnwrap(Self.subview(StyledLabel.self, in: selector))
         XCTAssertEqual(name.string, "Personal MacBook Pro")
         XCTAssertEqual(name.numberOfLines, 1)
         XCTAssertGreaterThanOrEqual(name.bounds.width, name.sizeThatFits(CGSize(width: 1_000, height: 100)).width)
-        XCTAssertGreaterThan(home.view.safeAreaInsets.bottom, 40, "the list reserves room for the bottom toolbar")
+        // Up an iPhone Duo's side, the bar takes no room at the foot.
+        if !home.keepsBarInSearch { XCTAssertGreaterThan(home.view.safeAreaInsets.bottom, 40, "the list reserves room for the bottom toolbar") }
         keep(window, "main-home")
 
         home.search.begin()
@@ -761,19 +790,23 @@ final class HostedComposeTests: XCTestCase {
         XCTAssertTrue(navigation.viewControllers.first === home)
         navigation.popViewController(animated: true)
         try await until { navigation.topViewController === home && navigation.transitionCoordinator == nil }
-        XCTAssertFalse(navigation.isToolbarHidden, "Back restores home's native toolbar")
+        try await Task.sleep(for: .milliseconds(400))
+        try HostedHeaderBarTests.assertCompose(home)
     }
 
     // MARK: Helpers
 
     /// A conversation's header: Back alone while it is empty
-    /// (`ConversationHeader`), its name once it has a message; never Compose.
+    /// (`ConversationHeader`), its name, and an agent's Share, once it has a
+    /// message; never Compose.
     private func assertHeader(of chat: UIViewController, shown: Bool, file: StaticString = #filePath, line: UInt = #line) {
         let item = chat.navigationItem
         let title = item.titleView as? ChatHeaderView
         XCTAssertEqual(title?.capsule.alpha, shown ? 1 : 0, "the name's capsule", file: file, line: line)
         XCTAssertEqual(title?.accessibilityElementsHidden, !shown, file: file, line: line)
-        XCTAssertEqual(item.rightBarButtonItems?.compactMap(\.accessibilityIdentifier) ?? [], [], "Compose is home's alone", file: file, line: line)
+        // An agent's conversation has its Share; none has Compose.
+        let items = shown && chat is ChatViewController ? ["chat-share"] : []
+        XCTAssertEqual(item.rightBarButtonItems?.compactMap(\.accessibilityIdentifier) ?? [], items, "Compose is home's alone", file: file, line: line)
     }
 
     private func composerCard(in chat: LegacyChatViewController) async throws -> AgentInputCardView {

@@ -66,7 +66,7 @@ data class HomeLayoutBlocks(
             joined[folder.key] = listOf(
                 AgentFeedRow.TabFolder(
                     folder.id, folder.name, shown.firstOrNull()?.takeIf { it.ownPicture }, folder.id in expanded, shown.size,
-                    new = shared?.new == true, sharedBy = shared?.byName, icon = folder.icon,
+                    new = shared?.new == true, sharedBy = shared?.byName, icon = folder.icon, shared = folder.shared,
                 ),
             )
         }

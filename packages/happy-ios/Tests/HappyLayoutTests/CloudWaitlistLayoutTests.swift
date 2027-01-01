@@ -11,40 +11,40 @@ final class CloudWaitlistLayoutTests: XCTestCase {
                             email: CloudWaitlistLayout.emailWidth(label: 60), keepsOffer: keepsOffer)
     }
 
-    /// The sign-off on one 24 row, the field 20 under it, the status line
-    /// 8 under the field; the line 28 under the status line's room and the
-    /// group 10 under the line: Email me at its least 168, X and Discord 8
+    /// The sign-off on one 24 row, the field 24 under it, the status line
+    /// 8 under the field; the line 24 under the status line's room and the
+    /// group 12 under the line: Email me at its least 168, X and Discord 8
     /// apart after it, the three centred together.
     func testThePartsStackTopDown() {
         let parts = layout(room: 400)
         XCTAssertEqual(parts.picture, CGRect(x: 0, y: 0, width: 24, height: 24))
         XCTAssertEqual(parts.signature, CGRect(x: 32, y: 2, width: 170, height: 20))
-        XCTAssertEqual(parts.field, CGRect(x: 0, y: 44, width: 354, height: 58))
-        XCTAssertEqual(parts.status, CGRect(x: 0, y: 110, width: 354, height: 18))
+        XCTAssertEqual(parts.field, CGRect(x: 0, y: 48, width: 354, height: 58))
+        XCTAssertEqual(parts.status, CGRect(x: 0, y: 114, width: 354, height: 18))
         XCTAssertEqual(parts.offer, CGRect(x: 0, y: 156, width: 354, height: 18))
-        XCTAssertEqual(parts.email, CGRect(x: 41, y: 184, width: 168, height: 44))
-        XCTAssertEqual(parts.x, CGRect(x: 217, y: 184, width: 44, height: 44))
-        XCTAssertEqual(parts.discord, CGRect(x: 269, y: 184, width: 44, height: 44))
+        XCTAssertEqual(parts.email, CGRect(x: 41, y: 186, width: 168, height: 44))
+        XCTAssertEqual(parts.x, CGRect(x: 217, y: 186, width: 44, height: 44))
+        XCTAssertEqual(parts.discord, CGRect(x: 269, y: 186, width: 44, height: 44))
         // What it keeps: the group 8 under the status line's room.
-        XCTAssertEqual(parts.height, 128 + 8 + 18 + 10 + 44)
+        XCTAssertEqual(parts.height, 132 + 8 + 18 + 12 + 44)
     }
 
     /// On a short phone the group rises to 24 over the primary (the room's
-    /// bottom), the line 10 over it, and the field doesn't move.
+    /// bottom), the line 12 over it, and the field doesn't move.
     func testOnAShortPhoneTheGroupRisesToTheRoomsBottom() {
         let parts = layout(room: 215)
-        XCTAssertEqual(parts.field, CGRect(x: 0, y: 44, width: 354, height: 58))
+        XCTAssertEqual(parts.field, CGRect(x: 0, y: 48, width: 354, height: 58))
         XCTAssertEqual(parts.email, CGRect(x: 41, y: 171, width: 168, height: 44))
         XCTAssertEqual(parts.discord.maxY, 215)
-        XCTAssertEqual(parts.offer, CGRect(x: 0, y: 143, width: 354, height: 18))
+        XCTAssertEqual(parts.offer, CGRect(x: 0, y: 141, width: 354, height: 18))
     }
 
     /// Never closer than 8 to the status line's room, however short the
     /// room: past that the step scrolls (its content keeps `height`).
     func testTheGroupNeverRunsIntoTheStatusLine() {
         let parts = layout(room: 0)
-        XCTAssertEqual(parts.offer, CGRect(x: 0, y: 136, width: 354, height: 18))
-        XCTAssertEqual(parts.email.minY, 164)
+        XCTAssertEqual(parts.offer, CGRect(x: 0, y: 140, width: 354, height: 18))
+        XCTAssertEqual(parts.email.minY, 170)
         XCTAssertEqual(parts.height, parts.email.maxY)
     }
 
@@ -52,7 +52,7 @@ final class CloudWaitlistLayoutTests: XCTestCase {
     /// primary sits close under the status line; the frames are the same.
     func testWithoutTheOfferItsRoomIsntKept() {
         let kept = layout(room: 400), bare = layout(room: 400, keepsOffer: false)
-        XCTAssertEqual(bare.height, 128)
+        XCTAssertEqual(bare.height, 132)
         XCTAssertEqual(bare.field, kept.field)
         XCTAssertEqual(bare.email, kept.email)
     }
@@ -64,8 +64,8 @@ final class CloudWaitlistLayoutTests: XCTestCase {
         XCTAssertEqual(CloudWaitlistLayout.emailWidth(label: 130.2), 207)
         let long = CloudWaitlistLayout(width: width, room: 400, signature: signature, field: 58, status: 18, offer: 18,
                                        email: CloudWaitlistLayout.emailWidth(label: 300))
-        XCTAssertEqual(long.email, CGRect(x: 0, y: 184, width: 250, height: 44))
-        XCTAssertEqual(long.discord, CGRect(x: 310, y: 184, width: 44, height: 44))
+        XCTAssertEqual(long.email, CGRect(x: 0, y: 186, width: 250, height: 44))
+        XCTAssertEqual(long.discord, CGRect(x: 310, y: 186, width: 44, height: 44))
     }
 
     /// A long sign-off is cut at the column's end.

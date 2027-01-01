@@ -70,8 +70,8 @@ class OnboardingChatCardsTest {
         }
         val first = sizes.values.first()
         assertDp("width", 315, first.width)
-        // 16, the 40 tile, 10, three 21 lines, 12, the 44 foot, 16.
-        assertDp("height", 16 + 40 + 10 + 63 + 12 + 44 + 16, first.height)
+        // 16, the 40 tile, 12, three 18 lines, 12, the 44 foot, 16.
+        assertDp("height", 16 + 40 + 12 + 54 + 12 + 44 + 16, first.height)
         sizes.forEach { (name, size) ->
             assertDp("$name width", first.width, size.width)
             assertDp("$name height", first.height, size.height)
@@ -141,12 +141,17 @@ class OnboardingChatCardsTest {
         screen(OnboardingChatState(items = offer, status = ChatStatus.Waiting, input = ChatInput.Step("inference"), awaiting = "a1", textOpen = true, steady = true, avatar = ChatAvatar.Founder))
         val face = rule.node(SetupStepCardTags.FACE).bounds
         val card = rule.node(SetupStepCardTags.card("a1")).bounds
-        // The column is 20 in; the face 28, then 8: every agent row starts 36 further in.
-        assertDp("face left", 20, face.left)
+        // The column is 16 in; the face 28, then 8: every agent row starts 36 further in.
+        assertDp("face left", 16, face.left)
         assertDp("face size", 28, face.width)
-        assertDp("card left", 20 + 28 + 8, card.left)
-        // To the column's end: 411 less 20 each side, less the face's room.
-        assertDp("card width", 411 - 40 - 36, card.width)
+        assertDp("card left", 16 + 28 + 8, card.left)
+        // To the column's end: 411 less 16 each side, less the face's room.
+        assertDp("card width", 411 - 32 - 36, card.width)
+        // The face is centred on the message's first line: a 42 bubble's middle.
+        val bubble = rule.node(OnboardingChatTags.bubble("agent-0")).bounds
+        assertDp("one line", 42, bubble.height)
+        assertDp("face centre", bubble.top + 21.dp, face.top + 14.dp)
+        assertDp("under its message", bubble.bottom + 4.dp, card.top)
         val words = rule.onNodeWithText("Sign in with your ChatGPT account here.", useUnmergedTree = true).bounds
         assertEquals(true, words.bottom < card.top)
         assertEquals(true, face.top < words.top)
@@ -198,7 +203,7 @@ class OnboardingChatCardsTest {
     @Test fun withoutAFaceTheTranscriptIsWhereItWas() {
         screen(OnboardingChatState(items = offer, status = ChatStatus.Waiting, input = ChatInput.Step("inference"), awaiting = "a1"))
         rule.node(SetupStepCardTags.FACE).assertDoesNotExist()
-        assertDp("card left", 20, rule.node(SetupStepCardTags.card("a1")).bounds.left)
+        assertDp("card left", 16, rule.node(SetupStepCardTags.card("a1")).bounds.left)
         // A server before the steps: no field under a step's card.
         rule.node(OnboardingChatTags.FIELD).assertDoesNotExist()
     }
@@ -261,15 +266,23 @@ class OnboardingChatCardsTest {
         assertEquals(listOf(SKIP_STEP), picked.map { it.id })
     }
 
-    @Test fun optionsAreInlineOnTheAgentsSideBetweenItsBubblesAndThePersons() {
+    @Test fun optionsArePillsFromTheAgentsLeadingEdgeAsWideAsTheirLabels() {
         val items = listOf(ChatItem("a1", ChatRole.Agent, "Which AI do you use today?", null, "t"))
         val options = ChatInput.Options(listOf(ChatOption("o1", "ChatGPT"), ChatOption("o2", "Claude")))
         screen(OnboardingChatState(items = items, status = ChatStatus.Waiting, input = options, awaiting = "a1", steady = true, avatar = ChatAvatar.Founder))
         val words = rule.onNodeWithText("Which AI do you use today?", useUnmergedTree = true).bounds
         val offered = rule.node(OnboardingChatTags.OPTIONS).bounds
-        // The bubbles' leading edge after the face (20, 28, 8), the column's trailing edge (the person's bubbles').
-        assertDp("left", 20 + 28 + 8, offered.left)
-        assertDp("right", 411 - 20, offered.right)
+        // The bubbles' leading edge after the face (16, 28, 8).
+        assertDp("left", 16 + 28 + 8, offered.left)
+        val first = rule.node(ChatMediaTags.option("o1")).bounds
+        val second = rule.node(ChatMediaTags.option("o2")).bounds
+        assertDp("first left", 16 + 28 + 8, first.left)
+        assertDp("height", 44, first.height)
+        // Two short ones on one line, 8 apart, 18 round their labels; 12 under the agent's words.
+        assertDp("one line", first.top, second.top)
+        assertDp("apart", first.right + 8.dp, second.left)
+        assertDp("padding", first.left + 18.dp, rule.onNodeWithText("ChatGPT", useUnmergedTree = true).bounds.left)
+        assertDp("under the words", rule.node(OnboardingChatTags.bubble("agent-0")).bounds.bottom + 12.dp, first.top)
         // Under the agent's words, in the transcript: no tray at the screen's foot.
         assertEquals(true, words.bottom < offered.top)
         assertEquals(true, offered.top - words.bottom < 40.dp)

@@ -10,19 +10,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,18 +25,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -56,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
 import com.slopus.happy.connection.CloudName
@@ -93,21 +82,10 @@ object CloudWaitlistTags {
 }
 
 object CloudWaitlistSpec {
-    /** The ticket stub: smaller than a step's scene, so it stays over the field with the keyboard up. */
-    val ticket = 96.dp
     /** The picture in the sign-off, an invite's inviter's. */
     val picture = 24.dp
     val signatureGap = 8.dp
     val signature = happyTextStyle(fontSize = 15, lineHeight = 20)
-    /** The sign-off under his note: closer than the column's gap, the two read as one. */
-    val signedGap = 8.dp
-    /** The handle's field under the sign-off. */
-    val fieldGap = 20.dp
-    /** The status under the field (docs/full-screen-steps.md, field → status line). */
-    val statusGap = 8.dp
-    /** The status under the handle: one line's room, kept whatever it says. */
-    val statusRoom = 20.dp
-    val status = happyTextStyle(fontSize = 14, lineHeight = 18)
     /** Joined: "Don’t want to wait…" over the ways to reach him. */
     val messageGap = 10.dp
     /** Email me, and X and Discord beside it: glass, as tall as the bar's controls. */
@@ -122,12 +100,6 @@ object CloudWaitlistSpec {
     val securedGap = 6.dp
     /** Joined, the handle and its @ faded: read-only. */
     const val RESERVED_ALPHA = 0.55f
-    /** A handle that is free: the palette's violet, deep enough to read on the gradient. */
-    val lightGood = androidx.compose.ui.graphics.Color(0xFF5B21B6)
-    val darkGood = androidx.compose.ui.graphics.Color(0xFFC4B5FD)
-    /** One that isn't: a muted rose, not an alarm. */
-    val lightBad = androidx.compose.ui.graphics.Color(0xFF9F3A5C)
-    val darkBad = androidx.compose.ui.graphics.Color(0xFFF0A3BC)
     /** The check at the field's end once the handle is reserved. */
     val reserved = 22.dp
     /** Kirill on X: the handle the Help menu's DM is to. */
@@ -143,30 +115,23 @@ object CloudWaitlistSpec {
  * Happy Cloud's waitlist, in the first server's Create's place while
  * Happy Cloud keeps new servers on it: reserve the server's handle, which
  * creates the server (`POST /v1/servers`) and signs in to it, whose
- * answer is its waitlist. The ticket stub and the title where the
- * Happy Cloud welcome has its art and title (`spread`), in every state; then a short note from Kirill in one
- * paragraph, left-aligned, his sign-off 8 under it ("[picture] Kirill, Happy co-founder"), the
- * handle's field 20 under that ([handle], focused on entry while editable, desktop's fixed `@` before it) with
- * what the name check says 8 under it ([availability]), stacked from the top. His note
- * says he will email the address, in bold, when it is their turn, or else hold the handle
- * till then. Reserve and join ([onJoin])
- * follows them in the same scroll, enabled once the handle is free, and
- * spins while it joins. With the keyboard up the page scrolls to its end,
- * as iOS's: the button over the keyboard, the field above it. A join that
- * didn't go through says so over the top ([failed]): the service's own
- * sentence where it gave one ([message]).
+ * answer is its waitlist. The Letter template ([StepTemplate.Letter]): the ticket stub over the
+ * title on the hero line, a short note from Kirill in one paragraph, left-aligned, over his sign-off ("[picture]
+ * Kirill, Happy co-founder"), then the handle's field ([handle], desktop's fixed `@` before it, never
+ * focused on arrival: the note comes first) with what the name check says under it
+ * ([availability]). His note says he will email the address, in bold, when it is their turn, or
+ * else hold the handle till then. Reserve and join ([onJoin]) is on the bottom line (Kirill, 2026-12-06), and
+ * over the keyboard with the field over it while that is up; it is enabled once the handle is free, and spins while it joins. A join that didn't go through says so over the top
+ * ([failed]): the service's own sentence where it gave one ([message]).
  *
  * Joined, the page changes in place, nothing moving: "You're on the waitlist!", the same
  * note, the field read-only, its handle and `@` faded, "Secured" and a green check at its end,
- * nothing said under it; then, in room that was empty, "Don’t want to wait your turn? Just
- * message me :D" 28 under the status's room, and 10 under that one centred row: Email me
- * ([onEmail], a mail to [CloudWaitlistSpec.EMAIL] asking in, its subject and opening line written for them
- * ([cloudWaitlistMailto])) and X and Discord ([onOpen]), glass, 44
- * tall, kept 24 over the button on a short screen (`CloudFrame`'s `after`). The button, in the
- * same place, is Set up Happy on my machine ([onPair], the start screen's Pair my computer
- * screen); with a connection already on the phone there is none, and the row stays where it is.
+ * nothing said under it; the button, in the same place, is Set up Happy on my machine ([onPair], the
+ * start screen's Pair my computer screen), none with a connection already on the phone; and between the field and it,
+ * at least 24 over it, in room kept empty until then, "Don’t want to wait your turn? Just message me :D" over one centred row:
+ * Email me ([onEmail], a mail to [CloudWaitlistSpec.EMAIL] asking in, its subject and opening line
+ * written for them ([cloudWaitlistMailto])) and X and Discord ([onOpen]), glass, 44 tall.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CloudWaitlistScreen(
     waitlist: CloudWaitlist,
@@ -214,6 +179,7 @@ internal fun CloudWaitlistScreen(
     )
     val ready = !joined && !joining && availability == CloudName.Available && CloudNames.valid(handle)
     CloudFrame(
+        template = StepTemplate.Letter,
         title = stringResource(if (joined) R.string.cloud_account_waitlist_joined_title else R.string.cloud_account_waitlist_title),
         body = body,
         richBody = richBody,
@@ -221,9 +187,9 @@ internal fun CloudWaitlistScreen(
         onBack = null,
         leadingClose = CloudAction(stringResource(R.string.start_close), onBack, tag = CloudWaitlistTags.CLOSE, control = com.slopus.happy.analytics.Control.Close),
         // The ticket stub over the words, never hidden: with the keyboard up it scrolls up with the words.
-        top = { Ticket() },
-        // The ticket under the bar, the title under it, the room left between the rest.
-        spread = true,
+        top = { Ticket(it) },
+        // A note from him, read as prose, over his sign-off.
+        signOff = { Signed() },
         // Joined, the same button in the same place: set up Happy on the computer.
         // Joined with a connection already on the phone: nothing to set up meanwhile, so no button.
         primary = if (joined) {
@@ -231,41 +197,31 @@ internal fun CloudWaitlistScreen(
         } else {
             CloudAction(stringResource(R.string.cloud_account_waitlist_join), onJoin, enabled = ready, loading = joining, control = com.slopus.happy.analytics.Control.Continue)
         },
-        // Joined, the ways to reach him, in room kept empty while asking (with the keyboard down), so nothing moves.
-        after = if (joined || !WindowInsets.isImeVisible) {
-            { if (joined) Reach({ email(mailto) }, onOpen) else Unseen { Reach({}, {}) } }
-        } else null,
+        primaryRoom = stringResource(if (joined) R.string.cloud_account_waitlist_join else R.string.cloud_account_waitlist_pair),
+        // Joined, the ways to reach him, in room kept from the start: nothing moves.
+        after = { Reach({ email(mailto) }, onOpen) },
+        afterSeen = joined,
         notice = if (failed) CloudNotice(message ?: stringResource(R.string.cloud_account_waitlist_join_failed, at), onCloseFailure) else null,
-        columnMaxWidth = CloudProfileSpec.columnMaxWidth,
-        bodyMinLines = 2,
-        // A note from him, read as prose: left-aligned.
-        textAlign = TextAlign.Start,
     ) {
-        // His sign-off his note's, closer than the column's gap; the field under it.
-        Signed(Modifier.closerBy(CloudSpec.gap - CloudWaitlistSpec.signedGap).padding(bottom = CloudWaitlistSpec.fieldGap - CloudSpec.gap))
-        val focus = remember { FocusRequester() }
+        // Never focused for them: his note is read first.
         val editable = !joined && !joining
-        LaunchedEffect(editable) { if (editable) focus.requestFocus() }
         CloudField(
             handle,
             onHandle,
             stringResource(R.string.cloud_name_placeholder),
             CloudWaitlistTags.HANDLE,
             enabled = editable,
-            modifier = Modifier.focusRequester(focus),
             keyboard = KeyboardType.Uri,
             ime = ImeAction.Done,
             // Desktop's: a fixed @, the cursor after it.
             prefix = "@",
             onIme = { if (ready) onJoin() },
-            // With the keyboard up the field comes into view with its status under it, clear of the edge's fade.
-            statusBelow = CloudWaitlistSpec.statusRoom,
             trailing = if (joined) {
                 { Reserved() }
             } else null,
             textColor = if (joined) HappyTheme.colors.input.text.copy(alpha = CloudWaitlistSpec.RESERVED_ALPHA) else androidx.compose.ui.graphics.Color.Unspecified,
         )
-        HandleStatus(handle, availability, checkFailed, joined, typing, Modifier.closerBy(CloudSpec.gap - CloudWaitlistSpec.statusGap))
+        HandleStatus(handle, availability, checkFailed, joined, typing)
     }
 }
 
@@ -281,22 +237,6 @@ internal fun emailTo(context: Context, mailto: String) {
     }
 }
 
-/** Drawn [by] higher, and that much shorter, than the column's gap would put it. */
-private fun Modifier.closerBy(by: Dp) = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val up = by.roundToPx()
-    layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
-}
-
-/** [content] measured and never placed: its room, nothing seen or heard. */
-@Composable
-private fun Unseen(content: @Composable () -> Unit) {
-    Layout({ Box(Modifier.clearAndSetSemantics { hideFromAccessibility() }) { content() } }) { measurables, constraints ->
-        val placeable = measurables.single().measure(constraints)
-        layout(placeable.width, placeable.height) {}
-    }
-}
-
 /**
  * Joined: "Don’t want to wait your turn? Just message me :D", centred, and
  * [CloudWaitlistSpec.messageGap] under it one centred row of glass: Email me
@@ -309,7 +249,7 @@ private fun Reach(onEmail: () -> Unit, onOpen: (String) -> Unit) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             stringResource(R.string.cloud_account_waitlist_message),
-            style = CloudWaitlistSpec.status.copy(lineBreak = LineBreak.Heading),
+            style = CloudSpec.status.copy(lineBreak = LineBreak.Heading),
             color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA),
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().testTag(CloudWaitlistTags.MESSAGE),
@@ -367,46 +307,34 @@ private fun Reserved() {
 
 /** The ticket stub, played once as the page opens. */
 @Composable
-private fun Ticket() {
+private fun Ticket(size: Dp) {
     var plays by rememberSaveable { mutableIntStateOf(1) }
-    SceneAnimation(R.raw.state_tickets, plays, { plays = it + 1 }, Modifier.testTag(CloudWaitlistTags.TICKET), size = CloudWaitlistSpec.ticket)
+    SceneAnimation(R.raw.state_tickets, plays, { plays = it + 1 }, Modifier.testTag(CloudWaitlistTags.TICKET), size = size)
 }
 
-/** What the name check says of [handle], in its kept room: nothing while empty, nor once joined (the field says it). */
+/** What the name check says of [handle]: nothing while empty, nor once joined (the field's end says it). */
 @Composable
-private fun HandleStatus(handle: String, availability: CloudName?, checkFailed: Boolean, joined: Boolean, typing: Boolean, modifier: Modifier) {
-    val colors = HappyTheme.colors
-    val dark = colors.dark
-    // Quiet, on the gradient's own palette: no bright green or red (Kirill).
-    val good = if (dark) CloudWaitlistSpec.darkGood else CloudWaitlistSpec.lightGood
-    val bad = if (dark) CloudWaitlistSpec.darkBad else CloudWaitlistSpec.lightBad
+private fun HandleStatus(handle: String, availability: CloudName?, checkFailed: Boolean, joined: Boolean, typing: Boolean) {
     val at = "@$handle"
-    val (text, color) = when {
-        // Reserved: the field's end says it.
-        joined -> "" to null
-        // Nothing yet: its room kept, nothing said.
-        handle.isEmpty() -> "" to null
-        typing && !CloudNames.valid(handle) -> "" to null
-        !CloudNames.valid(handle) -> stringResource(R.string.cloud_account_waitlist_handle_rules) to bad
-        checkFailed -> stringResource(R.string.cloud_account_waitlist_handle_check_failed, at) to bad
-        availability == null -> stringResource(R.string.cloud_account_waitlist_handle_checking, at) to null
-        availability == CloudName.Available -> stringResource(R.string.cloud_account_waitlist_handle_available, at) to good
-        availability == CloudName.Taken -> stringResource(R.string.cloud_account_waitlist_handle_taken, at) to bad
-        availability == CloudName.Reserved -> stringResource(R.string.cloud_account_waitlist_handle_unavailable, at) to bad
-        else -> stringResource(R.string.cloud_account_waitlist_handle_rules) to bad
+    val (text, tone) = when {
+        joined || handle.isEmpty() || typing && !CloudNames.valid(handle) -> null to StatusTone.Quiet
+        !CloudNames.valid(handle) -> stringResource(R.string.cloud_account_waitlist_handle_rules) to StatusTone.Bad
+        checkFailed -> stringResource(R.string.cloud_account_waitlist_handle_check_failed, at) to StatusTone.Bad
+        availability == null -> stringResource(R.string.cloud_account_waitlist_handle_checking, at) to StatusTone.Quiet
+        availability == CloudName.Available -> stringResource(R.string.cloud_account_waitlist_handle_available, at) to StatusTone.Good
+        availability == CloudName.Taken -> stringResource(R.string.cloud_account_waitlist_handle_taken, at) to StatusTone.Bad
+        availability == CloudName.Reserved -> stringResource(R.string.cloud_account_waitlist_handle_unavailable, at) to StatusTone.Bad
+        else -> stringResource(R.string.cloud_account_waitlist_handle_rules) to StatusTone.Bad
     }
-    val ink = if (colors.dark) StartSpec.darkText else StartSpec.lightText
-    Box(modifier.fillMaxWidth().heightIn(min = CloudWaitlistSpec.statusRoom), contentAlignment = Alignment.TopCenter) {
-        Text(text, style = CloudWaitlistSpec.status, color = color ?: ink.copy(alpha = StartSpec.SECONDARY_ALPHA), textAlign = TextAlign.Center)
-    }
+    StatusLine(text, tone)
 }
 
 /** The sign-off on one line: Kirill's small round picture and who he is. */
 @Composable
-private fun Signed(modifier: Modifier) {
+private fun Signed() {
     val dark = HappyTheme.colors.dark
     val ink = if (dark) StartSpec.darkText else StartSpec.lightText
-    Row(modifier.fillMaxWidth().testTag(CloudWaitlistTags.SIGNED), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().testTag(CloudWaitlistTags.SIGNED), verticalAlignment = Alignment.CenterVertically) {
         Image(
             painterResource(R.drawable.cloud_waitlist_kirill),
             // The name beside it says who it is.

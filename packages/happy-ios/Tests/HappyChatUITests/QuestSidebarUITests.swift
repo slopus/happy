@@ -186,7 +186,7 @@ final class QuestSidebarUITests: XCTestCase {
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
 
-    private func back(_ app: XCUIApplication) { app.navigationBars.buttons.firstMatch.tap() }
+    private func back(_ app: XCUIApplication) { app.barButton.tap() }
 
     /// The quest on screen: its name and whose it is, in the content and the bar.
     private func shows(_ app: XCUIApplication, _ name: String, owner: String) {

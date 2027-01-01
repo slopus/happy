@@ -190,7 +190,7 @@ final class HostedSpaceTests: XCTestCase {
         let reads = await server.editionReads
         XCTAssertEqual(reads.count, initial + 5, "The old retry should have been cancelled")
         XCTAssertTrue(reads.allSatisfy { $0.hasSuffix("/versions/preview") })
-        XCTAssertEqual(viewer.view.subviews.compactMap { ($0 as? UIButton)?.accessibilityIdentifier }, ["space-back"])
+        XCTAssertEqual(viewer.view.subviews.filter { !$0.isHidden }.compactMap { ($0 as? UIControl)?.accessibilityIdentifier }, ["space-back"], "Back is all that is offered")
     }
 
     func testShowMoreWaitsForNewCursorsAndRefreshKeepsBothLoadedPages() async throws {
@@ -285,19 +285,41 @@ final class HostedSpaceTests: XCTestCase {
             let edition = try await session.client.spaceEdition(id, preview: preview)
             await session.engine.openedSpace(edition, preview: preview)
         }
-        func ids() -> [String] { list.rows.compactMap { $0.openSpace?.id } }
+        // The iPad's sidebar leaves the places out, the open Spaces with
+        // them (`HomeViewController.listed`): there search lists those the
+        // engine holds.
+        func opened() -> [SpaceApp.Opened] {
+            if drawer == nil { XCTAssertEqual(list.rows.map(\.id), original, "an iPad's sidebar lists no open Space") }
+            return (drawer == nil ? session.home.rows : list.rows).compactMap(\.openSpace)
+        }
+        func ids() -> [String] { opened().map(\.id) }
+        func resultsList(_ view: UIView) -> SidebarList? {
+            (view as? HomeSearchResultsView)?.list ?? view.subviews.lazy.compactMap(resultsList).first
+        }
         func shortcut(_ id: String) async throws -> SidebarItemView {
-            try await waitFor("mounted Space shortcut") { list.view(for: "open-space:" + id) != nil }
-            return try XCTUnwrap(list.view(for: "open-space:" + id))
+            if drawer == nil, !home.search.isActive {
+                home.search.begin()
+                try await waitFor("open search") { home.search.isActive }
+                home.search.field.text = "Test"
+                home.search.field.sendActions(for: .editingChanged)
+            }
+            let found = drawer == nil ? try XCTUnwrap(resultsList(window)) : list
+            let row = (drawer == nil ? "found:space:" : "open-space:") + id
+            try await waitFor("mounted Space shortcut") { found.view(for: row) != nil }
+            return try XCTUnwrap(found.view(for: row))
         }
         try await open(a, preview: false)
         try await open(b, preview: false)
         try await waitFor("two most recent Spaces") { ids() == [b, a] }
-        let heading = try XCTUnwrap(list.rows.firstIndex { $0.label == "Spaces" })
-        XCTAssertEqual(list.rows[heading].kind, .section)
-        XCTAssertEqual(list.rows[(heading - 2)..<heading].map(\.label), ["Helper", "Planner"])
-        XCTAssertTrue(list.rows[..<heading].contains { $0.targetKind == "artifacts" })
-        if drawer == nil { XCTAssertTrue(list.rows[(heading + 3)...].contains { $0.targetKind == "task" }) }
+        if drawer != nil {
+            let heading = try XCTUnwrap(list.rows.firstIndex { $0.label == "Spaces" })
+            XCTAssertEqual(list.rows[heading].kind, .section)
+            XCTAssertEqual(list.rows[(heading - 2)..<heading].map(\.label), ["Helper", "Planner"])
+            XCTAssertTrue(list.rows[..<heading].contains { $0.targetKind == "artifacts" })
+        } else {
+            XCTAssertTrue(["Helper", "Planner", "Work"].allSatisfy { label in list.rows.contains { $0.label == label } })
+            XCTAssertFalse(list.rows.contains { $0.targetKind == "artifacts" })
+        }
         let second = try await shortcut(a)
         XCTAssertTrue(second.accessibilityActivate())
         try await waitFor("shortcut opens the Space full-screen") {
@@ -319,10 +341,20 @@ final class HostedSpaceTests: XCTestCase {
         drawer?.open(animated: false)
         XCTAssertEqual(ids(), [a, b])
         try await open(a, preview: true)
-        try await waitFor("a preview reuses the live shortcut") { ids() == [a, b] && list.rows.compactMap(\.openSpace).first?.preview == true }
+        try await waitFor("a preview reuses the live shortcut") { ids() == [a, b] && opened().first?.preview == true }
         await server.finishDraft()
         await server.emit("spaces.changed")
-        try await waitFor("published version remains available") { ids() == [a, b] && list.rows.compactMap(\.openSpace).first?.preview == false }
+        try await waitFor("published version remains available") { ids() == [a, b] && opened().first?.preview == false }
+        guard drawer != nil else {
+            // Nothing to take out of the sidebar; access lost still retires
+            // the Space.
+            await session.engine.closeSpace(a)
+            try await waitFor("only the closed Space goes") { ids() == [b] }
+            _ = try await shortcut(b)
+            await server.setAllowed(false)
+            await server.emit("policies.changed")
+            return try await waitFor("lost access retires the Space") { ids().isEmpty }
+        }
         let first = try await shortcut(a)
         let action = try XCTUnwrap(first.accessibilityCustomActions?.first)
         XCTAssertEqual(action.name, Strings.Spaces.removeFromSidebar)

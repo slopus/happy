@@ -304,8 +304,31 @@ public struct CloudAccountGroup: Equatable, Sendable {
 
     public struct Row: Equatable, Sendable {
         public enum Auth: Equatable, Sendable { case setupToken, signIn, apiKey, awsKeys, imported }
+        public struct KeyHealth: Equatable, Sendable {
+            public enum Status: Sendable { case ready, invalid, disabled, rateLimited, usageLimit, cooling }
+            public var status: Status?
+            public var lastErrorAt: Date?
+            public var lastErrorKind: CloudProvider.Credential.ErrorKind?
+
+            init(_ key: CloudProvider.Credential) {
+                if key.state == "invalid" { status = .invalid }
+                else if !key.enabled || key.state == "disabled" { status = .disabled }
+                else if key.state == "ready" { status = .ready }
+                else if key.state == "cooling" {
+                    status = switch key.reason {
+                    case "usage_limit": .usageLimit
+                    case "rate_limited": .rateLimited
+                    default: .cooling
+                    }
+                }
+                lastErrorAt = status == .ready ? key.lastErrorAt : nil
+                lastErrorKind = lastErrorAt == nil ? nil : key.lastErrorKind
+            }
+        }
+
+        public var keyHealth: KeyHealth?
         /// Why its windows aren't shown, when they aren't.
-        public enum Note: Equatable, Sendable { case signedOut, paused, billedPerUse, noUsage }
+        public enum Note: Equatable, Sendable { case signedOut, paused, noUsage }
 
         public var id: String
         /// Its own name; nil for a label that names nothing more ("Unlabeled").
@@ -334,6 +357,7 @@ public struct CloudAccountGroup: Equatable, Sendable {
     public var kind: Kind
     public var sections: [Section]
     public var accounts: Int
+    public var invalidKeys: Int
     public var signedOut: Int
     public var paused: Int
 
@@ -349,12 +373,13 @@ public struct CloudAccountGroup: Equatable, Sendable {
                 .enumerated().sorted { (named($0.element) ? 1 : 0, $0.offset) < (named($1.element) ? 1 : 0, $1.offset) }.map(\.element)
             guard !connections.isEmpty || (kind == .team ? teamAllowed : personalAllowed) else { continue }
             let sections = connections.flatMap { section($0, usage: usage[$0.id], named: named($0)) }
-            let credentials = connections.flatMap { $0.credentials ?? [] }
+            let rows = sections.flatMap(\.rows)
             groups.append(CloudAccountGroup(
                 kind: kind, sections: sections,
                 accounts: connections.reduce(0) { $0 + $1.credentialCount },
-                signedOut: credentials.filter { $0.state == "invalid" }.count,
-                paused: credentials.filter { $0.state != "invalid" && (!$0.enabled || $0.state == "disabled") }.count
+                invalidKeys: rows.filter { $0.keyHealth?.status == .invalid }.count,
+                signedOut: rows.filter { $0.note == .signedOut }.count,
+                paused: rows.filter { $0.note == .paused }.count
             ))
         }
         return groups
@@ -385,15 +410,15 @@ public struct CloudAccountGroup: Equatable, Sendable {
         case (_, "oauth_token"): .setupToken
         default: .signIn
         }
-        let windows = CloudAccountUsage.WindowID.columns.compactMap { read?.window($0) }
-        let note: Row.Note? = if credential.state == "invalid" { .signedOut }
+        let key = auth == .apiKey || auth == .awsKeys ? Row.KeyHealth(credential) : nil
+        let windows = key == nil ? CloudAccountUsage.WindowID.columns.compactMap { read?.window($0) } : []
+        let note: Row.Note? = if credential.state == "invalid" { key == nil ? .signedOut : nil }
             else if !credential.enabled || credential.state == "disabled" { .paused }
-            else if !windows.isEmpty { nil }
-            else if auth == .apiKey || auth == .awsKeys { .billedPerUse }
+            else if key != nil || !windows.isEmpty { nil }
             else { .noUsage }
         return Row(
-            id: credential.id, name: CloudAccountName.name(credential.label ?? "", vendor: credential.vendor ?? ""),
-            plan: read?.plan.map(CloudAccountName.plan), auth: auth, note: note,
+            keyHealth: key, id: credential.id, name: CloudAccountName.name(credential.label ?? "", vendor: credential.vendor ?? ""),
+            plan: key == nil ? read?.plan.map(CloudAccountName.plan) : nil, auth: auth, note: note,
             restingUntil: credential.state == "cooling" && credential.enabled ? credential.coolingUntil : nil,
             windows: windows
         )

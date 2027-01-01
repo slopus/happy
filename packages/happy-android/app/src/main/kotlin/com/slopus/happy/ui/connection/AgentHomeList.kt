@@ -154,6 +154,8 @@ object AgentHomeTags {
     const val ROW_TIME = "agentHome.rowTime"
     /** A shared thing's "New" while the person hasn't opened it. */
     const val ROW_NEW = "agentHome.rowNew"
+    /** A folder's or a private document's, that other people have it too. */
+    const val ROW_SHARED = "agentHome.rowShared"
     /** A shared thing's "Shared by …" under its title, while it is new. */
     const val ROW_SHARED_BY = "agentHome.rowSharedBy"
     /** The Feed row's unread count. */
@@ -901,6 +903,8 @@ class SharedRowActions(
     val onOpen: (AgentFeedRow.Shared) -> Unit,
     /** Share on: null where the server has no shares. */
     val onShare: ((AgentFeedRow.Shared) -> Unit)? = null,
+    /** Whether a row's thing is shared from here at all: a folder only where the server shares folders. */
+    val shares: (AgentFeedRow.Shared) -> Boolean = { true },
     /** Its link to the Android sharesheet; null where it has none. */
     val link: (AgentFeedRow.Shared) -> String? = { null },
     val onShareLink: (String) -> Unit = {},
@@ -940,7 +944,7 @@ private fun SharedHomeRow(row: AgentFeedRow.Shared, actions: SharedRowActions?) 
     val colors = HappyTheme.colors
     var menu by remember { mutableStateOf(false) }
     val link = actions?.link?.invoke(row)
-    val share = actions?.onShare?.takeIf { row.canShare }
+    val share = actions?.onShare?.takeIf { row.canShare && actions.shares(row) }
     // In the new sidebar its hold also offers where it stands ([HomeLayout.holdActions]).
     val layout = LocalHomeLayout.current
     WhenCarried(layout) { menu = false }
@@ -1196,6 +1200,7 @@ private fun ConversationRow(row: AgentFeedRow.Conversation, onOpen: (String) -> 
                 modifier = Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_DRAFT),
             )
         }
+        if (row.shared) com.slopus.happy.ui.shares.SharedGlyph(Modifier.padding(start = AgentHomeSpec.markGap).testTag(AgentHomeTags.ROW_SHARED))
         WorkspaceCounts(row.lineChanges)
         // Mentions of the person (docs/sidebar-folders-mentions-presence.md §3.3): `@N` in red, as a channel's,
         // in the unread dot's place; a question waiting still outranks them.

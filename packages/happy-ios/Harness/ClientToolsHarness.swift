@@ -82,7 +82,7 @@ private actor ClientToolsServer: AgentTransport {
             return HTTP1Response(status: 204, body: Data())
         }
         if path.contains("/messages") { return ok(Self.transcript) }
-        if path.hasSuffix("/agents/launch-agent/bootstrap") {
+        if path.prefix(while: { $0 != "?" }).hasSuffix("/agents/launch-agent/bootstrap") {
             return ok(#"{"agent":{"id":"launch-agent","workspaceId":"w1","status":"idle"},"pending":[],"slashCommands":[]}"#)
         }
         return HTTP1Response(status: 404, body: Data(#"{"error":"Not here.","code":"not_found"}"#.utf8))

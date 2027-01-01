@@ -39,6 +39,10 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
      {"id":"groceries","type":"todo","name":"Groceries"},{"id":"family","type":"calendar","name":"Family"}]}
     """#
 
+    /// The person may write here, so home has compose.
+    let writes: Bool
+    init(writes: Bool = false) { self.writes = writes }
+
     private let lock = NSLock()
     private var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
 
@@ -49,6 +53,7 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
         switch (method, path.split(separator: "?").first.map(String.init) ?? path) {
         case ("GET", "/v0/bootstrap/desktop"): return answer(Self.bootstrap)
         case ("GET", "/v0/health"): return answer(Self.health)
+        case ("GET", "/v0/permissions") where writes: return answer(#"{"granted":["content.write"]}"#)
         case ("GET", "/v0/features"): return answer(#"{"features":[{"id":"pipelines","available":true}]}"#)
         case ("GET", "/v0/surfaces"): return answer(Self.surfaces)
         case ("GET", "/v0/plugins"): return answer(#"{"plugins":[{"id":"github","name":"GitHub","kind":"integration","description":"Repositories, issues and pull requests.","version":"1.0.0","tools":[],"auth":{"required":true,"methods":[]}}]}"#)
@@ -105,8 +110,12 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let window: UIWindow
     }
 
-    private func rig() async throws -> Rig {
-        let cloud = DrawerCloud()
+    /// The drawer is an iPhone's: an iPad has the same places, and Settings,
+    /// in its sidebar (`testAnIPadsPlacesOpenFromNewTabBesideTheSidebar`,
+    /// `HostedSidebarChromeTests.testAnAgentsSettingsAndComposeAreAtTheFoot`).
+    private func rig(splits: Bool = false) async throws -> Rig {
+        if !splits { try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad keeps its sidebar") }
+        let cloud = DrawerCloud(writes: splits)
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "phone-drawer",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
             agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in cloud })
@@ -121,7 +130,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let home = AgentHomeViewController(context: context, id: connection.id)
         let navigation = UINavigationController(rootViewController: home)
         AppCoordinator.applyAppearance(to: navigation.navigationBar)
-        let shell = ShellViewController(context: context, phone: navigation, splits: false)
+        let shell = ShellViewController(context: context, phone: navigation, splits: splits)
         let scene = try await hostedActiveScene()
         let previous = scene.keyWindow
         let window = hostedKeyWindow(in: scene, root: shell)
@@ -428,6 +437,41 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertEqual(rig.navigation.viewControllers.count, 1)
         XCTAssertTrue(rig.navigation.viewControllers.first === rig.home)
         XCTAssertEqual(drawer.shownId, Drawer.homeId)
+    }
+
+    /// An iPad's counterpart of the drawer: its places open from compose's
+    /// New Tab, in the main panel with home still beside them, a
+    /// call's way home reaches that home from any of them, and another root
+    /// takes the home away.
+    func testAnIPadsPlacesOpenFromNewTabBesideTheSidebar() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPhone has the drawer")
+        let rig = try await rig(splits: true)
+        try await wait("split") { rig.shell.isExpanded }
+        XCTAssertNil(PhoneDrawer.of(rig.navigation), "a drawer beside the sidebar")
+        let list = try XCTUnwrap(Self.subview(SidebarList.self, in: rig.home.view))
+        XCTAssertTrue(drawn(list).contains("task:notes"), "\(drawn(list))")
+        XCTAssertFalse(drawn(list).contains { ["direct:artifacts", "direct:plugins", "direct:pipelines", "direct:memory"].contains($0) }, "a place among the sidebar's rows")
+        let places: [(NewTabViewController.Option, UIViewController.Type)] = [
+            (.artifacts, ArtifactsViewController.self), (.plugins, PluginsViewController.self),
+            (.activity, FeedViewController.self), (.memory, MemoryViewController.self),
+        ]
+        for (place, kind) in places {
+            try await wait("compose") { !rig.home.bottomBar.compose.isHidden }
+            rig.home.bottomBar.compose.sendActions(for: .primaryActionTriggered)
+            try await wait("New Tab for \(place)") { rig.shell.topViewController is NewTabViewController && rig.shell.stackTransition == nil }
+            (rig.shell.topViewController as? NewTabViewController)?.open(place)
+            try await wait("\(place) opened") { rig.shell.topViewController.map { type(of: $0) == kind } == true && rig.shell.stackTransition == nil }
+            XCTAssertEqual(rig.shell.stack.count, 2, "\(place): \(rig.shell.stack)")
+            XCTAssertTrue(rig.shell.agentHome === rig.home)
+            XCTAssertNotNil(rig.home.viewIfLoaded?.window, "home isn't beside \(place)")
+        }
+        rig.shell.topViewController?.navigationController?.pushViewController(UIViewController(), animated: false)
+        XCTAssertTrue(rig.shell.agentHome === rig.home)
+        _ = await CallScreens.home(in: rig.shell)
+        try await wait("home alone") { rig.shell.stackTransition == nil && rig.shell.stack == [rig.home] }
+        XCTAssertNotNil(rig.home.viewIfLoaded?.window)
+        rig.shell.setStack([UIViewController()], animated: false)
+        XCTAssertNil(rig.shell.agentHome)
     }
 
     /// Another root on the stack (another account's home, Start) lets the

@@ -497,15 +497,15 @@ final class HostedQRScannerTests: XCTestCase {
             // Match, on the computer. From here every screen the person sees is written down.
             network.redeem = (200, try redeemed("acme"))
             var seen: [String] = []
-            let home = { shell.phone.viewControllers.first is AgentHomeViewController }
+            let home = { shell.stack.first is AgentHomeViewController }
             let deadline = ContinuousClock.now + .seconds(10)
             while ContinuousClock.now < deadline, !(home() && shell.presentedViewController == nil) {
-                let shown = shell.presentedViewController === pairing ? pairing.topViewController : shell.presentedViewController ?? shell.phone.topViewController
+                let shown = shell.presentedViewController === pairing ? pairing.topViewController : shell.presentedViewController ?? shell.topViewController
                 let name = shown.map { String(describing: type(of: $0)) } ?? "nothing"
                 if seen.last != name { seen.append(name) }
                 try await Task.sleep(for: .milliseconds(5))
             }
-            XCTAssertTrue(home(), "\(String(describing: servers)): \(shell.phone.viewControllers)")
+            XCTAssertTrue(home(), "\(String(describing: servers)): \(shell.stack)")
             XCTAssertEqual(seen, ["PhonePairingViewController"], "\(String(describing: servers)): a screen between the emoji and the server")
             XCTAssertEqual(connections.accounts.count, 1)
             let opened = try XCTUnwrap(connections.active)
@@ -536,7 +536,7 @@ final class HostedQRScannerTests: XCTestCase {
         XCTAssertNil(connections.activeID)
         network.redeem = (200, try redeemed("acme"))
         await HappyScan.open(cloudCode, intent: .addAccount, context: context, on: connect, start: .scan)
-        try await wait(10) { connections.activeID == id && shell.phone.viewControllers.first is AgentHomeViewController }
+        try await wait(10) { connections.activeID == id && shell.stack.first is AgentHomeViewController }
         XCTAssertEqual(connections.accounts.map(\.id), [id], "one row for one person on one server")
         XCTAssertEqual(connections.membership(for: id), membership)
         XCTAssertEqual(connections.credential(for: id)?.signIn?.grant.refreshToken, "account's", "its own sign-in, not the scan's")
@@ -570,8 +570,8 @@ final class HostedQRScannerTests: XCTestCase {
             let coordinator = AppCoordinator(window: window, context: context)
             coordinator.start()
             let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
-            try await wait { shell.phone.topViewController is AgentHomeViewController && shell.phone.topViewController?.viewIfLoaded?.window != nil }
-            let home = try XCTUnwrap(shell.phone.topViewController)
+            try await wait { shell.stack.first is AgentHomeViewController && shell.stack.first?.viewIfLoaded?.window != nil }
+            let home = try XCTUnwrap(shell.stack.first)
 
             AccountAdding.connect(context: context, from: home)
             try await wait { (shell.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
@@ -588,7 +588,7 @@ final class HostedQRScannerTests: XCTestCase {
             try await wait { self.pairingStep(over: shell) == nil }
             XCTAssertTrue(add.isBeingDismissed || add.presentingViewController == nil, "joined \(joined): the computer's screen between the emoji and the server")
             try await wait { shell.presentedViewController == nil }
-            XCTAssertTrue(shell.phone.viewControllers == [home], "joined \(joined)")
+            XCTAssertTrue(shell.stack == [home], "joined \(joined)")
             XCTAssertNotNil(home.viewIfLoaded?.window)
             XCTAssertEqual(connections.activeID, id)
             XCTAssertEqual(connections.accounts.map(\.id), [id])
@@ -710,7 +710,7 @@ final class HostedQRScannerTests: XCTestCase {
             try await scan(terminalCode)
             let asked = try await answer(Strings.Common.continueAction, over: shell)
             XCTAssertEqual(asked, Strings.Modals.authenticateTerminal, "\(variant): the question the scan always asked, and no other")
-            try await wait(10) { navigation.viewControllers.count == 1 && navigation.topViewController is LegacyHomeViewController }
+            try await wait(10) { shell.stack.count == 1 && shell.stack.first is LegacyHomeViewController }
             XCTAssertEqual(context.account.accounts.count, 1, "\(variant)")
             XCTAssertEqual(network.asked("POST /v1/auth/response").count, 1, "\(variant): handed to the computer")
             XCTAssertTrue(network.asked("GET /v1/servers").isEmpty, "\(variant): the Happy account's rule isn't asked")
@@ -736,7 +736,7 @@ final class HostedQRScannerTests: XCTestCase {
                 let navigation = shell.phone
                 if !typed { network.approves = secret }
                 try choose(Strings.AccountKind.restoreCLIAccount, on: first, context)
-                try await wait { navigation.viewControllers.contains { $0 is RestoreQRViewController } || navigation.topViewController is LegacyHomeViewController }
+                try await wait { navigation.viewControllers.contains { $0 is RestoreQRViewController } || shell.stack.first is LegacyHomeViewController }
                 if typed {
                     try await wait { navigation.topViewController is RestoreQRViewController && navigation.transitionCoordinator == nil }
                     let restore = try XCTUnwrap(navigation.topViewController)
@@ -746,7 +746,7 @@ final class HostedQRScannerTests: XCTestCase {
                     try XCTUnwrap(find(UITextView.self, in: key.view)).text = SecretKeyBackup.format(secret: secret)
                     try XCTUnwrap(find(RoundButton.self, in: key.view)).tapped()
                 }
-                try await wait(10) { navigation.viewControllers.count == 1 && navigation.topViewController is LegacyHomeViewController }
+                try await wait(10) { shell.stack.count == 1 && shell.stack.first is LegacyHomeViewController }
                 XCTAssertEqual(context.account.accounts.count, 1, "\(variant), typed: \(typed)")
                 XCTAssertEqual(context.account.session?.credentials.secretData, secret, "\(variant), typed: \(typed)")
                 withExtendedLifetime(coordinator) {}
@@ -764,8 +764,8 @@ final class HostedQRScannerTests: XCTestCase {
         let coordinator = AppCoordinator(window: window, context: context)
         coordinator.start()
         let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
-        try await wait { shell.phone.topViewController is LegacyHomeViewController }
-        let home = try XCTUnwrap(shell.phone.topViewController)
+        try await wait { shell.stack.first is LegacyHomeViewController }
+        let home = try XCTUnwrap(shell.stack.first)
         AccountAdding.connect(context: context, from: home)
         try await wait { (shell.presentedViewController as? CloudNavigationController)?.isBeingPresented == false }
         let modal = try XCTUnwrap(shell.presentedViewController as? CloudNavigationController)
@@ -780,7 +780,7 @@ final class HostedQRScannerTests: XCTestCase {
         XCTAssertTrue(modal.topViewController === connect)
         connect.navigationItem.leftBarButtonItem?.primaryAction?.performWithSender(nil, target: nil)
         try await wait { shell.presentedViewController == nil }
-        XCTAssertTrue(shell.phone.topViewController === home)
+        XCTAssertTrue(shell.stack == [home])
         XCTAssertTrue(context.account.session === previous)
         XCTAssertFalse(context.account.isAddingAccount)
     }

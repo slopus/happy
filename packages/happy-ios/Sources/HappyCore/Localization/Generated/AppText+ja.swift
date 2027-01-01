@@ -2561,8 +2561,6 @@ extension JapaneseText {
     public var native_chatGPTSignIn_notMatched: String { "ChatGPT からの応答がこのサインインと一致しませんでした。もう一度お試しください。" }
     public var native_chatPages_setting: String { "チャットページ（プレビュー）" }
     public var native_chatPages_settingFooter: String { "チャットからスワイプすると、アクティビティ、変更、ブラウザに移動できます。メッセージ欄の下に小さなタブが表示されます。次に開くチャットから適用されます。" }
-    public var native_chatPages_contextRing: String { "コンテキストリング" }
-    public var native_chatPages_contextRingFooter: String { "チャットページでは、コンテキストの使用量が、モデル名の後ろの小さなリング、またはメッセージ欄の下のラインで表示されます。" }
     public var native_chatPages_subtleSend: String { "控えめな送信ボタン" }
     public var native_chatPages_subtleSendFooter: String { "チャットページでは、送信ボタンとマイクボタンが、メッセージ欄よりわずかに濃い色、または白になります。" }
     public var native_chatPages_chat: String { "チャット" }
@@ -6721,6 +6719,11 @@ extension JapaneseText {
     public func native_shares_shareNamed(name: String) -> String {
         "\(name)を共有"
     }
+    public var native_shares_shareFolder: String { "フォルダを共有" }
+    public var native_shares_shareDocument: String { "ドキュメントを共有" }
+    public var native_shares_peopleWithAccess: String { "アクセスできる人" }
+    public var native_shares_everyoneHasIt: String { "ここにいる全員がすでにアクセスできます。" }
+    public var native_shares_documentNote: String { "追加した人は、このドキュメントとその会話全体を読んで編集でき、エージェントにあなたの代わりに作業を依頼できます。" }
     public var native_shares_shareFile: String { "ファイルを共有" }
     public var native_happyCards_noAccess: String { "アクセス権がありません" }
     public var native_happyCards_noAccessDetail: String { "これにアクセスする権限がありません。" }

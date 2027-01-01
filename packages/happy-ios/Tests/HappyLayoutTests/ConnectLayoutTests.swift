@@ -48,26 +48,27 @@ final class ConnectLayoutTests: XCTestCase {
             }
         }
         let (layout, _) = layout()
-        XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 852 - 34 - 24 - 56 - 12 - 56, width: 280, height: 56))
-        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 852 - 34 - 24 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 852 - 34 - 16 - 56 - 12 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 852 - 34 - 16 - 56, width: 280, height: 56))
         XCTAssertEqual(layout.contentHeight, 852)
         XCTAssertEqual(layout.fade, [])
     }
 
-    /// Your servers starts 8 under the bar: its line 6 under the title,
-    /// each account's card as wide as the column, 20 from what is over it.
+    /// Your servers starts 8 under the bar: its line 12 under the title,
+    /// each account's card as wide as the column, the first 24 under that
+    /// and one 16 under another.
     func testTheListStartsUnderTheBar() {
         let layout = servers([208, 132])
         XCTAssertEqual(layout.title, CGRect(x: 46.5, y: 111, width: 300, height: 26))
-        XCTAssertEqual(layout.message, CGRect(x: 71.5, y: 143, width: 250, height: 24))
-        XCTAssertEqual(layout.cards, [CGRect(x: 24, y: 187, width: 345, height: 208), CGRect(x: 24, y: 415, width: 345, height: 132)])
+        XCTAssertEqual(layout.message, CGRect(x: 71.5, y: 149, width: 250, height: 24))
+        XCTAssertEqual(layout.cards, [CGRect(x: 24, y: 197, width: 345, height: 208), CGRect(x: 24, y: 421, width: 345, height: 132)])
         XCTAssertEqual(ServersLayout.column(size: phone, safeArea: safe), 345)
         XCTAssertEqual(layout.contentHeight, 852)
         XCTAssertEqual(layout.fade, [])
-        // None to open: no line, the cards 20 under the title.
+        // None to open: no line, the cards 24 under the title.
         let empty = servers(message: nil, [108])
         XCTAssertEqual(empty.message, .zero)
-        XCTAssertEqual(empty.cards, [CGRect(x: 24, y: 157, width: 345, height: 108)])
+        XCTAssertEqual(empty.cards, [CGRect(x: 24, y: 161, width: 345, height: 108)])
         XCTAssertEqual([empty.primary, empty.secondary], [layout.primary, layout.secondary])
     }
 
@@ -75,15 +76,15 @@ final class ConnectLayoutTests: XCTestCase {
     /// first button, fading out under the bar and over it.
     func testALongListScrollsClearOfTheButtonsAndFades() {
         let layout = servers([300, 300])
-        XCTAssertEqual(layout.cards[1].maxY, 807)
-        XCTAssertEqual(layout.primary.minY, 670)
-        // Scrolled to its end, 807 is 16 over 670.
-        XCTAssertEqual(layout.contentHeight, 807 + 16 + (852 - 670))
-        let expected: [(CGFloat, Double)] = [(0, 0), (103, 0), (111, 1), (638, 1), (666, 0), (852, 0)]
+        XCTAssertEqual(layout.cards[1].maxY, 813)
+        XCTAssertEqual(layout.primary.minY, 678)
+        // Scrolled to its end, 813 is 16 over 678.
+        XCTAssertEqual(layout.contentHeight, 813 + 16 + (852 - 678))
+        let expected: [(CGFloat, Double)] = [(0, 0), (103, 0), (111, 1), (646, 1), (674, 0), (852, 0)]
         XCTAssertEqual(layout.fade.map(\.alpha), expected.map(\.1))
         for (stop, (y, _)) in zip(layout.fade, expected) { XCTAssertEqual(stop.location, Double(y / 852), accuracy: 0.0001) }
         // One more point than fits is what it takes.
-        let room = 670 - 16 - layout.cards[0].minY
+        let room = 678 - 16 - layout.cards[0].minY
         XCTAssertEqual(servers([room]).contentHeight, 852)
         XCTAssertEqual(servers([room + 1]).contentHeight, 853)
     }
@@ -160,9 +161,28 @@ final class ConnectLayoutTests: XCTestCase {
         XCTAssertEqual(narrow.centred(in: column, y: 10).first?.number.origin, CGPoint(x: 31.5, y: 10))
     }
 
-    func testTallerWordsKeepTheHeroAndScrollUnderTheButtons() {
+    /// Words that don't fit over the buttons rise with the art just far
+    /// enough to end 16 over them, and nothing scrolls.
+    func testWordsThatDontFitRiseOnlyAsFarAsTheyMust() {
+        let (at, start) = layout()
+        let free = at.primary.minY - 16 - at.steps[1].text.maxY
+        XCTAssertGreaterThan(free, 0)
+        // As much as fits stays on the hero line.
+        let (full, _) = layout(second: 24 + free)
+        XCTAssertEqual(full.art, start.hero.art)
+        XCTAssertEqual(full.title.minY, start.hero.title)
+        let (risen, _) = layout(second: 24 + free + 40)
+        XCTAssertEqual(risen.art.minY, start.hero.art.minY - 40)
+        XCTAssertEqual(risen.title.minY, start.hero.title - 40)
+        XCTAssertEqual(risen.steps[1].text.maxY, risen.primary.minY - 16)
+        XCTAssertEqual(risen.link.midY, risen.steps[0].text.midY)
+        XCTAssertEqual(risen.contentHeight, 852)
+    }
+
+    /// Past the bar it rises no further, and the rest scrolls.
+    func testTallerWordsRiseToTheBarAndScrollUnderTheButtons() {
         let (layout, start) = layout(second: 450)
-        XCTAssertEqual(layout.art.minY, start.gallery.minY)
+        XCTAssertEqual(layout.art.minY, 103)
         XCTAssertEqual(layout.primary, start.button)
         XCTAssertEqual(layout.contentHeight, layout.steps[1].text.maxY + 16 + 852 - layout.primary.minY)
         XCTAssertEqual(layout.fade.count, 6)
@@ -299,15 +319,16 @@ final class ConnectLayoutTests: XCTestCase {
         XCTAssertNil(sliver.lower)
     }
 
-    /// A window too short for the slides: the art stays where theirs is,
-    /// and the buttons at the window's foot, what is over them scrolling.
+    /// A window too short for the slides: the art rises to the bar,
+    /// and the buttons stay at the window's foot, what is over them scrolling.
     func testAShortWindowKeepsTheButtonsAtItsFoot() {
         let (layout, start) = layout(size: CGSize(width: 393, height: 400))
-        XCTAssertEqual(layout.art.minY, 59 + 52 + 16)
-        XCTAssertEqual(layout.art.minY, start.gallery.minY)
+        XCTAssertEqual(start.gallery.minY, 59 + 52 + 16)
+        XCTAssertEqual(layout.art.minY, 103)
+        XCTAssertEqual(layout.art.width, 56, "a short window's one art size")
         XCTAssertGreaterThan(start.cloud.maxY, 400)
-        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 400 - 34 - 24 - 56, width: 280, height: 56))
-        XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 400 - 34 - 24 - 56 - 12 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.secondary, CGRect(x: 56.5, y: 400 - 34 - 16 - 56, width: 280, height: 56))
+        XCTAssertEqual(layout.primary, CGRect(x: 56.5, y: 400 - 34 - 16 - 56 - 12 - 56, width: 280, height: 56))
         XCTAssertEqual(layout.contentHeight, layout.steps[1].text.maxY + 16 + 400 - layout.primary.minY)
         XCTAssertEqual(layout.fade.map(\.location), layout.fade.map(\.location).sorted())
     }

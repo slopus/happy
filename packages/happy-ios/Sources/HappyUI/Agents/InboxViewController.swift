@@ -200,7 +200,7 @@ final class InboxViewController: SettingsPageViewController {
         // When at a glance, as a run's is: "now", "5m", "3h", a weekday, a date.
         let when = Strings.Pipelines.ago(Date(timeIntervalSince1970: entry.createdAt / 1000), now: Date(timeIntervalSince1970: now / 1000), calendar: .current)
         // A mention's link reads as its "@Name".
-        let excerpt = entry.excerpt.map { Mentions.shown($0).text.split(whereSeparator: \.isNewline).joined(separator: " ") }
+        let excerpt = entry.excerpt.map { Mentions.shown($0, home: session.mentionHome).text.split(whereSeparator: \.isNewline).joined(separator: " ") }
         var row = SettingsRow(id: "inbox-\(entry.id)", title: title, icon: (glyph, entry.unread ? .blue : .gray), value: when, subtitle: excerpt,
                               action: { [weak self] in self?.open(entry) })
         row.subtitleLines = 2

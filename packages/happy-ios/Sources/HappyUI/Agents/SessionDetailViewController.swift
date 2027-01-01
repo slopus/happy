@@ -263,13 +263,21 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
     }
 
     private var linkRole: HappyShareLink.Role?
+    private var linkPrivate = false
 
     /// Copy Link, named for what it is once that is known: its row's kind,
     /// else, for a subagent the sidebar doesn't hold, the daemon's word.
     private func applyLink() {
         let role = row.flatMap { HappyShareLink.Role($0) } ?? detail.map { $0.subtask ? .subtask : .subagent }
-        guard role != linkRole || navigationItem.rightBarButtonItem == nil else { return }
+        let isPrivate = ShareActions.isPrivateDocument(row)
+        guard role != linkRole || isPrivate != linkPrivate || navigationItem.rightBarButtonItem == nil else { return }
         linkRole = role
+        linkPrivate = isPrivate
+        // A private document is shared with people, never sent as a link.
+        if isPrivate, let row {
+            navigationItem.rightBarButtonItems = [ShareActions.documentBarItem(row, session: session, from: self, identifier: "detail-share")].compactMap { $0 }
+            return
+        }
         let target = HappyLink.Target.reference(.init(kind: .agent, id: agentId))
         let share = ShareActions.barItem(ShareSubject(target, as: role, title: title ?? ""), session: session, from: self, identifier: "detail-share")
         navigationItem.rightBarButtonItems = [CopyLinkItem.make(target, as: role, in: session, identifier: "detail-copy-link"), share].compactMap { $0 }

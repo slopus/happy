@@ -82,16 +82,6 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
         }
     }
 
-    private func stack(in window: UIWindow) -> UINavigationController? {
-        var queue = [window.rootViewController].compactMap { $0 }
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
-            if let navigation = next as? UINavigationController { return navigation }
-            queue += next.children
-        }
-        return nil
-    }
-
     private func until(_ seconds: Double = 5, _ condition: () -> Bool) async throws -> Bool {
         let deadline = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
@@ -135,15 +125,15 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        let navigation = try XCTUnwrap(stack(in: window))
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
         let firstRoot = try await until {
             switch here {
-            case .nothing: navigation.viewControllers.first is StartViewController
-            case .happyAccount: navigation.viewControllers.first is LegacyHomeViewController
-            case .agentConnection: navigation.viewControllers.first is AgentHomeViewController
+            case .nothing: shell.stack.first is StartViewController
+            case .happyAccount: shell.stack.first is LegacyHomeViewController
+            case .agentConnection: shell.stack.first is AgentHomeViewController
             }
         }
-        XCTAssertTrue(firstRoot, "\(here): the window never showed what's here: \(navigation.viewControllers)")
+        XCTAssertTrue(firstRoot, "\(here): the window never showed what's here: \(shell.stack)")
         // Restore, which start() runs again, holds the account controller.
         try await Task.sleep(for: .milliseconds(500))
         if delayedRoot {
@@ -161,14 +151,14 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
         var settings: SettingsViewController?
         if here != .nothing {
             let page = SettingsViewController(context: context, computer: nil)
-            navigation.pushViewController(page, animated: false)
+            shell.topViewController?.navigationController?.pushViewController(page, animated: false)
             page.view.layoutIfNeeded()
             settings = page
         }
-        let host = try XCTUnwrap(navigation.topViewController)
+        let host = try XCTUnwrap(shell.topViewController)
         if delayedRoot {
             XCTAssertNil(host.view.window)
-            XCTAssertTrue(navigation.view.window === window)
+            XCTAssertTrue(shell.view.window === window)
         }
         let code = LegacyPairingLink.terminal(publicKey: computer.publicKey).urlString
         // Connect asks before handing an account to the CLI. Exercise the real
@@ -193,7 +183,7 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
             XCTAssertTrue(coordinator.open(try XCTUnwrap(URL(string: code))))
             try await answer(.cancel)
             _ = try await until { host.presentedViewController == nil }
-            XCTAssertTrue(navigation.topViewController === host)
+            XCTAssertTrue(shell.topViewController === host)
             XCTAssertNil(relay.answer(for: computer.publicKey))
             XCTAssertTrue(account.accounts.isEmpty)
             let pasted = Task { await HappyScan.open(code, intent: .addAccount, context: context, on: host, start: .pasteLink) }
@@ -225,13 +215,13 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
 
         // The window is the new account's home, the person is told, and
         // settings, still on top, shows the new account ticked.
-        _ = try await until { navigation.viewControllers.first is LegacyHomeViewController }
-        let home = navigation.viewControllers.first as? LegacyHomeViewController
-        XCTAssertNotNil(home, "\(here): the root is \(String(describing: navigation.viewControllers.first))")
+        _ = try await until { shell.stack.first is LegacyHomeViewController }
+        let home = shell.stack.first as? LegacyHomeViewController
+        XCTAssertNotNil(home, "\(here): the root is \(String(describing: shell.stack.first))")
         let told = try await until { (window.rootViewController?.presentedViewController as? UIAlertController)?.message == Strings.Modals.terminalConnectedSuccessfully }
         XCTAssertTrue(told, "\(here): no success alert, presented: \(String(describing: window.rootViewController?.presentedViewController))")
         if let settings {
-            XCTAssertTrue(navigation.topViewController === settings, "\(here): settings went away")
+            XCTAssertTrue(shell.topViewController === settings, "\(here): settings went away")
             XCTAssertEqual(settings.shownProfileID, newID, "\(here): settings still shows the old account")
             XCTAssertEqual(settings.tickedRowIDs, ["account:\(newID)"], "\(here)")
             XCTAssertEqual(settings.shownRowIDs.first?.filter { $0.hasPrefix("account:") }.count, before.count + 1, "\(here): \(settings.shownRowIDs)")
@@ -242,7 +232,7 @@ final class HostedLegacyTerminalCodeTests: XCTestCase {
         // never "Legacy Account", "Agent" or "Happy account".
         let page = settings ?? {
             let page = SettingsViewController(context: context, computer: nil)
-            navigation.pushViewController(page, animated: false)
+            shell.topViewController?.navigationController?.pushViewController(page, animated: false)
             page.view.layoutIfNeeded()
             return page
         }()

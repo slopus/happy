@@ -15,7 +15,7 @@ final class OnboardingThemePicker: UIView {
     var onTry: ((OnboardingChatInput.Look) -> Void)?
     var onPick: ((OnboardingChatInput.Look) -> Void)?
 
-    private let ground = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    private let ground = OnboardingChatSurface(radius: OnboardingChatLayout.Metrics.radius)
     private let cells: [UIControl]
     private let swatches: [ThemeSwatch]
     private let names: [StyledLabel]
@@ -35,10 +35,6 @@ final class OnboardingThemePicker: UIView {
         }
         super.init(frame: .zero)
         accessibilityIdentifier = "cloud-chat-themes"
-        ground.isUserInteractionEnabled = false
-        ground.layer.cornerRadius = OnboardingChatLayout.Metrics.radius
-        ground.layer.cornerCurve = .continuous
-        ground.clipsToBounds = true
         addSubview(ground)
         for (index, cell) in cells.enumerated() {
             cell.addSubview(swatches[index])
@@ -78,14 +74,23 @@ final class OnboardingThemePicker: UIView {
             for (index, swatch) in self.swatches.enumerated() { swatch.isChosen = index == self.tried }
             for (index, cell) in self.cells.enumerated() { cell.accessibilityTraits = index == self.tried ? [.button, .selected] : .button }
         }
-        guard animated, !UIAccessibility.isReduceMotionEnabled else { return change() }
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.7, initialSpringVelocity: 0, options: [.allowUserInteraction, .beginFromCurrentState], animations: change)
+        guard animated else { return change() }
+        OnboardingChatMotion.change(change)
     }
+
+    private func placed(width: CGFloat) -> (height: CGFloat, ground: CGRect, cells: [CGRect], swatches: [CGRect], names: [CGRect], pick: CGRect) {
+        // The pill's words at their widest, whichever look is tried.
+        let font = pick.label.renderedStyle.font
+        let widest = looks.map { ceil((Strings.CloudOnboardingChat.useTheme($0.label) as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
+        return OnboardingChatLayout.inlineThemes(count: looks.count, width: width, pick: widest)
+    }
+
+    func size(width: CGFloat) -> CGSize { CGSize(width: width, height: placed(width: width).height) }
 
     /// The picker is a block of the transcript, under the agent's words on
     /// its side, `width` wide (`OnboardingChatLayout.inlineThemes`).
     func layout(width: CGFloat) {
-        let placed = OnboardingChatLayout.inlineThemes(count: looks.count, width: width)
+        let placed = placed(width: width)
         ground.setLayoutFrame(placed.ground)
         for (index, cell) in cells.enumerated() {
             let frame = placed.cells[index]

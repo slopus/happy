@@ -58,7 +58,7 @@ private actor FlakyCloudServer: AgentTransport {
             return .init(status: 200, body: Data(Self.home.utf8))
         } else if path.contains("/agents/old-agent/messages?") {
             value = .object(["hasMore": .bool(false), "runs": .array([Self.run])])
-        } else if path.hasSuffix("/agents/old-agent/bootstrap") {
+        } else if path.split(separator: "?").first?.hasSuffix("/agents/old-agent/bootstrap") == true {
             value = .object(["agent": .object(["id": .string("old-agent"), "workspaceId": .string("two"), "status": .string("idle")]), "pending": .array([])])
         } else {
             return .init(status: 404, body: Data("{}".utf8))
@@ -173,6 +173,7 @@ final class HostedCloudLinkTests: XCTestCase {
         navigation.pushViewController(catchingUp, animated: false)
         // Its own history landed: online, with home still updating.
         try await until("the chat says online") { self.chatStatus(catchingUp) == "online" }
+        try await until("Old notes' answer, read") { catchingUp.plans.contains { $0.accessibilityLabel?.contains("SQLite, one local file.") == true } }
         XCTAssertEqual(home.headerState, .syncing)
         try await Task.sleep(for: .milliseconds(400))
         capture(window, "2-cloud-chat-online-while-home-updates")

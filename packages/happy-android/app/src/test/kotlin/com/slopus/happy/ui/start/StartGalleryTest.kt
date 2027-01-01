@@ -96,7 +96,7 @@ class StartGalleryTest {
         rule.node(StartGalleryTags.dot(1)).performClick()
         rule.waitForIdle()
         val art = rule.node(StartGalleryTags.art(1)).bounds
-        assertDp("art square", 96, art.width)
+        assertDp("art", 96, art.width)
         rule.mainClock.advanceTimeBy(1_500)
         assertEquals(art, rule.node(StartGalleryTags.art(1)).bounds)
         rule.onNodeWithContentDescription("Play again").assertHasClickAction()
@@ -174,7 +174,7 @@ class StartGalleryTest {
     }
 }
 
-/** On a tablet the art grows to 128 and the words keep to a 440 column. */
+/** On a tablet the art is 128 and the words keep to a 440 column. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w1280dp-h800dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -193,7 +193,7 @@ class StartGalleryTabletTest {
         assertBox("title", title, ((1280 - 440) / 2f).dp, art.bottom + 24.dp, 440.dp, title.height)
         val go = rule.node(StartTags.CONTINUE).bounds
         assertDp("continue centred", 640.dp, (go.left + go.right) / 2)
-        // Under it the next screens' second button's room: 12, 50, and 24 above the bottom.
-        assertDp("continue over a second button's room", (800 - 24 - 50 - 12).dp, go.bottom)
+        // Under it the next screens' second button's room: 12, 50, and 16 above the bottom.
+        assertDp("continue over a second button's room", (800 - 16 - 50 - 12).dp, go.bottom)
     }
 }

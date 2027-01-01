@@ -110,36 +110,54 @@ final class OnboardingChatAttachmentsView: UIView {
             visual.tile?.setLayoutFrame(CGRect(origin: .zero, size: frame.size))
         }
         for (row, frame) in zip(rows, placed.links) { row.row.setLayoutFrame(frame) }
+        join()
+    }
+
+    /// A card of the step comes right under the last of it, in the same run.
+    var joinsBelow = false { didSet { if joinsBelow != oldValue { setNeedsLayout() } } }
+
+    /// The corners on the agent's side, where one piece meets the next: the
+    /// message is always right over the first.
+    private func join() {
+        let foot = visuals.map(\.control.frame.maxY).max() ?? 0
+        for visual in visuals {
+            let leading = visual.control.frame.minX < 1
+            let last = rows.isEmpty && visual.control.frame.maxY >= foot - 1
+            let corners = UICornerConfiguration.chatRun(above: leading, below: leading && (!last || joinsBelow))
+            if let tile = visual.tile as? ChatMediaView { tile.round(corners) } else { visual.control.cornerConfiguration = corners }
+        }
+        for (index, row) in rows.enumerated() { row.row.joinCorners(above: true, below: index < rows.count - 1 || joinsBelow) }
     }
 }
 
 /// A link's or a file's row (`OnboardingChatLayout.linkRow`): on the chat's
-/// glass, its glyph in a chip, its title (else its host) over its host.
+/// glass, its glyph in a chip, its title (else its host) over its host, and a chevron.
 final class OnboardingLinkRow: UIControl {
-    static let titleStyle = TextStyle(.semiBold, size: 15, lineHeight: 20)
-    static let hostStyle = TextStyle(.regular, size: 13, lineHeight: 16)
-
-    private let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+    private let glass = OnboardingChatSurface()
     private let chip = UIView()
     private let glyph = UIImageView()
-    private let title = StyledLabel(style: OnboardingLinkRow.titleStyle, color: Palette.startText, lines: 1)
-    private let host = StyledLabel(style: OnboardingLinkRow.hostStyle, color: Palette.startTextSecondary, lines: 1)
+    private let title = StyledLabel(style: SetupStepCardView.rowTitleStyle, color: Palette.startText, lines: 1)
+    private let chevron = UIImageView(image: UIImage(systemName: "chevron.forward", withConfiguration: UIImage.SymbolConfiguration(pointSize: OnboardingChatLayout.Attachment.chevron, weight: .semibold)))
+    private let host = StyledLabel(style: SetupStepCardView.rowDetailStyle, color: Palette.startTextSecondary, lines: 1)
 
     init(url: URL, title: String?, file: Bool) {
         super.init(frame: .zero)
         let name = url.host() ?? url.absoluteString
-        glass.isUserInteractionEnabled = false
-        glass.clipsToBounds = true
-        glass.layer.cornerRadius = 16
-        glass.layer.cornerCurve = .continuous
+        clipsToBounds = true
         addSubview(glass)
         chip.isUserInteractionEnabled = false
-        chip.backgroundColor = UIColor(Palette.startText).withAlphaComponent(0.08)
+        chip.layer.cornerRadius = SetupStepCardLayout.Metrics.rowMarkRadius
+        chip.layer.cornerCurve = .continuous
         addSubview(chip)
-        glyph.image = .icon(.ionicons(file ? "document-text-outline" : "link-outline"), size: 18)
+        glyph.image = .icon(.ionicons(file ? "document-text-outline" : "link-outline"), size: SetupStepCardLayout.Metrics.glyph)
         glyph.tintColor = UIColor(Palette.startText)
         glyph.contentMode = .center
         chip.addSubview(glyph)
+        // The steps' rows' own.
+        chevron.tintColor = UIColor(Palette.startTextSecondary).withAlphaComponent(0.6)
+        chevron.contentMode = .center
+        chevron.isUserInteractionEnabled = false
+        addSubview(chevron)
         self.title.string = title ?? name
         self.title.lineBreakMode = .byTruncatingTail
         host.string = name
@@ -157,18 +175,22 @@ final class OnboardingLinkRow: UIControl {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     override var isHighlighted: Bool {
-        didSet { glass.alpha = isHighlighted ? 0.6 : 1 }
+        didSet {
+            guard isHighlighted != oldValue else { return }
+            OnboardingChatMotion.change { self.glass.alpha = self.isHighlighted ? 0.6 : 1 }
+        }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         let placed = OnboardingChatLayout.linkRow(bounds.size)
         glass.frame = bounds
+        chip.backgroundColor = SetupStepCardView.faint(traitCollection)
         chip.setLayoutFrame(placed.chip)
-        chip.layer.cornerRadius = placed.chip.width / 2
         glyph.frame = chip.bounds
         title.setLayoutFrame(placed.title)
         host.setLayoutFrame(placed.host)
+        chevron.setLayoutFrame(placed.chevron)
     }
 }
 #endif

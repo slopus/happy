@@ -88,6 +88,7 @@ public enum SidebarArrangementRows {
         var row = Row(id: folder.item, nodeId: folder.item, kind: .space, label: folder.name, mark: mark, collapsed: collapsed, targetKind: folderKind)
         row.targetId = folder.id
         row.titled = true
+        row.isShared = folder.shared
         guard !children.isEmpty else {
             return [row, folderEmpty(folder.id)]
         }
@@ -311,7 +312,7 @@ public enum SidebarArrangementRows {
         var rows = rows
         for index in rows.indices where rows[index].depth == 0 && rows[index].share == nil {
             guard let key = item(rows[index]), let mark = shared[key], let share = entry(key, mark, automata: automata, seen: seen),
-                  share.opens || SidebarArrangement.isFolder(key) else { continue }
+                  share.opens || SidebarArrangement.isFolder(key) || rows[index].isPrivate else { continue }
             rows[index].share = share
             rows[index].isNew = share.new
             rows[index].sharedByName = users[share.byUserId]?.name
@@ -321,7 +322,9 @@ public enum SidebarArrangementRows {
 
     /// What `shared` says of `key`, as an entry home marks its row with.
     private static func entry(_ key: String, _ mark: SidebarArrangement.Shared, automata: [String: Automaton], seen: Set<String>) -> Shares.Entry? {
-        guard let item = Shares.Item(key) else { return nil }
+        // A task is shared as the private document it is.
+        let document = key.hasPrefix("task:") ? Shares.Item.document(String(key.dropFirst("task:".count))) : nil
+        guard let item = Shares.Item(key) ?? document else { return nil }
         var agentId: String?
         var canShare = false
         if case .automaton(let id) = item, let automaton = automata.values.first(where: { $0.id == id }) {

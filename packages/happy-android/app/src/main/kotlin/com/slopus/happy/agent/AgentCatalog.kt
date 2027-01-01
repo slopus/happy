@@ -347,8 +347,18 @@ data class AgentCatalog(
             tasks.values.any(::owns) || bots.values.any(::owns) || workspaces.values.any(::owns) || projects.values.any(::owns)
     }
 
-    /** Whether [task] is private (`private: true`): its owner's alone, for good. */
+    /** Whether [task] is private (`private: true`), for good: its owner's alone, and those's a document was shared with ([sharedWith]). */
     fun isPrivate(task: JsonObject?): Boolean = (task?.get("private") as? JsonPrimitive)?.content == "true"
+
+    /** The people a private document's [task] is shared with (`sharedWith`), its owner not among them; none for any other. */
+    fun sharedWith(task: JsonObject?): List<String> = (task?.get("sharedWith") as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }
+
+    /** The private document [agentId]'s task is; null for anything else, and for a document anyone may open. */
+    fun privateDocument(agentId: String): com.slopus.happy.shares.PrivateDocument? {
+        val task = taskOf(agentId) ?: return null
+        if (!isPrivate(task) || contentOf(agentId, task) != ContentKind.Document) return null
+        return com.slopus.happy.shares.PrivateDocument(task.string("id") ?: return null, task.string("ownerUserId"), open = !isDraft(agentId) && !task.isArchived())
+    }
 
     /** A private [task]'s self-destruct time (ms); null for no timer. */
     fun selfDestructAt(task: JsonObject?): Long? = (task?.get("selfDestructAt") as? JsonPrimitive)?.content?.toDoubleOrNull()?.toLong()

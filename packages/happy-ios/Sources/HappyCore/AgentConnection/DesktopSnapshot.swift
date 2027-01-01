@@ -180,6 +180,9 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         /// A task's: its owner's alone, for good (`private`); nil from a
         /// server without private tasks.
         public var isPrivate: Bool?
+        /// A private task's: the people its owner shared it with
+        /// (`capabilities.privateDocumentShares`); nil or empty for nobody.
+        public var sharedWith: [String]?
         /// A private task's: when it deletes itself (ms); nil for no timer.
         public var selfDestructAt: Double?
         /// A task's: the content it has (`ServerDocument`); nil for a plain one.
@@ -221,7 +224,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename, selfDestructAt, canEdit, about
+            case id, name, status, systemKey, agent, avatar, canArchive, ownerUserId, kind, editable, draft, archivingAt, canRename, selfDestructAt, canEdit, about, sharedWith
             case isPrivate = "private"
         }
 
@@ -243,6 +246,7 @@ public struct DesktopSnapshot: Codable, Equatable, Sendable {
             draft = (try? container.decodeIfPresent(Bool.self, forKey: .draft)) ?? nil
             archivingAt = (try? container.decodeIfPresent(Double.self, forKey: .archivingAt)) ?? nil
             isPrivate = (try? container.decodeIfPresent(Bool.self, forKey: .isPrivate)) ?? nil
+            sharedWith = (try? container.decodeIfPresent([String].self, forKey: .sharedWith)) ?? nil
             selfDestructAt = (try? container.decodeIfPresent(Double.self, forKey: .selfDestructAt)) ?? nil
             about = (try? container.decodeIfPresent(AgentWire.About.self, forKey: .about)) ?? nil
         }

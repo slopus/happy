@@ -120,7 +120,7 @@ final class HostedHeaderBarTests: XCTestCase {
         // Right to left: Settings, then the call; an iPhone's Settings is
         // its drawer's.
         XCTAssertEqual(right, UIDevice.current.userInterfaceIdiom == .phone ? ["voice-call"] : ["settings", "voice-call"])
-        XCTAssertTrue(home.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true)
+        try Self.assertCompose(home)
         let bar = try XCTUnwrap(home.navigationController?.navigationBar)
         Self.assertClear(bar)
     }
@@ -162,7 +162,8 @@ final class HostedHeaderBarTests: XCTestCase {
             XCTAssertLessThan(bar.transform.ty, 0)
             XCTAssertFalse(navigation.isNavigationBarHidden)
             XCTAssertTrue(navigation.isToolbarHidden)
-            XCTAssertEqual(home.navigationItem.rightBarButtonItems ?? [], [])
+            // Up the side, the bar is beside the field and keeps its buttons.
+            XCTAssertEqual(home.navigationItem.rightBarButtonItems?.compactMap(\.accessibilityIdentifier) ?? [], home.keepsBarInSearch ? ["voice-call"] : [])
             let field = home.search.field.convert(home.search.field.bounds, to: window)
             let lift = sidebar.frame.minY
             XCTAssertLessThan(lift, 0, "the list goes up as it fades")
@@ -216,7 +217,7 @@ final class HostedHeaderBarTests: XCTestCase {
             XCTAssertFalse(results.showsResults)
             XCTAssertEqual(bar.alpha, 1)
             XCTAssertEqual(bar.transform, .identity)
-            XCTAssertFalse(navigation.isToolbarHidden)
+            try Self.assertCompose(home)
             XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
             XCTAssertEqual(home.navigationItem.rightBarButtonItems?.first?.accessibilityIdentifier, outermost)
             XCTAssertEqual(state(sidebar), before, "closing search moved home")
@@ -309,14 +310,29 @@ final class HostedHeaderBarTests: XCTestCase {
         // The spring's own fastest, 2 / its response, over a late frame.
         for (one, two) in zip(seen, seen.dropFirst()) {
             let most = (rest - open) * CGFloat(max(two.time - one.time, 1 / 60.0)) * 14 + 1
-            XCTAssertLessThan(abs(two.field - one.field), most, "the pill jumped from \(one.field) to \(two.field)")
+            SpeedLimit.less(abs(two.field - one.field), than: most, "the pill jumped from \(one.field) to \(two.field)")
         }
         XCTAssertEqual(place(), rest, accuracy: 0.5)
         XCTAssertEqual(bar.alpha, 1)
         XCTAssertEqual(bar.transform, .identity)
         XCTAssertEqual(home.navigationItem.accountSwitcher?.accessibilityIdentifier, "account-switcher")
-        XCTAssertFalse(navigation.isToolbarHidden)
+        try Self.assertCompose(home)
         XCTAssertEqual(state(sidebar), before)
+    }
+
+    /// Compose where home has it: in the toolbar at the foot, or, with the
+    /// bar up an iPhone Duo's side, home's own button at that bar's foot and
+    /// no toolbar.
+    static func assertCompose(_ home: AgentHomeViewController, file: StaticString = #filePath, line: UInt = #line) throws {
+        let navigation = try XCTUnwrap(home.navigationController, file: file, line: line)
+        let inToolbar = home.toolbarItems?.contains { $0.accessibilityIdentifier == "compose" } == true
+        XCTAssertEqual(inToolbar, !home.keepsBarInSearch, file: file, line: line)
+        XCTAssertEqual(navigation.isToolbarHidden, home.keepsBarInSearch, file: file, line: line)
+        guard home.keepsBarInSearch else { return }
+        let button = try XCTUnwrap(navigation.view.subviews.first { $0.accessibilityIdentifier == "compose" }, "no compose beside the bar", file: file, line: line)
+        XCTAssertFalse(button.isHidden, file: file, line: line)
+        XCTAssertEqual(button.alpha, 1, file: file, line: line)
+        XCTAssertTrue(navigation.view.bounds.contains(button.frame), "\(button.frame)", file: file, line: line)
     }
 
     func testChatAndSettingsHaveTheClearBar() async throws {
@@ -327,8 +343,8 @@ final class HostedHeaderBarTests: XCTestCase {
             sidebar.tap(row, at: CGPoint(x: row.box.midX, y: row.box.midY))
             try await settle(navigation)
             let chat = try XCTUnwrap(navigation.topViewController as? ChatViewController)
-            // Back and the name alone: no More menu, no Compose (home's alone).
-            XCTAssertEqual(chat.navigationItem.rightBarButtonItems ?? [], [])
+            // Back, the name and Share: no More menu, no Compose (home's alone).
+            XCTAssertEqual(chat.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier) ?? [], ["chat-share"])
             XCTAssertNil(chat.navigationItem.leftBarButtonItems, "Back alone at the left")
             // The name and status sit on one capsule of the system's glass,
             // the bar's 44 tall, inside the room the bar gave the title.
@@ -341,10 +357,17 @@ final class HostedHeaderBarTests: XCTestCase {
             XCTAssertEqual(capsule.midY, header.convert(header.bounds, to: navigation.navigationBar).midY, accuracy: 1, "the capsule is off the title's line")
             XCTAssertTrue(navigation.navigationBar.bounds.contains(capsule), "the capsule leaves the bar")
             XCTAssertGreaterThan(capsule.minX, 16 + 44, "the capsule runs under Back")
-            // "Work item 1" is short: the capsule is Telegram's minimum, on
-            // the bar's middle.
+            // "Work item 1" is short: the capsule is Telegram's minimum, or
+            // as wide as the widest status where that is wider, on the
+            // bar's middle, whatever the status says now.
             XCTAssertEqual(capsule.midX, navigation.navigationBar.bounds.midX, accuracy: 1, "a short title is off the bar's middle")
-            XCTAssertEqual(capsule.width, ChatHeaderLayout.Metrics.minContent + 2 * ChatHeaderLayout.Metrics.padding, "a short title's capsule isn't the minimum")
+            let status = try XCTUnwrap(Self.subview(UILabel.self, in: header.capsule.contentView) { $0.accessibilityIdentifier == "chat-status" })
+            let font = try XCTUnwrap(status.attributedText?.attribute(.font, at: 0, effectiveRange: nil) as? UIFont)
+            let widest = header.statuses.map { words -> CGFloat in
+                let size = (words as NSString).size(withAttributes: [.font: font]).width
+                return size + (Strings.HeaderStatus.spinning.contains(words) ? ChatHeaderLayout.Metrics.spinner + ChatHeaderLayout.Metrics.spinnerGap : 0)
+            }.max() ?? 0
+            XCTAssertEqual(capsule.width, max(ChatHeaderLayout.Metrics.minContent, widest) + 2 * ChatHeaderLayout.Metrics.padding, accuracy: 1, "a short title's capsule isn't the minimum")
             XCTAssertNotNil(Self.subview(UILabel.self, in: header.capsule.contentView) { $0.accessibilityIdentifier == "chat-status" }, "the status is on the glass")
             XCTAssertNil(chat.navigationItem.standardAppearance, "the bar's own, shared look")
             Self.assertClear(navigation.navigationBar)

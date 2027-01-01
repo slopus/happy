@@ -120,7 +120,7 @@ class OnboardingAccountBarTest {
     /**
      * The phone's only server: no header on any step, the steps' own clear
      * bar with Get help's ⋮ instead, and a step that scrolls whole (the AI
-     * step) has its scene where a raised step's is under that bar.
+     * step) has its scene where a list's is under that bar.
      */
     @Test
     fun aSingleAccountsWalkHasNoHeader() {
@@ -135,24 +135,27 @@ class OnboardingAccountBarTest {
         rule.onNodeWithTag(CloudOnboardingTags.ACCOUNT_BAR, useUnmergedTree = true).assertDoesNotExist()
         val bar = rule.node(com.slopus.happy.ui.components.HeaderTags.BAR).bounds
         val art = rule.node(com.slopus.happy.ui.connection.CloudTags.ART).bounds
-        assertDp("the llama a raised step's lead under the bar", bar.bottom + com.slopus.happy.ui.connection.CloudSpec.raisedLead, art.top)
+        assertDp("the llama a list's lead under the bar", bar.bottom + com.slopus.happy.ui.connection.CloudSpec.listLead, art.top)
     }
 
     /**
-     * A pinned step (Create your profile) scrolls on under the clear bar,
-     * to the system's bar (Kirill, 2026-12-15); under the header it stops
-     * at the header.
+     * Every step scrolls to the screen's top, under the clear bar and the
+     * system's (Kirill, 2026-12-15), and under the header, which is opaque
+     * and over it; its title stands on its line either way.
      */
     @Test
-    fun aPinnedStepScrollsUnderTheClearBarButNotUnderTheHeader() {
+    fun everyStepScrollsUnderTheBarAndTheHeaderAndItsTitleStays() {
         var kept by mutableStateOf(false)
         rule.setHappyContent { Flow(listOf(profile, inference), kept = kept) }
         val scroll = { rule.onNode(androidx.compose.ui.test.hasScrollAction(), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.top }
         assertEquals("from the window's top, under the clear bar", 0f, scroll(), 1f)
+        val title = rule.node(com.slopus.happy.ui.connection.CloudTags.TITLE).bounds
         kept = true
         rule.waitForIdle()
+        assertEquals("from the window's top, under the header", 0f, scroll(), 1f)
+        assertEquals("the title where it was", title, rule.node(com.slopus.happy.ui.connection.CloudTags.TITLE).bounds)
         val header = rule.node(CloudOnboardingTags.ACCOUNT_BAR_GROUND).bounds
-        assertDp("from the header's foot", header.bottom, with(rule.density) { scroll().toDp() })
+        assertTrue("clear of the header", title.top >= header.bottom)
     }
 
     @Test

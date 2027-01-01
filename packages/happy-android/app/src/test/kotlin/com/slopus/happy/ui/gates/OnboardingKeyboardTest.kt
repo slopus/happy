@@ -8,9 +8,16 @@ import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.OverscrollFactory
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.getAllSemanticsNodes
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.foundation.layout.ime
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
@@ -45,6 +52,11 @@ import com.slopus.happy.ui.connection.CloudProfileScreen
 import com.slopus.happy.ui.connection.CloudProfileTags
 import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.connection.CloudTags
+import com.slopus.happy.ui.connection.CloudWaitlist
+import com.slopus.happy.ui.connection.CloudWaitlistScreen
+import com.slopus.happy.ui.connection.CloudWaitlistTags
+import com.slopus.happy.connection.CloudName
+import androidx.compose.ui.test.performScrollTo
 import com.slopus.happy.ui.connection.ServerSignInTags
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.start.StartGallerySpec
@@ -59,11 +71,10 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * Create server and Profile under a moving keyboard, then onboarding's
- * raised steps with the keyboard up (iOS's 7c00cef3b), told to
- * the window as the IME's insets: the actions ride 16 over it, a step that
- * fits never scrolls, and on a small phone Invite your team's field comes
- * into sight over the actions once. A step stretches at its edges only
+ * The forms under a moving keyboard (docs/full-screen-steps.md §4), told to
+ * the window as the IME's insets: a form whose button clears the keyboard
+ * never moves; any other goes up once, whole, until its button is 16 over
+ * the keyboard, and back to where it was as the keyboard goes. A step stretches at its edges only
  * where it has somewhere to scroll, as iOS's bounce only then: Compose's own
  * scroll hands a drag to its overscroll only while it can scroll, which
  * these hold it to.
@@ -190,6 +201,10 @@ class OnboardingKeyboardTest {
         val picture = rule.node(CloudProfileTags.PICTURE)
         val offset = down.top - picture.bounds.top
         val primary = rule.node(CloudTags.PRIMARY)
+        val foot = primary.bounds.bottom
+        val screen = rule.onRoot().bounds.bottom
+        val gap = primary.bounds.top - down.bottom
+        assertDp("field → button", (8 + 20 + 24).dp, gap)
         // Hold the clock between insets so waiting for idle can't mask a delayed reveal.
         rule.mainClock.autoAdvance = false
         fun frame(height: Int) {
@@ -203,10 +218,12 @@ class OnboardingKeyboardTest {
             val opening = heights.associateWith { height ->
                 frame(height)
                 val now = field.bounds
-                assertTrue("field rises at $height dp", now.top < previous)
+                assertTrue("field never goes back at $height dp", now.top <= previous)
                 assertDp("picture moves with the field", offset, now.top - picture.bounds.top)
                 assertTrue("field clears the bar", now.top >= STATUS.dp + CloudSpec.barHeight)
-                assertTrue("status clears the action", now.bottom + CloudSpec.gap + CloudSpec.statusRoom <= primary.bounds.top - StartGallerySpec.margin)
+                assertDp("the button keeps its place under the field", gap, primary.bounds.top - now.bottom)
+                // Past the keyboard's first rise, only as far as the button needs.
+                if (height >= NAVIGATION + 96) assertDp("the button at $height dp", minOf(foot, screen - (height + 16).dp), primary.bounds.bottom)
                 previous = now.top
                 now
             }
@@ -230,28 +247,31 @@ class OnboardingKeyboardTest {
         }
         insets(0)
         rule.node(CloudTags.EMAIL).performClick()
-        checkDismissal(CloudTags.EMAIL, CloudTags.PRIMARY, PHONE_HEIGHT, PHONE_KEYBOARD)
+        checkDismissal(CloudTags.EMAIL, PHONE_HEIGHT, PHONE_KEYBOARD)
     }
 
     @Test
     @Config(qualifiers = SMALL)
     fun inviteFollowsInsetsThroughDismissal() {
         show(teammates, 0)
-        checkDismissal(OnboardingStepTags.INVITE_EMAIL, CloudTags.PRIMARY, SMALL_HEIGHT, SMALL_KEYBOARD)
+        checkDismissal(OnboardingStepTags.INVITE_EMAIL, SMALL_HEIGHT, SMALL_KEYBOARD)
     }
 
     /** Android can report the IME hidden before its last inset or visible after it reaches zero. */
-    private fun checkDismissal(field: String, last: String, screen: Int, keyboard: Int) {
-        fun positions() = listOf(field, CloudTags.TITLE, CloudTags.PRIMARY, last).distinct().map { rule.node(it).bounds }
+    private fun checkDismissal(field: String, screen: Int, keyboard: Int) {
+        val primary = CloudTags.PRIMARY
+        fun positions() = listOf(field, CloudTags.TITLE, primary).map { rule.node(it).bounds }
         val down = positions()
         rule.mainClock.autoAdvance = false
         for (visible in listOf(true, false)) {
             keyboardUp(keyboard)
-            for (height in listOf(keyboard, 200, 100, 64, 56, 48, 32, NAVIGATION, 8, 0)) {
+            val foot = down.last().bottom
+            for (height in listOf(keyboard, 200, 130, 64, 56, 48, 32, NAVIGATION, 8, 0)) {
                 insets(height, visible)
                 rule.mainClock.advanceTimeByFrame()
-                val bottom = maxOf(NAVIGATION + 48, height + 16)
-                assertDp("action at $height dp, visible=$visible", screen - bottom, rule.node(last).bounds.bottom)
+                val risen = minOf(foot, (screen - height - 16).dp)
+                if (height >= NAVIGATION + 96) assertDp("action at $height dp, visible=$visible", risen, rule.node(primary).bounds.bottom)
+                else assertTrue("action at $height dp, visible=$visible", rule.node(primary).bounds.bottom in (minOf(risen, foot) - 0.5.dp)..(foot + 0.5.dp))
             }
             val zero = positions()
             insets(0, visible = false)
@@ -268,26 +288,18 @@ class OnboardingKeyboardTest {
 
     @Test
     @Config(qualifiers = PHONE)
-    fun withTheKeyboardUpInviteYourTeamsActionsRide16OverItAndNothingScrolls() {
+    fun onAPhoneOnlyInviteYourTeamsButtonGoesUpWithTheKeyboard() {
         show(teammates, 0)
-        val title = rule.node(CloudTags.TITLE).bounds
+        val rest = listOf(CloudTags.TITLE, OnboardingStepTags.INVITE_EMAIL, CloudTags.PRIMARY).map { rule.node(it).bounds }
+        assertDp("the title on a list's line", STATUS.dp + CloudSpec.barHeight + CloudSpec.listLead + CloudSpec.art + CloudSpec.artGap, rest[0].top)
+        assertDp("Send invite on the bottom line", (PHONE_HEIGHT - NAVIGATION - 16).dp, rest[2].bottom)
+        // It fits: nothing to scroll to, and nothing stretches.
+        assertEquals(0f, scrollRange())
         keyboardUp(PHONE_KEYBOARD)
-        // Send invite, the one action (Skip is the bar's), 16 over the keyboard's top.
         rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
         val send = rule.node(CloudTags.PRIMARY).bounds
-        assertDp("Send invite's foot over the keyboard", (PHONE_HEIGHT - PHONE_KEYBOARD - 16).dp, send.bottom)
-        // It fits: no scroll range, the header where it was, the field whole over the actions.
-        assertEquals(0f, scrollRange())
-        assertEquals(title, rule.node(CloudTags.TITLE).bounds)
-        val field = rule.node(OnboardingStepTags.INVITE_EMAIL).bounds
-        assertTrue("field ${field.bottom} over Send invite ${send.top}", field.bottom <= send.top - StartGallerySpec.margin)
-    }
-
-    @Test
-    @Config(qualifiers = PHONE)
-    fun withTheKeyboardDownTheActionsKeepTheirResting48() {
-        show(teammates, 0)
-        assertDp("Send invite's foot over the gesture bar", (PHONE_HEIGHT - NAVIGATION).dp - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        assertDp("Send invite over the keyboard", (PHONE_HEIGHT - PHONE_KEYBOARD - 16).dp, send.bottom)
+        assertEquals("the title and the field stay", rest.take(2), listOf(CloudTags.TITLE, OnboardingStepTags.INVITE_EMAIL).map { rule.node(it).bounds })
     }
 
     @Test
@@ -297,14 +309,83 @@ class OnboardingKeyboardTest {
         val field = rule.node(OnboardingStepTags.INVITE_EMAIL).bounds
         val send = rule.node(CloudTags.PRIMARY).bounds
         assertDp("Send invite's foot over the keyboard", (SMALL_HEIGHT - SMALL_KEYBOARD - 16).dp, send.bottom)
-        // The header scrolls with the list; the field is whole between the bar and the actions.
+        // The art and the words went up with it; the field is whole between the bar and the button.
         assertTrue("field top ${field.top} under the bar", field.top >= (STATUS.dp + CloudSpec.barHeight))
-        assertTrue("field ${field.bottom} over Send invite ${send.top}", field.bottom <= send.top - StartGallerySpec.margin)
+        assertDp("field → Send invite", (8 + 20 + 16).dp, send.top - field.bottom)
         // Scrolled once: it stays where it was put.
         val settled = field
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertEquals(settled, rule.node(OnboardingStepTags.INVITE_EMAIL).bounds)
+    }
+
+    @Test @Config(qualifiers = PHONE) fun theWaitlistsButtonGoesUpWithTheKeyboard() = waitlist(PHONE_HEIGHT, PHONE_KEYBOARD)
+    @Test @Config(qualifiers = SMALL) fun onASmallPhoneTheWaitlistsButtonGoesUpWithTheKeyboard() = waitlist(SMALL_HEIGHT, SMALL_KEYBOARD)
+
+    /** Reserve and join on the bottom line, then 16 over the keyboard with the field and its line over it, and back. */
+    private fun waitlist(screen: Int, keyboard: Int) {
+        rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
+        rule.setContent {
+            HappyTheme(preference = ThemePreference.Light) {
+                CloudWaitlistScreen(CloudWaitlist.Pending, "ada@example.com", "acme", CloudName.Available, false, {}, false, false, onJoin = {}, onCloseFailure = {}, onOpen = {}, onBack = {}, onPair = {})
+            }
+        }
+        insets(0)
+        val tags = listOf(CloudTags.TITLE, CloudWaitlistTags.HANDLE, CloudTags.PRIMARY)
+        val rest = tags.map { rule.node(it).bounds }
+        assertDp("on the bottom line", (screen - NAVIGATION - 16).dp, rest[2].bottom)
+        rule.node(CloudWaitlistTags.HANDLE).performScrollTo().performClick()
+        keyboardUp(keyboard)
+        val field = rule.node(CloudWaitlistTags.HANDLE).bounds
+        val join = rule.node(CloudTags.PRIMARY).bounds
+        assertDp("over the keyboard", (screen - keyboard - 16).dp, join.bottom)
+        assertTrue("the field and its line over it: ${field.bottom} then ${join.top}", join.top - field.bottom >= (8 + 20 + 24).dp - 0.5.dp)
+        assertTrue("the field under the bar", field.top >= STATUS.dp + CloudSpec.barHeight)
+        insets(0)
+        rule.mainClock.advanceTimeBy(1_000)
+        assertDp("back on the bottom line", rest[2].bottom, rule.node(CloudTags.PRIMARY).bounds.bottom)
+    }
+
+    /** The button and the words go up in the same layout, looked at as each one ends, before anything can catch up: the field is never behind the button. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun theWaitlistsFieldIsOverItsButtonInEveryLayout() {
+        val laid = mutableListOf<Pair<Int, Float>>()
+        rule.runOnUiThread { WindowCompat.setDecorFitsSystemWindows(rule.activity.window, false) }
+        rule.setContent {
+            HappyTheme(preference = ThemePreference.Light) {
+                val root = androidx.compose.ui.platform.LocalView.current as androidx.compose.ui.platform.ViewRootForTest
+                val ime = androidx.compose.foundation.layout.WindowInsets.ime
+                androidx.compose.foundation.layout.Box(
+                    Modifier
+                        .onGloballyPositioned {
+                            val nodes = root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false)
+                            fun box(tag: String) = nodes.firstOrNull { it.config.getOrNull(SemanticsProperties.TestTag) == tag }?.boundsInRoot
+                            val field = box(CloudWaitlistTags.HANDLE)
+                            val button = box(CloudTags.PRIMARY)
+                            val density = root.density.density
+                            if (field != null && button != null) laid += (ime.getBottom(root.density) / density).toInt() to (button.top - field.bottom) / density
+                        }
+                        // Laid out anew for every inset.
+                        .layout { measurable, constraints ->
+                            ime.getBottom(this)
+                            val placeable = measurable.measure(constraints)
+                            layout(placeable.width, placeable.height) { ime.getBottom(this@layout); placeable.place(0, 0) }
+                        },
+                ) {
+                    CloudWaitlistScreen(CloudWaitlist.Pending, "ada@example.com", "acme", CloudName.Available, false, {}, false, false, onJoin = {}, onCloseFailure = {}, onOpen = {}, onBack = {}, onPair = {})
+                }
+            }
+        }
+        insets(0)
+        rule.node(CloudWaitlistTags.HANDLE).performClick()
+        val heights = listOf(60, 150, 250, PHONE_KEYBOARD, 250, 150, 60)
+        for (height in heights) {
+            insets(height)
+        }
+        assertTrue("each was laid out: $laid", laid.map { it.first }.containsAll(heights))
+        val behind = laid.filter { it.second < 8 + 20 + 24 - 0.7f }
+        assertTrue("the field behind the button (keyboard to gap): $behind", behind.isEmpty())
     }
 
     @Test

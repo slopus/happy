@@ -10,6 +10,19 @@ public final class RoundButton: UIControl {
         didSet { updateLabel(); onStateChange?() }
     }
 
+    /// Every other title it takes where it stands: `pillWidth` keeps room
+    /// for the longest, so a new one never resizes it.
+    var titles: [String] = [] { didSet { if titles != oldValue { setNeedsLayout(); superview?.setNeedsLayout() } } }
+
+    /// Its longest title on one line, at the person's text size.
+    var wordsWidth: CGFloat {
+        let style = label.renderedStyle
+        return (titles + [title]).map { ceil(style.attributedString($0, color: .black, alignment: .natural, lineBreakMode: .byClipping).size().width) }.max() ?? 0
+    }
+
+    /// The width that keeps its longest title whole.
+    var pillWidth: CGFloat { wordsWidth + 2 * RoundButtonMetrics.of(size).paddingHorizontal }
+
     /// Its title, shown, enabled or loading changed: for whoever shows it
     /// elsewhere (a step's Skip in the bar).
     var onStateChange: (() -> Void)?
@@ -74,15 +87,13 @@ public final class RoundButton: UIControl {
         (TextStyles.roundButton(size, display: display), display == .filled ? 1 : 0, .center)
     }
 
-    /// A filled pill's words may take more than one line, the pill as tall
-    /// as they need; one line otherwise.
-    var wraps = false {
-        didSet {
-            guard wraps != oldValue, display == .filled else { return }
-            label.numberOfLines = wraps ? 0 : 1
-            setNeedsLayout()
-        }
-    }
+    /// Its one line keeps every word where they are a little too long: into
+    /// the pill's padding first, then a little smaller.
+    var keepsWords = false { didSet { setNeedsLayout() } }
+    private static let tightPadding: CGFloat = 12
+
+    /// The room at each side of its words where its place sets its own; nil: its size's.
+    var paddingHorizontal: CGFloat? { didSet { setNeedsLayout() } }
 
     /// Liquid glass instead of the fill: prominent, tinted the fill's
     /// colour, for the main action; regular for the others.
@@ -210,7 +221,7 @@ public final class RoundButton: UIControl {
             : inline ? .inline(spinner: spinnerSize)
             : .overlay(spinner: spinnerSize)
         let label = measuredLabelSize.map(Measurable.fixed) ?? label.measurable
-        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading, icon: icon?.size, wraps: wraps))
+        return RoundButtonLayout(.init(width: width, size: size, display: display, label: label, loading: loading, icon: icon?.size, paddingHorizontal: paddingHorizontal))
     }
 
     public override func sizeThatFits(_ size: CGSize) -> CGSize {
@@ -244,12 +255,14 @@ public final class RoundButton: UIControl {
     private func placeLabel(_ frame: CGRect) {
         label.transform = .identity
         label.setLayoutFrame(frame)
-        guard label.numberOfLines == 1, label.renderedStyle.size > label.style.size, frame.width > 0 else { return }
+        guard label.numberOfLines == 1, keepsWords || label.renderedStyle.size > label.style.size, frame.width > 0 else { return }
         let whole = label.intrinsicContentSize.width
         guard whole > frame.width else { return }
+        let room = keepsWords && !isLoading ? max(frame.width, bounds.width - 2 * Self.tightPadding) : frame.width
+        let scale = min(1, room / whole)
         label.bounds.size.width = whole
         label.center = CGPoint(x: frame.midX, y: frame.midY)
-        label.transform = CGAffineTransform(scaleX: frame.width / whole, y: frame.width / whole)
+        label.transform = CGAffineTransform(scaleX: scale, y: scale)
     }
 
     public override var isHighlighted: Bool {

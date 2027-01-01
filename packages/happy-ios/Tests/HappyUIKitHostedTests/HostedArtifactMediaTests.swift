@@ -274,8 +274,11 @@ final class HostedArtifactMediaTests: XCTestCase {
         ], remote: Self.png(CGSize(width: 160, height: 80), .systemPurple))
         let (window, navigation, screen) = try await open(daemon, type: "markdown", title: "Q3 report")
 
-        let column = screen.view.bounds.width - 32
-        let sizes = [CGSize(width: column, height: (column / 2).rounded()), CGSize(width: 300, height: 300), CGSize(width: 160, height: 80)]
+        // The readable column, on an iPad narrower than the screen.
+        // Read as it stands: the safe area's sides (an iPhone Duo's bar)
+        // come with the screen's first layout.
+        var column: CGFloat { min(ContentWidth.maxWidth, screen.view.safeAreaLayoutGuide.layoutFrame.width) - 32 }
+        var sizes: [CGSize] { [CGSize(width: column, height: (column / 2).rounded()), CGSize(width: 300, height: 300), CGSize(width: 160, height: 80)] }
         // Decoding the images precedes the document's debounced replan.
         // Wait for the layout being asserted, within the same time budget.
         try await wait("the three pictures at their measured sizes") {
@@ -342,7 +345,8 @@ final class HostedArtifactMediaTests: XCTestCase {
         XCTAssertEqual(grid.items.map(\.size), sizes)
         let count = grid.subviews.compactMap { $0 as? UILabel }.first { $0.accessibilityIdentifier == "artifact-count" }
         XCTAssertEqual(count?.text, "4 images")
-        // Where the layout puts them, every one visible.
+        // Where the layout puts them, every one visible: at once where the
+        // screen has the height, else a scroll away (an iPhone Duo open).
         let layout = ArtifactMediaLayout(
             size: grid.bounds.size, safeArea: LayoutInsets(grid.safeAreaInsets),
             items: sizes.map { MediaLayout.Item(isVideo: false, image: MediaFlow.Image(width: $0.width, height: $0.height)) },
@@ -351,8 +355,10 @@ final class HostedArtifactMediaTests: XCTestCase {
         for (tile, frame) in zip(grid.tileViews, layout.tiles) {
             XCTAssertEqual(tile.frame.minX, frame.minX, accuracy: 0.5)
             XCTAssertEqual(tile.frame.width, frame.width, accuracy: 0.5)
+            if grid.contentSize.height > grid.bounds.height { grid.scrollRectToVisible(tile.frame, animated: false) }
             XCTAssertTrue(grid.bounds.contains(tile.frame), "\(tile.frame) is off screen")
         }
+        grid.setContentOffset(.zero, animated: false)
         window.overrideUserInterfaceStyle = .light
         try await settle()
         capture(window, "series-grid-light")

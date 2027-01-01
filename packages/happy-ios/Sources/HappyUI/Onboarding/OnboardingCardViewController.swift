@@ -92,6 +92,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         // Match the other onboarding lists: only the slow-moving background is capped.
         gradient.maximumRate = 30
         primary.accessibilityIdentifier = "onboarding-primary"
+        primary.titles = [Strings.CloudOnboarding.addCard, Strings.CloudOnboarding.continueAction]
         secondary?.accessibilityIdentifier = "onboarding-secondary"
         primary.action = { [weak self] in await self?.addCard() }
         perks.accessibilityIdentifier = "onboarding-card-perks"
@@ -148,7 +149,7 @@ final class OnboardingCardViewController: CloudStageViewController, OnboardingSt
         guard titleLabel.alpha == 0 else { return }
         let words: [UIView] = [titleLabel, bodyLabel, perks]
         guard view.window != nil, !UIAccessibility.isReduceMotionEnabled else { return words.forEach { $0.alpha = 1 } }
-        UIView.animate(withDuration: 0.2) { words.forEach { $0.alpha = 1 } }
+        OnboardingChatMotion.change { words.forEach { $0.alpha = 1 } }
     }
 
     // MARK: Adding a card
@@ -281,7 +282,7 @@ final class OnboardingPerksView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         glass.clipsToBounds = true
-        glass.layer.cornerRadius = 22
+        glass.layer.cornerRadius = SetupStepCardLayout.Metrics.radius
         glass.layer.cornerCurve = .continuous
         glass.isUserInteractionEnabled = false
         addSubview(glass)

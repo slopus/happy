@@ -30,4 +30,15 @@
     <plurals name="cloud_accounts_paused_count">
         <item quantity="other">%1$d 个已暂停</item>
     </plurals>
+    <string name="cloud_key_ready">可用</string>
+    <string name="cloud_key_invalid">密钥无效</string>
+    <string name="cloud_key_disabled">已停用</string>
+    <string name="cloud_key_rate_limited">请求频率受限</string>
+    <string name="cloud_key_usage_limit">已达用量上限</string>
+    <string name="cloud_key_cooling">冷却中</string>
+    <string name="cloud_key_until">截至 %1$s</string>
+    <string name="cloud_key_error_network">网络错误</string>
+    <string name="cloud_key_error_transient">提供商暂时出错</string>
+    <string name="cloud_key_error_invalid_response">响应无效</string>
+    <string name="cloud_key_error">提供商错误</string>
 </resources>

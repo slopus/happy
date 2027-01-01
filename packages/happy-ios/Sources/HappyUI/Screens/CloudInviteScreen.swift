@@ -100,8 +100,11 @@ final class CloudInviteViewController: CloudStageViewController {
     /// What the invite offered, kept when Join is then refused or fails.
     private var offer: CloudInvitePreview?
     private(set) var phase: Phase {
-        didSet { if isViewLoaded { UIView.transition(with: scroll, duration: 0.2, options: .transitionCrossDissolve) { self.apply() } } }
+        didSet { if isViewLoaded { UIView.transition(with: scroll, duration: OnboardingChatLayout.Motion.change, options: [.transitionCrossDissolve, .curveEaseOut]) { self.apply() } } }
     }
+
+    /// The server's picture stands on the line every Status step's art does.
+    override var anchorsToStart: Bool { true }
 
     /// `joining`: what the invite offered, for the screen that takes a
     /// sign-in's place after Sign in to join, which takes the invite at
@@ -128,6 +131,8 @@ final class CloudInviteViewController: CloudStageViewController {
         view.accessibilityIdentifier = "cloud-invite"
         titleLabel.accessibilityIdentifier = "cloud-invite-title"
         primary.accessibilityIdentifier = "cloud-invite-join"
+        typealias Invite = Strings.CloudConnect
+        primary.titles = [Invite.inviteJoin, Invite.inviteSignIn, Invite.inviteOtherAccount, Invite.inviteClose, Invite.inviteShowServers, Strings.HappyCloud.tryAgain]
         status.accessibilityIdentifier = "cloud-invite-status"
         primary.onTap = { [weak self] in self?.primaryTapped() }
         secondary?.accessibilityIdentifier = "cloud-invite-not-now"

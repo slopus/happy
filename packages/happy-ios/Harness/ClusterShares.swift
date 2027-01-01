@@ -21,7 +21,11 @@ import UIKit
 enum ClusterShares {
     static let served = ProcessInfo.processInfo.arguments.contains("-shares")
     static let web = "https://acme.happybases.com"
-    static let draft = "Can you check this"
+    /// `-chips`: a draft with a link of most kinds Share writes, and a web
+    /// link that is no chip.
+    static let draft = ProcessInfo.processInfo.arguments.contains("-chips")
+        ? "Can you check [Fix login crash](\(web)/agents/\(task)) with [Release Bot](happy://agents/\(bot)) and [Ann Lee](\(web)/users/ann)? The plan is [plan.md](\(web)/surfaces/files/files/docs/plan.md), the numbers [Q4 report](\(web)/artifacts/\(artifact)), the status [Launch dashboard](\(web)/spaces/\(space)). Post it in [#general](\(web)/surfaces/general), after [our blog](https://example.com/launch)"
+        : "Can you check this"
 
     static let task = "a-crash", subtask = "a-mig", bot = "a-release", automaton = "a-digest"
     static let space = "launchdashboardspace0001"
@@ -307,7 +311,7 @@ enum ClusterShares {
         }
     }
 
-    /// `-open share:<screen>`: `chat:<agentId>`, `user`, `artifact`, `document`, `spaces`, `vault`, `members`.
+    /// `-open share:<screen>`: `chat:<agentId>`, `channel:<id>`, `user`, `artifact`, `document`, `spaces`, `vault`, `members`.
     @MainActor
     static func open(_ screen: String, session: Session) -> [UIViewController] {
         let parts = screen.split(separator: ":", maxSplits: 1).map(String.init)
@@ -316,6 +320,7 @@ enum ClusterShares {
             let id = parts.count > 1 ? parts[1] : task
             let title = agents.first { $0.id == id }?.title ?? ""
             return [ChatViewController(session: session, agentId: id, title: title, spaceId: nil, intro: nil)]
+        case "channel": return [ChannelViewController(session: session, channelId: parts.count > 1 ? parts[1] : "general", title: "general")]
         case "user": return [UserProfileViewController(session: session, user: TeamUser(id: "ann", name: "Ann Lee", role: "Admin"))]
         case "artifact":
             return [ArtifactViewController(session: session, artifact: Artifact(id: artifact, version: 1, type: "file", title: "Q4 report", followsLatest: true))]

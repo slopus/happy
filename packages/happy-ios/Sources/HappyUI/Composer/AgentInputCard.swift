@@ -478,7 +478,7 @@ public final class AgentInputCardView: UIView {
     private let addButton = ComposerIconButton(icon: .ionicons("add"), size: MobileComposerMetrics.mobile.addIconSize)
     private let emojiButton = ComposerEmojiButton()
     /// The "+", for what it opens to sit over (the iPad's attachment card).
-    var addControl: UIView { addButton }
+    var addControl: UIView { configuration.desktop == nil ? addButton : desktopControls.imageButton }
     /// The round send button, for an owner that names it (the "+" menu's caption).
     var primaryControl: UIControl { primaryButton }
     private let actionRowBackground = UIControl()
@@ -657,6 +657,7 @@ public final class AgentInputCardView: UIView {
         textView.textContentType = nil
         textView.tintColor = UIColor(Palette.radioActive)
         textView.delegate = self
+        textView.showsChips()
         // Every character edit, typed, marked, corrected, pasted, undone or
         // set, goes through the storage's processEditing.
         NotificationCenter.default.addObserver(
@@ -804,6 +805,7 @@ public final class AgentInputCardView: UIView {
         if textView.hasText {
             textView.attributedText = inputStyle.attributedString(text, color: UIColor(Palette.inputText))
             textView.selectedRange = selection
+            textView.styleChips()
         }
         textView.typingAttributes = inputStyle.attributes(color: UIColor(Palette.inputText))
     }
@@ -819,6 +821,37 @@ public final class AgentInputCardView: UIView {
     public var text: String {
         get { textView.text ?? "" }
         set { setText(newValue, selection: NSRange(location: (newValue as NSString).length, length: 0)) }
+    }
+
+    /// What each chip in the text is saved and sent as (`Mentions.compose`):
+    /// set with the text they are in, and kept through its edits.
+    public var mentionLinks: [String: String] {
+        get { textView.mentionLinks }
+        set { textView.mentionLinks = newValue }
+    }
+
+    /// The server the draft is written on, whose links pasted here are chips.
+    public var mentionHome: Mentions.Home? {
+        get { textView.mentionHome }
+        set { textView.mentionHome = newValue }
+    }
+
+    /// The text as it is saved and sent: its chips as what they stand for.
+    public var markdown: String { Mentions.markdown(text, links: mentionLinks) }
+
+    /// Shows `markdown` with its links as chips, and `named` words as
+    /// theirs, the caret at the end.
+    func setMarkdown(_ markdown: String, named: [String] = [], animatesHeight: Bool = true) {
+        let composed = Mentions.compose(markdown, links: mentionLinks, home: mentionHome ?? .init(), named: named)
+        mentionLinks = composed.links
+        setText(composed.text, selection: NSRange(location: (composed.text as NSString).length, length: 0), animatesHeight: animatesHeight)
+    }
+
+    /// Writes a pick for the `@` or `#` word at the caret as its chip.
+    func pick(_ suggestion: ComposerSuggestion, asWords: Bool = false) {
+        let picked = Mentions.pick(suggestion, asWords: asWords, in: text, selection: selectedRange, links: mentionLinks)
+        mentionLinks = picked.links
+        setText(picked.text, selection: NSRange(location: picked.cursor, length: 0))
     }
 
     /// The live text's UTF-16 as the text view stores it, not copied out
@@ -890,7 +923,7 @@ public final class AgentInputCardView: UIView {
         textView.typingAttributes = inputStyle.attributes(color: UIColor(Palette.inputText))
         let location = followsEnd ? units.length : min(selection.location, units.length)
         textView.selectedRange = NSRange(location: location, length: followsEnd ? 0 : min(selection.length, units.length - location))
-        guard changed else { return }
+        guard changed else { return textView.styleChips() }
         // The edit went under the text view's own: its undo steps would
         // point into text that is no longer there.
         textView.undoManager?.removeAllActions()
@@ -1775,6 +1808,7 @@ public final class AgentInputCardView: UIView {
 
     fileprivate func textChanged() {
         textRevision += 1
+        textView.styleChips()
         if let premeasured {
             self.premeasured = nil
             textHeights.seed(.init(key: premeasured.key, revision: textRevision, generation: textGeneration), height: premeasured.height)
@@ -1840,11 +1874,14 @@ extension AgentInputCardView: UITextViewDelegate {
     }
 
     public func textViewDidChangeSelection(_ textView: UITextView) {
+        // Set right, the selection is told again.
+        guard !self.textView.keepsSelectionOutOfChips() else { return }
         delegate?.agentInputCardDidChangeSelection(self)
     }
 
     public func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-        switch text {
+        guard textView === self.textView, self.textView.admitsEdit(of: range, to: text) else { return false }
+        return switch text {
         case "\n": delegate?.agentInputCardShouldInsertNewline(self) ?? true
         case "\t": delegate?.agentInputCardShouldInsertTab(self) ?? true
         default: true

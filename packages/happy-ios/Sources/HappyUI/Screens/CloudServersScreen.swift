@@ -1016,6 +1016,11 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// server is joined, Try Again until a connection fails), so showing one
     /// moves nothing. Off for a step whose only action is in its content.
     var keepsActionRoom = true
+    /// The secondary and the primary are two answers where neither leads:
+    /// while both show they share the bottom row, the primary last, or
+    /// stand one over the other where their words don't fit
+    /// (`CloudStageLayout.halves`).
+    var pairsAnswers = false
     /// Only the step's content scrolls, while its art, title, line and
     /// actions stay in place around it (`CloudStageLayout`): a list that
     /// can be long. Set before the view loads.
@@ -1033,7 +1038,7 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     /// onboarding's steps. What scrolls up fades before it reaches the bar.
     var header: CloudStageLayout.Header = .centered
     var raisesHeader: Bool {
-        get { header != .centered }
+        get { header == .raised || header == .letter }
         set { header = newValue ? .raised : .centered }
     }
     /// The body the block is centred by when the body changes (Connecting's
@@ -1065,10 +1070,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     private let startReference = StartViewController.Reference()
     /// Whether the step's scene and title sit where the first screen's
     /// mark and title are, at its size, so the mark never moves through
-    /// onboarding (Kirill, 2026-12-13): every step with a scene but a list
-    /// (Your servers), a field (the keyboard moves those) or a letter.
+    /// onboarding (Kirill, 2026-12-13): every form, and every step with a scene but a list
+    /// (Your servers) or a letter.
     var anchorsToStart: Bool {
-        art != nil && !pinsActions && typingField == nil && (header == .centered || header == .raised)
+        header == .form || art != nil && !pinsActions && typingField == nil && (header == .centered || header == .raised)
     }
     /// The first screen's art square and title top in this view, when
     /// `anchorsToStart`.
@@ -1108,9 +1113,14 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         button.spinner.color = UIColor(Palette.startTextSecondary)
     }
 
-    /// The room a status line keeps whether or not it says anything: two
-    /// lines, the longest the steps say.
-    static var statusRoom: CGFloat { 2 * (TextStyles.startSlideBody.lineHeight ?? 24) }
+    /// The room a status line keeps whether or not it says anything: one line.
+    static var statusRoom: CGFloat { TextStyles.startSlideBody.lineHeight ?? 24 }
+    /// Between a field and its status line.
+    static let statusGap: CGFloat = CloudWaitlistLayout.Metrics.statusGap
+
+    /// A Form's field with its status line's room under it, said or not, so
+    /// every Form's primary is as far under its field.
+    static var fieldRoom: CGFloat { CloudField.height + statusGap + statusRoom }
 
     /// A status line's height in the column: its room, or more for a longer one.
     static func statusHeight(_ status: StyledLabel, width: CGFloat) -> CGFloat {
@@ -1387,7 +1397,10 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         let primaryPlaced = primaryShown || keepsActionRoom
         var actions: [CloudStageLayout.Action] = []
         if primaryPlaced { actions.append(.init(height: primary.layout(width: column).size.height)) }
-        if let secondary = placedSecondary, !secondary.isHidden || keepsActionRoom {
+        let pair = pairsAnswers && primaryShown ? placedSecondary.flatMap { $0.isHidden ? nil : $0 } : nil
+        let widest = pair.map { max($0.wordsWidth, primary.wordsWidth) } ?? 0
+        let halved = pair != nil && CloudStageLayout.halves(CGRect(x: 0, y: 0, width: column, height: 0), widest: widest) != nil
+        if let secondary = placedSecondary, !halved, !secondary.isHidden || keepsActionRoom {
             let gap = secondary.display == .filled ? CloudStageLayout.Metrics.actionGap : CloudStageLayout.Metrics.textActionGap
             actions.append(.init(height: secondary.layout(width: column).size.height, gap: gap))
         }
@@ -1450,11 +1463,15 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
         content.setLayoutFrame(layout.content)
         layoutContent()
         var frames = layout.actions[...]
-        if primaryPlaced, let frame = frames.popFirst() {
+        for answer in [pair, pair == nil ? nil : primary] { answer?.paddingHorizontal = halved ? CloudStageLayout.Metrics.answerPadding : nil }
+        if halved, let pair, let halves = frames.popFirst().flatMap({ CloudStageLayout.halves($0, widest: widest) }) {
+            pair.setLayoutFrame(halves.first)
+            primary.setLayoutFrame(halves.last)
+        } else if primaryPlaced, let frame = frames.popFirst() {
             primary.setLayoutFrame(Self.pill(frame, primary))
             primaryReplacement?.setLayoutFrame(frame)
         }
-        if let secondary = placedSecondary, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
+        if let secondary = placedSecondary, !halved, !secondary.isHidden || keepsActionRoom, let frame = frames.popFirst() { secondary.setLayoutFrame(Self.pill(frame, secondary)) }
         if let tertiary, !tertiary.isHidden || keepsActionRoom, let frame = frames.popFirst() { tertiary.setLayoutFrame(frame) }
         if let footnote, footnoteShown, let frame = frames.popFirst() { footnote.setLayoutFrame(frame) }
         actionsTop = pinsActions ? [primaryShown ? primary.frame : nil, placedSecondary.flatMap { $0.isHidden ? nil : $0.frame }].compactMap { $0?.minY }.min() ?? size.height : nil
@@ -1465,11 +1482,12 @@ class CloudStageViewController: CloudFullscreenViewController, CloudFlowScreen, 
     }
 
     /// A filled pill as wide as the first screen's and the welcome's:
-    /// at least `buttonMinWidth`, wider for longer words, centred in the
-    /// column; a text action keeps the column.
+    /// at least `buttonMinWidth`, wider for the longest words it takes
+    /// (`RoundButton.titles`), centred in the column; a text action keeps
+    /// the column.
     static func pill(_ frame: CGRect, _ button: RoundButton) -> CGRect {
         guard button.display == .filled else { return frame }
-        let width = min(frame.width, max(StartLayout.Metrics.buttonMinWidth, button.layout(width: StartLayout.Metrics.buttonMinWidth).size.width))
+        let width = min(frame.width, max(StartLayout.Metrics.buttonMinWidth, button.pillWidth))
         return CGRect(x: frame.midX - width / 2, y: frame.minY, width: width, height: frame.height)
     }
 
@@ -1555,7 +1573,7 @@ struct CloudLogoTaps {
 final class CloudTestSignIn: UIView {
     let login = CloudField(prefix: nil, placeholder: Strings.HappyCloud.testLogin)
     let password = CloudField(prefix: nil, placeholder: Strings.HappyCloud.testPassword)
-    let button = RoundButton(title: Strings.HappyCloud.testSignIn, size: .normal, display: .inverted)
+    let button = RoundButton(title: Strings.HappyCloud.testSignIn)
 
     init() {
         super.init(frame: .zero)
@@ -1563,7 +1581,6 @@ final class CloudTestSignIn: UIView {
         login.text.accessibilityIdentifier = "cloud-test-login"
         password.text.accessibilityIdentifier = "cloud-test-password"
         button.accessibilityIdentifier = "cloud-test-submit"
-        CloudStageViewController.quiet(button)
         login.text.returnKeyType = .next
         password.text.returnKeyType = .go
         password.text.isSecureTextEntry = true
@@ -1573,7 +1590,7 @@ final class CloudTestSignIn: UIView {
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
     private func items(width: CGFloat) -> [CloudColumnLayout.Item] {
-        [.init(height: CloudField.height), .init(height: CloudField.height, gap: 12), .init(height: button.layout(width: width).size.height, gap: 12)]
+        [.init(height: CloudField.height), .init(height: CloudField.height, gap: 12), .init(height: button.layout(width: width).size.height, gap: CloudStageViewController.statusGap + CloudStageViewController.statusRoom + CloudStageLayout.Metrics.actionsGap)]
     }
 
     func height(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
@@ -1583,7 +1600,7 @@ final class CloudTestSignIn: UIView {
         let frames = CloudColumnLayout.stack(items(width: bounds.width), width: bounds.width).frames
         login.setLayoutFrame(frames[0])
         password.setLayoutFrame(frames[1])
-        button.setLayoutFrame(frames[2])
+        button.setLayoutFrame(CloudStageViewController.pill(frames[2], button))
     }
 }
 
@@ -1598,6 +1615,7 @@ final class CloudTestSignInViewController: CloudStageViewController, CloudSignIn
 
     init(context: AppContext) {
         super.init(context: context, scene: .closedLock, title: Strings.CloudConnect.signInTitle, body: "", primary: Strings.CloudConnect.signInTitle)
+        header = .form
         // Its button is in the form.
         keepsActionRoom = false
     }
@@ -1971,6 +1989,7 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
     init(context: AppContext, first: Bool = false) {
         super.init(context: context, scene: nil, title: Strings.CloudConnect.createTitle,
                    body: first ? Strings.CloudConnect.createFirstMessage : Strings.CloudConnect.createMessage, primary: Strings.CloudConnect.createAction)
+        header = .form
     }
 
     override func viewDidLoad() {
@@ -2067,13 +2086,12 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
         return false
     }
 
-    /// The neutral hint's two lines are kept (Checking…, available), so
-    /// typing never moves the page. Validation warnings are toasts.
+    /// The neutral hint's line is kept (Checking…, available), and one
+    /// that wraps takes the gap over Create for its second, so typing
+    /// never moves the page. Validation warnings are toasts.
     private func items(width: CGFloat, steady: Bool = false) -> [CloudColumnLayout.Item] {
-        [
-            .init(height: CloudField.height),
-            .init(height: steady ? Self.statusRoom : Self.statusHeight(status, width: width), gap: 12),
-        ]
+        let over = steady ? 0 : Self.statusHeight(status, width: width) - CloudStageLayout.Metrics.actionsGap
+        return [.init(height: CloudField.height), .init(height: max(Self.statusRoom, over), gap: Self.statusGap)]
     }
 
     override func contentHeight(width: CGFloat) -> CGFloat { CloudColumnLayout.stack(items(width: width), width: width).height }
@@ -2082,7 +2100,9 @@ final class CloudCreateViewController: CloudStageViewController, UITextFieldDele
     override func layoutContent() {
         let frames = CloudColumnLayout.stack(items(width: content.bounds.width), width: content.bounds.width).frames
         field.setLayoutFrame(frames[0])
-        status.setLayoutFrame(frames[1])
+        var line = frames[1]
+        line.size.height = Self.statusHeight(status, width: content.bounds.width)
+        status.setLayoutFrame(line)
     }
 
     /// Create: the name, told to the flow.
@@ -2231,7 +2251,7 @@ final class CloudServerRow: UIView {
         join.label.style.maxScale = CloudStageLayout.Metrics.pillTextMaxScale
         super.init(frame: .zero)
         glass.clipsToBounds = true
-        glass.layer.cornerRadius = 22
+        glass.layer.cornerRadius = SetupStepCardLayout.Metrics.radius
         glass.layer.cornerCurve = .continuous
         glass.isUserInteractionEnabled = false
         picture.contentMode = .scaleAspectFill
@@ -2307,7 +2327,7 @@ final class CloudServerRow: UIView {
         guard isGrouped, onTap != nil else { return }
         let ground = pressed ? UIColor(Palette.startText).withAlphaComponent(0.1) : .clear
         if pressed { backgroundColor = ground } else {
-            UIView.animate(withDuration: 0.3, delay: 0, options: [.allowUserInteraction, .beginFromCurrentState]) { self.backgroundColor = ground }
+            OnboardingChatMotion.change { self.backgroundColor = ground }
         }
     }
 
@@ -2396,7 +2416,7 @@ final class CloudField: UIView {
     init(prefix: String?, placeholder: String) {
         super.init(frame: .zero)
         glass.clipsToBounds = true
-        glass.layer.cornerRadius = 18
+        glass.layer.cornerRadius = OnboardingAmountsLayout.Metrics.radius
         glass.layer.cornerCurve = .continuous
         glass.isUserInteractionEnabled = false
         let font = UIFont(name: FontFace.regular.rawValue, size: 20) ?? .systemFont(ofSize: 20)
@@ -2463,10 +2483,11 @@ public enum CloudScreensPreview {
         let list = [server, CloudServer(id: "preview-2", name: "globex-labs", url: "", role: .member, displayName: "Globex Labs")]
         /// Your servers, signed in to an account whose list is `servers` (nil: the token's own), then `tap` once it is read.
         func signedIn(_ servers: [CloudServer]?, waitlist: Bool = false, chat: Bool = false, tap: @escaping @MainActor (CloudAccountSection) -> Void = { _ in }) {
-            navigation.setViewControllers([start, connect, yours], animated: false)
             let cloud: any HTTPTransport = servers.map { PreviewCloud(home: .init(servers: $0, waitlist: waitlist, chat: chat), rest: http) } ?? http
             Task { @MainActor in
                 _ = try? await context.account.cloudDirectory?.keep(CloudAccount.preview(token: token, refreshToken: "preview", http: cloud))
+                // Your servers leaves for the first screen while no account is signed in.
+                navigation.setViewControllers([start, connect, yours], animated: false)
                 for _ in 0..<200 where yours.sections.first?.home == nil { try? await Task.sleep(for: .milliseconds(50)) }
                 if let section = yours.sections.first { tap(section) }
             }
@@ -2507,7 +2528,7 @@ public enum CloudScreensPreview {
                         guard let chat = navigation.topViewController as? CloudOnboardingChatViewController, chat.text.superview?.alpha == 1 else { continue }
                         try? await Task.sleep(for: .milliseconds(600))
                         chat.text.text = scene == .invalid ? "Acme!!" : "Acme"  // localization: ignore (preview harness)
-                        _ = chat.textFieldShouldReturn(chat.text)
+                        _ = chat.textView(chat.text, shouldChangeTextIn: NSRange(), replacementText: "\n")
                         return
                     }
                 }

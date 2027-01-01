@@ -149,7 +149,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/slopus/ultraview.git",
       "state" : {
-        "revision" : "ef2c300584ed770a8d1a47a0f56c087f746762c4"
+        "revision" : "8956a95f11c47863bc5c52257a59a5a086326d5e"
       }
     },
     {

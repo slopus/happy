@@ -228,6 +228,10 @@ final class ShareGalleryUITests: XCTestCase {
             XCTAssertTrue(row.waitForExistence(timeout: 8), "\(name): no \(chat) in the picker")
             row.tap()
             sleep(4)
+            // After the draft, and a chip rather than its Markdown.
+            let composer = app.textViews["composer"]
+            let landed = expectation(for: NSPredicate { _, _ in (composer.value as? String)?.hasPrefix("Can you check this \u{202F}@Q4 report") == true }, evaluatedWith: nil)
+            XCTAssertEqual(XCTWaiter().wait(for: [landed], timeout: 10), .completed, "\(name): \((composer.value as? String).debugDescription)")
             keep(name)
             app.terminate()
         }

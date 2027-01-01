@@ -2,7 +2,9 @@ package com.slopus.happy.ui
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.AnimationVector
 import androidx.compose.animation.core.CubicBezierEasing
@@ -21,11 +23,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.draw.drawWithContent
+import androidx.navigation.get
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.ComposeNavigatorDestinationBuilder
-import androidx.navigation.get
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -236,6 +238,24 @@ fun AnimatedContentScope.DimmedPage(entry: NavBackStackEntry, content: @Composab
             drawContent()
             val dim = if (dims.spec(entry) != null) covered.value * NavMotion.DIM else 0f
             if (dim > 0f) drawRect(Color.Black, alpha = dim)
+        },
+        propagateMinConstraints = true,
+    ) { content() }
+}
+
+/** One onboarding step taking another's place inside a page (the walk's): [NavMotion.pageSlide]'s push, so the whole flow has one transition. */
+internal fun <S> AnimatedContentTransitionScope<S>.stepChange(): ContentTransform =
+    slideIntoContainer(SlideDirection.Start, tween(NavMotion.DURATION_MILLIS, easing = NavMotion.easing)) togetherWith
+        slideOutOfContainer(SlideDirection.Start, tween(NavMotion.DURATION_MILLIS, easing = NavMotion.easing)) { (it * NavMotion.PARALLAX).roundToInt() }
+
+/** A step in a [stepChange], under [NavMotion.DIM]'s scrim as the next one covers it. */
+@Composable
+internal fun AnimatedContentScope.CoveredStep(content: @Composable () -> Unit) {
+    val covered = transition.animateFloat(transitionSpec = { tween(NavMotion.DURATION_MILLIS, easing = NavMotion.easing) }, label = "covered") { if (it == EnterExitState.PostExit) 1f else 0f }
+    Box(
+        Modifier.drawWithContent {
+            drawContent()
+            if (covered.value > 0f) drawRect(Color.Black, alpha = covered.value * NavMotion.DIM)
         },
         propagateMinConstraints = true,
     ) { content() }

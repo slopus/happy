@@ -75,8 +75,11 @@ public struct MentionPlace: Equatable, Sendable {
 /// The composer shows a mention as desktop's does, "@" and the name (a
 /// channel "#" and its name), and the draft is saved and sent as the
 /// Markdown (desktop's `composerDraftParse` and `composerDraftMarkdown`).
-/// What the composer shows is plain text, so a mention is known by its
-/// words: two of one name are the one picked last.
+/// Every labelled Happy link to something on this server is a mention,
+/// however it is written (`happy://`, the server's web link, a share link).
+/// What the composer shows is plain text, in which a mention is a chip: its
+/// words between marks nobody types (`ComposerMentions.swift`), so two of
+/// one name keep their own links.
 public enum Mentions {
     public static let prefixes: [Character] = ["@", "#"]
     public static let limit = 5
@@ -242,27 +245,54 @@ public enum Mentions {
         }
     }
 
-    /// A saved or sent draft as the composer shows it: each person's,
-    /// agent's, artifact's, Space's or Surface's Happy link with words (a bot's ask of the
-    /// Chief of Staff names its bot so, `ChatPrefill`) as "@" and those
-    /// words, a channel's as "#" and its words, and the links by what shows.
-    public static func shown(_ markdown: String) -> (text: String, links: [String: String]) {
+    /// The words a labelled Happy link to something on this server shows as:
+    /// "#" and a channel's, "@" and anything else's. Nil for a picture, a
+    /// link with no words, a malformed one, and one naming another server
+    /// or installation (`home`).
+    static func words(_ match: HappyMarkdownLinks.Match, home: Home) -> String? {
+        guard !match.source.hasPrefix("!"), let link = match.link, home.holds(link) else { return nil }
+        let label = HappyReferences.label(match.label)
+        var mark = "@"
+        if case .reference(let reference) = link.target {
+            // Share names a channel by its older `surfaces/<id>`, its words "#name".
+            if reference.kind == .channel || (reference.kind == .surface && label.hasPrefix("#")) { mark = "#" }
+        }
+        let name = label.replacingOccurrences(of: "^([@#]\\s*)", with: "", options: .regularExpression)
+        return name.isEmpty ? nil : mark + name
+    }
+
+    /// A saved or sent text in plain words, as the inbox quotes it: each
+    /// labelled Happy link to something on this server (`words`) as "@" or
+    /// "#" and its words, and the links by what shows. A composer shows
+    /// them as chips instead (`compose`).
+    public static func shown(_ markdown: String, home: Home = Home()) -> (text: String, links: [String: String]) {
         var links: [String: String] = [:]
         let text = HappyMarkdownLinks.replace(markdown) { match in
-            guard !match.source.hasPrefix("!"), case .reference(let reference)? = match.link?.target,
-                  [.user, .agent, .artifact, .space, .surface, .vault, .channel].contains(reference.kind), reference.version == nil, !reference.preview, match.link?.instanceId == nil else { return nil }
-            let mark = reference.kind == .channel ? "#" : "@"
-            let name = HappyReferences.label(match.label).replacingOccurrences(of: "^[@#]", with: "", options: .regularExpression)
-            guard !name.isEmpty else { return nil }
-            links[mark + name] = match.source
-            return mark + name
+            guard let words = words(match, home: home) else { return nil }
+            links[words] = match.source
+            return words
         }
         return (text, links)
     }
 
     /// The draft as it is saved and sent: each mention the composer shows
     /// (`links`' "@Name" or "#name", not part of a longer word) as its link.
+    /// A chip is its own link wherever it stands (`chips`).
     public static func markdown(_ text: String, links: [String: String]) -> String {
+        guard !links.isEmpty, text.contains("@") || text.contains("#") else { return text }
+        let units = text as NSString
+        let named = links.filter { !isChip($0.key) }
+        var out = ""
+        var position = 0
+        for chip in chips(in: units, links: links) {
+            out += naming(units.substring(with: NSRange(location: position, length: chip.range.location - position)), links: named)
+            out += links[chip.key] ?? chip.key
+            position = NSMaxRange(chip.range)
+        }
+        return out + naming(units.substring(from: position), links: named)
+    }
+
+    private static func naming(_ text: String, links: [String: String]) -> String {
         guard !links.isEmpty, text.contains("@") || text.contains("#") else { return text }
         let units = Array(text.utf16)
         // The longest first, so "@Ada Lovelace" is not read as "@Ada".

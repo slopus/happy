@@ -2561,8 +2561,6 @@ extension TraditionalChineseText {
     public var native_chatGPTSignIn_notMatched: String { "ChatGPT 的回應與此次登入不符。請再試一次。" }
     public var native_chatPages_setting: String { "對話頁面（預覽）" }
     public var native_chatPages_settingFooter: String { "從對話滑動即可查看其動態、變更和瀏覽器，小標籤位於訊息欄下方。適用於你接下來開啟的對話。" }
-    public var native_chatPages_contextRing: String { "上下文環" }
-    public var native_chatPages_contextRingFooter: String { "啟用對話頁面後，上下文的使用量會以模型名稱後方的小圓環顯示，或以訊息欄下方的一條線顯示。" }
     public var native_chatPages_subtleSend: String { "低調的傳送按鈕" }
     public var native_chatPages_subtleSendFooter: String { "啟用對話頁面後，傳送和麥克風按鈕會是與訊息欄略有差異的色調，或是白色。" }
     public var native_chatPages_chat: String { "對話" }
@@ -6721,6 +6719,11 @@ extension TraditionalChineseText {
     public func native_shares_shareNamed(name: String) -> String {
         "分享 \(name)"
     }
+    public var native_shares_shareFolder: String { "分享資料夾" }
+    public var native_shares_shareDocument: String { "分享文件" }
+    public var native_shares_peopleWithAccess: String { "有存取權的人" }
+    public var native_shares_everyoneHasIt: String { "這裡的所有人都已有存取權。" }
+    public var native_shares_documentNote: String { "你加入的人可以閱讀和編輯這份文件及其全部對話，並可請其代理代表你執行操作。" }
     public var native_shares_shareFile: String { "分享檔案" }
     public var native_happyCards_noAccess: String { "無存取權限" }
     public var native_happyCards_noAccessDetail: String { "你無權存取此內容。" }

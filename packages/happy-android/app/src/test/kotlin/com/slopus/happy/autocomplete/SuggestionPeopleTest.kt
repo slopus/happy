@@ -59,7 +59,7 @@ class SuggestionPeopleTest {
         val draft = "Rename the bot [Scout](happy://agents/a1) to "
         assertEquals(emptyList<DraftMention>(), draftMentions(draft))
         assertEquals(listOf("@Scout"), composerMentions(draft).map { it.shown })
-        assertEquals("Rename the bot @Scout to ", shownDraft(draft, agents = true))
+        assertEquals("Rename the bot @Scout to ", shownDraft(draft, composerMentions(draft)))
         assertEquals(draft, shownDraft(draft))
     }
 

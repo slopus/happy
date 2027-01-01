@@ -2561,8 +2561,6 @@ extension RussianText {
     public var native_chatGPTSignIn_notMatched: String { "Ответ ChatGPT не соответствует этому входу. Повторите попытку." }
     public var native_chatPages_setting: String { "Страницы чата (предпросмотр)" }
     public var native_chatPages_settingFooter: String { "Проводите от чата к его активности, изменениям и браузеру — маленькие вкладки под полем сообщения. Действует для чатов, которые вы откроете дальше." }
-    public var native_chatPages_contextRing: String { "Кольцо контекста" }
-    public var native_chatPages_contextRingFooter: String { "На страницах чата заполненность контекста показывается маленьким кольцом после модели или полоской под полем сообщения." }
     public var native_chatPages_subtleSend: String { "Неброская кнопка отправки" }
     public var native_chatPages_subtleSendFooter: String { "На страницах чата кнопка отправки и микрофона чуть отличается по оттенку от поля сообщения или белая." }
     public var native_chatPages_chat: String { "Чат" }
@@ -6721,6 +6719,11 @@ extension RussianText {
     public func native_shares_shareNamed(name: String) -> String {
         "Поделиться: \(name)"
     }
+    public var native_shares_shareFolder: String { "Поделиться папкой" }
+    public var native_shares_shareDocument: String { "Поделиться документом" }
+    public var native_shares_peopleWithAccess: String { "Люди с доступом" }
+    public var native_shares_everyoneHasIt: String { "Доступ уже есть у всех." }
+    public var native_shares_documentNote: String { "Те, кого вы добавите, смогут читать и редактировать этот документ и всю его переписку, а также просить его агента действовать от вашего имени." }
     public var native_shares_shareFile: String { "Поделиться файлом" }
     public var native_happyCards_noAccess: String { "Нет доступа" }
     public var native_happyCards_noAccessDetail: String { "У вас нет доступа к этому." }

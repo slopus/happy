@@ -70,7 +70,7 @@ final class LanguageSwitchUITests: XCTestCase {
         sleep(1)
         keep("\(language)-language")
         // Back to Settings, home from the drawer, then into a chat.
-        app.navigationBars.buttons.firstMatch.tap()
+        app.barButton.tap()
         sleep(1)
         app.buttons["drawer-menu"].firstMatch.tap()
         let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'row:space:'"))
@@ -91,7 +91,7 @@ final class LanguageSwitchUITests: XCTestCase {
             keep("\(language)-chat-title")
         }
         for _ in 0..<3 where !app.buttons["account-switcher"].exists {
-            app.navigationBars.buttons.firstMatch.tap()
+            app.barButton.tap()
             sleep(1)
         }
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 5))

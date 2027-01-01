@@ -52,6 +52,29 @@ class CloudProvidersTest {
     private val device = """{"method":"device","url":"https://auth.openai.com/codex/device","userCode":"ABCD-1234","acceptsCode":false,"expiresAt":1755400600000}"""
 
     @Test
+    fun credentialsKeepOnlyRecognizedErrorKindsAndMillisecondTimes() = runBlocking {
+        val keys = """{"providers":[{"id":"openai","credentials":[
+            {"id":"a","kind":"api_key","state":"cooling","reason":"usage_limit","coolingUntil":1765000030000},
+            {"id":"b","kind":"aws_keys","lastErrorAt":1765000001000,"lastErrorKind":"network"},
+            {"id":"c","lastErrorKind":"invalid_response"},
+            {"id":"d","lastErrorKind":"transient"},
+            {"id":"e","lastErrorKind":"untrusted upstream text","lastErrorAt":1765000001000},
+            {"id":"f","lastErrorAt":null}
+        ]}]}"""
+        val server = Server(mapOf("GET /v0/cloud/providers" to listOf(200 to keys)))
+        val credentials = CloudProviders.list(AgentClient(server, "t")).single().credentials
+        assertEquals("usage_limit", credentials.first().reason)
+        assertEquals(1765000030000L, credentials.first().coolingUntil)
+        assertEquals(1765000001000L, credentials[1].lastErrorAt)
+        assertEquals(1765000001000L, credentials[4].lastErrorAt)
+        assertEquals(null, credentials.last().lastErrorAt)
+        assertEquals(
+            listOf(null, CloudCredential.ErrorKind.Network, CloudCredential.ErrorKind.InvalidResponse, CloudCredential.ErrorKind.Transient, null, null),
+            credentials.map { it.lastErrorKind },
+        )
+    }
+
+    @Test
     fun connectionsListAsTheServerNamesThem() = runBlocking {
         val connections = CloudProviders.list(AgentClient(Server(mapOf("GET /v0/cloud/providers" to listOf(200 to listing))), "t"))
         assertEquals(listOf("operator:openai", "private", "anthropic"), connections.map { it.id })

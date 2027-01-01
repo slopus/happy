@@ -4,11 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -67,6 +63,7 @@ import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.components.Toast
 import com.slopus.happy.ui.components.ToastTone
 import com.slopus.happy.ui.connection.CloudNotice
+import com.slopus.happy.ui.connection.CloudSpec
 import com.slopus.happy.ui.home.EmptyStateSpec
 import com.slopus.happy.ui.onboarding.OnboardingContentSpec
 import com.slopus.happy.ui.onboarding.cappedScale
@@ -102,7 +99,7 @@ object InstallDesktopTags {
  *                      Resources/Animations/PROVENANCE.md)
  *   title              "Open Happy on your computer", 24 under it, in a
  *                      slide's title type
- *   the two steps      14 under, in a slide's line type: "1." and "2." in
+ *   the two steps      12 under, in a slide's line type: "1." and "2." in
  *                      one column, each step's words starting on one
  *                      line and wrapping under themselves, the block as
  *                      wide as its longest line and centred
@@ -164,10 +161,8 @@ internal fun InstallDesktopScreen(
             after = { frame -> InstallFillers(places, size = InstallFillerSpec.sizeFor(frame.art)) },
         )
         // Clear: the gradient shows through the bar, over the first screen's top row, its ⋮ where that screen's is.
-        Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
-            StartBar(text, menu, enabled = !scanning && !waiting, onBack, onClose, moreTag = InstallDesktopTags.MORE)
-        }
-        Toast(notice?.text, notice?.onClose ?: {}, tone = notice?.tone ?: ToastTone.Warning)
+        StartBar(text, menu, enabled = !scanning && !waiting, onBack, onClose, moreTag = InstallDesktopTags.MORE)
+        Toast(notice?.text, notice?.onClose ?: {}, Modifier.padding(top = CloudSpec.barHeight), tone = notice?.tone ?: ToastTone.Warning)
     }
 }
 
@@ -185,7 +180,7 @@ private fun InstallWords(onOpenSite: () -> Unit, titleModifier: Modifier, stepsM
             .semantics { heading() }
             .then(titleModifier),
     )
-    InstallSteps(heroText(), heroText(secondary = true), onOpenSite, Modifier.padding(top = InstallStepsSpec.titleGap).then(stepsModifier))
+    InstallSteps(heroText(), heroText(secondary = true), onOpenSite, stepsModifier)
 }
 
 /** Where the screen's parts were placed, for [InstallFillers], which comes after them in the column. */
@@ -197,18 +192,13 @@ private class InstallPlaces {
 
 /** The two still scenes in the screen's free room ([InstallFillers]). */
 internal object InstallFillerSpec {
-    /** A filler's square: under the TV's 96, a short window's 56 and the tightest's 40, so the TV stays the picture. */
+    /** A filler's square: under the TV's 96, and a short window's 56, so the TV stays the picture. */
     val size = 62.dp
-    val sizeCompact = 48.dp
-    val sizeTight = 34.dp
+    val sizeShort = 34.dp
     /** A room too short for its filler shows it smaller, down to this; shorter still, not at all. */
     val sizeLeast = 44.dp
 
-    fun sizeFor(art: Dp): Dp = when {
-        art <= StartGallerySpec.artTight -> sizeTight
-        art <= StartGallerySpec.artCompact -> sizeCompact
-        else -> size
-    }
+    fun sizeFor(art: Dp): Dp = if (art <= StartGallerySpec.artShort) sizeShort else size
     /** Clockwise, in degrees. */
     const val ROBOT_TILT = -12f
     const val SPARKLES_TILT = 11f
@@ -306,7 +296,7 @@ private fun InstallFillers(places: InstallPlaces, size: Dp) {
                 }
             }
             // Under the bar and over the TV; or, with no room there, beside the TV and a little higher.
-            val bar = origin.y + (StartSpec.controlsPadding + StartSpec.control).toPx()
+            val bar = origin.y + CloudSpec.barHeight.toPx()
             val tv = here.localPositionOf(art, Offset.Zero)
             val robotSize = robot.height.toFloat()
             val over = InstallFillerSpec.fit(bar, tv.y, bar + (tv.y - bar) * InstallFillerSpec.ROBOT_DOWN, robotSize, least, InstallFillerSpec.ROBOT_TILT, clearance)
@@ -342,8 +332,6 @@ internal fun InstallFiller(raw: Int, size: Dp, tag: String) {
 
 /** The two steps under the title. */
 internal object InstallStepsSpec {
-    /** Under the title's own 8. */
-    val titleGap = 6.dp
     val numberGap = 8.dp
     val stepGap = 6.dp
     /** A step's words wrap at this, so the block stays a block. */

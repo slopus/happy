@@ -139,9 +139,13 @@ final class ProvidersViewController: SettingsPageViewController {
     /// each window's share left and when it starts over, or why there are none.
     private static func row(_ row: CloudAccountGroup.Row, now: Date) -> SettingsRow {
         typealias Text = Strings.CloudAccounts
-        var line = SettingsRow(id: "cloud-account-\(row.id)", title: row.name ?? Text.unlabeled, value: row.note.map(Text.note), accessory: .none,
-                               destructive: row.note == .signedOut, dimmed: row.note == .paused)
-        line.subtitle = ([Text.detail(row, now: now)] + row.windows.map { Text.window($0, now: now) }).joined(separator: "\n")
+        let status = row.keyHealth?.status
+        var line = SettingsRow(id: "cloud-account-\(row.id)", title: row.name ?? Text.unlabeled, value: status.map(Strings.KeyHealth.status) ?? row.note.map(Text.note), accessory: .none,
+                               destructive: row.note == .signedOut || status == .invalid, dimmed: row.note == .paused)
+        var details = [Text.detail(row, now: now)]
+        if let key = row.keyHealth, let error = Strings.KeyHealth.latestError(key, now: now) { details.append(error) }
+        details += row.windows.map { Text.window($0, now: now) }
+        line.subtitle = details.joined(separator: "\n")
         line.subtitleLines = 0
         return line
     }

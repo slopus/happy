@@ -139,7 +139,7 @@ final class HostedMembersTests: XCTestCase {
         let members = MembersViewController(session: session)
         let navigation = try await host(members)
         try await until { members.shownRowIDs.joined().contains("member-acc-ada") }
-        XCTAssertNil(members.navigationItem.rightBarButtonItem)
+        XCTAssertEqual(members.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier), ["settings-share"], "the page's Share alone, no Invites")
         XCTAssertNil(members.shownRow("member-acc-bo")?.action, "nobody to open: no profile yet")
         members.tapRow("member-acc-ada")
         XCTAssertTrue(navigation.topViewController is UserProfileViewController)

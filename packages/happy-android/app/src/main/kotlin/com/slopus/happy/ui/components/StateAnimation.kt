@@ -133,6 +133,16 @@ object StateCompositions {
 }
 
 /**
+ * Reads [raws] off the main thread, in order, while what calls it is shown: the scenes of the steps after it, so each
+ * is there as its page slides in and not read only then.
+ */
+@Composable
+internal fun WarmScenes(raws: List<Int>) {
+    val context = LocalContext.current.applicationContext
+    LaunchedEffect(raws) { withContext(Dispatchers.IO) { for (raw in raws) StateCompositions.get(context, raw) } }
+}
+
+/**
  * One state picture in a fixed [size] box (desktop's empty states use 128
  * and 96), drawn whether or not the animation has loaded, so nothing around
  * it moves. As desktop's LottieScene: it plays once when it appears and

@@ -2,6 +2,9 @@ package com.slopus.happy.ui.start
 
 import android.content.Context
 import android.content.res.Configuration
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,6 +28,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -186,6 +190,47 @@ class IntroScreenTest {
         assertEquals(first, slide)
     }
 
+    @Test @Config(qualifiers = "w360dp-h700dp-xhdpi") fun aShortWindowHasOneSmallerArt() = shortArt()
+    @Test @Config(qualifiers = "w360dp-h560dp-xhdpi") fun aShorterWindowHasTheSameArt() = shortArt()
+
+    private fun shortArt() {
+        rule.setHappyContent { IntroScreen(false, {}, StartMenuItems()) }
+        assertDp("art", 56, rule.node(StartGalleryTags.art(0)).bounds.width)
+    }
+
+    /**
+     * Words of any length: on the line while they stay 16 over the first button there, then exactly 16 over it as they
+     * rise, and at the bar, scrolling, when they would have to go past it.
+     */
+    @Test fun wordsTooTallForTheLineRiseOnlyAsFarAsTheyNeed() {
+        var height by mutableStateOf(40.dp)
+        rule.setHappyContent {
+            HeroStep(
+                words = { androidx.compose.foundation.layout.Box(Modifier.testTag("words").fillMaxWidth().height(height)) },
+                actions = { RoundButton("Go", {}, Modifier.testTag("go")) },
+            )
+        }
+        val line = rule.node(HeroStepTags.ART).bounds
+        val go = rule.node("go").bounds
+        val room = go.top - 16.dp - (line.bottom + 24.dp)
+        var risen = 0
+        for (more in listOf(-40, 0, 1, 30, 100)) {
+            height = room + more.dp
+            rule.waitForIdle()
+            val art = rule.node(HeroStepTags.ART).bounds
+            if (more > 0) { risen++; assertDp("risen by what it needs", line.top - more.dp, art.top) } else assertEquals("on the line", line, art)
+            if (more >= 0) assertDp("16 over the button", go.top - 16.dp, rule.node("words").bounds.bottom)
+            assertEquals("the button stays", go, rule.node("go").bounds)
+        }
+        assertEquals(3, risen)
+        height = 900.dp
+        rule.waitForIdle()
+        assertDp("never past the bar", 64, rule.node(HeroStepTags.ART).bounds.top)
+        rule.node("words").performTouchInput { swipeUp(startY = 400f, endY = 0f, durationMillis = 400) }
+        assertTrue("it scrolls", rule.node(HeroStepTags.ART).bounds.top < 64.dp)
+        assertEquals("the button stays", go, rule.node("go").bounds)
+    }
+
     private val providers = listOf(CloudTags.GOOGLE, CloudTags.PRIMARY, CloudTags.SECONDARY, CloudTags.EMAIL_SIGN_IN)
 
     @Composable private fun Login(state: CloudAccountState = CloudAccountState.SignedOut(), entering: CloudLastSignIn.Method? = null) = LoginScreen(
@@ -206,7 +251,7 @@ class IntroScreenTest {
         val down = (listOf(StartGalleryTags.DOTS) + providers)
             .map { rule.node(it).assertIsDisplayed().bounds }
         for ((above, below) in down.zipWithNext()) assertTrue("$above over $below", above.bottom <= below.top)
-        assertDp("24 above the bottom", height.dp - 24.dp, down.last().bottom)
+        assertDp("16 above the bottom", height.dp - 16.dp, down.last().bottom)
         for (tag in providers) rule.node(tag).performClick()
         assertEquals(listOf("google", "apple", "github", "email"), taps)
     }
@@ -268,7 +313,7 @@ class IntroScreenTest {
     @Test fun addKeepsCloseAndTheSameGalleryAsFirstLaunch() {
         var adding by mutableStateOf(true)
         rule.setHappyContent(dark = true) { IntroScreen(false, {}, StartMenuItems(), onClose = if (adding) ({ adding = false }) else null) }
-        assertBox("close", rule.node(StartTags.CLOSE).bounds, 4.dp, 8.dp, 48.dp, 48.dp)
+        assertBox("close", rule.node(StartTags.CLOSE).bounds, 16.dp, 10.dp, 44.dp, 44.dp)
         val still = listOf(StartTags.MORE, StartGalleryTags.GALLERY, StartTags.CONTINUE).associateWith { rule.node(it).bounds }
         rule.node(StartTags.CLOSE).performClick()
         rule.node(StartTags.CLOSE).assertDoesNotExist()
@@ -298,7 +343,7 @@ class IntroScreenTest {
         for (tag in providers) rule.node(tag).assertIsDisplayed()
         rule.node(StartGalleryTags.dot(0)).assertDoesNotExist()
         rule.node(StartGalleryTags.art(1)).assertDoesNotExist()
-        assertDp("24 above the bottom", 640.dp - 24.dp, rule.node(CloudTags.EMAIL_SIGN_IN).bounds.bottom)
+        assertDp("16 above the bottom", 640.dp - 16.dp, rule.node(CloudTags.EMAIL_SIGN_IN).bounds.bottom)
         rule.node(StartGalleryTags.title(0)).assertIsDisplayed()
         rule.node(StartGalleryTags.body(0)).assertIsDisplayed()
         assertTrue("the words over the pills", rule.node(StartGalleryTags.body(0)).bounds.bottom <= rule.node(CloudTags.GOOGLE).bounds.top)

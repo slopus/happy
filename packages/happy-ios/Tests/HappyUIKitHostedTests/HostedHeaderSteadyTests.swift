@@ -25,6 +25,17 @@ private struct SteadyAgentTransport: AgentTransport {
     func close() async {}
 }
 
+/// Takes a new name, and is otherwise never there.
+private struct RenamedAgentTransport: AgentTransport {
+    func request(method: String, path: String, credential: String, body: Data?, headers: [String: String]) async throws -> HTTP1Response {
+        guard method == "PATCH" else { throw URLError(.cannotConnectToHost) }
+        return HTTP1Response(status: 200, body: Data("{}".utf8))
+    }
+    func stream(path: String, credential: String, headers: [String: String]) async throws -> HTTP1Stream { throw URLError(.cannotConnectToHost) }
+    func reset() async {}
+    func close() async {}
+}
+
 /// A connection that comes and goes moves nothing in the header or under
 /// it: the switcher's picture stays where it is while "Connecting…" takes
 /// the name's place and goes, and a chat's name stays put while "Thinking"
@@ -129,7 +140,15 @@ final class HostedHeaderSteadyTests: XCTestCase {
         home.headerState = .online
         try await Task.sleep(for: .milliseconds(300))
         let live = try now()
+        let liveMiddle = switcher.convert(switcher.bounds, to: window).midX
+        let liveName = switcher.nameLabel.string
+        XCTAssertFalse(liveName.isEmpty)
         capture(window, "1-legacy-home-connected")
+        // An open iPhone Duo's title has room for the whole status, which is
+        // wider than the name: it grows about its middle, so the name may
+        // shift left while the status shows, and is back where it rested
+        // once the connection is.
+        let openDuo = UIDevice.current.userInterfaceIdiom == .phone && window.bounds.width > window.bounds.height
         let flips: [LinkState] = [.connecting, .online, .connecting, .waitingForNetwork, .syncing, .online, .connecting]
         for (index, state) in flips.enumerated() {
             home.headerState = state
@@ -137,7 +156,14 @@ final class HostedHeaderSteadyTests: XCTestCase {
             let seen = try now()
             if index < 2 { capture(window, "\(index + 2)-legacy-home-\(state)") }
             XCTAssertEqual(seen.bar, live.bar, "the bar moved at \(state)")
-            XCTAssertEqual(seen.switcher.origin, live.switcher.origin, "the switcher moved at \(state)")
+            if openDuo, state != .online {
+                XCTAssertTrue(home.navigationItem.titleView === switcher, "an open Duo's switcher is the bar's title")
+                XCTAssertEqual(switcher.convert(switcher.bounds, to: window).midX, liveMiddle, accuracy: 1, "the title's middle moved at \(state)")
+                XCTAssertLessThanOrEqual(seen.switcher.minX, live.switcher.minX, "the name shifted right at \(state)")
+                XCTAssertEqual(seen.switcher.minY, live.switcher.minY, "the switcher moved at \(state)")
+            } else {
+                XCTAssertEqual(seen.switcher.origin, live.switcher.origin, "the switcher moved at \(state)")
+            }
             XCTAssertEqual(seen.switcher.height, live.switcher.height)
             XCTAssertEqual(seen.name.origin, live.name.origin, "the account's name moved at \(state)")
             XCTAssertEqual(seen.list, live.list, "the list moved at \(state)")
@@ -145,7 +171,132 @@ final class HostedHeaderSteadyTests: XCTestCase {
             XCTAssertEqual(seen.inset, live.inset, "the list's inset changed at \(state)")
             XCTAssertEqual(seen.firstRow, live.firstRow, "the first row moved at \(state)")
         }
+        // Back for good: the real name, whole, where it rested.
+        home.headerState = .online
+        try await until { self.rests(switcher) }
+        XCTAssertEqual(try now(), live, "the header isn't back where it rested")
+        XCTAssertEqual(switcher.nameLabel.string, liveName)
+        XCTAssertNil(switcher.status)
         await controller.signOut()
+    }
+
+    /// The name alone stands in the title, with nothing still moving, and
+    /// nothing is left of a status or an earlier name.
+    private func rests(_ switcher: AccountSwitcherButton) -> Bool {
+        let lanes = [switcher.titleLaneView, switcher.nameLaneView, switcher.statusLaneView]
+        return ([switcher] + lanes).allSatisfy { ($0.layer.animationKeys() ?? []).isEmpty && ($0 === switcher || $0.transform == .identity) }
+            && switcher.titleLaneView.alpha == 1 && switcher.nameLaneView.alpha == 1 && switcher.statusLaneView.alpha == 0
+            && switcher.titleLaneView.subviews == [switcher.nameLaneView]
+    }
+
+    /// A new account shows its kind's name until its own is known, which
+    /// can be while it connects, as the name comes back, or after: each time
+    /// the real name morphs into its place, the title holding its middle (an
+    /// item's its leading edge), and a drop that turns round half way sends
+    /// the name back the way it was going.
+    func testANameLearnedLateMorphsIntoItsPlaceAndAQuickDropTurnsRoundWhereItIs() async throws {
+        let account = AccountController(
+            serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
+            agentTransport: { _ in RenamedAgentTransport() },
+            rnServerImport: { .confirmed(ServerConfig.defaultServerURL) },
+            transport: SteadyNoNetwork(), connector: SteadyNoSockets()
+        )
+        await account.agentConnections.setForeground(false)
+        let connection = try await account.agentConnections.add(
+            JSONDecoder().decode(AgentConnectionCredentials.self, from: Data(#"{"address":"late-name","port":1,"deviceID":"\#(UUID().uuidString)","deviceToken":"token"}"#.utf8)),
+            name: "Studio Mac"
+        )
+        defer { Session.forget(connection.id) }
+        let context = AppContext(account: account, variant: .preview, version: "test")
+        let home = AgentHomeViewController(context: context, id: connection.id)
+        let navigation = UINavigationController(rootViewController: home)
+        AppCoordinator.applyAppearance(to: navigation.navigationBar)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // The states are given by hand below, once the computer that never
+        // answers has said its own "Connecting…", which it does once.
+        let session = try XCTUnwrap(Session.session(for: connection.id, context: context))
+        await session.engine.stop()
+        try await until { home.headerState == .connecting }
+        let switcher = try XCTUnwrap(home.navigationItem.accountSwitcher)
+        let isTitle = home.navigationItem.titleView === switcher
+        home.headerState = .online
+        try await until { self.rests(switcher) }
+
+        struct Frame { var time: CFTimeInterval; var anchor, minX, maxX: CGFloat; var name: String; var seen: Float }
+        func drawn() throws -> Frame {
+            let layer = try XCTUnwrap(switcher.layer.presentation())
+            let face = layer.convert(layer.bounds, to: window.layer.presentation())
+            let seen = (switcher.titleLaneView.layer.presentation()?.opacity ?? 0) * (switcher.nameLaneView.layer.presentation()?.opacity ?? 0)
+            return Frame(time: CACurrentMediaTime(), anchor: isTitle ? face.midX : face.minX, minX: face.minX, maxX: face.maxX, name: switcher.nameLabel.string, seen: seen)
+        }
+        func settled() throws -> Frame {
+            window.layoutIfNeeded()
+            return try drawn()
+        }
+        let resting = try settled()
+        XCTAssertEqual(resting.name, "Studio Mac")
+        func rename(_ name: String) async throws { try await account.agentConnections.rename(connection.id, to: name) }
+
+        enum Learned: CaseIterable { case connecting, comingBack, online }
+        for learned in Learned.allCases {
+            try await rename("Happy Agent")
+            try await until { self.rests(switcher) && switcher.nameLabel.string == "Happy Agent" }
+            var frames: [Frame] = []
+            let ticks = TickRecorder { _ in if let frame = try? drawn() { frames.append(frame) } }
+            defer { ticks.stop() }
+            home.headerState = .connecting
+            try await until { switcher.statusLaneView.alpha == 1 && (switcher.statusLaneView.layer.animationKeys() ?? []).isEmpty }
+            if learned == .connecting { try await rename("Studio Mac") }
+            home.headerState = .online
+            switch learned {
+            case .connecting: break
+            case .comingBack: try await rename("Studio Mac")
+            case .online:
+                try await until { self.rests(switcher) }
+                try await rename("Studio Mac")
+            }
+            try await until { self.rests(switcher) }
+            // The last frame is drawn after the animations are gone.
+            try await Task.sleep(for: .milliseconds(150))
+            ticks.stop()
+            let end = try settled()
+            XCTAssertEqual(end.name, "Studio Mac", "learned \(learned)")
+            XCTAssertEqual(end.minX, resting.minX, accuracy: 0.5, "the name isn't at its place, learned \(learned)")
+            XCTAssertEqual(end.maxX, resting.maxX, accuracy: 0.5, "the title isn't as wide as its name, learned \(learned)")
+            XCTAssertNil(switcher.status)
+            // At no frame is it thrown to one side.
+            let strayed = frames.map { abs($0.anchor - resting.anchor) }.max() ?? 0
+            XCTAssertLessThanOrEqual(strayed, 1.5, "the title jumped sideways, learned \(learned)")
+            // The new name fades in; it isn't swapped for the old one.
+            XCTAssertTrue(frames.contains { $0.name == "Studio Mac" && $0.seen > 0.02 && $0.seen < 0.98 }, "the name came in one frame, learned \(learned)")
+            for (before, after) in zip(frames, frames.dropFirst()) where after.time - before.time < 0.025 {
+                SpeedLimit.atMost(abs(after.maxX - before.maxX), 6, "the title's edge in one frame, learned \(learned)")
+            }
+        }
+
+        // A drop that ends while the name is still on its way out: it goes
+        // back from above its line, never by way of below it.
+        var turned = false
+        for _ in 0..<5 where !turned {
+            home.headerState = .connecting
+            let lane = switcher.titleLaneView.layer
+            for _ in 0..<100 where (lane.presentation()?.opacity ?? 1) > 0.8 { try await Task.sleep(for: .milliseconds(5)) }
+            turned = (lane.presentation()?.opacity ?? 0) > 0.1
+            var lowest: CGFloat = -.greatestFiniteMagnitude
+            let ticks = TickRecorder { _ in lowest = max(lowest, lane.presentation()?.affineTransform().ty ?? 0) }
+            home.headerState = .online
+            try await until { self.rests(switcher) }
+            ticks.stop()
+            if turned { XCTAssertLessThanOrEqual(lowest, 0.5, "the name jumped below its line as the drop ended") }
+        }
+        XCTAssertTrue(turned, "no drop ended half way")
+        let end = try settled()
+        XCTAssertEqual(end.minX, resting.minX, accuracy: 0.5)
+        XCTAssertEqual(end.name, "Studio Mac")
+        try await account.agentConnections.remove(connection.id)
     }
 
     /// The agent's work comes and goes under a chat's name many times a
@@ -226,6 +377,10 @@ final class HostedHeaderSteadyTests: XCTestCase {
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: navigation)
         defer { window.isHidden = true }
         window.layoutIfNeeded()
+        // The states are given by hand below: this computer, which answers
+        // nothing, would say its own again each time it is tried.
+        let session = try XCTUnwrap(Session.session(for: connection.id, context: AppContext(account: account, variant: .preview, version: "test")))
+        await session.engine.stop()
         let sidebar = try XCTUnwrap(Self.subviews(SidebarList.self, in: home.view).first)
         let rows = (0..<30).map { Row(id: "s:\($0)", nodeId: "n\($0)", kind: .space, label: "Work \($0)", mark: .happy, agentId: "a\($0)", spaceId: "s\($0)") }
         let content = try XCTUnwrap(home.children.compactMap { $0 as? HomeViewController }.first)
@@ -242,12 +397,17 @@ final class HostedHeaderSteadyTests: XCTestCase {
         let name = switcher.nameLabel
         /// The switcher's width follows its title; its place doesn't: an
         /// item's left edge, a centred title's (an iPhone's) middle.
+        var middle: CGFloat?
         func frames() -> [CGRect] {
             window.layoutIfNeeded()
             // The bar's glass round it is placed in fractions of a point.
             let exact = switcher.convert(switcher.bounds, to: window)
             let switcherFrame = exact.rounded()
-            let x = home.navigationItem.titleView === switcher ? exact.midX.rounded() : switcherFrame.minX
+            // A middle to the point of where it first stood: one that stands
+            // on half a point (an open iPhone Duo's) rounds either way.
+            let first = middle ?? exact.midX
+            middle = first
+            let x = home.navigationItem.titleView === switcher ? (exact.midX - first).rounded() : switcherFrame.minX
             // The name in its lane: the lane lifts it away as the status comes.
             return [navigation.navigationBar, sidebar].map { $0.convert($0.bounds, to: window) } + [name.frame.rounded()]
                 + [CGRect(x: x, y: switcherFrame.minY, width: 0, height: switcherFrame.height)]

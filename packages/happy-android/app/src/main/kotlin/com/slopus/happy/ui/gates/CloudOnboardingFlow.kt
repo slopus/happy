@@ -5,6 +5,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.activity.compose.BackHandler
 import androidx.annotation.RawRes
 import androidx.compose.animation.AnimatedContent
+import com.slopus.happy.ui.CoveredStep
+import com.slopus.happy.ui.stepChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
@@ -17,8 +19,6 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.union
@@ -93,8 +93,6 @@ import com.slopus.happy.ui.connection.glass
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.slopus.happy.ui.connection.CloudFrame
 import com.slopus.happy.ui.connection.CloudProfileScreen
-import com.slopus.happy.ui.connection.openComputerSignIn
-import com.slopus.happy.ui.connection.NotePill
 import com.slopus.happy.ui.connection.rememberPersonSeed
 import com.slopus.happy.ui.connection.rememberPhoto
 import com.slopus.happy.ui.connection.rememberProfilePhotoPicker
@@ -123,18 +121,13 @@ import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.onboarding.TeamInvites
 import com.slopus.happy.push.PushServices
 import com.slopus.happy.push.rememberNotificationPermission
-import com.slopus.happy.push.requestOrOpenSettings
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 
 /** A Happy Cloud server's onboarding over its home, for connection [connectionId]: its [OnboardingFlow]'s walk. */
@@ -637,6 +630,9 @@ internal fun continueAction(actions: OnboardingActions): CloudAction = CloudActi
 /** The intro's page key ([CloudOnboardingTags.screen]): no gate has it. */
 internal const val INTRO_PAGE = "chiefIntro"
 
+/** The walk's own scenes, in its order: AI, tools, teammates, the chief's owl. */
+internal val STEP_SCENES = listOf(R.raw.state_llama, R.raw.state_wand, R.raw.state_open_hands, R.raw.state_owl)
+
 /** Google Play's page for Happy, where the server names none. */
 internal const val PLAY_STORE = "https://play.google.com/store/apps/details?id=com.ex3ndr.happy"
 
@@ -664,6 +660,7 @@ internal fun CloudOnboardingFlow(
 ) {
     val gate = plan.current?.takeIf { intro == null }
     if (gate == null && intro == null) return
+    com.slopus.happy.ui.components.WarmScenes(STEP_SCENES)
     // The top bar intercepts touches across its width, so a step's Skip is put in its action slot ([StepBarAction]).
     val bar = remember { OnboardingBarActions() }
     val barAction = bar.action(gate?.id.takeIf { plan.stance == OnboardingPlan.Stance.Act })
@@ -673,15 +670,15 @@ internal fun CloudOnboardingFlow(
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = (gate?.id ?: INTRO_PAGE) to plan.stance.takeIf { gate != null },
-            transitionSpec = { (slideInHorizontally { it / 4 } + fadeIn()) togetherWith fadeOut() },
+            // Every page's one motion, the chat's and the sign-in's.
+            transitionSpec = { stepChange() },
             label = "onboarding",
-        ) { (id, stance) ->
+        ) { (id, stance) -> CoveredStep {
             val shown = plan.gates.firstOrNull { it.id == id } ?: gate
             // The walk's one bar ([switcher], else the clear one) is over every step, its ⋮ with it: the steps' frames draw
-            // none of their own, and scroll under it only where it is the header.
+            // none of their own, and scroll under it.
             Box(Modifier.fillMaxSize().testTag(CloudOnboardingTags.screen(id))) { CompositionLocalProvider(
                 com.slopus.happy.ui.connection.LocalOnboardingHeader provides { _ -> },
-                com.slopus.happy.ui.connection.LocalHeaderOver provides (switcher != null),
                 LocalOnboardingBarSlot provides OnboardingBarSlot(bar, id),
             ) {
                 when {
@@ -691,7 +688,7 @@ internal fun CloudOnboardingFlow(
                     else -> HeldScreen(shown, stance, plan.owners, onboarding, actions)
                 }
             } }
-        }
+        } }
         if (switcher != null) {
             switcher(barAction)
         } else {
@@ -852,17 +849,15 @@ internal fun Notice(
 ) {
     val runner = rememberRunner()
     CloudFrame(
-        pinActions = true,
-        raised = true,
+        template = com.slopus.happy.ui.connection.StepTemplate.Status,
         title = title,
+        notice = runner.notice(),
         onBack = null,
         body = body,
         art = art,
         primary = primary?.let { (label, act) -> CloudAction(label, { runner.run(0, failure, act) }, enabled = runner.running == null, loading = runner.running == 0, control = primaryControl) },
         secondary = secondary?.let { (label, act) -> CloudAction(label, { runner.run(1, secondaryFailure, act) }, enabled = runner.running == null, control = secondaryControl) },
-    ) {
-        Problem(runner.problem)
-    }
+    )
 }
 
 @Composable

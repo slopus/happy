@@ -46,10 +46,10 @@ final class ChiefStageLayoutTests: XCTestCase {
         }
         let chief = stage(art: 96)
         let card = stage(art: CloudStageLayout.Metrics.scene)
-        XCTAssertEqual(chief.art, CGRect(x: 153, y: 140, width: 96, height: 96))
+        XCTAssertEqual(chief.art, CGRect(x: 153, y: 124, width: 96, height: 96))
         XCTAssertEqual(chief.art.midY, card.art.midY)
         XCTAssertEqual(chief.title, card.title)
-        XCTAssertEqual(chief.title.minY - chief.art.maxY, card.title.minY - card.art.maxY + 16)
+        XCTAssertEqual(chief.title.minY - chief.art.maxY, card.title.minY - card.art.maxY)
         XCTAssertEqual(chief.art.midX, size.width / 2)
         XCTAssertEqual(chief.title.midX, size.width / 2)
 

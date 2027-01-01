@@ -85,7 +85,7 @@ final class SwipeBackUITests: XCTestCase {
     func testALegacyChatGoesBackByTheEdge() throws {
         launch(["-open", "seeded-main"])
         try requireOneStack()
-        XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.barButton.waitForExistence(timeout: 20))
         sleep(2)
         let list = app.descendants(matching: .any)["home-list"]
         swipe(from: 0.005, to: 0.95)

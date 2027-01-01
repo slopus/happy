@@ -142,14 +142,14 @@ final class HomeAnnouncementSlot {
         card.superview?.bringSubviewToFront(card)
     }
 
-    /// Under the bar, or from `top` in `host`, `view`'s own size: a list's
-    /// head, which scrolls it.
-    func place(over view: UIView, in host: UIView? = nil, top: CGFloat? = nil) {
+    /// Under the bar, or from `top` in `host`, a list's head, which scrolls
+    /// it: `bounds` is `view`'s there.
+    func place(over view: UIView, in host: UIView? = nil, bounds: CGRect? = nil, top: CGFloat? = nil) {
         let host = host ?? view
         if host.subviews.last !== card { host.addSubview(card) }
         var safeArea = view.safeAreaInsets
         if let top { safeArea.top = top }
-        card.place(in: view.bounds, safeArea: safeArea)
+        card.place(in: bounds ?? view.bounds, safeArea: safeArea)
     }
 }
 #endif
