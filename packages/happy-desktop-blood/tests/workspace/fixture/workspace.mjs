@@ -245,7 +245,7 @@ function createServer(name, options, pause) {
   }
 
   function delay(op, ms) {
-    if (![...routes.values()].includes(op) || !Number.isInteger(ms) || ms < 0 || ms > 60000) {
+    if (![...routes.values(), 'layout', 'read'].includes(op) || !Number.isInteger(ms) || ms < 0 || ms > 60000) {
       throw Error('Invalid operation or delay');
     }
     delays.set(op, ms);

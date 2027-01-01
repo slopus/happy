@@ -275,3 +275,25 @@ test('folder and split changes preserve children, reject invalid moves and repla
   assert.equal((await write('entries/move', { item, spaceId, widgetId: 'empty' })).status, 400);
   assert.equal(studio.snapshot().sidebar.revision, deleted.revision);
 });
+
+
+test('a delayed drop and an explicit rejection keep the first successful layout', async t => {
+  const { studio, request } = capture(t, { populated: true });
+  const item = studio.snapshot().sidebar.entries.at(-1).item;
+  const move = widgetId => request('sidebar/entries/move', scopes.Studio, { item, widgetId, spaceId: 'home' });
+  studio.delay('layout', 15);
+  const held = studio.holdNext('layout');
+  const pending = move('empty');
+  await held.entered;
+  const saved = studio.snapshot().sidebar;
+  assert.equal(saved.revision, 2);
+  const [timing] = studio.timings();
+  assert.equal(timing.sentMs, null);
+  assert.ok(timing.readyMs - timing.startedMs >= 14);
+  studio.delay('layout', 0);
+  studio.failNext('layout', 400, 'invalid_request');
+  assert.equal((await move('small')).status, 400);
+  held.release();
+  assert.equal((await pending).status, 200);
+  assert.deepEqual(studio.snapshot().sidebar, saved);
+});
