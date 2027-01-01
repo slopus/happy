@@ -13,8 +13,9 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
         login.action('begin');
         const page = open(saved, login.tab);
         page.deliver('webSession');
+        assert.equal(page.observe(8), 0n);
+        page.deliver('localAdopt');
         page.ready();
-        assert.equal(page.queue[0].name, 'localWrite');
         return page;
     }
     function replace(page) {
@@ -48,7 +49,7 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
     test('a late write from another tab cannot displace a newer verified identity', () => {
         const writer = initial();
         const { saved } = writer;
-        const stale = writer.queue[0].commit;
+        const stale = saved.descriptor;
         const peer = open(saved);
         peer.settle();
         peer.action('reconcile');
@@ -57,7 +58,6 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
         replace(peer);
         writer.event(change);
         saved.descriptor = stale;
-        writer.deliver('localWrite');
         assert.equal(writer.observe(8), 0n);
         const reopened = open(saved);
         reopened.deliver('localRead');
@@ -129,7 +129,7 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
                     assert.equal(saved.signals, signals);
                     assert.equal(saved.removals, removals);
                     assert.equal(saved.purges.length, purgeCount);
-                    assert.ok(old.calls.slice(before).every(op => op === 'webSession'), 'Old tab dispatched an unsafe operation');
+                    assert.ok(old.calls.slice(before).every(op => op === 'webSession' || op === 'localAdopt'), 'Old tab dispatched an unsafe operation');
                     assert.ok(!old.observe(8) || old.observe(3) || old.observe(4, mina.accountId), 'Old owner remained connected');
                 }
                 checkOwner();
@@ -139,7 +139,7 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
                     assert.equal(old.snapshot(), 'signedOut');
                     assert.equal(old.calls.length, before);
                 } else {
-                    assert.ok(old.calls.length <= before + 1, 'Repeated session lookup');
+                    assert.deepEqual(old.calls.slice(before), ['webSession', 'localAdopt']);
                     old.ready(mina);
                     assert.equal(old.binding(), 'online');
                 }
@@ -273,7 +273,7 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
                     assert.equal(page.binding(), 'online');
                     assert.equal(saved.signals, 2);
                     assert.equal(JSON.parse(saved.descriptor).account.id, mina.accountId);
-                    assert.ok(saved.purges.some(p => p.account === avery.accountId && !p.scope));
+                    assert.ok(saved.retired.includes(avery.accountId));
                 } else {
                     assert.equal(page.observe(8), 0n);
                     assert.equal(page.binding(), 'none');
@@ -344,7 +344,6 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             next.deliver('localRead');
             assert.equal(next.observe(4, mina.accountId), 1n);
             saved.descriptor = stale;
-            writer.deliver('localWrite');
             const reopened = open(saved);
             reopened.deliver('localRead');
             assert.equal(reopened.observe(8), 0n);
@@ -375,7 +374,7 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
     test('a confirmed expired login clears the local identity even after a late descriptor write', () => {
         const writer = initial();
         const { saved } = writer;
-        const stale = writer.queue[0].commit;
+        const stale = saved.descriptor;
         const peer = open(saved);
         peer.deliver('localRead');
         saved.sessions.expire();
@@ -386,7 +385,6 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
         assert.equal(saved.signal, '');
         assert.equal(saved.removals, 1);
         saved.descriptor = stale;
-        writer.deliver('localWrite');
         const restarted = open(saved);
         if (restarted.queue[0]?.name === 'localRead') restarted.deliver('localRead');
         assert.equal(restarted.observe(8), 0n, 'Expired account returned on a stale local write');
@@ -397,7 +395,7 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
         test(`a saved ${status} expired session waits for one renewal and a verified account`, () => {
             const writer = initial();
             const { saved } = writer;
-            const stale = writer.queue[0].commit;
+            const stale = saved.descriptor;
             const page = open(saved);
             page.deliver('localRead');
             assert.equal(page.binding(), 'local');
@@ -430,7 +428,6 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             assert.equal(saved.signals, 1);
             assert.equal(saved.purges.length, 0);
             saved.descriptor = stale;
-            writer.deliver('localWrite');
             const reopened = open(saved);
             reopened.deliver('localRead');
             assert.equal(reopened.observe(3), 1n);
@@ -510,7 +507,7 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
     test('a valid cookie cannot reopen a revoked membership using a late local profile', () => {
         const page = initial();
         const { saved } = page;
-        const stale = page.queue[0].commit;
+        const stale = saved.descriptor;
         const peer = open(saved);
         peer.deliver('localRead');
         peer.action('reconcile');
@@ -525,7 +522,6 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
         assert.ok(saved.purges[0].scope.includes('https://studio.happybases.com'));
         assert.equal(page.event(change), 'signedOut');
         saved.descriptor = stale;
-        page.deliver('localWrite');
         assert.equal(page.observe(8), 0n);
         const reopened = open(saved);
         assert.deepEqual(reopened.calls, ['webSession']);
@@ -599,7 +595,7 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             page.ready(mina);
             assert.equal(page.binding(), 'online');
             assert.ok(!tab.has('cloud.return'));
-            assert.deepEqual(page.calls, ['webSession', 'localWrite']);
+            assert.deepEqual(page.calls, ['webSession', 'localAdopt']);
             assert.equal(JSON.parse(saved.descriptor).account.id, mina.accountId);
             assert.equal(saved.signals, signals + 1);
         });

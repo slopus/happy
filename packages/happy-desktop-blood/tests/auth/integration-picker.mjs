@@ -47,6 +47,7 @@ export function checkPicker({ controller, profile, avery, mina, pickerOrigin, st
         assert.equal(app.avatars.length, 0);
         assert.ok(!app.calls.includes('localRead'));
         assert.ok(!app.calls.includes('localWrite'));
+        assert.ok(!app.calls.includes('localAdopt'));
     }
     function start(saved, marker = intent()) {
         const tab = new Map([[arrival, marker]]);
@@ -126,6 +127,10 @@ export function checkPicker({ controller, profile, avery, mina, pickerOrigin, st
             assert.equal(saved.signals, count);
             page.advance(2500);
             page.deliver('digest');
+            assert.equal(page.observe(8), 0n);
+            assert.equal(page.binding(), 'local');
+            assert.ok(tab.has('cloud.pick.arrival') && tab.has('cloud.pick.sent'));
+            assert.equal(page.queue[0].name, 'localAdopt');
             page.settle();
             page.ready(avery);
             assert.equal(saved.signals, count + 1);
