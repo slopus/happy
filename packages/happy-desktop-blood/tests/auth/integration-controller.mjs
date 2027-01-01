@@ -5,11 +5,13 @@ import { createHash, randomFillSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test, { before, after } from 'node:test';
 import { createSessions } from './fixtures/sessions.mjs';
+import { checkPicker } from './integration-picker.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(process.argv[2]));
 const [avery, mina] = JSON.parse(readFileSync(new URL('./fixtures/accounts.json', import.meta.url)));
 const [studio, orbit] = avery.servers;
-const origin = 'https://studio.happybases.com';
+const studioOrigin = 'https://studio.happybases.com';
+const pickerOrigin = 'https://happybases.com';
 const api = 'https://api.happy-clusters.com';
 const phases = ['boot', 'signedOut', 'authorizing', 'connecting', 'noServer', 'failed', 'ready'];
 const actions = ['none', 'begin', 'cancel', 'retry', 'signOut', 'switch', 'unauthorized', 'unavailable', 'reconcile'];
@@ -24,6 +26,7 @@ function profile(sharedStudio = false) {
 
 function controller({ saved = profile(), native = true, tab = new Map() } = {}) {
     const { sessions, secrets } = saved;
+    const origin = saved.origin ?? studioOrigin;
     const queue = [], calls = [], history = [], avatars = [];
     const revoked = new Set(), revocations = [], issued = new Map(), access = new Map();
     let exports, slot = 0n, sequence = 0, now = 1, alarm = Infinity;
@@ -58,6 +61,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             [`POST ${api}/token`]: 'refresh',
             [`POST ${api}/revoke`]: 'revoke',
         } : {
+            [`GET ${pickerOrigin}/v1/servers`]: 'servers',
             [`GET ${origin}/auth/session`]: 'webSession',
             [`POST ${origin}/auth/refresh`]: 'webRefresh',
             [`POST ${origin}/auth/logout`]: 'logout',
@@ -65,7 +69,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         const grant = native && url.origin === api && method === 'POST' && /^\/v1\/servers\/[^/]+\/token$/.test(url.pathname);
         const name = grant ? 'grant' : routes[key];
         assert.ok(name && !url.search && !url.hash && !url.username && !url.password, 'Unexpected auth destination');
-        assert.equal(tn > 0, name === 'servers' || name === 'grant');
+        assert.equal(tn > 0, native && (name === 'servers' || name === 'grant'));
         assert.equal(mode, ['identity', 'refresh', 'revoke'].includes(name) ? 1 : 0);
         const headers = tn ? { authorization: `Bearer ${text(tp, tn)}` } : { cookie: saved.cookie };
         const body = mode ? Object.fromEntries(new URLSearchParams(text(bp, bn))) : JSON.parse(text(bp, bn) || '{}');
@@ -213,15 +217,27 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         hb_navigate(p, n) {
             assert.ok(!native);
             const url = new URL(text(p, n));
+            if (origin === pickerOrigin && url.origin === studioOrigin) {
+                assert.ok(url.pathname === '/' && !url.search && url.hash.startsWith('#pick='));
+                saved.intent = url.hash.slice(6);
+                calls.push('pick');
+                return 1;
+            }
             assert.equal(url.origin, origin);
             assert.equal(url.pathname, '/auth/login');
-            assert.equal(url.searchParams.get('provider'), 'github');
             assert.equal(url.searchParams.get('return'), '/');
+            if (tab.has('cloud.pick.arrival')) {
+                assert.ok(['?return=%2F', '?return=%2F&prompt=login'].includes(url.search));
+                calls.push(url.searchParams.has('prompt') ? 'pickRetry' : 'pickLogin');
+            } else {
+                assert.equal(url.searchParams.get('provider'), 'github');
+                calls.push('login');
+            }
             const login = sessions.respond('login', url, {}, {});
+            if (login.headers.Location === '/') return 1;
             const proof = `${saved.cookie}; ${login.headers['Set-Cookie'].split(';')[0]}`;
             const handoff = sessions.respond('handoff', new URL(login.headers.Location, origin), { cookie: proof }, {});
             saved.cookie = handoff.headers['Set-Cookie'][0].split(';')[0];
-            calls.push('login');
             return 1;
         },
     };
@@ -834,3 +850,5 @@ test('offline pictures stay local until account revalidation finishes', () => {
     reloaded.action('signOut');
     assert.equal(reloaded.observe(12, orbit.serverId), 0n);
 });
+
+checkPicker({ controller, profile, avery, mina, pickerOrigin, studioOrigin });
