@@ -261,6 +261,8 @@ void hb_ramp_text(const uint8_t *p, size_t n, double x, double y, double size, u
 static NSCache *images;
 static NSMutableSet<NSString *> *pending, *visibleImages, *previousImages;
 static NSMutableSet<NSString *> *preloadedImages;
+static NSSet<NSString *> *waitingImages;
+static NSMutableDictionary<NSString *, NSValue *> *deferredImages;
 static NSMutableDictionary<NSString *, NSValue *> *rasterSizes;
 static dispatch_queue_t decoder;
 
@@ -296,18 +298,50 @@ static void finishImages(void) {
     if (preloadedImages.count) {
         [preloadedImages minusSet:visibleImages];
         for (NSString *path in preloadedImages) {
+            [deferredImages removeObjectForKey:path];
             [images removeObjectForKey:path];
             [rasterSizes removeObjectForKey:path];
         }
         [preloadedImages removeAllObjects];
     }
     [previousImages minusSet:visibleImages];
+    if (waitingImages.count) [previousImages minusSet:waitingImages];
     for (NSString *path in previousImages) {
         [images removeObjectForKey:path];
         [rasterSizes removeObjectForKey:path];
     }
     previousImages = visibleImages;
     visibleImages = nil;
+}
+
+static void queueImage(NSString *path, CGSize target) {
+    [pending addObject:path];
+    NSURL *url = asset(path);
+    dispatch_async(decoder, ^{ @autoreleasepool {
+        CGImageRef image = decodeImage(url, target);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [pending removeObject:path];
+            BOOL visible = [previousImages containsObject:path];
+            BOOL awaited = [waitingImages containsObject:path];
+            if (visible || awaited || [preloadedImages containsObject:path]) {
+                NSUInteger bytes = image ? CGImageGetBytesPerRow(image) * CGImageGetHeight(image) : 0;
+                if (target.width) rasterSizes[path] = [NSValue valueWithSize:target];
+                [images setObject:image ? (__bridge id)image : NSNull.null forKey:path cost:bytes];
+                if (image && visible) hb_invalidate();
+            }
+            if (image) CGImageRelease(image);
+            while (deferredImages.count && pending.count < 32) {
+                NSString *next = deferredImages.keyEnumerator.nextObject;
+                CGSize size = deferredImages[next].sizeValue;
+                [deferredImages removeObjectForKey:next];
+                if ([waitingImages containsObject:next] || [preloadedImages containsObject:next] ||
+                    [previousImages containsObject:next]) queueImage(next, size);
+            }
+            // Only the final completion for the current batch wakes its
+            // consumer. A failed decode also removes its pending path.
+            if (awaited && ![waitingImages intersectsSet:pending]) hb_wake(0);
+        });
+    }});
 }
 
 static id requestImage(const uint8_t *p, size_t n, double w, double h, double warmScale) {
@@ -322,6 +356,7 @@ static id requestImage(const uint8_t *p, size_t n, double w, double h, double wa
         images.countLimit = 128;
         pending = [NSMutableSet set];
         preloadedImages = [NSMutableSet set];
+        deferredImages = [NSMutableDictionary dictionary];
         rasterSizes = [NSMutableDictionary dictionary];
         decoder = dispatch_queue_create("app.graphics.images", DISPATCH_QUEUE_SERIAL);
     }
@@ -344,29 +379,35 @@ static id requestImage(const uint8_t *p, size_t n, double w, double h, double wa
         target = CGSizeMake(round(fabs(pixels.width)), round(fabs(pixels.height)));
     }
     BOOL changed = !reused && target.width && !CGSizeEqualToSize(target, rasterSizes[path].sizeValue);
-    if ((!cached || changed) && pending.count < 32 && ![pending containsObject:path]) {
-        [pending addObject:path];
-        NSURL *url = asset(path);
-        dispatch_async(decoder, ^{ @autoreleasepool {
-            CGImageRef image = decodeImage(url, target);
-            dispatch_async(dispatch_get_main_queue(), ^{
-                [pending removeObject:path];
-                BOOL visible = [previousImages containsObject:path];
-                if (visible || [preloadedImages containsObject:path]) {
-                    NSUInteger bytes = image ? CGImageGetBytesPerRow(image) * CGImageGetHeight(image) : 0;
-                    if (target.width) rasterSizes[path] = [NSValue valueWithSize:target];
-                    [images setObject:image ? (__bridge id)image : NSNull.null forKey:path cost:bytes];
-                    if (image && visible) hb_invalidate();
-                }
-                if (image) CGImageRelease(image);
-            });
-        }});
+    if ((!cached || changed) && ![pending containsObject:path]) {
+        if (pending.count < 32) queueImage(path, target);
+        else if (warming) deferredImages[path] = [NSValue valueWithSize:target];
     }
     return cached == NSNull.null ? nil : cached;
 }
 
 void hb_preload(const uint8_t *p, size_t n, double w, double h, double scale) {
     if (isfinite(scale) && scale > 0) requestImage(p, n, w, h, scale);
+}
+
+// Close one batch of at most 32 explicitly requested bundle paths. Keep the
+// batch across intervening cover paints until the caller resubmits the next
+// desired set. An empty batch cancels. No remote handles participate.
+uint32_t hb_preload_pending(void) {
+    for (NSString *path in waitingImages) {
+        if (![preloadedImages containsObject:path] && ![previousImages containsObject:path]) {
+            [deferredImages removeObjectForKey:path];
+            [images removeObjectForKey:path];
+            [rasterSizes removeObjectForKey:path];
+        }
+    }
+    uint32_t count = 0;
+    for (NSString *path in preloadedImages) {
+        if ([pending containsObject:path] || deferredImages[path]) count++;
+    }
+    waitingImages = count ? [preloadedImages copy] : nil;
+    if (count) [preloadedImages removeAllObjects];
+    return count;
 }
 
 void hb_image(const uint8_t *p, size_t n, double x, double y, double w, double h, double alpha) {
