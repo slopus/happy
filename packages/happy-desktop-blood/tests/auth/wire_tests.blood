@@ -1,0 +1,33 @@
+namespace happy.auth
+
+test "Only eligible servers can receive tokens, with pinned origins and a stable order" {
+    let json = r#"{"account":{"id":"one","name":null,"email":"one@example.test"},"servers":[{"id":"a","name":"not-ready","onboarding_chat_open":true},{"id":"b","name":"studio","displayName":"Studio","url":"https://elsewhere.invalid/"},{"id":"c","name":"orbit"},{"id":"c","name":"hello"},{"id":"d","name":"../other"}],"server_waitlist":true}"#
+    let result = std.json.decode<Directory>(json) catch { _ => { assert false; return } }
+    let roster = eligible(result.servers)
+    assert roster.len() == 2
+    assert display_name(roster[0]) == "Studio"
+    assert server_origin(roster[0].name) == "https://studio.happy-clusters.com"
+    assert selected(roster, "c") is .Some(server) && server.id == "c"
+    assert selected(roster, "removed") is .Some(server) && server.id == "b"
+    assert selected([], "removed").is_none()
+}
+
+test "JWT recipients are matched exactly for both string and array audiences" {
+    let raw = r#"{"sub":"one","aud":["https://studio.happy-clusters.com/","https://happy-clusters.com/"]}"#
+    let payload = std.enc.base64_str(raw, .UrlNoPad)
+    let token = "opaque.$payload.signature"
+    assert token_subject(token, "https://studio.happy-clusters.com/") == .Some("one")
+    assert token_subject(token, "https://orbit.happy-clusters.com/").is_none()
+    assert token_subject("bad", "happy").is_none()
+    let id = std.enc.base64_str(r#"{"aud":"happy"}"#, .UrlNoPad)
+    assert token_subject("opaque.$id.signature", "happy").is_some()
+    assert token_subject("opaque.$id.signature", "other").is_none()
+}
+
+test "Cookie session decoding handles a signed-out response and a nullable profile" {
+    let status = std.json.decode<WebSession>(r#"{"signedIn":false}"#) catch { _ => { assert false; return } }
+    assert !status.signedIn
+    let signed_in = std.json.decode<WebSession>(r#"{"signedIn":true,"account":{"id":"two","name":null,"email":null},"expiresAt":12345}"#) catch { _ => { assert false; return } }
+    assert signed_in.account is .Some(account) && account.id == "two"
+    assert signed_in.expiresAt == .Some(12345)
+}

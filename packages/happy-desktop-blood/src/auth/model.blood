@@ -27,7 +27,7 @@ pub struct State {
     pub native: bool = false
     pub view: ViewState = ViewState {}
     priv epoch: u64 = 0
-    priv active: happy.session.Connection = happy.session.Connection {}
+    pub active: happy.session.Connection = happy.session.Connection {}
 }
 
 pub fn new() -> State { State {} }
