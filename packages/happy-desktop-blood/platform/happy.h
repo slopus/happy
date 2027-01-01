@@ -22,6 +22,17 @@ void hb_text(const uint8_t *value, size_t len, double x, double y, double size, 
 double hb_measure(const uint8_t *value, size_t len, double size, uint32_t weight, uint32_t font);
 void hb_image(const uint8_t *path, size_t len, double x, double y, double w, double h, double alpha);
 uint32_t hb_avatar_prepare(const uint8_t *url, size_t url_len, const uint8_t *token, size_t token_len);
+void hb_frame_next(void);
+void hb_damage(double x, double y, double w, double h);
+uint32_t hb_capture(uint32_t active);
+void hb_title(const uint8_t *value, size_t len);
+void hb_layer(double x, double y, double scale, double alpha);
+void hb_round_clip(double x, double y, double w, double h, double radius);
+uint32_t hb_profile_patch(const uint8_t *url, size_t un, const uint8_t *token, size_t tn,
+                          const uint8_t *version, size_t vn, const uint8_t *body, size_t bn);
+uint32_t hb_avatar_prepare_scoped(const uint8_t *url, size_t url_len, const uint8_t *token, size_t token_len,
+                                  const uint8_t *account, size_t account_len, const uint8_t *scope, size_t scope_len,
+                                  const uint8_t *revision, size_t revision_len, uint32_t only_local);
 void hb_avatar_release(uint32_t handle);
 uint32_t hb_avatar(uint32_t handle, double x, double y, double size, double radius);
 void hb_clip(double x, double y, double w, double h);

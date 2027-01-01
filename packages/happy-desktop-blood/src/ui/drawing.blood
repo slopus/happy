@@ -46,3 +46,16 @@ pub fn tracked_text(value: str, x: f64, y: f64, size: f64, weight: u32, color: u
 pub fn tracked_measure(value: str, size: f64, weight: u32, font: u32, tracking: f64) -> f64 needs { happy.Platform } {
     happy.Platform.tracked_measure(value, size, weight, font, tracking)
 }
+
+// Frame requests coalesce and stop once no animation asks to continue.
+pub fn frame() needs { happy.Platform } { happy.Platform.frame_next() }
+pub fn capture(active: bool) -> bool needs { happy.Platform } { happy.Platform.capture(if active { 1 } else { 0 }) != 0 }
+pub fn damage(x: f64, y: f64, w: f64, h: f64) needs { happy.Platform } {
+    if w > 0.0 && h > 0.0 { happy.Platform.damage(x, y, w, h) }
+}
+pub fn layer(x: f64, y: f64, scale: f64, alpha: f64) needs { happy.Platform } {
+    happy.Platform.layer(x, y, scale, std.num.clamp(alpha, 0.0, 1.0))
+}
+pub fn round_clip(x: f64, y: f64, w: f64, h: f64, radius: f64) needs { happy.Platform } {
+    happy.Platform.round_clip(x, y, w, h, radius)
+}

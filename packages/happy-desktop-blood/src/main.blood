@@ -88,7 +88,7 @@ priv fn input(raw: u32, flags: u32) -> happy.ui.Event {
         scale: if scale == 0 { 1.0 } else { scale.to_f64() / 16.0 },
         dark: flags & 1u32 != 0,
         reduced_motion: flags & 2u32 != 0,
-        native,
+        native, secondary: flags & 65536u32 != 0,
         cmd: flags & 8u32 != 0,
         shift: flags & 16u32 != 0,
         alt: flags & 32u32 != 0,

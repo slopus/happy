@@ -52,6 +52,17 @@ pub fn avatar_load(url: str, token: str) -> u32 needs { happy.Platform } {
     happy.Platform.avatar_prepare(url, token)
 }
 
+// Scoped image records cannot carry credentials into the offline store.
+pub fn profile_patch(url: str, token: str, version: str, body: str) -> u32 needs { happy.Platform } {
+    happy.Platform.profile_patch(url, token, version, body)
+}
+
+pub fn avatar_cached(url: str, token: str, account: str, scope: str, revision: str, only_local: bool) -> u32 needs { happy.Platform } {
+    if account.is_empty() || scope.is_empty() || revision.is_empty() { return 0 }
+    if only_local { return happy.Platform.avatar_prepare_scoped(url, "", account, scope, revision, 1) }
+    happy.Platform.avatar_prepare_scoped(url, token, account, scope, revision, 0)
+}
+
 pub fn avatar_release(handle: u32) needs { happy.Platform } {
     if handle != 0 { happy.Platform.avatar_release(handle) }
 }
