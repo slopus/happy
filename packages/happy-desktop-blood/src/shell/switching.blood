@@ -1,6 +1,6 @@
 namespace happy.shell
 
-priv fn server_placeholder(server: happy.session.Server) -> str {
+pub fn server_placeholder(server: happy.session.Server) -> str {
     if server.slug.is_empty() { tile_path(server.id) } else { tile_path(server.slug) }
 }
 

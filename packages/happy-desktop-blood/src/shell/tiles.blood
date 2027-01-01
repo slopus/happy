@@ -78,3 +78,19 @@ priv fn reconcile_rail(mut s: State, store: happy.workspace.Store, e: happy.ui.E
         reveal_rail_index(mut s, e, index)
     }
 }
+
+/// Use the same leading offset and partially visible cells while the first
+/// workspace snapshot is loading. Never request offscreen placeholders.
+pub struct RailRange { pub start: u64 = 0, pub end: u64 = 0 }
+
+pub fn launch_rail(count: u64, selected: u64, e: happy.ui.Event) -> RailRange {
+    if !e.native || count == 0 || e.height <= rail_top(e) + 40.0 { return RailRange {} }
+    let h = e.height - 40.0 - rail_top(e)
+    let index = if selected < count { selected } else { 0 }
+    let top = index.to_f64() * 44.0
+    let offset = happy.controls.reveal(0.0, top, top + 36.0, h)
+    let first = std.num.min(count, ((offset + 4.0) / 44.0).to_u64())
+    let end = first
+    while end < count && end.to_f64() * 44.0 < offset + h { end += 1 }
+    RailRange { start: first, end: end }
+}

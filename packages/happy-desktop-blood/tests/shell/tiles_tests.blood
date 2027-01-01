@@ -67,3 +67,20 @@ test "keyboard rail focus follows its server through roster reorder and deletion
     reconcile_rail(mut s, store, e)
     assert s.rail_index == 0 && s.rail_focus_id == store.server_id
 }
+
+test "warm launch range equals visible roster at first paint, including a distant selection" {
+    let e = pointer(3.0, 2.0)
+    let store = happy.workspace.new()
+    let s = new()
+    for i in 0..50 { store.servers.push(happy.session.Server { id: "s-$i" }) }
+    for i in [0u64, 1, 16, 17, 33, 49] {
+        store.server_id = store.servers[i].id.clone()
+        s.rail_offset = 0.0
+        reveal_server(mut s, store, e)
+        let r = launch_rail(50, i, e)
+        assert r.start == rail_start(s, e) && r.end == rail_end(s, store, e)
+        assert i >= r.start && i < r.end && r.end - r.start <= 18
+    }
+    e.native = false
+    assert launch_rail(50, 49, e).end == 0
+}
