@@ -171,3 +171,19 @@ test "picture paths are limited to signed workspace entities and approved member
     row.emoji = "🐞"
     assert photo_route(row, false).is_empty()
 }
+
+test "visible search pictures use the same approved route as the sidebar" {
+    let hit = happy.workspace.Hit { id: "t10000000000000000000006", kind: .Task, avatar: "first", avatar_kind: "image", owner_id: "u17" }
+    let key = happy.controls.hit_picture_key(hit)
+    assert key == "task:t10000000000000000000006"
+    assert hit_route(hit, key, false) == "/v0/tasks/t10000000000000000000006/avatar?size=64&theme=light"
+    hit.avatar = "replacement"
+    assert hit_route(hit, key, true) == "/v0/tasks/t10000000000000000000006/avatar?size=64&theme=dark"
+    hit.avatar_user_id = "ext_guest1"
+    assert hit_route(hit, key, true) == "/v0/users/ext_guest1/photo"
+    hit.avatar_user_id = "user/unsafe"
+    assert hit_route(hit, key, true).is_empty()
+    hit.avatar_user_id = ""
+    hit.emoji = "🪴"
+    assert hit_route(hit, key, true).is_empty()
+}
