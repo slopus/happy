@@ -7,6 +7,8 @@ priv struct SavedPlacement {
     priv item: str = "",
     priv widget: str = "",
     priv after: str = "",
+    @std.Json(omit_empty)
+    priv target: str = "",
     priv kind: str = "",
     priv revision: u64 = 0,
     priv mutation: str = "",
@@ -19,13 +21,16 @@ priv fn saved_placement(s: Store) -> SavedPlacement {
     let op = match cmd.op {
         .Move => "move",
         .Hide => "hide",
+        .Folder => "folder",
+        .SplitLeading => "leading",
+        .SplitTrailing => "trailing",
         .Reorder => "order",
         .Create => "create",
         .MarkRead | .Pin => "",
     }
     SavedPlacement {
         operation: op, space: cmd.space.clone(), item: cmd.item.clone(),
-        widget: cmd.widget.clone(), after: cmd.after.clone(), kind: pin_name(cmd.style),
+        widget: cmd.widget.clone(), after: cmd.after.clone(), target: cmd.target.clone(), kind: pin_name(cmd.style),
         revision: cmd.revision, mutation: s.actions.layout.mutation.clone(), created: s.actions.layout.created,
     }
 }
@@ -46,9 +51,17 @@ priv fn restore_placement(mut s: Store, record: SavedPlacement) -> bool {
         "move" => .Move,
         "order" => .Reorder,
         "hide" => .Hide,
+        "folder" => .Folder,
+        "leading" => .SplitLeading,
+        "trailing" => .SplitTrailing,
         "create" => .Create,
         _ => return false,
     }
+    if op == .Folder {
+        if !sidebar_segment(record.target) || !record.widget.is_empty() { return false }
+    } else if op == .SplitLeading || op == .SplitTrailing {
+        if record.target.is_empty() || record.target.len() > 512 || record.target == record.item || !record.widget.is_empty() || !record.after.is_empty() { return false }
+    } else if !record.target.is_empty() { return false }
     if op == .Reorder {
         if record.widget.is_empty() || !record.item.is_empty() || record.after == record.widget { return false }
     } else if record.item.is_empty() || record.item == record.after { return false }
@@ -58,7 +71,7 @@ priv fn restore_placement(mut s: Store, record: SavedPlacement) -> bool {
         mutation: record.mutation.clone(), created: record.created, validate: true,
         command: SidebarCommand {
             op, style, space: record.space.clone(), item: record.item.clone(),
-            widget: record.widget.clone(), after: record.after.clone(), revision: record.revision,
+            widget: record.widget.clone(), after: record.after.clone(), target: record.target.clone(), revision: record.revision,
         },
     }
     s.sidebar_edit = SidebarEdit { saving: true, pending_sync: true }
