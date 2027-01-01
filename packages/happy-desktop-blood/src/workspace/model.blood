@@ -157,6 +157,8 @@ pub struct Store {
     pub servers: Vec<happy.session.Server> = [],
     pub rows: Vec<Row> = [],
     pub directory: Vec<Hit> = [],
+    // Snapshot order is all teammates first, followed by joined channels.
+    pub member_count: u64 = 0,
     pub directory_revision: u64 = 0,
     pub spaces: Vec<Space> = [],
     pub space_id: str = "",

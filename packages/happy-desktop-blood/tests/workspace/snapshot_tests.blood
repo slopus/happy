@@ -215,3 +215,15 @@ test "profile status is scoped to this member and clears independently of the ca
     assert cleared.status_updated_at == 0
     assert snapshot_decode(text, "sam").is_none()
 }
+
+test "only a cleared status uses the version time of its enclosing profile" {
+    let text = sidebar_example().replace("\"profile\":{", "\"profile\":{\"updatedAt\":222,\"status\":null,")
+    let empty = snapshot_decode(text, "avery")
+    assert empty.is_some()
+    let .Some(cleared) = empty else { return }
+    assert cleared.status_updated_at == 222 && cleared.status_text.is_empty()
+    let set = snapshot_decode(text.replace("\"status\":null", "\"status\":{\"emoji\":null,\"text\":\"Away\",\"updatedAt\":111}"), "avery")
+    assert set.is_some()
+    let .Some(away) = set else { return }
+    assert away.status_updated_at == 111 && away.status_text == "Away"
+}

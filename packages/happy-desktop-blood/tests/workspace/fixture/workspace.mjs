@@ -7,6 +7,8 @@ const routes = new Map([
   ['GET /v0/events/stream', 'stream'],
   ['GET /v0/events', 'events'],
   ['GET /v0/me/devices', 'devices'],
+  ['PUT /v0/profile/status', 'status'],
+  ['DELETE /v0/profile/status', 'status'],
   ['POST /v0/search', 'search'],
   ...['sidebar.hideSubtasks', 'tasks.autoJoin', 'surfaces.autoJoin', 'receipts.send', 'ui.theme', 'ui.theme.overrides']
     .map(key => [`PUT /v0/user-settings/${key}`, 'write']),
@@ -156,7 +158,7 @@ function createServer(name, options) {
     }
     const invalid = () => send(400, { code: 'invalid_request' });
     let body;
-    if (req.method !== 'GET') {
+    if (req.method === 'POST' || req.method === 'PUT') {
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
@@ -202,6 +204,20 @@ function createServer(name, options) {
         if (typeof q !== 'string' || !q.trim() || [...q].length > 256 ||
             (types !== undefined && !Array.isArray(types)) || !Number.isInteger(limit) || limit < 1 || limit > 100) return invalid();
         return send(200, model.search(body));
+      }
+      case 'status': {
+        let status = null;
+        if (req.method === 'PUT') {
+          const { emoji = null, text = '' } = body;
+          if (typeof text !== 'string' || /[\r\n]/.test(text) || [...text.trim()].length > 100 ||
+              (!emoji && !text.trim()) || (emoji !== null && (typeof emoji !== 'string' || !/^\p{RGI_Emoji}$/v.test(emoji)))) return invalid();
+          status = { emoji, text: text.trim(), updatedAt: Date.now() };
+        }
+        model.setStatus(status, cursor(sequence + 1));
+        const payload = { userId: scopes[name].userId };
+        if (body?.mutationId) payload.mutationId = body.mutationId;
+        publish([envelope(sequence + 1, 'profile.updated', payload)]);
+        return send(200, { status });
       }
       case 'write': {
         const key = pathname.split('/').at(-1);

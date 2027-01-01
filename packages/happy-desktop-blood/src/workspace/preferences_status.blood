@@ -1,0 +1,163 @@
+namespace happy.workspace
+
+priv struct StatusAction {
+    priv id: u32 = 0,
+    priv credential_revision: u64 = 0,
+    priv deadline: u64 = 0,
+    priv updated_at: u64 = 0,
+    priv mutation: str = "",
+    priv confirmed_mutation: str = "",
+    priv emoji: str = "",
+    priv text: str = "",
+}
+
+priv fn status_echo(s: Store, mutation_id: str) -> bool {
+    !mutation_id.is_empty() && (mutation_id == s.actions.status.mutation || mutation_id == s.actions.status.confirmed_mutation)
+}
+
+priv fn status_snapshot(mut s: Store, available: bool, emoji: str, text: str, updated_at: u64) needs { happy.Platform } {
+    if !available {
+        if !s.status.available { return }
+        happy.io.cancel(s.actions.status.id)
+        s.actions.status = StatusAction {}
+        s.status = ProfileStatus {}
+        s.revision += 1
+        return
+    }
+    status_install(mut s, emoji, text, updated_at)
+}
+
+priv fn status_install(mut s: Store, emoji: str, text: str, updated_at: u64) {
+    if s.status.available && updated_at < s.actions.status.updated_at { return }
+    s.actions.status.updated_at = updated_at
+    if s.status.available && s.status.emoji == emoji && s.status.text == text { return }
+    s.status.available = true
+    s.status.emoji = emoji.clone()
+    s.status.text = text.clone()
+    s.revision += 1
+}
+
+priv fn status_validation(emoji: str, text: str) -> str {
+    if emoji.len() > 256 { return "Use one emoji for your status." }
+    let count: u64 = 0
+    for ch in text.chars() {
+        if ch < 32 || (ch >= 127 && ch <= 159) || ch == 8232 || ch == 8233 {
+            return "Keep your status on one line."
+        }
+        count += 1
+        if count > 100 { return "Use up to 100 characters for your status." }
+    }
+    ""
+}
+
+priv fn status_finish(mut s: Store, message: str) {
+    if !s.status.saving && s.status.error == message { return }
+    s.actions.status.id = 0
+    s.actions.status.mutation = ""
+    s.actions.status.emoji = ""
+    s.actions.status.text = ""
+    s.status.saving = false
+    s.status.error = message.clone()
+    s.revision += 1
+}
+
+/// Empty emoji and text clear the status. The caller owns the editable draft.
+/// Publish only acknowledged values so a rejected save leaves the profile intact.
+pub fn profile_status_update(mut s: Store, emoji: str, text: str) needs { happy.Platform } {
+    if !s.restored || !s.status.available || s.status.saving { return }
+    let icon = workspace_trim(emoji)
+    let line = workspace_trim(text)
+    if s.status.emoji == icon && s.status.text == line {
+        if !s.status.error.is_empty() { status_finish(mut s, "") }
+        return
+    }
+    let message = status_validation(icon, line)
+    if !message.is_empty() {
+        status_finish(mut s, message)
+        return
+    }
+    if !icon.is_empty() || !line.is_empty() {
+        s.actions.status.mutation = happy.io.random_hex(16)
+        if s.actions.status.mutation.is_empty() {
+            status_finish(mut s, "Could not save your status. Try again.")
+            return
+        }
+    }
+    s.actions.status.emoji = move icon
+    s.actions.status.text = move line
+    s.status.error = ""
+    s.status.saving = true
+    s.revision += 1
+    happy.ui.wake(1)
+}
+
+priv fn status_body(action: StatusAction) -> str {
+    if action.emoji.is_empty() && action.text.is_empty() { return "" }
+    let body = std.json.object()
+    if !action.emoji.is_empty() { body.push("emoji", .Str(action.emoji.clone())) }
+    body.push("text", .Str(action.text.clone()))
+    body.push("mutationId", .Str(action.mutation.clone()))
+    body.finish().encode()
+}
+
+priv fn status_dispatch(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if s.actions.status.id != 0 {
+        if e.now_ms >= s.actions.status.deadline {
+            happy.io.cancel(s.actions.status.id)
+            status_finish(mut s, "Saving your status timed out. Try again.")
+        } else if e.kind == .Tick {
+            happy.ui.wake((s.actions.status.deadline - e.now_ms).to_u32())
+        }
+        return
+    }
+    let body = status_body(s.actions.status)
+    let method = if body.is_empty() { "DELETE" } else { "PUT" }
+    let id = happy.io.http(method, "${connection.base_url}/v0/profile/status", connection.token, body)
+    if id == 0 {
+        status_finish(mut s, "Could not save your status. Try again.")
+        return
+    }
+    s.actions.status.id = id
+    s.actions.status.credential_revision = connection.credential_revision
+    s.actions.status.deadline = e.now_ms + 15000
+    happy.ui.wake(15000)
+}
+
+priv fn status_ack(mut s: Store, text: str) -> bool fails { std.json.Bad } {
+    if text.len() > 4096 { return false }
+    let documents = std.json.Cursor.new(text)
+    let .Some(root) = documents.next_doc()? else { return false }
+    if !documents.at_end() { return false }
+    let item = root.field("status")?
+    let clear = s.actions.status.emoji.is_empty() && s.actions.status.text.is_empty()
+    let updated_at = s.actions.status.updated_at
+    if item.kind()? == .Null {
+        if !clear { return false }
+    } else {
+        if clear || item.str_or("emoji", "")? != s.actions.status.emoji || item.field("text")?.as_str()? != s.actions.status.text { return false }
+        updated_at = item.field("updatedAt")?.as_u64()?
+    }
+    if updated_at >= s.actions.status.updated_at {
+        s.actions.status.updated_at = updated_at
+        s.status.emoji = s.actions.status.emoji.clone()
+        s.status.text = s.actions.status.text.clone()
+    }
+    s.actions.status.confirmed_mutation = s.actions.status.mutation.clone()
+    status_finish(mut s, "")
+    true
+}
+
+priv fn status_response(mut s: Store, e: happy.ui.Event, credential_revision: u64) {
+    if e.kind != .Http || e.id == 0 || e.id != s.actions.status.id || !s.status.saving { return }
+    s.actions.status.id = 0
+    if e.status == 401 {
+        if credential_revision == s.actions.status.credential_revision { unauthorized(mut s) }
+        return
+    }
+    if e.status == 200 && (status_ack(mut s, e.text) ?? false) { return }
+    if e.status == 400 {
+        status_finish(mut s, "Use one emoji or a single line of up to 100 characters.")
+    } else {
+        status_finish(mut s, "Could not save your status. Try again.")
+    }
+}

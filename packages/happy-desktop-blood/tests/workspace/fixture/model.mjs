@@ -52,6 +52,9 @@ export function createModel(server, {
     }
   }
   let feedUnread = 0;
+  let status = null;
+  let profileVersion = cursor(1);
+  let profileUpdatedAt = now;
   let revision = 1;
   const id = (kind, index) => kind + userId[1] + String(index + 1).padStart(22, '0');
 
@@ -126,11 +129,11 @@ export function createModel(server, {
     }));
     return structuredClone({
       taskScope: 'sidebar', cursor: position, config: { node: { name: serverName } },
-      health: { capabilities: { accountDevices: accountDevices !== false, searchV2: true } },
-      profile: { userId, name, email, photo: null, saved: true, version: cursor(1), updatedAt: now },
+      health: { capabilities: { accountDevices: accountDevices !== false, searchV2: true, sidebarLayout: true, userStatus: true } },
+      profile: { userId, name, email, status, photo: null, saved: true, version: profileVersion, updatedAt: profileUpdatedAt },
       permissions: { owner: true, granted: [] }, bots: [],
-      teammates: [{ id: userId, name, photo: null }, ...(studio ? [sam] : [])].map(member => ({
-        ...member, kind: 'member', canLogIn: true, version: cursor(1), updatedAt: now,
+      teammates: [{ id: userId, name, photo: null, status, version: profileVersion, updatedAt: profileUpdatedAt }, ...(studio ? [sam] : [])].map(member => ({
+        kind: 'member', canLogIn: true, version: cursor(1), updatedAt: now, status: null, ...member,
       })),
       messagingChannels: studio ? [{
         channel: { id: general.id, name: general.name, kind: general.kind, visibility: 'public',
@@ -184,6 +187,12 @@ export function createModel(server, {
     }
     return { results: results.slice(0, limit), truncated: results.length > limit, partial: false };
   }
+  function setStatus(value, version) {
+    status = value;
+    profileVersion = version;
+    profileUpdatedAt = value?.updatedAt ?? Date.now();
+  }
+
   function devices() {
     if (accountDevices === 'empty') return { devices: [] };
     return { devices: [{
@@ -193,5 +202,5 @@ export function createModel(server, {
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { seedTasks, insertActivity, orderedTasks, snapshot, mentions, apply, search, devices };
+  return { seedTasks, insertActivity, orderedTasks, snapshot, mentions, apply, search, devices, setStatus };
 }

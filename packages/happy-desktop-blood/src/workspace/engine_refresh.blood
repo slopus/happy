@@ -34,16 +34,22 @@ priv fn active_space(spaces: Vec<Space>, current: str, fallback: str) -> str {
     fallback.clone()
 }
 
+priv fn index_directory(mut fresh: Store) {
+    for i in 0..fresh.directory.len() {
+        if fresh.directory[i].kind == .User && i == fresh.member_count {
+            fresh.member_count += 1
+        } else if fresh.directory[i].kind == .Channel {
+            fresh.index.directory_channels.insert(fresh.directory[i].id.clone(), i)
+        }
+    }
+}
+
 priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceValue>, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     let first = !s.restored
     let fresh = Store { feed_unread: snap.feed_unread, inbox_unread: snap.inbox_unread }
     std.mem.swap(mut fresh.rows, mut snap.rows)
     std.mem.swap(mut fresh.directory, mut snap.directory)
-    for i in 0..fresh.directory.len() {
-        if fresh.directory[i].kind == .Channel {
-            fresh.index.directory_channels.insert(fresh.directory[i].id.clone(), i)
-        }
-    }
+    index_directory(mut fresh)
     std.mem.swap(mut fresh.index.tasks, mut snap.tasks)
     std.mem.swap(mut fresh.index.agents, mut snap.agents)
     std.mem.swap(mut fresh.index.channels, mut snap.channels)
@@ -52,6 +58,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     replay_overlay(mut fresh, s.engine.refresh, snap.cursor, e.now_ms)
     let changed = first || s.inbox_unread != fresh.inbox_unread || s.feed_unread != fresh.feed_unread
     if !same_layout(s, fresh.rows, snap.spaces) { s.rows_revision += 1 }
+    s.member_count = fresh.member_count
     if s.directory != fresh.directory {
         s.directory_revision += 1
         std.mem.swap(mut s.directory, mut fresh.directory)
@@ -89,6 +96,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     }
     if first { actions_begin(mut s, e.native) }
     actions_snapshot(mut s, items, snap.account_devices)
+    status_snapshot(mut s, snap.user_status, snap.status_emoji, snap.status_text, snap.status_updated_at)
     happy.io.cancel(s.engine.mentions.id)
     s.engine.mentions = MentionPages { after: snap.mentions_after.clone(), floor: snap.cursor.clone() }
     s.restored = true

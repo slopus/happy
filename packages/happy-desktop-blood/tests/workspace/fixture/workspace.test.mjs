@@ -150,3 +150,23 @@ test('catch-up honors a fixed end, filtered pages advance, an expired cursor cau
   assert.match(await stream.text(), /"gap":true,"resumed":false/);
   assert.equal((await json(bootstrap)).feedHighlightsUnread, start + 6);
 });
+
+test('profile status belongs to one workspace member and can be cleared', async t => {
+  const { request, json, studio } = await listen(t);
+  const update = body => ({ method: 'PUT', body });
+  const path = 'profile/status';
+  for (const invalid of [{ text: 'a\nb' }, { text: 'a'.repeat(101) }, { emoji: '📎📎' }]) {
+    assert.equal((await request(path, update(invalid))).status, 400);
+  }
+  const initial = studio.sequence();
+  const { status } = await json(path, update({ text: ' Away ', emoji: '📎', mutationId: 'one' }));
+  assert.equal(status.text, 'Away');
+  assert.deepEqual((await json(bootstrap)).profile.status, status);
+  assert.equal((await json(bootstrap, { name: 'Orbit' })).profile.status, null);
+  const delta = (await json(`events?after=${cursor(initial)}`)).events[0];
+  assert.equal(delta.type, 'profile.updated');
+  assert.equal(delta.payload.mutationId, 'one');
+  assert.equal((await json(path, update({ text: 'Available' }))).status.emoji, null);
+  assert.equal((await json(path, { method: 'DELETE' })).status, null);
+  assert.equal(studio.snapshot().profile.status, null);
+});
