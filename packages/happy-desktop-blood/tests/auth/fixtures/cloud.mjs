@@ -61,14 +61,14 @@ function barrier() {
 }
 
 export async function startCloud({ workspace, serve, picker = false, webServer, scale, rail,
-    sharedStudio = false, delayMs = 0, avatars = false, localhostPicker = false, pickerOrigin = '' } = {}) {
+    sharedStudio = false, persistentSession = false, delayMs = 0, avatars = false, localhostPicker = false, pickerOrigin = '' } = {}) {
     if (localhostPicker && !picker) throw new Error('Use localhost only for the isolated picker');
     if (pickerOrigin && (picker || !/^http:\/\/localhost:[1-9][0-9]{0,4}$/.test(pickerOrigin) ||
         Number(pickerOrigin.split(':').at(-1)) > 65535)) throw new Error('Invalid picker origin');
     if (!Number.isInteger(delayMs) || delayMs < 0 || delayMs > 30000) throw new Error('Invalid delay');
     const latencies = [];
     const stop = new AbortController();
-    const sessions = createSessions({ picker, webServer, sharedStudio, avatars, scale, rail });
+    const sessions = createSessions({ picker, webServer, sharedStudio, avatars, scale, rail, persistentSession });
     const metrics = {};
     const holds = new Map();
     const pending = new Set();
