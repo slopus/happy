@@ -89,10 +89,13 @@ export async function sessions({ studio, fixture, client }, target) {
   if (target === 'mac') verifyProjection(await client.projection(), fixture.server('Orbit'));
   else assertEmpty(after);
 
-  // Studio now has a checkpoint. Delay its catch-up, not a new bootstrap.
-  const read = studio.holdNext('events');
+  // A native server switch retains the checkpoint. Explicit hosted logout
+  // revokes it, so a new hosted login must start with a fresh bootstrap.
+  const operation = target === 'mac' ? 'events' : 'bootstrap';
+  const read = studio.holdNext(operation);
   await client.connect('Studio');
-  await entered(read, 'delayed catch-up');
+  await entered(read, `delayed ${operation}`);
+  if (target === 'web') assertEmpty(await client.state());
   assertEmpty(await client.reset());
   if (target === 'mac') {
     await client.connect('Harbor');
