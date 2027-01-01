@@ -201,3 +201,8 @@ func testAPI(_ http: FakeHTTP, token: String? = "token-1") -> HappyAPI {
     let api = HappyAPI(serverURL: testServer, clientID: "ios/9.9.9", transport: http)
     return token.map(api.authenticated(token:)) ?? api
 }
+
+/// No network: what would ask a real server fails instead.
+struct FailingHTTP: HTTPTransport {
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse { throw URLError(.notConnectedToInternet) }
+}
