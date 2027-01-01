@@ -10,11 +10,16 @@ const {chromium} = createRequire(import.meta.url)('playwright');
 const {startCloud} = await import(pathToFileURL(resolve(process.argv[2])));
 const host = readFileSync(new URL('../../../platform/web/io.mjs', import.meta.url));
 const adapter = readFileSync(new URL('./qa.mjs', import.meta.url));
+const avatar = readFileSync(new URL('../../../platform/web/avatar.mjs', import.meta.url));
+const worker = readFileSync(new URL('../../../platform/web/avatar-worker.mjs', import.meta.url));
 const frames = Array.from({length: 10000}, (_, i) => `data: ${i}\n\n`).join('');
 let unexpected = 0;
 const cloud = await startCloud({
     serve(req, res) {
         if (req.url === '/') return res.writeHead(200, {'Content-Type': 'text/html'}).end('<title>Private I/O check</title>');
+        if (req.url === '/avatar.mjs' || req.url === '/avatar-worker.mjs') {
+            return res.writeHead(200, {'Content-Type': 'text/javascript'}).end(req.url === '/avatar.mjs' ? avatar : worker);
+        }
         if (req.url === '/io.mjs' || req.url === '/io-base.mjs') {
             return res.writeHead(200, {'Content-Type': 'text/javascript'}).end(req.url === '/io.mjs' ? adapter : host);
         }
