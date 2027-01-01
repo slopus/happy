@@ -32,7 +32,8 @@ static NSDictionary *drawStats(void) {
 static void prepareCapture(void) {
     if (!options[@"HAPPY_BLOOD_PROFILE"].isAbsolutePath) {
 #if HB_QA
-        if (options[@"HAPPY_BLOOD_SCRIPT"] || options[@"HAPPY_BLOOD_PROJECTION"]) exit(EXIT_FAILURE);
+        if (options[@"HAPPY_BLOOD_SCRIPT"] || options[@"HAPPY_BLOOD_PROJECTION"] ||
+            options[@"HAPPY_BLOOD_FIRST_PAINT"]) exit(EXIT_FAILURE);
 #endif
         return;
     }
@@ -45,7 +46,7 @@ static void prepareCapture(void) {
     capturing = capturePath || diagnosticPath;
 #if HB_QA
     if (diagnosticPath) callbacks = [NSMutableArray array];
-    if (!loadPlayback()) {
+    if (!loadPlayback() || !configurePaintCapture()) {
         fprintf(stderr, "Invalid private QA configuration or input script.\n");
         exit(EXIT_FAILURE);
     }
@@ -81,6 +82,7 @@ static void capture(void) {
         report[@"scriptPlayed"] = @(scriptIndex);
         report[@"work"] = workSnapshot();
         report[@"workSamples"] = workSamples ?: @[];
+        ok = savePaintCapture(report) && ok;
 #endif
         NSData *data = [NSJSONSerialization dataWithJSONObject:report options:0 error:nil];
         ok = [data writeToFile:diagnosticPath atomically:YES] && ok;

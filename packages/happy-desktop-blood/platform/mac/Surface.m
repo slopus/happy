@@ -32,6 +32,8 @@ static NSUInteger drawCount, eventCount, inputCount, linkFrames, timerFrames;
 #if HB_QA
 static double requestMS;
 static NSMutableArray *callbacks;
+static void beginPaintCapture(void);
+static void endPaintCapture(void);
 #endif
 static BOOL insideBlood, requested, dragRequested, capturing;
 static BOOL animationRequested, preparingFrame, fullDamage;
@@ -243,6 +245,9 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     insideBlood = YES;
     if (drawCount == 0) markLaunch(@"firstDraw");
     double begin = draws ? clockMS() - started : 0;
+#if HB_QA
+    beginPaintCapture();
+#endif
     canvas = NSGraphicsContext.currentContext.CGContext;
     cursor = 0;
     hb_draw();
@@ -250,6 +255,9 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     while (clipDepth) hb_restore();
     finishImages();
     canvas = NULL;
+#if HB_QA
+    endPaintCapture();
+#endif
     insideBlood = NO;
     drawCount++;
     if (draws && draws.count < 32768) [draws addObject:@[@(begin), @(clockMS() - started)]];
