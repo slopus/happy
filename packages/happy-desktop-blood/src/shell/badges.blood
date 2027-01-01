@@ -37,7 +37,7 @@ priv fn corner(scale: f64) -> Corner {
 
 priv fn news_color(mentioned: bool, p: happy.controls.Palette) -> u32 {
     if !mentioned { return p.danger }
-    if p.dark { 0x36b0caff } else { 0x1a7f99ff }
+    if p.dark { 0x2399b5ff } else { 0x1a7f99ff }
 }
 
 priv fn unread_dot(cx: f64, cy: f64, measure: Corner, mention: bool, p: happy.controls.Palette) needs { happy.Platform } {

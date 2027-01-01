@@ -20,13 +20,15 @@ priv fn draw_pair(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy
         }
         let mark = s.working.marks.get(row_index) ?? MotionMark {}
         let end = left + width - 10.0
-        if hot && s.hover.trailing == trailing && can_remove(store, slot, row) {
+        let remove = hot && s.hover.trailing == trailing && can_remove(store, slot, row)
+        if remove {
             draw_remove(end - 6.0, cy, s.hover.control == .Remove, p)
             end -= 22.0
         } else if mark.state != .Idle {
             working_mark(s.working, mark, end - 6.0, cy - 0.6, p)
             end -= 23.0
         }
+        if !remove { end = change_stats(row, end, cy, active, p) }
         row_label(row.title, left + 34.0, cy, end, if unread { 700 } else if active { 600 } else { 500 }, if active || unread { p.text } else { p.secondary }, p.surface, s.working, mark, store.settings.title_shimmer)
     }
     happy.ui.rect(x + width - 0.5, cy - 10.0, 1.0, 20.0, 0.0, p.divider)

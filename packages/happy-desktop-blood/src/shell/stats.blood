@@ -1,0 +1,32 @@
+namespace happy.shell
+
+/// Desktop countText rounds to tenths below 5k and whole thousands above.
+priv fn compact_count(value: u64) -> str {
+    if value < 1000 { return "${value}" }
+    if value < 5000 {
+        let tenths = (value + 50) / 100
+        if tenths % 10 != 0 { return "${tenths / 10}.${tenths % 10}k" }
+        return "${tenths / 10}k"
+    }
+    let whole = value / 1000 + (if value % 1000 >= 500 { 1 } else { 0 })
+    "${whole}k"
+}
+
+/// Changes and activity occupy separate cells. Only the label fades.
+priv fn change_stats(row: happy.workspace.Row, right: f64, cy: f64, picked: bool, p: happy.controls.Palette) -> f64 needs { happy.Platform } {
+    let x = right
+    if row.deletions > 0 {
+        let text = "−${compact_count(row.deletions)}"
+        x -= happy.ui.measure(text, 11.0, 500, 3)
+        let color = if !picked { p.secondary } else if p.dark { 0xff453aff } else { 0xc62835ff }
+        happy.ui.text(text, x, cy, 11.0, 500, color, 3)
+        if row.insertions != 0 { x -= 6.0 }
+    }
+    if row.insertions > 0 {
+        let text = "+${compact_count(row.insertions)}"
+        x -= happy.ui.measure(text, 11.0, 500, 3)
+        let color = if !picked { p.secondary } else if p.dark { 0x34c759ff } else { 0x18752fff }
+        happy.ui.text(text, x, cy, 11.0, 500, color, 3)
+    }
+    if x != right { x - 8.0 } else { right }
+}
