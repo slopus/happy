@@ -322,6 +322,10 @@ pub fn retry(mut s: State) needs { happy.Platform } {
     s.phase = .Connecting
     happy.ui.invalidate()
     if s.previous == .Erase || s.previous == .WebLogout { sign_out(mut s); return }
+    if !s.native && pending_return() && !begin_web_login() {
+        show_error(mut s, STORAGE_FAILURE)
+        return
+    }
     if !s.native && pick_login(mut s, true) { return }
     if !s.native || s.previous == .Load {
         restore(mut s)
