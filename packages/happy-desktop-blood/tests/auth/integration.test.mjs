@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { startCloud } from './fixtures/cloud.mjs';
 import { authorize, request, signIn, signInAccount } from './fixtures/sign-in.mjs';
@@ -245,4 +246,73 @@ test('unknown destinations, foreign origins and writes without Origin fail close
     assert.equal((await request(cloud, '/auth/logout', { method: 'POST' })).status, 403);
     assert.equal((await request(cloud, '/auth/missing')).status, 404);
     assert.equal((await request(cloud, '/v1/servers', { method: 'POST' })).status, 404);
+});
+
+test('the directory serves the correct pictures in Studio, Orbit and Studio again', async (t) => {
+    const cloud = await local(t, { avatars: true });
+    const { access_token: token } = await signInAccount(cloud);
+    const directory = async () => (await (await request(cloud, '/v1/servers', { token })).json()).servers;
+    const [studio, orbit] = await directory();
+    const imagePath = (row) => {
+        const url = new URL(row.image.url);
+        assert.equal(url.origin, 'https://api.happy-clusters.com');
+        assert.equal(url.pathname, `/v1/servers/${row.id}/image`);
+        assert.match(url.search, /^\?v=[a-f0-9]{64}$/);
+        return url.pathname + url.search;
+    };
+    const pixels = async (row, key = row.name) => {
+        const path = imagePath(row);
+        const response = await request(cloud, path, { token });
+        assert.equal(response.status, 200);
+        assert.equal(response.headers.get('content-type'), 'image/png');
+        const data = Buffer.from(await response.arrayBuffer());
+        assert.deepEqual(data, readFileSync(new URL(`./fixtures/avatars/${key}.png`, import.meta.url)));
+        assert.equal(row.image.width, data.readUInt32BE(16));
+        assert.equal(row.image.height, data.readUInt32BE(20));
+        assert.equal(createHash('sha256').update(data).digest('hex'), path.split('=')[1]);
+    };
+    assert.notEqual(studio.image.thumbhash, orbit.image.thumbhash);
+    for (const row of [studio, orbit, studio]) await pixels(row);
+    assert.equal(cloud.stats().grant, undefined, 'Directory picture requested workspace access');
+    const grant = await request(cloud, `/v1/servers/${studio.id}/token`, { token, method: 'POST' });
+    const { access_token: scoped } = await grant.json();
+    assert.equal((await request(cloud, imagePath(studio), { token: scoped })).status, 401);
+    assert.equal((await request(cloud, imagePath(studio))).status, 401);
+    cloud.avatar('studio', 'error');
+    assert.equal((await request(cloud, imagePath(studio), { token })).status, 503);
+    cloud.avatar('studio', 'replacement');
+    const [updated] = await directory();
+    assert.notEqual(updated.image.thumbhash, studio.image.thumbhash);
+    assert.equal((await request(cloud, imagePath(studio), { token })).status, 404);
+    await pixels(updated, 'replacement');
+    cloud.avatar('studio', 'missing');
+    assert.equal((await directory())[0].image, null);
+    cloud.avatar('studio', 'original');
+    await pixels((await directory())[0]);
+    cloud.select('harbor');
+    const { access_token: second } = await signInAccount(cloud);
+    const other = await (await request(cloud, '/v1/servers', { token: second })).json();
+    assert.equal(other.servers[0].image, null);
+    assert.notEqual(other.servers[0].name[0], other.servers[0].displayName.toLowerCase()[0]);
+    assert.equal((await request(cloud, imagePath(studio), { token: second })).status, 404);
+});
+
+test('global Cloud delay and response hold keep workspace requests observable', async (t) => {
+    const cloud = await local(t, { delayMs: 15 });
+    const connection = await signIn(cloud);
+    const gate = cloud.holdAll();
+    const pending = request(cloud, '/auth/session');
+    try {
+        await gate.reached;
+        assert.equal(cloud.stats().webSession.calls, 1);
+        assert.equal(cloud.timings().at(-1).sentMs, undefined);
+        assert.equal((await read(cloud, 'studio', connection.token)).status, 200);
+    } finally { gate.release(); }
+    assert.equal((await pending).status, 200);
+    assert.equal(cloud.timings().length, 7);
+    for (const row of cloud.timings()) {
+        assert.ok(row.dispatchedMs - row.startedMs >= 12);
+        assert.equal(row.status, 200);
+        assert.ok(row.doneMs >= row.dispatchedMs);
+    }
 });

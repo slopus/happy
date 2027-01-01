@@ -1,4 +1,5 @@
 import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
 import { createServer } from 'node:http';
 import { createSessions } from './sessions.mjs';
 
@@ -19,6 +20,7 @@ const routes = new Map([
 ]);
 
 function routeOf(req, path) {
+    if (req.method === 'GET' && /^\/v1\/servers\/[^/]+\/image$/.test(path)) return 'image';
     if (req.method === 'POST' && /^\/v1\/servers\/[^/]+\/token$/.test(path)) return 'grant';
     if (path.startsWith('/s/') || path.startsWith('/v0/')) return 'workspace';
     return routes.get(`${req.method} ${path}`);
@@ -58,14 +60,17 @@ function barrier() {
     };
 }
 
-export async function startCloud({ workspace, serve, picker = false, webServer = 'studio', sharedStudio = false } = {}) {
-    const sessions = createSessions({ picker, webServer, sharedStudio });
+export async function startCloud({ workspace, serve, picker = false, webServer, scale, sharedStudio = false, delayMs = 0, avatars = false } = {}) {
+    if (!Number.isInteger(delayMs) || delayMs < 0 || delayMs > 30000) throw new Error('Invalid delay');
+    const latencies = [];
+    const stop = new AbortController();
+    const sessions = createSessions({ picker, webServer, sharedStudio, avatars, scale });
     const metrics = {};
     const holds = new Map();
     const pending = new Set();
     const failures = new Map();
-    const operations = new Set([...routes.values(), 'grant']);
-    let origin;
+    const operations = new Set([...routes.values(), 'grant', 'image']);
+    let origin, paused;
 
     async function dispatch(req, res) {
         res.setHeader('Cache-Control', 'no-store');
@@ -88,6 +93,19 @@ export async function startCloud({ workspace, serve, picker = false, webServer =
             if (serve && ['GET', 'HEAD'].includes(req.method)) return serve(req, res);
             return reject(404);
         }
+        // Record only bounded operation names, no URLs or response bodies.
+        const timing = { op, startedMs: performance.now() };
+        if (latencies.length < 4096) latencies.push(timing);
+        res.once('close', () => {
+            timing.doneMs = performance.now();
+            timing.status = res.writableFinished ? res.statusCode : 0;
+        });
+        if (delayMs) {
+            try { await wait(delayMs, undefined, { signal: stop.signal }); }
+            catch (error) { if (stop.signal.aborted) return; throw error; }
+            if (res.destroyed) return;
+        }
+        timing.dispatchedMs = performance.now();
         if (op === 'workspace') {
             const scope = sessions.scope(url.pathname, req.headers);
             if (!scope) return reject(401);
@@ -109,18 +127,21 @@ export async function startCloud({ workspace, serve, picker = false, webServer =
         failures.delete(op);
         const reply = failure ? { status: failure, body: { error: 'unavailable' } }
             : sessions.respond(op, url, req.headers, body);
+        timing.readyMs = performance.now();
         const hold = holds.get(op);
         if (hold) {
             holds.delete(op);
             await hold.wait();
             pending.delete(hold);
         }
+        if (paused) await paused.wait();
         if (res.destroyed) return;
         const { status = 200, headers = {} } = reply;
         const text = typeof reply.body === 'string';
-        const data = text ? reply.body : JSON.stringify(reply.body) ?? '';
+        const data = text || Buffer.isBuffer(reply.body) ? reply.body : JSON.stringify(reply.body) ?? '';
         entry.responseBytes += Buffer.byteLength(data);
         entry.statuses[status] = (entry.statuses[status] ?? 0) + 1;
+        timing.sentMs = performance.now();
         res.writeHead(status, { 'Content-Type': text ? 'text/plain' : 'application/json', ...headers });
         res.end(data);
     }
@@ -136,12 +157,25 @@ export async function startCloud({ workspace, serve, picker = false, webServer =
     await once(server, 'listening');
     origin = `http://127.0.0.1:${server.address().port}`;
     return {
-        origin, select: sessions.select, authorize: sessions.authorize,
+        origin, select: sessions.select, member: sessions.member, authorize: sessions.authorize,
         expire: sessions.expire, servers: sessions.servers,
         stats: () => structuredClone(metrics),
+        timings: () => structuredClone(latencies),
+        avatar: sessions.avatar,
         failNext(op, status = 503) {
             if (!operations.has(op) || !(status >= 400 && status < 600)) throw new Error('Invalid failure');
             failures.set(op, status);
+        },
+        holdAll() {
+            if (paused) throw new Error('Already holding Cloud responses');
+            const gate = paused = barrier();
+            return {
+                reached: gate.reached,
+                release() {
+                    if (paused === gate) paused = undefined;
+                    gate.release();
+                },
+            };
         },
         hold(op) {
             if (!operations.has(op) || holds.has(op)) throw new Error('Invalid hold');
@@ -151,6 +185,8 @@ export async function startCloud({ workspace, serve, picker = false, webServer =
             return hold;
         },
         async close() {
+            stop.abort();
+            paused?.release();
             for (const hold of pending) hold.release();
             if (!server.listening) return;
             const closed = once(server, 'close');

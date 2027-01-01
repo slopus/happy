@@ -1,7 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 
-const accounts = JSON.parse(readFileSync(new URL('./accounts.json', import.meta.url)));
 const callback = 'happy://oauth/callback';
 
 export function request(cloud, path, { json, form, token, headers = {}, ...options } = {}) {
@@ -63,8 +61,8 @@ export async function signIn(cloud, name = 'studio') {
     const server = servers.find((item) => item.name === name && !item.onboarding_chat_open);
     if (!server) throw new Error('Server is unavailable');
     const grant = await payload(await request(cloud, `/v1/servers/${server.id}/token`, { token, method: 'POST' }));
-    const profile = accounts.find((item) => item.accountId === account.id);
-    const member = profile.servers.find((item) => item.serverId === server.id);
+    const member = cloud.member(name);
+    if (account.id !== member.accountId || server.id !== member.serverId) throw new Error('Unexpected fixture scope');
     return {
         accountId: account.id, serverId: server.id, userId: member.userId,
         baseUrl: server.url, token: grant.access_token,
