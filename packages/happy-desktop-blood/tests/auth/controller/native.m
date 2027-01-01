@@ -75,6 +75,7 @@ static void command(uint32_t op) {
         report(6000 + hb_test_links(1) * 100 + hb_test_links(0) * 10 + hb_test_links(10));
         report(7000 + hb_test_links(11));
     }
+    else if (op == 23) report(8000 + hb_test_links(3));
     else if (op == 12) holdSecret = YES;
     else if (op == 16) deferGrant = YES;
     else if (op == 17 && delayedGrant) {

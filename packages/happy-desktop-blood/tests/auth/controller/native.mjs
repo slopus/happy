@@ -9,7 +9,7 @@ import {action, bounded, counter, harbor, orbit, phase, studio} from './common.m
 const launch = 10, enter = 11, deferSave = 12, finishSave = 13, held = 9000;
 const barrier = 14, drained = 9001;
 const deferGrant = 16, deliverGrant = 17, heldGrant = 9002;
-const choosing = 7, reorder = 19, end = 21, inspectLinks = 22;
+const choosing = 7, reorder = 19, end = 21, inspectLinks = 22, inspectAdding = 23;
 const fixture = JSON.parse(readFileSync(new URL('../fixtures/accounts.json', import.meta.url)));
 const requestTarget = index => `15 ${fixture[0].servers[index].serverId}`;
 const cold = {authorize: 1, identity: 1, session: 1, servers: 1, grant: 1};
@@ -17,6 +17,24 @@ const cloud = await startCloud();
 const check = counter(cloud);
 const dir = process.env.TMPDIR;
 let child, lines;
+
+// One monotonic runner clock includes both pipes and the Mac main queue.
+// Defer logging until the measured actions finish.
+const times = [];
+const paused = [], resumed = [];
+let submitted = 0;
+function timed(label, start) {
+    times.push([label, performance.now() - start]);
+}
+
+function samples(label, values) {
+    if (!values.length) return;
+    const ordered = values.toSorted((a, b) => a - b);
+    const percentile = n => ordered[Math.ceil(n * ordered.length) - 1].toFixed(3);
+    console.log(`TIMING ${label} n=${values.length} p50=${percentile(.5)} p95=${percentile(.95)} ` +
+        `max=${percentile(1)} ms at_or_above_25ms=${values.filter(value => value >= 25).length} ` +
+        `in_order_ms=${values.map(value => value.toFixed(3)).join(',')}`);
+}
 
 async function stop() {
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
@@ -99,14 +117,21 @@ try {
     await restart();
     await settleChooser([phase.boot]);
     check('The saved chooser reopens without another sign-in, directory read or server grant', {});
+    const choice = performance.now();
     send(enter);
+    await waitFor(phase.connecting);
+    timed('Enter to connecting', choice);
     const first = await waitFor(studio, [phase.connecting]);
+    timed('Enter through loopback grant and selected profile write', choice);
     await assertLinks([1]);
     check('Enter links just the selected server', {grant: 1});
     const fetch = cloud.hold('grant');
-    send(action.switch);
-    await bounded(fetch.reached, 'new server grant');
+    const adding = performance.now();
+    send(action.switch, inspectAdding);
     await expectNext(first);
+    await expectNext(8001);
+    timed('Unlinked choice to pending addition while Studio stays active', adding);
+    await bounded(fetch.reached, 'new server grant');
     send(action.staleFrame, 1000, ...Array(30).fill(action.switch));
     await expectNext(first, 32);
     await assertLinks([1]);
@@ -116,43 +141,60 @@ try {
     fetch.release();
     await assertLinks([1]);
     check('Choosing the current server cancels the unlinked addition', {});
+    const accepted = performance.now();
     send(action.switch);
     await waitFor(orbit, [phase.ready]);
-    await assertLinks([1, 2]);
+    timed('Unlinked choice through loopback grant to Orbit', accepted);
+    await assertLinks([2, 1]);
+    const dragged = performance.now();
     send(reorder);
     await waitFor(orbit, [phase.ready]);
-    await assertLinks([2, 1]);
-    check('A verified addition appends once and reordering leaves Orbit active', {grant: 1});
+    await assertLinks([1, 2]);
+    timed('Reorder through verified linked positions', dragged);
+    check('The fresh order is Orbit then Studio and moving Studio first leaves Orbit active', {grant: 1});
     send(requestTarget(0), action.reconcile);
     await waitFor(studio + 100, [phase.ready]);
-    send(...Array.from({length: 21}, (_, i) => [requestTarget(i % 2 === 0 ? 1 : 0), action.reconcile]).flat());
+    const burst = Array.from({length: 21}, (_, i) => [requestTarget(i % 2 === 0 ? 1 : 0), action.reconcile]);
+    const queued = performance.now();
+    send(...burst.flat());
+    submitted = burst.length;
     let switched = 0;
-    for (let i = 0; i < 21; i++) {
+    for (let i = 0; i < burst.length; i++) {
         const server = i % 2 === 0 ? orbit : studio;
-        await waitFor(server + 5000, [phase.ready]);
+        const selected = await waitFor(server + 5000, [phase.ready]);
+        paused.push(performance.now() - queued);
+        assert(Math.floor(selected / 10000) > Math.floor(switched / 10000));
         switched = await waitFor(server + 100, [phase.ready]);
+        resumed.push(performance.now() - queued);
+        assert.equal(Math.floor(selected / 10000), Math.floor(switched / 10000));
     }
     assert.notEqual(Math.floor(first / 10000), Math.floor(switched / 10000));
     for (let i = 0; i < 2; i++) {
         send(barrier);
         await waitFor(drained, [phase.ready]);
     }
-    check('Twenty-one warm switches end on Orbit without issuing more grants', {});
+    await assertLinks([1, 2]);
+    check('Twenty-one warm switches keep the manual order and end on Orbit without more grants', {});
 
     const slow = cloud.hold('servers');
     await restart();
     const local = await waitFor(orbit + 5000, [phase.boot]);
-    await assertLinks([2, 1]);
+    await assertLinks([1, 2]);
     send(1000, 1000, 1000, action.staleFrame);
     await expectNext(local, 4);
     check('Fresh process opens the last saved server with no network request', {});
+    const background = performance.now();
     send(action.reconcile, action.reconcile);
     await bounded(slow.reached, 'directory request');
+    timed('Reconcile to held directory request arriving at responder', background);
     await expectNext(local, 2);
+    const release = performance.now();
     slow.release();
     const restored = await waitFor(orbit + 100, [phase.ready]);
+    timed('Directory release to resumed scope', release);
     assert.equal(Math.floor(local / 10000), Math.floor(restored / 10000));
-    check('The first local frame triggers exactly one background check', {servers: 1});
+    await assertLinks([1, 2]);
+    check('The first local frame triggers one directory check and preserves the manual order', {servers: 1});
 
     const renewal = cloud.hold('refresh');
     send(...Array(50).fill(action.rejected));
@@ -169,11 +211,15 @@ try {
     check('Scheduled renewal keeps the workspace', {refresh: 1});
     for (const delay of [3571000, 1000, 4000]) {
         cloud.failNext('refresh', 503);
+        const attempt = performance.now();
         send(delay);
         await expectNext(restored + 200, 2);
+        timed(`Refresh failure after ${delay} virtual ms through 503`, attempt);
     }
+    const retry = performance.now();
     send(15000);
     assert.equal(await waitFor(orbit + 400, [phase.ready]), restored + 300);
+    timed('Recovery after 15000 virtual ms through refreshed credential', retry);
     check('An outage backs off and recovers in place', {refresh: 4});
 
     cloud.expire('all');
@@ -315,4 +361,10 @@ try {
     check('End and Enter open only Orbit and restart keeps just that link', cold);
 } finally {
     try { await stop(); } finally { await cloud.close(); }
+    for (const [label, elapsed] of times) console.log(`TIMING controller ${label} ${elapsed.toFixed(3)} ms`);
+    if (submitted) {
+        samples('queued warm choices to local paused scope', paused);
+        samples('queued warm choices through local grant reuse', resumed);
+        console.log(`TIMING submitted=${submitted} paused=${paused.length} resumed=${resumed.length} unobserved=${submitted - resumed.length}`);
+    }
 }
