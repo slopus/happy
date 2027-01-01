@@ -5,7 +5,7 @@ import { delayed } from './delayed.mjs';
 import { recovery, search, verifyProjection } from './recovery.mjs';
 import { continuity, devices, preload, profile, sessions, settings, sharedOrigin } from './sessions.mjs';
 import { conditionalProfile, stoppedActivity, targetedPictures, legacyPage } from './changes.mjs';
-import { lineRestore, staleLines, readMatrix } from './hierarchy.mjs';
+import { lineRestore, staleLines, readMatrix, pendingProof } from './hierarchy.mjs';
 import { portraits, revoked } from './access.mjs';
 import { interrupted, placements } from './placements.mjs';
 import { checkpoint, journal, remoteChanges, switches } from './offline.mjs';
@@ -19,6 +19,10 @@ for (const target of ['mac', 'web']) {
   await run('checkout totals and offline deletion', tall, lineRestore);
   await run('deleted checkout before delayed batch', { ...tall, holdRepositories: true }, staleLines);
   await run('independent task, mention and channel marks', { readMatrix: true }, readMatrix);
+  await run('authorize one pending edit after catch-up', saved, pendingProof);
+  for (const mismatch of ['health', 'profile']) {
+    await run(`suppress pending edit after ${mismatch} mismatch`, saved, bundle => pendingProof(bundle, mismatch));
+  }
   await run('conditional profile edit and local shimmer', saved, conditionalProfile);
   await run('running child finishes offline before stale delivery', { multiOwner: true }, stoppedActivity);
   await run('visible and last picture in a 5,000-task server', { rows: 5000, taskPictures: { Studio: [6, 5000] } }, targetedPictures);

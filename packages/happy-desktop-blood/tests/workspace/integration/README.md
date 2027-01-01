@@ -9,6 +9,14 @@ tests/workspace/integration/check
 
 Run with TCP loopback available. Every listener binds to an ephemeral port on 127.0.0.1. The test entry compiles the app's actual workspace store with the package IO adapters, a disposable profile and a synthetic Cloud server. No app service or signed-in user is needed. Both targets run in sequence. The build script removes its private temporary directory on exit.
 
+The browser uses the package's QA transport to map the hosted origin onto loopback. The real Blood controller starts signed out, navigates to the synthetic sign-in page, checks the returned session and binds workspace requests. A reload opens the saved descriptor through the controller. The tests can hold the session check while inspecting the restored data. The host never supplies a cookie, a session marker or a web token. The native store driver obtains each synthetic grant over the local fixture's HTTP flow.
+
+To run only the checkout, read-state and pending edit regressions, pass the Node selector through the build script.
+
+```sh
+tests/workspace/integration/check --test-name-pattern='checkout totals|deleted checkout|independent task|authorize one pending edit' tests/workspace/integration/scenarios.mjs
+```
+
 The deterministic Wasm probe can deliver canceled callbacks, out-of-order grants and early timers. The native and Chromium scenarios exercise the real request paths, pagination, dropped streams, stale subscriptions, session changes and the first restored store state. The packaged app tests separately verify drawing, presentation and startup with the network unavailable.
 
 ## Checking a local restart

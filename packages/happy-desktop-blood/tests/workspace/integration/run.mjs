@@ -19,7 +19,8 @@ function serve(req, res, initial) {
   const file = new Map([
     ['/', ['text/html', `<!doctype html><html data-logical="${logical}"><script type="module" src="/web.mjs"></script></html>`]],
     ['/web.mjs', ['text/javascript', new URL('./web.mjs', import.meta.url)]],
-    ['/io.mjs', ['text/javascript', new URL('../../../platform/web/io.mjs', import.meta.url)]],
+    ['/io.mjs', ['text/javascript', new URL('../../platform/io/qa.mjs', import.meta.url)]],
+    ['/io-base.mjs', ['text/javascript', new URL('../../../platform/web/io.mjs', import.meta.url)]],
     ...['local.mjs', 'local-worker.mjs', 'avatar.mjs', 'avatar-worker.mjs'].map(file =>
       [`/${file}`, ['text/javascript', new URL(`../../../platform/web/${file}`, import.meta.url)]]),
     ['/store.wasm', ['application/wasm', join(build, 'store.wasm')]],
@@ -80,7 +81,7 @@ async function nativeHost(cloud, profile) {
   };
 }
 
-async function browserHost(cloud) {
+async function browserHost(cloud, initial) {
   const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_ROOT ?? 'playwright');
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_PREINSTALLED,
     args: ['--disable-background-networking', '--disable-sync', '--no-first-run', '--disable-default-apps',
@@ -97,31 +98,40 @@ async function browserHost(cloud) {
     const page = await context.newPage();
     page.on('pageerror', () => { failed = true; });
     page.on('popup', popup => { failed = true; void popup.close(); });
+    page.setDefaultTimeout(5000);
+    async function invoke(input) {
+      if (failed) throw Error('Unexpected browser request or runtime error');
+      return page.evaluate(value => window.command(value), input);
+    }
+    async function authorization() {
+      await page.waitForFunction(() => typeof window.command === 'function' && window.command({ op: 'authorization' }) !== 'checking');
+      return invoke({ op: 'authorization' });
+    }
     async function load() {
       await page.goto(cloud.origin);
-      await page.waitForFunction(() => typeof window.command === 'function', null, { timeout: 10000 });
+      return authorization();
     }
-    await load();
+    assert.equal(await load(), 'signedOut');
     let signedIn = false;
     async function logout() {
       if (!signedIn) return;
-      const response = await context.request.post(`${cloud.origin}/auth/logout`, { headers: { Origin: cloud.origin }, maxRedirects: 0 });
-      assert.equal(response.status(), 200);
+      assert.ok(await invoke({ op: 'logout' }));
+      await page.waitForFunction(() => window.command({ op: 'authorization' }) === 'signedOut');
       signedIn = false;
     }
     return {
-      async invoke(input) {
-        if (failed) throw Error('Unexpected browser request or runtime error');
-        return page.evaluate(value => window.command(value), input);
-      },
+      invoke,
       async connect(name) {
         await logout();
         cloud.select(name);
-        const response = await context.request.get(`${cloud.origin}/auth/login`);
-        assert.equal(response.status(), 200);
+        const [response] = await Promise.all([
+          page.waitForNavigation({ waitUntil: 'load' }), invoke({ op: 'login' }),
+        ]);
+        assert.equal(response?.status(), 200);
         assert.equal(response.url(), `${cloud.origin}/`);
+        assert.equal(await authorization(), 'online', 'controller must confirm the hosted session before bootstrap');
         signedIn = true;
-        return { baseUrl: cloud.origin, token: '' };
+        return { baseUrl: `https://${initial.toLowerCase()}.happybases.com`, token: '' };
       },
       logout,
       load,
@@ -139,12 +149,12 @@ export async function runStore({ target, initial = 'Studio', holdInitialMentions
   const profile = mkdtempSync(join(build, 'profile-'));
   const fixture = createWorkspace(options);
   const studio = fixture.server('Studio');
-  const cloud = await startCloud({ workspace: fixture.workspace, webServer: initial.toLowerCase(), sharedStudio: options.sharedStudio,
+  const cloud = await startCloud({ workspace: fixture.workspace, webServer: initial.toLowerCase(), sharedStudio: options.sharedStudio, persistentSession: true,
     serve: (req, res) => serve(req, res, initial) });
   let host;
   try {
     assert.match(cloud.origin, /^http:\/\/127\.0\.0\.1:[1-9]\d*$/);
-    host = target === 'mac' ? await nativeHost(cloud, profile) : await browserHost(cloud);
+    host = target === 'mac' ? await nativeHost(cloud, profile) : await browserHost(cloud, initial);
     let epoch = 0, active;
     const command = (op, value = '') => host.invoke({ op, value: String(value) });
     const state = () => command('state');
@@ -170,8 +180,10 @@ export async function runStore({ target, initial = 'Studio', holdInitialMentions
       // the activation between restarts, exactly as a session owner would.
       async function activate({ paused = false } = {}) {
         active = activate;
-        return host.invoke({ op: 'connect', paused, account: accountId, server: serverId, user: '',
+        const result = await host.invoke({ op: 'connect', paused, account: accountId, server: serverId, user: '',
           label: shared ? 'Studio' : label, name, email, token, base: baseUrl, epoch: ++epoch });
+        assert.ok(result, 'controller must authorize the requested account and server');
+        return result;
       }
       return activate;
     }
@@ -192,6 +204,10 @@ export async function runStore({ target, initial = 'Studio', holdInitialMentions
       return active(options);
     }
     const client = { command, state, connect, reset, until, relaunch, restored, committed,
+      holdSession: target === 'web' ? () => {
+        const { reached, release } = cloud.hold('webSession');
+        return { entered: reached, release };
+      } : undefined,
       prepare: target === 'mac' ? prepare : undefined, get pid() { return host.pid; },
       projection: () => command('projection'), metrics: () => host.invoke('metrics') };
     const server = fixture.server(initial);

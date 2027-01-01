@@ -34,6 +34,7 @@ const env = {
   ...createIO({ memory: () => wasm.memory, receive }, `https://${logical}.happybases.com`),
   hb_slot(value) { if (value) slot = value; return slot; },
   hb_invalidate() {},
+  hb_drag() {}, hb_damage() {}, hb_frame_next() {},
   hb_wake(delay) {
     const next = performance.now() + delay;
     if (next >= deadline) return;
@@ -60,3 +61,6 @@ window.command = input => {
   if (report == null) throw Error('Invalid workspace command');
   return report;
 };
+// Start the actual controller before the test driver can request a connection.
+// Only the controller may bind local and online workspace permissions.
+if (!window.command({ op: 'hosted' })) throw Error('Failed to start hosted controller');

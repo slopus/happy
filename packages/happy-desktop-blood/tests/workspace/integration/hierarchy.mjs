@@ -18,6 +18,12 @@ async function row(client, id, expected) {
 const synced = (client, studio) => client.until(s => s.cursor === studio.metrics().cursor && s.committed,
   'saved changes through latest event', 4500);
 
+function counts(studio) {
+  const { operations } = studio.metrics();
+  return Object.fromEntries(['bootstrap', 'events', 'repositories', 'health', 'profile', 'write'].map(op =>
+    [op, operations[op]?.requests ?? 0]));
+}
+
 function oneBatch(studio) {
   const calls = studio.timings();
   const stream = calls.find(call => call.op === 'stream');
@@ -43,17 +49,21 @@ export async function lineRestore({ client, studio, fixture }) {
   await projection(310, 97);
   const before = await synced(client, studio);
   oneBatch(studio);
+  const session = client.holdSession?.();
   const gate = fixture.holdAll();
   try {
     await client.relaunch();
     await client.restored();
+    if (session) await entered(session, 'hosted session recheck');
     const first = await client.command('first');
     assert.equal(first.generation, before.generation);
     assert.equal(first.cursor, change[0].cursor);
     assert.equal(first.theme, 'dark');
+    assert.equal(first.activityCurrent, false);
     await projection(310, 97);
     assert.equal(studio.metrics().operations.repositories.requests, 1);
-  } finally { gate.release(); }
+    if (session) assert.equal(counts(studio).events, 0);
+  } finally { session?.release(); gate.release(); }
   await client.until(s => s.phase === 'Ready' && s.activityCurrent && studio.metrics().activeStreams === 1,
     'live stream on saved workspace');
   await projection(310, 97);
@@ -66,6 +76,7 @@ export async function lineRestore({ client, studio, fixture }) {
   await projection(0, 0);
   assert.equal(studio.metrics().operations.bootstrap.requests, 1);
   assert.equal(studio.metrics().operations.repositories.requests, 2);
+  assert.equal(counts(studio).health + counts(studio).profile, 0, 'passive restore needs no write proof');
   console.log(JSON.stringify({ mixedLines: [249, 88], restoredWithHttpHeld: [310, 97], deletedAfterRestart: true,
     endpoints: studio.metrics().endpoints }));
 }
@@ -98,11 +109,14 @@ export async function readMatrix({ client, studio }) {
   const quest = tasks[1], child = quest.agent.subtasks[0], deep = child.subtasks[1];
   const channel = messagingChannels[0].channel.id;
   const indicators = id => client.command('indicators', id);
+  const changes = [];
   async function set(target, mark, expected) {
     const batch = studio.readState(target, mark);
     assert.ok(batch.length, `${target} ${mark} must cause a transition`);
     await client.until(s => s.cursor === studio.metrics().cursor && s.serverUnread === expected && s.committed,
       `${target} ${mark} server unread ${expected}`, 4000);
+    const { bootstrap, repositories } = counts(studio);
+    changes.push({ target, mark, events: batch.map(event => event.type), bootstrap, repositories });
   }
   const ready = await client.committed();
   assert.ok(!ready.subtaskUnread && !ready.serverUnread);
@@ -139,5 +153,61 @@ export async function readMatrix({ client, studio }) {
   await set('channel', 'read', false);
   assert.equal(studio.metrics().operations.write, undefined);
   console.log(JSON.stringify({ restoredMention: true, depth: 2, subtaskSettingWrites: 0,
-    channelMarkMuted: true, endpoints: studio.metrics().endpoints }));
+    channelMarkMuted: true, changes, endpoints: studio.metrics().endpoints }));
+  assert.equal(counts(studio).bootstrap, 1, 'read and mute notifications do not require a new snapshot');
+  assert.equal(counts(studio).repositories, 2, 'one checkout batch per connection');
+}
+
+export async function pendingProof({ client, studio }, mismatch) {
+  await client.committed();
+  await client.command('pause');
+  await client.command('hide', true);
+  const saved = await client.committed();
+  assert.ok(saved.pendingSync && saved.hideSubtasks);
+  if (mismatch) studio.mismatchNext(mismatch);
+  const session = client.holdSession?.();
+  const events = studio.holdNext('events');
+  const health = studio.holdNext('health');
+  const profile = studio.holdNext('profile');
+  const before = counts(studio);
+  assert.equal(before.health + before.profile + before.write, 0);
+  try {
+    await client.relaunch();
+    await client.restored();
+    const first = await client.command('first');
+    assert.ok(first.hideSubtasks && first.pendingSync && !first.activityCurrent);
+    if (session) {
+      await entered(session, 'hosted account verification');
+      assert.deepEqual(counts(studio), before);
+      session.release();
+    }
+    await entered(events, 'event catch-up');
+    const held = counts(studio);
+    assert.equal(held.write + held.profile + held.health, 0);
+    events.release();
+    // The two calls must be concurrent. Neither answer alone authorizes a write.
+    await Promise.all([entered(health, 'server identity'), entered(profile, 'membership')]);
+    assert.equal(counts(studio).write, 0);
+    const firstReply = mismatch === 'health' ? 'profile' : 'health';
+    (firstReply === 'profile' ? profile : health).release();
+    await client.until(() => studio.timings().some(t => t.op === firstReply && t.doneMs !== null), 'first proof response');
+    assert.equal(counts(studio).write, 0);
+  } finally {
+    session?.release(); events.release(); health.release(); profile.release();
+  }
+  if (mismatch) {
+    const denied = await client.until(s => s.phase === 'Failed' && !s.restored, 'identity mismatch clears the saved scope');
+    assert.equal(denied.rowCount, 0);
+    assert.equal(denied.pendingSync, false);
+    assert.equal(await client.command('access'), 'unavailable');
+    assert.equal(counts(studio).write, 0);
+    console.log(JSON.stringify({ mismatch, suppressedWrite: true, requests: counts(studio) }));
+    return;
+  }
+  await client.until(s => s.phase === 'Ready' && s.committed && !s.pendingSync && !s.saving && s.hideSubtasks,
+    'one confirmed saved preference after identity checks');
+  const result = counts(studio);
+  console.log(JSON.stringify({ pendingProof: result, hostedSessionHeld: !!session, endpoints: studio.metrics().endpoints }));
+  for (const key of ['bootstrap', 'events', 'health', 'profile', 'write']) assert.equal(result[key], 1, key);
+  assert.equal(studio.snapshot().userSettings.find(x => x.key === 'sidebar.hideSubtasks')?.value, true);
 }

@@ -183,7 +183,8 @@ export async function sharedOrigin({ client, fixture, studio }) {
   await client.until(s => s.restored, 'Mina on the same host');
   const first = await client.command('first');
   assert.equal(first.account, 'Mina Park');
-  assert.equal(first.server, 'Studio');
+  // The hosted controller identifies a server by its origin's lower-case handle.
+  assert.equal(first.server, 'studio');
   assert.equal(first.theme, 'system');
   assert.deepEqual(first.hits, []);
   verifyProjection(await client.projection(), mine);
