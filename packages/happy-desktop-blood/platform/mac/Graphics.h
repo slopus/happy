@@ -141,17 +141,22 @@ void hb_text(const uint8_t *p, size_t n, double x, double y, double size, uint32
 // All cache bookkeeping is on the main queue. Only decoding runs off-thread.
 static NSCache *images;
 static NSMutableSet<NSString *> *pending, *visibleImages, *previousImages;
+static NSMutableDictionary<NSString *, NSValue *> *rasterSizes;
 static dispatch_queue_t decoder;
 
 // ImageIO may defer conversion until the first composite. Materialize the
 // native pixel format here on the decoder queue, once per visible asset.
-static CGImageRef decodeImage(NSURL *url) CF_RETURNS_RETAINED {
+static CGImageRef decodeImage(NSURL *url, CGSize backing) CF_RETURNS_RETAINED {
     CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
     if (!src) return NULL;
     CGImageRef image = CGImageSourceCreateImageAtIndex(src, 0, NULL);
     CFRelease(src);
     if (!image) return NULL;
     size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    if (backing.width > 0 && backing.height > 0 && backing.width <= w && backing.height <= h) {
+        w = (size_t)backing.width;
+        h = (size_t)backing.height;
+    }
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGContextRef bitmap = CGBitmapContextCreate(NULL, w, h, 8, 0, space,
         kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
@@ -167,7 +172,10 @@ static CGImageRef decodeImage(NSURL *url) CF_RETURNS_RETAINED {
 
 static void finishImages(void) {
     [previousImages minusSet:visibleImages];
-    for (NSString *path in previousImages) [images removeObjectForKey:path];
+    for (NSString *path in previousImages) {
+        [images removeObjectForKey:path];
+        [rasterSizes removeObjectForKey:path];
+    }
     previousImages = visibleImages;
     visibleImages = nil;
 }
@@ -183,30 +191,39 @@ void hb_image(const uint8_t *p, size_t n, double x, double y, double w, double h
         images.totalCostLimit = 56 * 1024 * 1024;
         images.countLimit = 128;
         pending = [NSMutableSet set];
+        rasterSizes = [NSMutableDictionary dictionary];
         decoder = dispatch_queue_create("app.graphics.images", DISPATCH_QUEUE_SERIAL);
     }
     if (!visibleImages) visibleImages = [NSMutableSet set];
+    BOOL reused = [visibleImages containsObject:path];
     [visibleImages addObject:path];
     id cached = [images objectForKey:path];
-    if (!cached) {
-        if (pending.count >= 32 || [pending containsObject:path]) return;
+    // Keep the last usable bitmap during resize. Limit each path to one
+    // in-flight decode and one resident size, regardless of resize frequency.
+    CGSize target = CGSizeZero;
+    if ([ext isEqual:@"webp"]) {
+        CGSize pixels = CGContextConvertSizeToDeviceSpace(canvas, CGSizeMake(w, h));
+        target = CGSizeMake(round(fabs(pixels.width)), round(fabs(pixels.height)));
+    }
+    BOOL changed = !reused && target.width && !CGSizeEqualToSize(target, rasterSizes[path].sizeValue);
+    if ((!cached || changed) && pending.count < 32 && ![pending containsObject:path]) {
         [pending addObject:path];
         NSURL *url = asset(path);
         dispatch_async(decoder, ^{ @autoreleasepool {
-            CGImageRef image = decodeImage(url);
+            CGImageRef image = decodeImage(url, target);
             dispatch_async(dispatch_get_main_queue(), ^{
                 [pending removeObject:path];
                 if ([previousImages containsObject:path]) {
                     NSUInteger bytes = image ? CGImageGetBytesPerRow(image) * CGImageGetHeight(image) : 0;
+                    if (target.width) rasterSizes[path] = [NSValue valueWithSize:target];
                     [images setObject:image ? (__bridge id)image : NSNull.null forKey:path cost:bytes];
                     if (image) hb_invalidate();
                 }
                 if (image) CGImageRelease(image);
             });
         }});
-        return;
     }
-    if (cached == NSNull.null || alpha <= 0) return;
+    if (!cached || cached == NSNull.null || alpha <= 0) return;
     CGContextSaveGState(canvas);
     CGContextSetAlpha(canvas, MIN(1, alpha));
     CGContextTranslateCTM(canvas, x, y + h);
