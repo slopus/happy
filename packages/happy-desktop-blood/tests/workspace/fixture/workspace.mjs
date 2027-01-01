@@ -7,6 +7,7 @@ export { cursor, envelope, scopes };
 const routes = new Map([
   ['GET /v0/health', 'health'],
   ['GET /v0/teams', 'teams'],
+  ['POST /v0/tasks', 'draft'],
   ['GET /v0/config', 'config'],
   ['GET /v0/sidebar', 'sidebar'],
   ['POST /v0/sidebar/entries/move', 'layout'],
@@ -312,7 +313,7 @@ function createServer(name, options, pause) {
   }
 
   function loseNextAck(operation) {
-    if (!['write', 'layout', 'status', 'profileWrite', 'read', 'subtask'].includes(operation)) throw Error('Expected a write operation');
+    if (!['write', 'layout', 'status', 'profileWrite', 'read', 'subtask', 'draft'].includes(operation)) throw Error('Expected a write operation');
     lostAcks.add(operation);
   }
 
@@ -411,6 +412,10 @@ function createServer(name, options, pause) {
   async function respond(req, res) {
     const { pathname, searchParams: params } = new URL(req.url, 'http://127.0.0.1');
     const path = `${req.method} ${pathname}`;
+    const draftRead = /^GET \/v0\/(agents|tasks)\/([a-z][a-z0-9]{23})(?:\/(draft|messages))?$/.exec(path);
+    const readOp = draftRead && (draftRead[3] === 'draft' ? 'composer' : draftRead[3] === 'messages' ? 'history' : 'detail');
+    const forbidden = /^POST \/v0\/(?:agents|tasks)\/[a-z][a-z0-9]{23}\/(send|messages|run|execute|start)$/.exec(path);
+    const attempted = forbidden && (['send', 'messages'].includes(forbidden[1]) ? 'message' : 'execution');
     const channel = /^GET \/v0\/messaging\/channels\/([a-z][a-z0-9]{23})(?:\/(members|messages|agent))?$/.exec(path);
     const focus = channel && ({ members: 'channelMembers', messages: 'channelMessages', agent: 'channelAgent' }[channel[2]] ?? 'channel');
     const layout = pathname.startsWith('/v0/sidebar/') ? await import('./layout.mjs') : undefined;
@@ -418,7 +423,7 @@ function createServer(name, options, pause) {
     const taskRead = /^POST \/v0\/tasks\/([a-z][a-z0-9]{23})\/read$/.exec(path);
     const taskAvatar = /^GET \/v0\/tasks\/([a-z][a-z0-9]{23})\/avatar$/.exec(path);
     const reorder = /^POST \/v0\/agents\/([a-z][a-z0-9]{23})\/subtask-reorder$/.exec(path);
-    const operation = action ? 'layout' : taskRead ? 'read' : taskAvatar ? 'taskAvatar' : reorder ? 'subtask' : focus ?? routes.get(path);
+    const operation = action ? 'layout' : taskRead ? 'read' : taskAvatar ? 'taskAvatar' : reorder ? 'subtask' : focus ?? readOp ?? attempted ?? routes.get(path);
     if (closed) return res.writeHead(503).end();
     // Never retain query strings, request bodies, credentials or unrecognized paths.
     const key = operation ? path : 'unknown';
@@ -511,6 +516,37 @@ function createServer(name, options, pause) {
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
     switch (operation) {
+      case 'message': case 'execution': return send(403, { code: 'forbidden' });
+      case 'draft': {
+        if (body.draft !== true) {
+          op.ordinaryTasks = (op.ordinaryTasks ?? 0) + 1;
+          return invalid();
+        }
+        if (Object.keys(body).some(key => !['draft', 'mutationId'].includes(key)) ||
+            (body.mutationId !== undefined && typeof body.mutationId !== 'string')) return invalid();
+        const result = model().openDraft(options.now + sequence);
+        if (!result) return send(404, { code: 'not_found' });
+        const state = snapshot();
+        const task = state.tasks.find(t => t.id === result.id);
+        const membership = state.taskMemberships.find(m => m.taskId === result.id);
+        if (result.created) {
+          const echo = body.mutationId ? { mutationId: body.mutationId } : {};
+          commit([envelope(sequence + 1, 'task.created', { task, ...echo }),
+            envelope(sequence + 2, 'task.joined', { membership, ...echo }),
+            envelope(sequence + 3, 'agent.created', { agent: task.agent, ...echo })]);
+        }
+        return send(result.created ? 201 : 200, { task, membership });
+      }
+      case 'composer': case 'history': case 'detail': {
+        const [_, kind, id] = draftRead;
+        const state = snapshot();
+        const task = state.tasks.find(t => t.draft && (kind === 'tasks' ? t.id : t.agent.id) === id);
+        if (!task || (kind === 'tasks' && operation !== 'detail')) return send(404, { code: 'not_found' });
+        if (operation === 'composer') return send(200, { draft: model().composer(id) });
+        if (operation === 'history') return send(200, { messages: [], cursor: latest(), hasMore: false });
+        if (kind === 'agents') return send(200, { agent: task.agent });
+        return send(200, { task, membership: state.taskMemberships.find(m => m.taskId === id) });
+      }
       case 'teams': {
         const { teamList } = await import('./directory.mjs');
         const accountId = (options.tenant ?? scopes[name]).accountId;

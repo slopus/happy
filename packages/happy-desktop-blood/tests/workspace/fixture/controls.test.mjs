@@ -802,3 +802,67 @@ test('teams list is scope-bound, optional and recoverable', async t => {
   assert.deepEqual((await request('teams')).json().teams, teams);
   assert.deepEqual((await request('teams', scopes.Harbor)).json().teams[0].people, [scopes.Harbor.accountId]);
 });
+
+test('New Tab reuses an empty owned draft and leaves a newer composer intact', async t => {
+  const { studio, request } = capture(t, { drafts: 'both', sharedStudio: true });
+  const [empty, written] = studio.snapshot().tasks.filter(t => t.draft);
+  const composer = agent => `agents/${agent.id}/draft`;
+  assert.equal((await request(composer(empty.agent))).json().draft.value, null);
+  assert.ok((await request(composer(written.agent))).json().draft.value.text.length);
+  assert.equal((await request(composer(written.agent), scopes.MinaStudio)).status, 404);
+  assert.equal((await request(`tasks/${empty.id}`, scopes.MinaStudio)).status, 404);
+  const cursor = studio.metrics().cursor;
+  const held = studio.holdNext('draft');
+  const open = request('tasks', scopes.Studio, { draft: true });
+  await held.entered;
+  held.release();
+  const reply = await open;
+  assert.equal(reply.status, 200);
+  assert.deepEqual(reply.json().task, empty);
+  assert.equal(reply.json().membership.userId, scopes.Studio.userId);
+  assert.equal(studio.metrics().cursor, cursor);
+  assert.equal(studio.metrics().operations.draft.commits, 0);
+  assert.equal((await request(`agents/${empty.agent.id}/messages`)).json().messages.length, 0);
+});
+
+test('creating an owned draft announces one creation and replay never duplicates it', async t => {
+  const { studio, request } = capture(t, { drafts: 'nonempty' });
+  const original = studio.snapshot();
+  const create = () => request('tasks', scopes.Studio, { draft: true, mutationId: 'newtab' });
+  const stream = await request('events/stream');
+  const first = await create();
+  assert.equal(first.status, 201);
+  const { task, membership } = first.json();
+  assert.ok(task.draft && task.name === 'New Task' && membership.taskId === task.id);
+  assert.ok(!original.tasks.some(t => t.id === task.id));
+  assert.equal(studio.snapshot().tasks.length, original.tasks.length + 1);
+  assert.equal(studio.metrics().frames, 3);
+  const again = await create();
+  assert.equal(again.status, 200);
+  assert.equal(again.json().task.id, task.id);
+  assert.equal(again.json().task.agent.id, task.agent.id);
+  assert.deepEqual(again.json().membership, membership);
+  assert.deepEqual(stream.chunks[1].split('\n').filter(line => line.startsWith('event: ')),
+    ['event: task.created', 'event: task.joined', 'event: agent.created']);
+  assert.equal(studio.metrics().frames, 3);
+  assert.equal(studio.metrics().operations.draft.commits, 1);
+  assert.equal(studio.metrics().operations.message, undefined);
+  assert.equal(studio.metrics().operations.execution, undefined);
+  assert.equal((await request('tasks', scopes.Studio, { draft: false })).status, 400);
+  assert.equal(studio.metrics().operations.draft.ordinaryTasks, 1);
+  assert.equal((await request(`agents/${task.agent.id}/send`, scopes.Studio, { text: 'no' })).status, 403);
+  assert.equal(studio.metrics().operations.message.requests, 1);
+});
+
+test('an unanswered create commits once and a later explicit reopen returns the same IDs', async t => {
+  const { studio, request } = capture(t, { drafts: 'none' });
+  studio.loseNextAck('draft');
+  const open = () => request('tasks', scopes.Studio, { draft: true });
+  assert.equal((await open()).destroyed, true);
+  const only = studio.snapshot().tasks.filter(task => task.draft);
+  assert.equal(only.length, 1);
+  const retried = await open();
+  assert.equal(retried.status, 200);
+  assert.deepEqual(retried.json().task, only[0]);
+  assert.equal(studio.metrics().operations.draft.commits, 1);
+});

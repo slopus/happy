@@ -68,7 +68,7 @@ function populate(sidebar, tasks, userId, nested, ratio) {
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
   accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture, pipelines = false, tallProfile, matrix, sharedDocument,
-  splitRatio = 0.5,
+  splitRatio = 0.5, drafts,
 } = {}) {
   const { userId } = tenant ?? scopes[server];
   let { name, email } = tenant ? (scale?.account ?? avery) : scopes[server];
@@ -77,6 +77,9 @@ export function createModel(server, {
   const rich = populated && (studio || tenant);
   const owners = multiOwner && studio;
   const legacy = pipelines && studio;
+  const draftMode = studio ? drafts : undefined;
+  if (draftMode && !['none', 'empty', 'nonempty', 'both'].includes(draftMode)) throw Error('Invalid drafts profile');
+  const composers = new Map();
   if ((owners && rich) || (legacy && (owners || rich || multiSpace || rows !== 5))) throw Error('Select one Studio layout');
   const channel = legacy ? { ...general, name: 'Pipelines', id: 'c22222222222222222222222' } : general;
   const serverName = tenant?.name ?? (server === 'MinaStudio' ? 'Studio' : server);
@@ -142,10 +145,31 @@ export function createModel(server, {
     child(root, 4, 'Test navigation', 2);
   }
 
+  function addDraft(createdAt, text = '') {
+    const task = addTask('New Task', createdAt);
+    task.draft = true;
+    task.createdAt = task.agent.createdAt = createdAt;
+    task.agent.lastActivityAt = null;
+    task.agent.status = 'idle';
+    composers.set(task.agent.id, { value: text ? { text, providerId: 'openai', modelId: 'openai/gpt-6.2-sol',
+      effort: 'medium', permissionMode: 'auto' } : null, updatedAt: text ? createdAt + 1 : 0 });
+    home.push(task);
+    return task;
+  }
+
+  function openDraft(createdAt) {
+    if (!draftMode) return null;
+    const existing = home.findLast(task => task.draft && task.ownerUserId === userId && task.status === 'active' &&
+      !task.archivedAt && !task.private && !task.about && task.name === 'New Task' && !task.agent.lastActivityAt &&
+      !composers.get(task.agent.id)?.value?.text);
+    return { id: (existing ?? addDraft(createdAt)).id, created: !existing };
+  }
+
   function seedTasks(count) {
     if (!Number.isInteger(count) || count < (titles[server]?.length ?? 1) || count > 10000 ||
         (tenant && count !== tenant.rows)) throw new RangeError('Invalid row count');
     tasks.clear();
+    composers.clear();
     agents.clear();
     reads.clear();
     home.length = work.length = nextId = 0;
@@ -178,6 +202,8 @@ export function createModel(server, {
     }
     tallProfile?.setupTall(home, agents, now, sharedDocument);
     matrix?.seed(home, now);
+    if (draftMode === 'empty' || draftMode === 'both') addDraft(now - 2000);
+    if (draftMode === 'nonempty' || draftMode === 'both') addDraft(now - 1000, 'Review the first draft before publishing');
     if (studio && multiSpace) {
       for (const title of ['Work review', 'Check deployment logs', 'Draft status post']) work.push(addTask(title, now));
     }
@@ -339,8 +365,8 @@ export function createModel(server, {
         results.push({ type, key: `${type}:${target}`, rank: results.length + 1, ...fields });
       }
     }
-    for (const { id: taskId, agent, name, ownerUserId, avatar } of tasks.values()) {
-      add('task', taskId, { taskId, agentId: agent.id, title: name, ...(owners ? { ownerUserId, avatar } : {}), joined: true, left: false, archived: false, draft: false });
+    for (const { id: taskId, agent, name, ownerUserId, avatar, draft } of tasks.values()) {
+      add('task', taskId, { taskId, agentId: agent.id, title: name, ...(owners ? { ownerUserId, avatar } : {}), joined: true, left: false, archived: false, draft });
     }
     if (studio) {
       add('task', id('t', 999999), { taskId: id('t', 999999), agentId: id('a', 999999), title: 'Retire old preview',
@@ -376,5 +402,6 @@ export function createModel(server, {
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { pictureTask: id => tasks.get(id), seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead, reorder };
+  return { pictureTask: id => tasks.get(id), openDraft, composer: id => structuredClone(composers.get(id)),
+    seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead, reorder };
 }
