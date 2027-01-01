@@ -615,7 +615,7 @@ private fun RowScope.VaultSuggestion(name: String) {
 private fun RowScope.ComputerSuggestion(computer: com.slopus.happy.autocomplete.MentionComputer) {
     PlaceMark { Icon(Ionicon.DesktopOutline, AutocompleteSpec.icon, HappyTheme.colors.textSecondary) }
     val status = computer.status?.let { stringResource(com.slopus.happy.ui.connection.statusWord(it)) }
-    PlaceWords(computer.name, listOfNotNull(computer.os?.let(com.slopus.happy.ui.connection::systemName), status).joinToString(" · ").ifEmpty { null })
+    PlaceWords(computer.name, listOfNotNull(computer.os?.let { com.slopus.happy.ui.connection.systemName(it) }, status).joinToString(" · ").ifEmpty { null })
 }
 
 /** A repository, as `@` offers it: a branch, 18 in the circle; its name whole, then its host and path in what is left of the line. */
