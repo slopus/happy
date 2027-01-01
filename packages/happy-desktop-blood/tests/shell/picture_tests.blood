@@ -1,0 +1,16 @@
+namespace happy.shell
+
+test "ready pictures prime only the visible source artwork, including shared task owners" {
+    let row = happy.workspace.shell_fixture_row("work", .Task, 0, "", .Other)
+    assert row_placeholder(row) == tile_path("work")
+    row.owner_id = "owner-a"
+    assert row_placeholder(row) == tile_path("owner-a")
+    row.emoji = "🌱"
+    assert row_placeholder(row).is_empty()
+    row.emoji = ""
+    row.content_kind = "todo_list"
+    assert row_placeholder(row).is_empty()
+    let child = happy.workspace.shell_fixture_row("child", .Agent, 1, "work", .Task)
+    assert row_placeholder(child).is_empty()
+    assert happy.controls.hit_picture_key(happy.workspace.Hit { kind: .Task, id: "work", avatar: "revision" }) == "task:work"
+}
