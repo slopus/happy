@@ -21,7 +21,8 @@ def manifest(root, source):
                 raise ValueError(f'Unexpected asset link {name}')
             digest = hashlib.sha256(file.read_bytes()).digest()
             assets[name] = 'sha256-' + base64.b64encode(digest).decode('ascii')
-    if not {'index.html', 'happy.wasm', 'io.mjs', 'surface.mjs'} <= assets.keys():
+    if not {'index.html', 'happy.wasm', 'io.mjs', 'surface.mjs', 'grain.mjs',
+            'avatar.mjs', 'avatar-worker.mjs', 'local.mjs', 'local-worker.mjs'} <= assets.keys():
         raise ValueError('Incomplete static app')
     data = json.dumps(assets, sort_keys=True, separators=(',', ':'))
     worker = source.read_bytes()

@@ -23,7 +23,7 @@ if [[ $qa == 1 ]]; then
     cp tests/workspace/load/checkpoint_probe.blood "$src/workspace/"
 fi
 compile_both "$src" "$TMPDIR/native"
-cp platform/web/{index.html,surface.mjs,io.mjs,avatar.mjs,avatar-worker.mjs,local.mjs,local-worker.mjs} "$TMPDIR/web/"
+cp platform/web/{index.html,surface.mjs,grain.mjs,io.mjs,avatar.mjs,avatar-worker.mjs,local.mjs,local-worker.mjs} "$TMPDIR/web/"
 cp "$TMPDIR/native/happy.wasm" "$TMPDIR/web/"
 cp -R assets "$TMPDIR/web/"
 if [[ -f platform/web/offline.js ]]; then
