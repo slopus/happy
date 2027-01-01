@@ -16,7 +16,7 @@ priv fn route_icon(row: happy.workspace.Row) -> str {
         .Bot => "bot", .Channel => "hash", .Automaton => "zap", .Space => "space",
         .Quest => "folder", .User => "person", .Split => "sidebar-collapse", .Message => "chat",
         .Artifact => "doc", .Vault => "vault", .Link => match row.icon {
-            "activity" => "feed", "artifacts" => "doc", "spaces" => "space", "quests" => "folder",
+            "activity" => "feed", "artifacts" => "doc", "spaces" => "space", "quests" => "folder", "folder" => "folder",
             "globe" => "globe", "computer" => "computer",
             "files" => "files", "widgets" => "widget", "memory" => "memory", "handbook" => "book",
             "calendar" => "calendar", "plugins" => "plugin", "automations" => "zap", "inbox" => "inbox",
@@ -42,7 +42,7 @@ priv fn row_face(s: State, row: happy.workspace.Row, cx: f64, cy: f64, size: f64
     let seed = row_seed(row)
     if !seed.is_empty() {
         happy.controls.generated_face(seed, cx, cy, size, person)
-    } else if row.kind == .Link && (row.icon == "quests" || row.icon == "globe" || row.icon == "computer") {
+    } else if row.kind == .Link && (row.id == "nav:quests" || row.icon == "globe" || row.icon == "computer") {
         happy.controls.icon(route_icon(row), cx, cy, size * 0.8, p.info)
     } else if row.kind == .Channel {
         let icon = if row.channel_kind == "group_dm" { "users" } else if row.channel_visibility == "private" { "lock" } else { "hash" }
