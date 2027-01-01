@@ -14,7 +14,7 @@ priv struct Index {
     space_id: str = "",
     layout: u64 = 0,
     changes: u64 = 0,
-    end: u64 = 0,
+    count: u64 = 0,
     more: Scan = Scan {},
 }
 
@@ -35,7 +35,7 @@ priv fn index_for(store: happy.workspace.Store) -> Index {
             break
         }
     }
-    index.end = end
+    index.count = store.rows.len()
     end = std.num.min(index.first + 128, end)
     for i in index.first..end { index.rows.push(indexed(store.rows[i])) }
     index
@@ -46,15 +46,17 @@ priv fn eligible(hit: happy.workspace.Hit, scope: happy.workspace.SearchScope) -
 }
 
 priv fn patch(mut index: Index, store: happy.workspace.Store, row: u64, scope: happy.workspace.SearchScope, text: str) -> bool {
-    if row < index.first || row >= index.end { return false }
-    if row - index.first >= index.rows.len() { return patch_scanned(mut index, store, row) }
+    if row >= index.count { return false }
+    if row < index.first || row - index.first >= index.rows.len() {
+        return patch_scanned(mut index, store, row)
+    }
     let at = row - index.first
     let old = index.rows[at].hit
     let live = store.rows[row]
     // Unread, activity time and running flags change often. They cannot change
     // the words, availability or destination of a row already on screen.
     if live.id == old.id && live.title == old.title && live.owner_name == old.owner_name &&
-        live.kind == old.kind && live.agent_id == old.agent_id && live.archived == old.archived { return false }
+        live.kind == old.kind && live.avatar == old.avatar && live.agent_id == old.agent_id && live.archived == old.archived { return false }
     let q = query(text)
     let was = eligible(old, scope) && rank(index.rows[at].title, "", q) < 6
     let next = indexed(live)
@@ -65,7 +67,7 @@ priv fn patch(mut index: Index, store: happy.workspace.Store, row: u64, scope: h
 
 priv fn sync_index(mut index: Index, store: happy.workspace.Store, scope: happy.workspace.SearchScope, text: str) -> bool {
     if !index.ready || index.layout != store.rows_revision || index.space_id != store.space_id ||
-        index.end > store.rows.len() {
+        index.count != store.rows.len() {
         index = index_for(store)
         return true
     }

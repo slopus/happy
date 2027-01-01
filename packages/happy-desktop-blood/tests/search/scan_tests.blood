@@ -145,3 +145,47 @@ test "a directory match beyond the immediate batch is removed when the membershi
     let _ = settle(mut s, store)
     assert s.results.lines.is_empty() && s.results.notice == "No results"
 }
+
+test "restored search covers inactive layout ranges and summaries outside the sidebar" {
+    let store = studio()
+    store.user_id = "avery-studio"
+    for i in 2..500 { store.rows.push(happy.workspace.search_test_task("$i", "Task $i", "", "")) }
+    store.spaces = [happy.workspace.Space { id: "selected", row_start: 206, row_end: 396 }]
+    store.space_id = "selected"
+    store.rows[499].title = "Harbor end"
+    store.rows[3].title = "Harbor start"
+    for i in 2..205 { store.directory.push(happy.workspace.Hit { kind: .User, id: "$i", title: "User $i" }) }
+    store.directory.push(happy.workspace.Hit { kind: .Task, id: "unplaced", title: "Harbor off list" })
+    let s = State {
+        field: happy.controls.field("harbor"), text: "harbor", scope: .Agents,
+        epoch: 1, account: "avery", server: "studio", member: "avery-studio",
+    }
+    rebuild(mut s, store, window(), true)
+    assert s.results.lines.is_empty()
+    let _ = settle(mut s, store)
+    assert s.results.lines.len() == 3 && same_session(s, store)
+    assert s.results.seen.contains("task:499") && s.results.seen.contains("task:3")
+    assert s.results.seen.contains("task:unplaced")
+    store.rows[3].title = "Removed"
+    store.changed_rows_revision += 1
+    store.changed_rows = [3]
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    let _ = settle(mut s, store)
+    assert s.results.lines.len() == 2 && !s.results.seen.contains("task:3")
+    store.user_id = "new-membership"
+    assert !same_session(s, store)
+}
+
+test "duplicate sidebar placements cannot consume the match budget" {
+    let store = studio()
+    for i in 2..128 { store.rows.push(happy.workspace.search_test_task("$i", "Routine $i", "", "")) }
+    for _ in 128..300 { store.rows.push(happy.workspace.search_test_task("repeat", "Cypress", "", "")) }
+    store.rows.push(happy.workspace.search_test_task("end", "Lone cypress", "", ""))
+    let s = State { field: happy.controls.field("cypress"), text: "cypress", scope: .Agents }
+    rebuild(mut s, store, window(), true)
+    let _ = settle(mut s, store)
+    assert s.results.lines.len() == 2
+    assert s.results.lines[0].choice.key == "task:repeat"
+    assert s.results.lines[1].choice.key == "task:end"
+}

@@ -113,3 +113,14 @@ test "only restored and authorized preferences and page shortcuts appear" {
     rebuild(mut s, store, window(), false)
     assert s.results.lines.is_empty()
 }
+
+test "the active tab has a real visit time when queried and stays out of Recent" {
+    let store = studio()
+    let recent: Vec<Recent> = [Recent { id: "review", kind: .Task, title: "Design review", active: true, visited_at: 1300 }]
+    let empty = project(store, index_for(store), recent, false, true, "", .Everything)
+    assert empty.lines[0].heading == "Actions"
+    let found = project(store, index_for(store), recent, false, true, "design", .Everything)
+    assert found.lines[0].choice.key == "task:review"
+    assert found.lines[0].choice.visited_at == 1300 && found.lines[1].choice.visited_at == 0
+    assert found.lines[0].choice.detail == "Task" && found.lines[1].choice.detail == "Task"
+}
