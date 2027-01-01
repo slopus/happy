@@ -11,6 +11,8 @@ test "corner centers and diameters match the physical grid at both scales" {
 
 test "quest and document subtrees use the same unread and disclosure rules as tasks" {
     let store = long_store(5)
+    store.spaces[0].recents_start = 0
+    store.spaces[0].widgets = []
     let kinds: Vec<happy.workspace.Kind> = [.Task, .Quest, .Document, .Artifact, .Bot]
     for kind in kinds {
         store.rows[0].kind = kind
