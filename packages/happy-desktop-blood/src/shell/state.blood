@@ -166,9 +166,7 @@ priv fn search_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui
     match action {
         .None => {},
         .Close => {},
-        .Open(item) => {
-            activate_tab(mut s, store, e, Tab { id: item.id.clone(), title: item.title.clone(), kind: item.kind, agent_id: item.agent_id.clone() })
-        },
+        .Open(item) => activate_tab(mut s, store, e, hit_tab(item)),
         .Page(id) => activate_tab(mut s, store, e, Tab { id: id.clone(), title: page_title(id), kind: .Page }),
         .Settings(page) => show_settings(mut s, page),
         .SidebarToggle => toggle_sidebar(mut s, store, e),
