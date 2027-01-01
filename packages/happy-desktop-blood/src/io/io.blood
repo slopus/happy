@@ -32,6 +32,22 @@ pub fn get(key: str) -> str needs { happy.Platform } {
 
 pub fn set(key: str, value: str) -> bool needs { happy.Platform } { happy.Platform.store(0, key, value) != 0 }
 pub fn remove(key: str) -> bool needs { happy.Platform } { happy.Platform.remove(0, key) != 0 }
+
+// A tab can mark an explicit redirect across navigation. These short-lived
+// browser markers never contain grants, browser cookies or account profiles.
+pub fn tab_get(key: str) -> str needs { happy.Platform } {
+    let buf: [u8; 1024] = [0u8; 1024]
+    let length = happy.Platform.load(2, key, mut buf).to_u64()
+    if length > 1024 { return "" }
+    std.text.from_utf8_slice(buf[0..length]) ?? ""
+}
+
+pub fn tab_set(key: str, value: str) -> bool needs { happy.Platform } {
+    value.len() <= 1024 && happy.Platform.store(2, key, value) != 0
+}
+
+pub fn tab_remove(key: str) -> bool needs { happy.Platform } { happy.Platform.remove(2, key) != 0 }
+
 pub fn secret(op: u32, key: str, value: str) -> u32 needs { happy.Platform } { happy.Platform.secret(op, key, value) }
 pub fn wall_ms() -> u64 needs { happy.Platform } { happy.Platform.wall_ms().to_u64() }
 pub fn open_url(url: str) -> bool needs { happy.Platform } { happy.Platform.open(url) != 0 }
