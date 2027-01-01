@@ -1,0 +1,30 @@
+namespace happy.probe
+
+// Only linked into the QA entry. Take the ordered projection after the timed
+// portion of a run, without enumerating any authentication or transport data.
+@derive(std.Json)
+priv struct Task {
+    priv id: str,
+    priv title: str,
+    priv running: bool,
+    priv unread: u64,
+}
+
+pub fn encode(s: happy.workspace.Store) -> str {
+    let rows: Vec<Task> = []
+    for row in s.rows {
+        if row.kind == .Task && row.space_id == s.space_id && !row.archived {
+            rows.push(Task {
+                id: row.id.clone(), title: row.title.clone(),
+                running: row.running, unread: row.unread,
+            })
+        }
+    }
+    let cursor = std.json.encode(happy.workspace.cursor(s))
+    let data = std.json.encode(rows)
+    let result = r#"{"cursor":"#
+    result.push(cursor)
+    result.push(",\"feedUnread\":${s.feed_unread},\"revision\":${s.revision}")
+    result.push(",\"rowsRevision\":${s.rows_revision},\"rows\":$data}")
+    result
+}
