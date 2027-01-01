@@ -84,6 +84,11 @@ priv fn select_page(mut tabs: SideTabs, pick: PanelPart) -> PanelPart {
 
 priv fn choose_panel(mut s: SplitState, right: bool, pick: PanelPart) {
     let focus = if right { select_page(mut s.trailing, pick) } else { select_page(mut s.leading, pick) }
+    // A structural change can move the same button under another label, or
+    // reuse a tab index for a different page. Wait for a real pointer move.
+    if s.hover is .Panel(side, _) && side == right && pick is .Add | .Close(_) | .OpenFiles | .CloseFiles | .PickFiles | .Document | .Web {
+        s.hover = .None
+    }
     s.focus = .Panel(right, focus)
 }
 
