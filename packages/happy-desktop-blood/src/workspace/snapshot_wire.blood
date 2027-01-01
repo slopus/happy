@@ -240,4 +240,11 @@ priv struct SidebarFolder {
 priv struct SidebarSplit { priv id: str, priv space_id: str, priv items: Vec<str> }
 
 @derive(std.Json)
-priv struct SidebarLink { priv id: str, priv title: str }
+priv struct SidebarLink {
+    priv id: str,
+    priv title: str,
+    priv link: Option<SidebarLinkTarget> = .None,
+}
+
+@derive(std.Json)
+priv struct SidebarLinkTarget { priv type: str = "" }
