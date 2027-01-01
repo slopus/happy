@@ -32,7 +32,8 @@ test "revisiting an entity focuses one tab and closing preserves its neighbor" {
     open_tab(mut tabs, Tab { id: "a", title: "First", kind: .Task }, 30)
     assert tabs.items.len() == 2 && tabs.active == 0
     let visits = search_visits(tabs, Sidebar {}, happy.workspace.new())
-    assert visits.len() == 1 && visits[0].id == "b" && visits[0].visited_at == 20
+    assert visits.len() == 2 && visits[0].active && visits[0].visited_at == 30
+    assert !visits[1].active && visits[1].id == "b" && visits[1].visited_at == 20
     close_tab(mut tabs, 0, 40)
     assert tabs.items.len() == 1 && tabs.items[0].id == "b" && tabs.active == 0
     close_tab(mut tabs, 0, 50)
@@ -49,7 +50,7 @@ test "new tabs remain distinct and old visits are bounded" {
     }
     assert tabs.visits.len() == 51
     let recent = search_visits(tabs, Sidebar {}, happy.workspace.new())
-    assert recent.len() == 50 && recent[0].id == "task-68" && recent[49].id == "task-19"
+    assert recent.len() == 51 && recent[0].active && recent[1].id == "task-68" && recent[50].id == "task-19"
 }
 
 test "search visits retain live subtargets without saving titles, owners or snippets" {
@@ -64,9 +65,9 @@ test "search visits retain live subtargets without saving titles, owners or snip
     open_tab(mut s.tabs, row_tab(store.rows[0]), 3)
     open_tab(mut s.tabs, row_tab(store.rows[1]), 4)
     let recent = search_visits(s.tabs, s.side, store)
-    assert recent.len() == 2
-    let owner = recent[0].hit.clone() ?? happy.workspace.Hit {}
-    let message = recent[1].hit.clone() ?? happy.workspace.Hit {}
+    assert recent.len() == 3 && recent[0].active
+    let owner = recent[1].hit.clone() ?? happy.workspace.Hit {}
+    let message = recent[2].hit.clone() ?? happy.workspace.Hit {}
     assert owner.owner_name == "Name in memory"
     assert message.message_id == "line-18" && message.channel_id == "channel-one" && message.snippet.is_empty()
     let saved = std.json.encode(save_view(s))

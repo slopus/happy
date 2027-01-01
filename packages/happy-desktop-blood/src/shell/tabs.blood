@@ -52,6 +52,7 @@ priv fn recent_destination(visit: Tab, side: Sidebar, store: happy.workspace.Sto
             let row = store.rows[index]
             let hit = visit.destination.clone() ?? happy.workspace.Hit { id: row.id.clone(), kind: row.kind }
             hit.owner_name = row.owner_name.clone()
+            hit.owner_id = row.owner_id.clone()
             hit.avatar = row.avatar.clone()
             hit.agent_id = row.agent_id.clone()
             if row.kind == .Channel { hit.channel_id = row.id.clone() }
@@ -64,12 +65,14 @@ priv fn recent_destination(visit: Tab, side: Sidebar, store: happy.workspace.Sto
 priv fn search_visits(tabs: Tabs, side: Sidebar, store: happy.workspace.Store) -> Vec<happy.search.Recent> {
     let result: Vec<happy.search.Recent> = []
     let n = tabs.visits.len()
-    while n > 0 && result.len() < 50 {
+    let others: u64 = 0
+    while n > 0 && others < 50 {
         n -= 1
         let visit = tabs.visits[n]
-        if selected(tabs, visit.id, visit.kind) { continue }
+        let active = selected(tabs, visit.id, visit.kind)
+        if !active { others += 1 }
         result.push(happy.search.Recent {
-            id: visit.id.clone(), kind: visit.kind, title: current_title(visit, side, store),
+            active: active, id: visit.id.clone(), kind: visit.kind, title: current_title(visit, side, store),
             agent_id: visit.agent_id.clone(), visited_at: visit.visited_at, hit: recent_destination(visit, side, store),
         })
     }
