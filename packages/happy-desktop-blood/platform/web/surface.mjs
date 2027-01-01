@@ -236,6 +236,7 @@ function drawing(ctx, read, invalidate) {
   }
 
   const imports = {
+    hb_grain() { return 0 }, // Use the bundled sky and animated strips on the web.
     hb_shadow: shadow,
     hb_gradient: gradientRect,
     hb_sweep(x, y, w, h, x1, y1, x2, y2, base, peak) {
