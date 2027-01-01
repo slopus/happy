@@ -50,7 +50,10 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, from: u64, 
         let children = tile == .None && row.kind != .Split && i + 1 < limit && store.rows[i + 1].depth > row.depth && !(side.hide_subtasks && (row.kind == .Task || row.kind == .Agent))
         if children && side.folded.contains(key) { hidden = row.depth }
         let pos = side.slots.len()
-        if pos == first && pos > 1 && side.slots[pos - 1].kind == .Row { y += 12.0 }
+        if pos == first && pos > 1 && side.slots[pos - 1].kind == .Row {
+            let previous = side.bands[side.bands.len() - 1]
+            y += if previous.first == previous.end { 12.0 } else { 6.0 }
+        }
         if column == across {
             column = 0
             y += height + (if tile == .None { 2.0 } else { 6.0 })
@@ -75,6 +78,7 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, from: u64, 
 
 priv fn build_layout(mut side: Sidebar, store: happy.workspace.Store) {
     side.bands.clear()
+    side.captions = Map.new()
     side.slots.push(Slot { kind: .Search, top: 6.0 })
     let y = 52.0
     let recent: u64 = 0

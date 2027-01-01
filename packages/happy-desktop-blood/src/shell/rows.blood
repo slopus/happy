@@ -91,7 +91,7 @@ priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y:
     let slot = s.side.slots[index]
     let hot = (s.hover.control == .Row || s.hover.control == .Fold) && s.hover.index == index
     if slot.tile != .None {
-        tile_draw(s, store, slot, x + tile_start(slot, w), y, tile_width(w, slot.columns), hot, p)
+        tile_draw(s, store, index, slot, x + tile_start(slot, w), y, tile_width(w, slot.columns), hot, p)
         return
     }
     let cy = y + slot.height / 2.0
