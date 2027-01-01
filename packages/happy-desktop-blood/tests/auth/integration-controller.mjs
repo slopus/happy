@@ -7,6 +7,7 @@ import test, { before, after } from 'node:test';
 import { createSessions } from './fixtures/sessions.mjs';
 import { checkRoster } from './integration-roster.mjs';
 import { checkProfiles } from './integration-profiles.mjs';
+import { checkNotice } from './integration-notice.mjs';
 import { checkPicker } from './integration-picker.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(process.argv[2]));
@@ -345,6 +346,12 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
     event();
     return {
         queue, calls, history, saved, tab, action, deliver, event, settle, advance, observe, ready, snapshot,
+        // Match the app's post-update notification. Do not inject the ordinary
+        // pre-action pointer event between a denial and its old epoch.
+        noteDiscarded(epoch, pending) {
+            withText(pending ? 'pending' : '', (p, n) => exports.hb_auth_action(12, epoch, p, n));
+            return snapshot();
+        },
         reorder(id, after) {
             withText(id, (p, n) => withText(after, (q, k) => exports.hb_auth_reorder(p, n, q, k)));
             return snapshot();
@@ -1050,3 +1057,4 @@ checkPicker({ controller, profile, avery, mina, pickerOrigin, studioOrigin });
 checkProfiles({ controller, profile, avery, mina, studio, orbit, signedIn, select });
 
 checkRoster({ controller, profile, avery, awaitingDirectory, chooseFirst, select });
+checkNotice({ controller, profile, signedIn, mina, orbit });
