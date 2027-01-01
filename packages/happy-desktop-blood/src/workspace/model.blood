@@ -1,0 +1,142 @@
+namespace happy.workspace
+
+@derive(Copy, Eq)
+pub enum Phase { Idle, Loading, Ready, Reconnecting, Failed }
+
+@derive(Copy, Eq)
+pub enum Kind {
+    Task, Agent, Bot, Automaton, Channel, Folder, Document, Quest, Link,
+    Split, Space, User, Message, Artifact, Vault, Tool, Other,
+}
+
+@derive(Copy, Eq)
+pub enum Theme { System, Light, Dark, Midnight }
+
+@derive(Copy, Eq)
+pub enum SearchScope { Everything, Channels, People, Agents, Artifacts }
+
+@derive(Copy, Eq)
+pub enum SearchPhase { Idle, Loading, Ready, Failed }
+
+@derive(Eq)
+pub struct Space {
+    pub id: str = "",
+    pub name: str = "",
+    /// Half-open range in Store.rows, in server layout order.
+    pub row_start: u64 = 0,
+    pub row_end: u64 = 0,
+}
+
+@derive(Eq)
+pub struct Row {
+    pub id: str = "",
+    pub kind: Kind = .Other,
+    pub title: str = "",
+    pub subtitle: str = "",
+    pub icon: str = "",
+    pub avatar: str = "",
+    pub space_id: str = "",
+    pub section: str = "",
+    pub widget_kind: str = "",
+    pub parent_id: str = "",
+    pub parent_kind: Kind = .Other,
+    pub depth: u64 = 0,
+    pub agent_id: str = "",
+    pub pinned: bool = false,
+    pub unread: u64 = 0,
+    pub running: bool = false,
+    pub archived: bool = false,
+    pub updated_at: u64 = 0,
+}
+
+@derive(Eq)
+pub struct Hit {
+    pub key: str = "",
+    pub id: str = "",
+    pub kind: Kind = .Other,
+    pub title: str = "",
+    pub snippet: str = "",
+    pub agent_id: str = "",
+    pub channel_id: str = "",
+    pub message_id: str = "",
+    pub avatar: str = "",
+    pub archived: bool = false,
+}
+
+@derive(Eq)
+pub struct Search {
+    pub phase: SearchPhase = .Idle,
+    pub scope: SearchScope = .Everything,
+    pub query: str = "",
+    pub results: Vec<Hit> = [],
+    pub partial: bool = false,
+    pub truncated: bool = false,
+    pub error: str = "",
+}
+
+@derive(Eq)
+pub struct Settings {
+    pub theme: Theme = .System,
+    pub hide_subtasks: bool = false,
+    pub auto_join_tasks: bool = true,
+    pub auto_join_surfaces: bool = true,
+    pub send_receipts: bool = true,
+    pub saving: bool = false,
+    pub error: str = "",
+}
+
+/// Account and server scoped view data. Requests use the active Connection directly.
+pub struct Store {
+    pub phase: Phase = .Idle,
+    pub error: str = "",
+    pub revision: u64 = 0,
+    /// Invalidates row indexes only when the layout or row identity changes.
+    pub rows_revision: u64 = 0,
+    pub epoch: u64 = 0,
+    pub account_id: str = "",
+    pub user_id: str = "",
+    pub server_id: str = "",
+    pub account_name: str = "",
+    pub server_name: str = "",
+    pub email: str = "",
+    pub avatar: str = "",
+    pub servers: Vec<happy.session.Server> = [],
+    pub rows: Vec<Row> = [],
+    pub spaces: Vec<Space> = [],
+    pub space_id: str = "",
+    pub inbox_unread: u64 = 0,
+    pub feed_unread: u64 = 0,
+    pub search: Search = Search {},
+    pub settings: Settings = Settings {},
+    priv event_cursor: str = "",
+    priv auth_expired: bool = false,
+    priv auth_pending: bool = false,
+}
+
+pub fn new() -> Store { Store {} }
+
+/// Last accepted server cursor, including events outside the visible projection.
+pub fn cursor(s: Store) -> str { s.event_cursor.clone() }
+
+pub fn space_select(mut s: Store, id: str) {
+    if s.space_id == id { return }
+    for space in s.spaces {
+        if space.id == id {
+            s.space_id = id.clone()
+            s.revision += 1
+            return
+        }
+    }
+}
+
+priv fn unauthorized(mut s: Store) {
+    if s.auth_expired { return }
+    s.auth_expired = true
+    s.auth_pending = true
+}
+
+pub fn take_unauthorized(mut s: Store) -> bool {
+    let pending = s.auth_pending
+    s.auth_pending = false
+    pending
+}
