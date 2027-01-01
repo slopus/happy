@@ -12,7 +12,7 @@ static double clockMS(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1
 static double launched, started;
 static NSDictionary<NSString *, NSString *> *options;
 static NSMutableArray *draws, *inputs;
-static NSUInteger drawCount, eventCount;
+static NSUInteger drawCount, eventCount, inputCount, linkFrames, timerFrames;
 static BOOL insideBlood, requested, dragRequested, capturing;
 static uint32_t cursor;
 static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
@@ -69,6 +69,7 @@ void hb_receive(uint32_t kind, uint32_t identifier, uint32_t status, const uint8
 }
 
 static void input(uint32_t kind, double dx, double dy, uint32_t mods, NSString *value, double scheduled) {
+    inputCount++;
     if (inputs && inputs.count < 32768) [inputs addObject:@[@(kind), @(scheduled), @(clockMS() - started)]];
     deliver(kind, dx, dy, mods, 0, 0, (const uint8_t *)value.UTF8String, [value lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);
 }
@@ -102,6 +103,7 @@ void hb_invalidate(void) {
         NSInteger hz = surface.window.screen.maximumFramesPerSecond;
         frameTimer = [NSTimer timerWithTimeInterval:1.0 / (hz ?: 60) repeats:NO block:^(__unused NSTimer *timer) {
             frameTimer = nil;
+            timerFrames++;
             [surface frameTick];
         }];
         [NSRunLoop.mainRunLoop addTimer:frameTimer forMode:NSRunLoopCommonModes];
@@ -123,7 +125,7 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (void)displayLinkFired:(id)sender { [self frameTick]; }
+- (void)displayLinkFired:(id)sender { linkFrames++; [self frameTick]; }
 - (void)frameTick {
     if (@available(macOS 14.0, *)) displayLink.paused = YES;
     [frameTimer invalidate];
