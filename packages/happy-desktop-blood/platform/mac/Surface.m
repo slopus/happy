@@ -299,6 +299,7 @@ static void installMenus(void) {
 @end
 
 @implementation HBApplication
+- (void)applicationWillFinishLaunching:(NSNotification *)note { markLaunch(@"willFinish"); }
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     markLaunch(@"delegate");
     installMenus();
@@ -360,6 +361,9 @@ static void installMenus(void) {
 - (void)windowDidResignKey:(NSNotification *)note { hb_receive(Blur, 0, 0, NULL, 0); }
 - (void)windowDidChangeOcclusionState:(NSNotification *)note {
     if (requested) hb_invalidate();
+}
+- (void)applicationWillTerminate:(NSNotification *)note {
+    if (_window) hb_receive(Blur, 0, 0, NULL, 0);
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return YES; }
 @end
