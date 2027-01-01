@@ -129,6 +129,28 @@ static NSCache *images;
 static NSMutableSet<NSString *> *pending, *visibleImages, *previousImages;
 static dispatch_queue_t decoder;
 
+// ImageIO may defer conversion until the first composite. Materialize the
+// native pixel format here on the decoder queue, once per visible asset.
+static CGImageRef decodePNG(NSURL *url) CF_RETURNS_RETAINED {
+    CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+    if (!src) return NULL;
+    CGImageRef image = CGImageSourceCreateImageAtIndex(src, 0, NULL);
+    CFRelease(src);
+    if (!image) return NULL;
+    size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef bitmap = CGBitmapContextCreate(NULL, w, h, 8, 0, space,
+        kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
+    CGColorSpaceRelease(space);
+    if (!bitmap) return image;
+    CGContextSetBlendMode(bitmap, kCGBlendModeCopy);
+    CGContextDrawImage(bitmap, CGRectMake(0, 0, w, h), image);
+    CGImageRef result = CGBitmapContextCreateImage(bitmap);
+    CGContextRelease(bitmap);
+    CGImageRelease(image);
+    return result;
+}
+
 static void finishImages(void) {
     [previousImages minusSet:visibleImages];
     for (NSString *path in previousImages) [images removeObjectForKey:path];
@@ -155,10 +177,7 @@ void hb_image(const uint8_t *p, size_t n, double x, double y, double w, double h
         [pending addObject:path];
         NSURL *url = asset(path);
         dispatch_async(decoder, ^{ @autoreleasepool {
-            CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
-            NSDictionary *options = @{(__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES};
-            CGImageRef image = src ? CGImageSourceCreateImageAtIndex(src, 0, (__bridge CFDictionaryRef)options) : NULL;
-            if (src) CFRelease(src);
+            CGImageRef image = decodePNG(url);
             dispatch_async(dispatch_get_main_queue(), ^{
                 [pending removeObject:path];
                 if ([previousImages containsObject:path]) {
