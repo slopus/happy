@@ -6,11 +6,21 @@
   <meta name="color-scheme" content="light dark">
   <title>Happy</title>
   <style>
+    html { background: #f4f2ff; }
+    @media (prefers-color-scheme: dark) { html { background: #06050f; } }
+    html.dark, html.midnight { background: #06050f; color-scheme: dark; }
+    html.light { background: #f4f2ff; color-scheme: light; }
     body { margin: 0; overflow: hidden; font: 1rem system-ui; }
     canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
     textarea { position: fixed; inset: 0 auto auto 0; width: 1px; height: 1px; padding: 0;
       border: 0; opacity: 0; pointer-events: none; }
   </style>
+  <script>
+    try {
+      const hint = localStorage.getItem('engineering.happy.desktop.blood.launch.appearance')
+      if (hint === 'light' || hint === 'dark' || hint === 'midnight') document.documentElement.className = hint
+    } catch {}
+  </script>
 </head>
 <body>
   <canvas id="surface" aria-label="Happy"></canvas>
