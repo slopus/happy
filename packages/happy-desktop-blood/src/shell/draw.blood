@@ -65,10 +65,13 @@ priv fn draw_tabs(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs 
     let panel = if s.hidden { 8.0 } else { left }
     let height = std.num.max(1.0, e.height - 16.0)
     let w = std.num.max(1.0, e.width - 8.0 - panel)
-    let shade: u32 = if p.dark { 0x0000004d } else { 0x00000012 }
-    happy.ui.shadow(panel, 8.0, w, height, 10.0, 0.0, 8.0, 24.0, shade)
-    happy.ui.shadow(panel, 8.0, w, height, 10.0, 0.0, 1.0, 2.0, shade)
-    happy.ui.rect(panel, 8.0, w, height, 10.0, p.surface)
+    happy.controls.pane_surface(panel, w, height, p)
+    happy.controls.pane_clip(panel, w, height)
+    pane_contents(s, e, p, panel, w, left, width)
+    happy.ui.restore()
+}
+
+priv fn pane_contents(s: State, e: happy.ui.Event, p: happy.controls.Palette, panel: f64, w: f64, left: f64, width: f64) needs { happy.Platform } {
     if s.tabs.items.is_empty() { draw_empty(s, panel, w, e.height, p); return }
     let title = if draft_selected(s.tabs) { "Create a new thread" } else { selected_title(s) }
     let room = std.num.max(1.0, w - 48.0)
