@@ -27,6 +27,33 @@ test "Only an issued target joins the rail, without hiding other memberships fro
     assert s.active.roster_revision == 1
 }
 
+test "The seven Desktop additions keep Beacon active and the picker starts with Studio" {
+    let s = link_state()
+    s.roster = [
+        Membership { id: "one", name: "studio" }, Membership { id: "two", name: "orbit" },
+        Membership { id: "three", name: "scale03", displayName: .Some("Atlas") },
+        Membership { id: "four", name: "scale04", displayName: .Some("Wildflower") },
+        Membership { id: "five", name: "scale05", displayName: .Some("Cloud Nine") },
+        Membership { id: "six", name: "scale06", displayName: .Some("Stone") },
+        Membership { id: "seven", name: "scale07", displayName: .Some("Beacon") }
+    ]
+    for i in 0..s.roster.len() {
+        s.target = s.roster[i].id.clone()
+        s.saved.server_id = s.target.clone()
+        s.saved.server_name = s.roster[i].name.clone()
+        link_target(mut s)
+    }
+    let restored = State { native: true, saved: s.saved.clone() }
+    assert install_profile(mut restored, snapshot_profile(s))
+    retain_links(mut restored, s.roster)
+    publish_servers(mut restored)
+    assert restored.target == "seven"
+    assert restored.active.server_directory.len() == 7 && restored.active.server_directory[0].id == "one"
+    let expected: Vec<str> = ["two", "three", "four", "five", "six", "seven", "one"]
+    assert restored.active.servers.len() == expected.len()
+    for i in 0..expected.len() { assert restored.active.servers[i].id == expected[i] }
+}
+
 test "Saved link order follows IDs when two server names are equal" {
     let s = link_state()
     s.opened = ["three", "two"]
