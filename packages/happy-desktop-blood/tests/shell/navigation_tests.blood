@@ -156,3 +156,11 @@ test "the empty workspace and Projects plus open the same scoped dialog" {
     visit(mut s.tabs, row_tab(store.rows[1]), 300)
     assert target_at(s, store, pointer(808.0, 464.0)).control == .None
 }
+
+test "hosted account picker is consumed once and never carries a server ID" {
+    let s = new()
+    assert !take_picker(mut s)
+    s.picker_requested = true
+    assert take_picker(mut s) && !take_picker(mut s)
+    assert take_switch_server(mut s).is_empty()
+}

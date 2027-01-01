@@ -52,6 +52,7 @@ pub struct State {
     priv revision: u64 = 0
     priv sign_out: bool = false
     priv switch_id: str = ""
+    priv picker_requested: bool = false
 }
 
 pub fn new() -> State { State { search: happy.search.new(), settings: happy.settings.new() } }
@@ -60,6 +61,12 @@ pub fn take_sign_out(mut s: State) -> bool {
     let requested = s.sign_out
     s.sign_out = false
     requested
+}
+
+pub fn take_picker(mut s: State) -> bool {
+    let picked = s.picker_requested
+    s.picker_requested = false
+    picked
 }
 
 pub fn take_switch_server(mut s: State) -> str {
@@ -216,6 +223,6 @@ priv fn settings_event(mut s: State, mut store: happy.workspace.Store, e: happy.
         .None => {},
         .Close => { s.surface = .Workspace },
         .SignOut => { s.sign_out = true },
-        .SwitchServer(id) => { s.switch_id = id.clone() },
+        .ServerPicker => { s.picker_requested = true },
     }
 }
