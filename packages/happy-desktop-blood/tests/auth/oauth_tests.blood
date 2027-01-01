@@ -1,0 +1,26 @@
+namespace happy.auth
+
+test "A new session exposes no connection" {
+    let s = new()
+    assert s.phase == .Boot
+    assert connection(s).is_none()
+}
+
+test "The scoped callback needs exactly one matching state and one code" {
+    let state = "123abc"
+    let valid = "happy://oauth/callback?code=one-1_a&state=123abc"
+    assert callback_code(valid, state) == .Some("one-1_a")
+    assert callback_code("happy://oauth/callback?state=123abc&code=two", state) == .Some("two")
+    assert callback_code(valid, "another").is_none()
+    assert callback_code(valid, "").is_none()
+    for url in ["happy-auth://callback?code=a&state=123abc", "happy://oauth/callback/?code=a&state=123abc", "happy://oauth/callback?state=123abc&code=", "$valid&code=b", "$valid&state=123abc", "$valid#fragment", "$valid&error=denied", "happy://oauth/callback?state=123abc&code=%26state"] {
+        assert callback_code(url, state).is_none()
+    }
+}
+
+test "Cloud authorization requests the registered redirect and PKCE" {
+    let url = authorize_url(.GitHub, "state1", "challenge1")
+    assert url.starts_with("https://auth.happy.engineering/authorize?")
+    assert url.contains("&redirect_uri=happy%3A%2F%2Foauth%2Fcallback&")
+    assert url.ends_with("&state=state1&code_challenge_method=S256&code_challenge=challenge1&provider=github")
+}

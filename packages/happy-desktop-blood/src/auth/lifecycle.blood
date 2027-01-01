@@ -1,0 +1,223 @@
+namespace happy.auth
+
+priv const STORAGE_KEY: str = "cloud.session.v1"
+priv const PICKER: str = "https://happybases.com"
+priv const RETRY_MESSAGE: str = "Happy Cloud couldn’t be reached. Try again."
+priv const BAD_RESPONSE: str = "Happy Cloud couldn’t verify this sign-in."
+priv const STORAGE_FAILURE: str = "Your saved sign-in couldn’t be updated. Please try again."
+
+priv fn show_error(mut s: State, message: str) needs { happy.Platform } {
+    advance(mut s)
+    s.phase = .Failed
+    s.error = message.clone()
+    happy.ui.invalidate()
+}
+
+priv fn wait_for(mut s: State, op: Operation, id: u32) needs { happy.Platform } {
+    if id == 0 {
+        s.previous = op
+        show_error(mut s, if op == .Authorize { "The sign-in window couldn’t open." } else if op == .Load || op == .Save || op == .Erase { STORAGE_FAILURE } else { RETRY_MESSAGE })
+        return
+    }
+    s.operation = op
+    s.request = id
+    s.request_epoch = s.epoch
+    let timeout: u32 = if op == .Authorize { 600000 } else { 20000 }
+    s.deadline = s.now_ms + timeout.to_u64()
+    happy.ui.wake(timeout)
+}
+
+priv fn signed_out(mut s: State) needs { happy.Platform } {
+    forget(mut s)
+    if s.now_ms < s.splash_until {
+        s.phase = .Boot
+        s.operation = .Splash
+        s.deadline = s.splash_until
+        happy.ui.wake((s.deadline - s.now_ms).to_u32())
+    } else {
+        s.phase = .SignedOut
+    }
+    happy.ui.invalidate()
+}
+
+priv fn restore(mut s: State) needs { happy.Platform } {
+    if s.native {
+        wait_for(mut s, .Load, happy.io.secret(0, STORAGE_KEY, ""))
+    } else {
+        s.origin = happy.io.origin()
+        if s.origin != PICKER && workspace_host(s.origin).is_none() { signed_out(mut s); return }
+        wait_for(mut s, .WebSession, happy.io.http("GET", "${s.origin}/auth/session", "", ""))
+    }
+}
+
+priv fn navigate(mut s: State, url: str) needs { happy.Platform } {
+    if !happy.io.navigate(url) { show_error(mut s, "The sign-in page couldn’t open."); return }
+    s.operation = .Navigation
+    s.deadline = s.now_ms + 30000
+    happy.ui.wake(30000)
+}
+
+pub fn begin(mut s: State, provider: Provider) needs { happy.Platform } {
+    if s.phase != .SignedOut || s.operation != .Idle { return }
+    forget(mut s)
+    s.provider = provider
+    s.phase = .Authorizing
+    happy.ui.invalidate()
+    if !s.native {
+        if s.origin != PICKER && workspace_host(s.origin).is_none() {
+            show_error(mut s, "Open Happy Cloud on your server’s web address to sign in.")
+            return
+        }
+        let hint = match provider {
+            .Apple => "apple"
+            .Google => "google"
+            .GitHub => "github"
+            .Email => "email"
+            .Cloud => ""
+        }
+        navigate(mut s, "${s.origin}/auth/login?provider=$hint&prompt=login&return=%2F")
+        return
+    }
+    s.state = happy.io.random_hex(32)
+    s.verifier = happy.io.random_hex(32)
+    if s.state.len() != 64 || s.verifier.len() != 64 || s.state == s.verifier {
+        show_error(mut s, "Couldn’t start a secure sign-in.")
+        return
+    }
+    let digest = happy.io.digest(s.verifier)
+    wait_for(mut s, .Digest, digest)
+}
+
+priv fn revoke(refresh: str) needs { happy.Platform } {
+    if !refresh.is_empty() {
+        let _ = happy.io.http_form("POST", "$ACCOUNTS/revoke", "", "client_id=happy&token=${form(refresh)}")
+    }
+}
+
+pub fn sign_out(mut s: State) needs { happy.Platform } {
+    if s.operation == .Erase || s.operation == .WebLogout { return }
+    happy.io.cancel(s.request)
+    if s.native {
+        revoke(s.saved.server.refresh_token)
+        revoke(s.saved.account.refresh_token)
+    }
+    forget(mut s)
+    s.phase = .Connecting
+    happy.ui.invalidate()
+    if s.native {
+        wait_for(mut s, .Erase, happy.io.secret(2, STORAGE_KEY, ""))
+    } else {
+        wait_for(mut s, .WebLogout, happy.io.http("POST", "${s.origin}/auth/logout", "", ""))
+    }
+}
+
+pub fn cancel(mut s: State) needs { happy.Platform } {
+    if s.phase != .Authorizing && s.phase != .Connecting { return }
+    if s.phase == .Connecting && (!s.native || !s.saved.account_id.is_empty() || s.operation == .Erase) {
+        sign_out(mut s)
+    } else {
+        happy.io.cancel(s.request)
+        signed_out(mut s)
+    }
+}
+
+priv fn refresh(mut s: State, account: bool) needs { happy.Platform } {
+    if !s.native {
+        wait_for(mut s, .WebRefresh, happy.io.http("POST", "${s.origin}/auth/refresh", "", ""))
+        return
+    }
+    let resource = if account { "$ACCOUNTS/" } else { "${server_origin(s.saved.server_name)}/" }
+    let token = if account { form(s.saved.account.refresh_token) } else { form(s.saved.server.refresh_token) }
+    let body = "grant_type=refresh_token&client_id=happy&refresh_token=$token&resource=${form(resource)}"
+    wait_for(mut s, if account { .RefreshAccount } else { .RefreshServer }, happy.io.http_form("POST", "$ACCOUNTS/token", "", body))
+}
+
+priv fn read_directory(mut s: State) needs { happy.Platform } {
+    if s.native && s.saved.account_expires <= happy.io.wall_ms() + 15000 {
+        refresh(mut s, true)
+        return
+    }
+    let base = if s.native { ACCOUNTS } else { PICKER }
+    let id = happy.io.http("GET", "$base/v1/servers", s.saved.account.access_token, "")
+    wait_for(mut s, .Directory, id)
+}
+
+priv fn no_server(mut s: State) needs { happy.Platform } {
+    advance(mut s)
+    s.phase = .NoServer
+    s.error = "No server is ready for this account."
+    happy.ui.invalidate()
+}
+
+priv fn choose(mut s: State) needs { happy.Platform } {
+    let .Some(server) = selected(s.roster, s.target) else { no_server(mut s); return }
+    s.target = server.id.clone()
+    if !s.native {
+        navigate(mut s, "${web_origin(server.name)}/")
+        return
+    }
+    if s.saved.account_expires <= happy.io.wall_ms() + 15000 {
+        refresh(mut s, true)
+        return
+    }
+    let id = happy.io.http("POST", "$ACCOUNTS/v1/servers/${server.id}/token", s.saved.account.access_token, "")
+    wait_for(mut s, .Issue, id)
+}
+
+priv fn remove_target(mut s: State) needs { happy.Platform } {
+    if !s.native { no_server(mut s); return }
+    s.roster = s.roster.filter { server => server.id != s.target }
+    s.target = ""
+    choose(mut s)
+}
+
+pub fn unavailable(mut s: State, epoch: u64) needs { happy.Platform } {
+    if s.phase != .Ready || s.epoch != epoch { return }
+    advance(mut s)
+    s.phase = .Connecting
+    remove_target(mut s)
+}
+
+pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
+    if s.phase != .Ready || s.active.server_id == id { return }
+    let .Some(server) = selected(s.roster, id) else { return }
+    if server.id != id { return }
+    advance(mut s)
+    s.phase = .Connecting
+    s.target = server.id.clone()
+    s.recovery = false
+    s.last_refresh = 0
+    happy.ui.invalidate()
+    choose(mut s)
+}
+
+pub fn unauthorized(mut s: State, epoch: u64) needs { happy.Platform } {
+    if s.phase != .Ready || s.epoch != epoch { return }
+    if s.last_refresh != 0 && s.now_ms < s.last_refresh + 30000 {
+        sign_out(mut s)
+        return
+    }
+    advance(mut s)
+    s.phase = .Connecting
+    s.last_refresh = s.now_ms
+    happy.ui.invalidate()
+    refresh(mut s, false)
+}
+
+pub fn retry(mut s: State) needs { happy.Platform } {
+    if s.phase != .Failed && s.phase != .NoServer { return }
+    s.error = ""
+    s.attempts = 0
+    s.recovery = false
+    s.phase = .Connecting
+    happy.ui.invalidate()
+    if s.previous == .Erase || s.previous == .WebLogout { sign_out(mut s); return }
+    if !s.native || s.previous == .Load { restore(mut s); return }
+    if s.saved.account_id.is_empty() {
+        s.phase = .SignedOut
+        let provider = s.provider
+        begin(mut s, provider)
+        return
+    }
+    read_directory(mut s)
+}
