@@ -115,6 +115,8 @@ pub fn sign_out(mut s: State) needs { happy.Platform } {
     happy.io.cancel(s.request)
     if !can_sign_out(s) { signed_out(mut s); return }
     if s.native {
+        happy.io.cancel(s.choice_write)
+        for entry in s.recent { revoke(entry.grant.refresh_token) }
         revoke(s.saved.server.refresh_token)
         revoke(s.saved.account.refresh_token)
     }
@@ -174,6 +176,11 @@ priv fn choose(mut s: State) needs { happy.Platform } {
         navigate(mut s, "${web_origin(server.name)}/")
         return
     }
+    if s.switching && pop_recent(mut s, server.id, happy.io.wall_ms()) {
+        s.reuse = true
+        finish_switch(mut s)
+        return
+    }
     if s.saved.account_expires <= happy.io.wall_ms() + 15000 {
         refresh(mut s, true)
         return
@@ -193,10 +200,12 @@ priv fn remove_target(mut s: State) needs { happy.Platform } {
     if !s.native { no_server(mut s); return }
     let revoked = s.target == s.saved.server_id && !s.saved.server_id.is_empty()
     s.roster = s.roster.filter { server => server.id != s.target }
+    prune_recent(mut s, happy.io.wall_ms())
     s.last_refresh = 0
     s.attempts = 0
     s.recovery = false
-    s.target = ""
+    s.target = s.queued_server.clone()
+    s.queued_server = ""
     if revoked {
         // Erase the revoked grant even if no eligible replacement exists or
         // acquiring the next one fails before we could persist it.
@@ -222,11 +231,18 @@ pub fn unavailable(mut s: State, epoch: u64) needs { happy.Platform } {
 }
 
 pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
-    if s.phase != .Ready || s.active.server_id == id { return }
+    if !s.native || (!s.switching && s.phase != .Ready) || id.is_empty() || s.active.server_id == id { return }
     let .Some(server) = selected(s.roster, id) else { return }
     if server.id != id { return }
+    if s.switching {
+        queue_selection(mut s, id)
+        happy.ui.invalidate()
+        return
+    }
+    park_server(mut s, happy.io.wall_ms())
     happy.io.cancel(s.request)
     begin_switch(mut s)
+    s.switching = true
     s.target = server.id.clone()
     s.attempts = 0
     s.recovery = false
