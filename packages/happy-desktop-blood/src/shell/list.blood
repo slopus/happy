@@ -1,0 +1,156 @@
+namespace happy.shell
+
+@derive(Copy, Eq)
+priv enum SlotKind { Search, Section, Create, Row, Space }
+
+@derive(Copy)
+priv struct Slot {
+    priv kind: SlotKind
+    priv top: f64
+    priv height: f64 = 40.0
+    priv row: u64 = 0
+    priv children: bool = false
+}
+
+/// Only the active space needs geometry. Positions contain row indices, never copies
+/// of product state. A status or title change leaves this index entirely intact.
+priv struct Sidebar {
+    priv ready: bool = false
+    priv revision: u64 = 0
+    priv space: str = ""
+    priv hide_subtasks: bool = false
+    priv folded: Set<str> = Set.new()
+    priv pinned_closed: bool = false
+    priv slots: Vec<Slot> = []
+    priv positions: Map<u64, u64> = Map.new()
+    priv identities: Map<str, u64> = Map.new()
+    priv offset: f64 = 0.0
+    priv extent: f64 = 0.0
+    priv focus: u64 = 0
+    priv focus_id: str = ""
+    priv visited: u64 = 0
+}
+
+priv fn viewport(e: happy.ui.Event) -> f64 { std.num.max(0.0, e.height - 80.0) }
+
+priv fn sidebar_width(preferred: f64, e: happy.ui.Event) -> f64 {
+    std.num.clamp(preferred, 220.0, std.num.max(220.0, std.num.min(480.0, e.width - 196.0)))
+}
+
+priv fn first_visible(side: Sidebar) -> u64 {
+    let lo: u64 = 0
+    let hi = side.slots.len()
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if side.slots[mid].top + side.slots[mid].height <= side.offset { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+
+priv fn row_visible(side: Sidebar, index: u64, height: f64) -> bool {
+    let .Some(position) = side.positions.lookup(index) else { return false }
+    let slot = side.slots[position]
+    slot.top + slot.height > side.offset && slot.top < side.offset + height
+}
+
+priv fn focus_row(mut side: Sidebar, store: happy.workspace.Store, index: u64) {
+    if index >= side.slots.len() { return }
+    side.focus = index
+    let slot = side.slots[index]
+    side.focus_id = if slot.kind == .Row { store.rows[slot.row].id.clone() } else { "" }
+}
+
+priv fn reveal_slot(mut side: Sidebar, index: u64, height: f64) {
+    if index >= side.slots.len() { return }
+    let slot = side.slots[index]
+    side.offset = happy.controls.reveal(side.offset, slot.top - 4.0, slot.top + slot.height + 4.0, height)
+}
+
+priv fn scroll_list(mut side: Sidebar, delta: f64, height: f64) {
+    // Folding near the bottom holds the current viewport floor. Scrolling away
+    // releases that space without moving the reader when the fold first changes.
+    let limit = std.num.max(side.offset, side.extent - height)
+    side.offset = std.num.clamp(side.offset + delta, 0.0, limit)
+}
+
+priv fn needs_index(side: Sidebar, store: happy.workspace.Store) -> bool {
+    !side.ready || side.revision != store.rows_revision || side.space != store.space_id || side.hide_subtasks != store.settings.hide_subtasks
+}
+
+priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
+    let start: u64 = 0
+    let end = store.rows.len()
+    if !store.spaces.is_empty() {
+        end = 0
+        for space in store.spaces {
+            if space.id == store.space_id {
+                start = std.num.min(space.row_start, store.rows.len())
+                end = std.num.min(space.row_end, store.rows.len())
+                break
+            }
+        }
+    }
+    if side.space != store.space_id {
+        side.offset = 0.0
+        side.focus = 0
+        side.focus_id = ""
+        side.pinned_closed = false
+        side.folded = Set.new()
+    }
+    side.ready = true
+    side.revision = store.rows_revision
+    side.space = store.space_id.clone()
+    side.hide_subtasks = store.settings.hide_subtasks
+    side.visited = 0
+    side.slots.clear()
+    side.positions = Map.new()
+    side.identities = Map.new()
+    let y: f64 = 6.0
+    side.slots.push(Slot { kind: .Search, top: y })
+    y += 46.0
+    if store.spaces.len() > 1 {
+        side.slots.push(Slot { kind: .Space, top: y, height: 32.0 })
+        y += 38.0
+    }
+    let has_pins = false
+    let create_added = false
+    let hidden_depth: u64 = std.u64.MAX
+    for i in start..end {
+        side.visited += 1
+        let row = store.rows[i]
+        if row.archived || row.space_id != store.space_id { continue }
+        side.identities.insert(row.id.clone(), i)
+        if row.depth > hidden_depth { continue }
+        hidden_depth = std.u64.MAX
+        if side.hide_subtasks && (row.parent_kind == .Task || row.parent_kind == .Agent) {
+            hidden_depth = row.depth
+            continue
+        }
+        if row.pinned && !has_pins {
+            has_pins = true
+            side.slots.push(Slot { kind: .Section, top: y, height: 24.0 })
+            y += 26.0
+        }
+        if row.pinned && side.pinned_closed { continue }
+        if !row.pinned && !create_added {
+            if has_pins { y += 17.0 }
+            side.slots.push(Slot { kind: .Create, top: y })
+            create_added = true
+            y += 42.0
+        }
+        let children = i + 1 < end && store.rows[i + 1].depth > row.depth && !(side.hide_subtasks && (row.kind == .Task || row.kind == .Agent))
+        if children && side.folded.contains(row.id) { hidden_depth = row.depth }
+        let pos = side.slots.len()
+        side.positions.insert(i, pos)
+        if row.id == side.focus_id { side.focus = pos }
+        side.slots.push(Slot { kind: .Row, top: y, row: i, children: children })
+        y += 42.0
+    }
+    if !create_added {
+        if has_pins { y += 17.0 }
+        side.slots.push(Slot { kind: .Create, top: y })
+        y += 42.0
+    }
+    side.extent = y + 4.0
+    side.focus = std.num.min(side.focus, side.slots.len() - 1)
+}
