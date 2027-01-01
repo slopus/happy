@@ -37,15 +37,28 @@ test "repeated disconnections back off without discarding visible rows or advanc
     assert next_wake(s, false) == 34039 && next_wake(s, true) == 0
 }
 
-test "a queued row publication tick cannot swallow the disconnect retry" {
-    let engine = Engine {}
-    assert wake_delay(mut engine, 1, 17, false) == 16
-    // The stream closes on the same deadline, before the host delivers its tick.
-    assert wake_delay(mut engine, 17, 517, false) == 500
-    assert wake_delay(mut engine, 17, 517, true) == 500
-    assert wake_delay(mut engine, 18, 517, false) == 0
-    assert wake_delay(mut engine, 20, 30, false) == 10
-    assert wake_delay(mut engine, 30, 0, true) == 0 && engine.wake_at == 0
+test "a disconnect just before, on or just after a publication deadline always retries" {
+    for close in 16..19 {
+        let s = indexed_store()
+        mark_row(mut s.dirty, 0, 1)
+        let deadline = next_wake(s, false)
+        assert deadline == 17 && wake_delay(mut s.engine, 1, deadline, false) == 16
+        // The host still holds the earlier row tick while handling the close.
+        backoff(mut s, close)
+        publish_rows(mut s, close)
+        let next = next_wake(s, false)
+        let proposed = wake_delay(mut s.engine, close, next, false)
+        assert proposed == if close < deadline { 0 } else { 500 }
+        let tick = std.num.max(deadline, close)
+        publish_rows(mut s, tick)
+        let retry = next_wake(s, false)
+        assert retry == close + 500
+        assert wake_delay(mut s.engine, tick, retry, true) == (retry - tick).to_u32()
+        assert wake_delay(mut s.engine, tick + 1, retry, false) == 0
+        // A browser may deliver its retry tick one millisecond early.
+        assert wake_delay(mut s.engine, retry - 1, retry, true) == 1
+        assert wake_delay(mut s.engine, retry, 0, true) == 0 && s.engine.wake_at == 0
+    }
 }
 
 test "session verification retires request IDs and resumes an interrupted layout from the live cursor" {
