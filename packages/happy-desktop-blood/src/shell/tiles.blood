@@ -1,0 +1,15 @@
+namespace happy.shell
+
+/// The same stable seed-to-still mapping as Desktop's AvatarPlaceholder.
+@overflow(wrap)
+priv fn tile_number(seed: str) -> u32 {
+    let h: u32 = 0x811c9dc5
+    for i in 0..seed.len() {
+        h = (h ^ seed.byte(i).to_u32()) * 0x01000193
+    }
+    h = (h ^ (h >> 16)) * 0x85ebca6b
+    h = (h ^ (h >> 13)) * 0xc2b2ae35
+    (h ^ (h >> 16)) % 200 + 1
+}
+
+priv fn tile_path(seed: str) -> str { "avatars/${tile_number(seed)}.png" }
