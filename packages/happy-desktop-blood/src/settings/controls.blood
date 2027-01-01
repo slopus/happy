@@ -34,6 +34,10 @@ pub fn draw_control(store: happy.workspace.Store, pref: Preference, x: f64, cy: 
 }
 
 pub fn draw_animated_control(m: ControlMotion, store: happy.workspace.Store, pref: Preference, x: f64, cy: f64, w: f64, focused: bool, p: happy.controls.Palette) needs { happy.Platform } {
+    draw_localized_control(m, store, pref, x, cy, w, focused, p, "en")
+}
+
+pub fn draw_localized_control(m: ControlMotion, store: happy.workspace.Store, pref: Preference, x: f64, cy: f64, w: f64, focused: bool, p: happy.controls.Palette, locale: str) needs { happy.Platform } {
     let size = std.num.min(w, width(pref))
     if !fits(pref, w) { return }
     let left = x + w - size
@@ -55,7 +59,15 @@ pub fn draw_animated_control(m: ControlMotion, store: happy.workspace.Store, pre
             if selected && focused { happy.ui.stroke(start, cy - 12.0, step - 2.0, 24.0, 6.0, 2.0, p.info) }
             let emphasis = fraction(m, pref, i, true, selected || m.over == .Some((pref, i)))
             let ink = if !enabled { p.tertiary } else { happy.controls.mix_color(p.secondary, p.text, emphasis) }
-            happy.controls.center(choice_label(pref, i), start + step * 0.5 - 1.0, cy, 12.0, 600, ink)
+            let label = happy.controls.tr(locale, choice_label(pref, i))
+            if locale == "en" { happy.controls.center(label, start + step * 0.5 - 1.0, cy, 12.0, 600, ink) }
+            else {
+                let label_w = happy.ui.measure(label, 12.0, 600, 0)
+                let size = std.num.max(9.0, std.num.min(12.0, 12.0 * (step - 8.0) / std.num.max(1.0, label_w)))
+                happy.ui.clip(start + 1.0, cy - 12.0, step - 4.0, 24.0)
+                happy.controls.center(label, start + step * 0.5 - 1.0, cy, size, 600, ink)
+                happy.ui.restore()
+            }
         }
         return
     }

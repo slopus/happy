@@ -78,7 +78,7 @@ priv fn stale(s: State, store: happy.workspace.Store, f: Frame, native: bool) ->
 }
 
 priv fn page_layout(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> Layout needs { happy.Platform } {
-    let items = entries(store, s.page, native, s.filtering, s.query.value)
+    let items = entries(store, s.page, native, s.filtering, s.query.value, f.locale)
     layout(items, store, f.w, native, s.filtering, f.locale)
 }
 

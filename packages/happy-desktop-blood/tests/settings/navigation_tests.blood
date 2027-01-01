@@ -3,18 +3,18 @@ namespace happy.settings
 test "General filters only supported controls and rejects unavailable search hits" {
     let store = happy.workspace.new()
     store.restored = true
-    let rows = entries(store, .General, true, false, "")
+    let rows = entries(store, .General, true, false, "", "en")
     assert rows.len() == 7
     assert rows[0] == .Language && rows[1] == .Preference(.Theme)
     assert rows[4] == .Preference(.TitleShimmer)
     assert rows[6] == .Preference(.UnreadDots)
-    assert entries(store, .General, false, true, "only device").is_empty()
+    assert entries(store, .General, false, true, "only device", "en").is_empty()
     store.settings.theme_device_available = true
-    assert entries(store, .General, false, true, "only device")[0] == .Preference(.DeviceTheme)
-    assert entries(store, .General, false, true, "JOIN tasks")[0] == .Preference(.JoinTasks)
-    assert entries(store, .General, false, true, "MIDNIGHT")[0] == .Preference(.Theme)
+    assert entries(store, .General, false, true, "only device", "en")[0] == .Preference(.DeviceTheme)
+    assert entries(store, .General, false, true, "JOIN tasks", "en")[0] == .Preference(.JoinTasks)
+    assert entries(store, .General, false, true, "MIDNIGHT", "en")[0] == .Preference(.Theme)
     for denied in ["policies", "billing", "administration", "danger", "secrets", "voice", "developer", "mcp", "surfaces"] {
-        assert entries(store, .General, false, true, denied).is_empty()
+        assert entries(store, .General, false, true, denied, "en").is_empty()
     }
 }
 
@@ -24,13 +24,13 @@ test "Web returns to the trusted picker without requiring a second server or a d
     store.restored = true
     store.servers = [happy.session.Server { id: "studio", name: "Studio" }]
     store.server_id = "studio"
-    assert entries(store, .Account, false, false, "")[0] == .SwitchServer
-    assert entries(store, .Account, false, false, "")[1] == .SignOut
-    assert entries(store, .Account, false, true, "switch server")[0] == .SwitchServer
+    assert entries(store, .Account, false, false, "", "en")[0] == .SwitchServer
+    assert entries(store, .Account, false, false, "", "en")[1] == .SignOut
+    assert entries(store, .Account, false, true, "switch server", "en")[0] == .SwitchServer
     assert picker_action(store, false) == .ServerPicker
     store.servers.push(happy.session.Server { id: "orbit", name: "Orbit" })
-    assert entries(store, .Account, true, false, "")[0] == .SignOut
-    assert entries(store, .Account, true, true, "switch server").is_empty()
+    assert entries(store, .Account, true, false, "", "en")[0] == .SignOut
+    assert entries(store, .Account, true, true, "switch server", "en").is_empty()
     assert picker_action(store, true) == .None
 }
 
@@ -131,7 +131,7 @@ test "The settings surface and palette expose no defaults until restore complete
     store.settings.theme_device_available = true
     for tick in 0..100 {
         assert pages(store, true).is_empty()
-        assert entries(store, .General, false, true, "").is_empty()
+        assert entries(store, .General, false, true, "", "en").is_empty()
         for pref in preferences() {
             assert !offered(store, pref)
             assert !available(store, pref)
@@ -144,7 +144,7 @@ test "The settings surface and palette expose no defaults until restore complete
     assert value(store, .Theme) == 3
     assert value(store, .HideSubtasks) == 1
     store.phase = .Reconnecting
-    assert !entries(store, .General, false, false, "").is_empty()
+    assert !entries(store, .General, false, false, "", "en").is_empty()
     assert value(store, .Theme) == 3
 }
 
@@ -156,7 +156,7 @@ test "Default Settings starts in search while an explicit page remains selected"
     open_search(mut state)
     assert state.filtering && state.focus == .Search && state.query.value.is_empty()
     assert !state.watching_devices && !directory_page(state)
-    let first = entries(store, state.page, true, true, "")[0]
+    let first = entries(store, state.page, true, true, "", "en")[0]
     assert entry_page(first) == .General && first == .Language
     open(mut state, .General)
     assert !state.filtering && state.focus == .Category(.General)
@@ -167,18 +167,18 @@ test "Default Settings starts in search while an explicit page remains selected"
 test "Search includes the descriptions of available settings in page order" {
     let store = happy.workspace.new()
     store.restored = true
-    let filtered = entries(store, .General, true, true, "Hide")
+    let filtered = entries(store, .General, true, true, "Hide", "en")
     assert filtered[0] == .Preference(.Scrollbars)
     assert filtered[1] == .Preference(.HideSubtasks)
-    assert entries(store, .General, false, true, "scrolling automatic")[0] == .Preference(.Scrollbars)
-    assert entries(store, .General, true, true, "other devices keep").is_empty()
+    assert entries(store, .General, false, true, "scrolling automatic", "en")[0] == .Preference(.Scrollbars)
+    assert entries(store, .General, true, true, "other devices keep", "en").is_empty()
     store.settings.theme_device_available = true
-    assert entries(store, .General, true, true, "other devices keep")[0] == .Preference(.DeviceTheme)
-    assert entries(store, .General, true, true, "in this browser").is_empty()
-    assert entries(store, .General, false, true, "in this browser")[0] == .SignOut
-    assert entries(store, .General, false, true, "shown next to your name").is_empty()
+    assert entries(store, .General, true, true, "other devices keep", "en")[0] == .Preference(.DeviceTheme)
+    assert entries(store, .General, true, true, "in this browser", "en").is_empty()
+    assert entries(store, .General, false, true, "in this browser", "en")[0] == .SignOut
+    assert entries(store, .General, false, true, "shown next to your name", "en").is_empty()
     store.status.available = true
-    assert entries(store, .General, false, true, "shown next to your name")[0] == .Status
+    assert entries(store, .General, false, true, "shown next to your name", "en")[0] == .Status
 }
 
 priv fn test_anchor_row(pref: Preference, y: f64) -> Row {

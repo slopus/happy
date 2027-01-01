@@ -107,7 +107,7 @@ priv fn draw_row(s: State, e: happy.ui.Event, store: happy.workspace.Store, form
     let label_y = if row.stacked || !row.lines.is_empty() || row.entry == .Identity { top + 22.0 } else { cy }
     let control = entry_width(row.entry)
     let raw = entry_label(row.entry, store, form.native)
-    let label = if row.entry is .Identity | .SwitchServer | .SignOut { raw } else { happy.controls.tr(f.locale, raw) }
+    let label = if row.entry is .Identity | .SwitchServer || (row.entry == .SignOut && form.native) { raw } else { happy.controls.tr(f.locale, raw) }
     let text_room = if row.stacked { room } else { room - control - 24.0 }
     if row.entry is .Preference(_) && f.locale == "en" {
         happy.ui.text(label, x, label_y, 13.0, 600, p.text, 0)
@@ -126,14 +126,14 @@ priv fn draw_row(s: State, e: happy.ui.Event, store: happy.workspace.Store, form
         },
         .AuthorName | .GitEmail => draw_author(s, store, f, row, offset, p),
         .Status => draw_status(s, store, status_geometry(f, cy, top + row.height), p),
-        .Preference(pref) => draw_animated_control(s.motion, store, pref, x, cy, room, focused, p),
+        .Preference(pref) => draw_localized_control(s.motion, store, pref, x, cy, room, focused, p, f.locale),
         .Destination(_) => {
             if focused { happy.ui.stroke(x - 6.0, top + 5.0, room + 12.0, row.height - 10.0, 6.0, 1.5, p.focus) }
             happy.controls.icon("chevron-right", x + room - 8.0, cy, 16.0, p.secondary)
         },
         .SwitchServer | .SignOut => {
             let left = x + room - control
-            let text = if row.entry == .SwitchServer { "Switch server" } else { "Sign out" }
+            let text = happy.controls.tr(f.locale, if row.entry == .SwitchServer { "Switch server" } else { "Sign out" })
             let fill = if s.hover.target == .Item(row.entry) { p.selected } else { p.raised }
             happy.ui.rect(left, cy - 14.0, control, 28.0, 14.0, fill)
             happy.ui.stroke(left + 0.5, cy - 13.5, control - 1.0, 27.0, 13.5, 1.0, p.divider)

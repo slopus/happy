@@ -36,7 +36,7 @@ pub fn icon(page: Page) -> str {
 
 pub fn keywords(page: Page) -> str {
     match page {
-        .General => "appearance theme system light dark midnight sidebar hide subtasks scrollbars shimmer titles unread dots",
+        .General => "language appearance theme system light dark midnight sidebar hide subtasks scrollbars shimmer titles unread dots",
         .Account => "profile name email happy cloud server sign out logout",
         .Sharing => "sharing auto join tasks notifications",
         .Devices => "account devices sign in phone tablet desktop browser",
@@ -47,7 +47,7 @@ pub fn keywords(page: Page) -> str {
 
 priv fn subtitle(page: Page) -> str {
     match page {
-        .General => "Appearance and sidebar preferences",
+        .General => "Appearance, behavior and new-session defaults",
         .Account => "Your name, email and Happy account",
         .Sharing => "Which of other people’s tasks come to you",
         .Devices => "Every device signed in to your Happy account",
