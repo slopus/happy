@@ -7,7 +7,7 @@ priv enum StatusControl { Emoji, Remove, Clear, Save }
 /// keyed to this session, so a refresh cannot erase unsubmitted text.
 priv struct StatusDraft {
     priv loaded: bool = false
-    priv epoch: u64 = 0
+    priv owner: Owner = Owner {}
     priv baseline_text: str = ""
     priv baseline_emoji: str = ""
     priv text: happy.controls.Field = happy.controls.field("")
@@ -27,7 +27,7 @@ priv fn status_busy(store: happy.workspace.Store) -> bool {
 
 priv fn read_status(store: happy.workspace.Store) -> StatusDraft {
     StatusDraft {
-        loaded: true, epoch: store.epoch, saving: status_busy(store),
+        loaded: true, owner: owner(store), saving: status_busy(store),
         text: happy.controls.field(store.status.text), emoji: store.status.emoji.clone(),
         baseline_text: store.status.text.clone(), baseline_emoji: store.status.emoji.clone(),
     }
@@ -46,7 +46,7 @@ priv fn reconcile_status(mut s: State, store: happy.workspace.Store) {
         if status_focus(s.focus) { s.focus = if s.filtering { .Search } else { .Category(s.page) } }
         return
     }
-    if !s.draft.loaded || s.draft.epoch != store.epoch {
+    if !s.draft.loaded || !belongs(s.draft.owner, store) {
         s.draft = read_status(store)
         return
     }
@@ -66,7 +66,7 @@ priv fn reconcile_status(mut s: State, store: happy.workspace.Store) {
 }
 
 priv fn status_enabled(d: StatusDraft, store: happy.workspace.Store, part: StatusControl) -> bool {
-    if !store.restored || !store.status.available || !d.loaded || d.epoch != store.epoch || status_busy(store) { return false }
+    if !store.restored || !store.status.available || !d.loaded || !belongs(d.owner, store) || status_busy(store) { return false }
     if store.profile.saving && (part == .Save || part == .Clear) { return false }
     match part {
         .Emoji => true,

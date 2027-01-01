@@ -1,5 +1,24 @@
 namespace happy.settings
 
+test "Unread dots start off and follow the saved device option independently of hidden subtasks" {
+    let store = happy.workspace.new()
+    store.account_id = "avatar"
+    store.server_id = "studio"
+    assert !offered(store, .UnreadDots) && !available(store, .UnreadDots)
+    store.restored = true
+    assert available(store, .UnreadDots) && value(store, .UnreadDots) == 0
+    assert !can_select(store, .UnreadDots, 0) && can_select(store, .UnreadDots, 1)
+    store.settings.subtask_unread = true
+    store.settings.hide_subtasks = true
+    assert value(store, .UnreadDots) == 1 && !can_select(store, .UnreadDots, 1)
+    let found = entries(store, .General, true, true, "unread dots")
+    assert found.len() == 1 && found[0] == .Preference(.UnreadDots)
+    store.settings.hide_subtasks = false
+    assert value(store, .UnreadDots) == 1
+    store.settings.subtask_unread = false
+    assert value(store, .UnreadDots) == 0 && !can_select(store, .UnreadDots, 0)
+}
+
 test "Only changed, valid preference choices request a write" {
     let store = happy.workspace.new()
     store.restored = true
