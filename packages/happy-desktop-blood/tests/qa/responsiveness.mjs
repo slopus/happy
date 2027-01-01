@@ -17,6 +17,7 @@ function start() {
     const bytes=(p,n)=>new Uint8Array(wasm.memory.buffer,p>>>0,n);
     const text=(p,n)=>utf8.decode(bytes(p,n));
     const env={
+        hb_bind_signal(p,n){return !n||text(p,n)===prefs.get('0signal.session')?1:0;},
         hb_slot(value) {if(value) slot=value; return slot;},
         hb_wall_ms:()=>now+t,
         hb_origin(p,n) {bytes(p,n).set(Buffer.from(origin));return origin.length;},
@@ -54,7 +55,7 @@ function start() {
     assert.ok(shown.includes('Design review'),JSON.stringify({calls,shown:shown.slice(0,15)}));
     return {event,paint,calls,dirty:()=>dirty};
 }
-const cases=[['gear',[2,318,780]],['shortcut',[5,0,0,',',8]],['palette',[5,0,0,'k',8]],['task',[2,140,140]],['first key',[6,0,0,'x']]];
+const cases=[['gear',[2,262,780]],['shortcut',[5,0,0,',',8]],['palette',[5,0,0,'k',8]],['task',[2,140,140]],['first key',[6,0,0,'x']]];
 let failed=0;
 for(const [name,args] of cases){
     const run=start();

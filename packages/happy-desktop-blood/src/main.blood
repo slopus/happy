@@ -81,6 +81,8 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
     }
     if happy.shell.take_sign_out(mut app.shell) {
         happy.auth.sign_out(mut app.session)
+    } else if !e.native && happy.shell.take_picker(mut app.shell) {
+        happy.auth.open_picker(mut app.session)
     } else {
         let target = happy.shell.take_switch_server(mut app.shell)
         if !target.is_empty() { begin_change(mut app, target, e) }
@@ -151,6 +153,8 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
         if screen == .Workspace {
             rail_images(mut app.rail, mut app.store, app.shell, app.session, e)
             row_images(mut app.pictures, mut app.shell, app.store, app.session.active, e)
+        } else if screen == .Launch && e.native && app.session.phase == .Ready && app.transition.target.is_empty() && !happy.auth.checking(app.session) {
+            warm_rail(mut app.rail, app.session, e)
         } else if app.transition.target.is_empty() && !app.rail.account.is_empty() {
             release_rail(mut app.rail)
         }
@@ -184,7 +188,12 @@ pub fn draw() needs { Platform } {
         if app.screen == .Launch || app.screen == .Retrying { app.event.dark = launch_dark(app.appearance.hint, system_dark) }
         match app.screen {
             .Workspace => happy.shell.draw(app.shell, app.store, app.event),
-            .Launch => draw_cover(app),
+            .Launch => {
+                draw_cover(app)
+                if app.event.native && app.session.phase == .Ready && !happy.auth.checking(app.session) && app.transition.target.is_empty() {
+                    for path in app.rail.placeholders { happy.ui.image(path, 0.0, 0.0, 36.0, 36.0, 0.0) }
+                }
+            },
             .Retrying => {
                 draw_cover(app)
                 happy.auth.draw_launch_retry(app.event)

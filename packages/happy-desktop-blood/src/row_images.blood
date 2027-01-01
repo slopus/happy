@@ -101,6 +101,7 @@ priv fn row_images(mut images: RowImages, mut shell: happy.shell.State, store: h
             let row = store.rows[pending[i]]
             let url = "${c.base_url}${routes[i]}"
             next.handles[i].handle = happy.io.avatar_cached(url, c.token, c.account_id, scope, row.avatar, c.paused)
+            let _ = happy.io.avatar_thumb(next.handles[i].handle, row.avatar)
         }
         for i in visible {
             if i >= store.rows.len() { continue }

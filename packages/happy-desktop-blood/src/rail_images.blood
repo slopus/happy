@@ -26,6 +26,8 @@ priv struct RailImages {
     dark: bool = false
     node_version: str = ""
     images: Vec<RailImage> = []
+    warming: u64 = 0
+    placeholders: Vec<str> = []
 }
 
 priv fn release_rail(mut rail: RailImages) needs { Platform } {
@@ -50,13 +52,37 @@ priv fn prepare_image(session: happy.auth.State, server: happy.session.Server, n
         image.version = node.clone()
         image.dark = dark
         let scope = happy.io.cache_scope(server.id, session.active.base_url)
-        let token = if session.active.paused { "" } else { session.active.token.clone() }
-        image.handle = happy.io.avatar_cached(url, token, session.active.account_id, scope, node, session.active.paused)
+        image.handle = happy.io.avatar_cached(url, session.active.token, session.active.account_id, scope, node, session.active.paused)
     } else if !server.image_version.is_empty() {
         image.version = server.image_version.clone()
         image.handle = happy.auth.directory_avatar(session, server.id)
     }
     image
+}
+
+// The validated roster is available before the workspace. Warm just the
+// visible rows and ask the neutral cover to preload their bundled fallback.
+priv fn warm_rail(mut rail: RailImages, session: happy.auth.State, e: happy.ui.Event) needs { Platform } {
+    let c = session.active
+    if rail.warming == c.epoch && rail.height == e.height && rail.inset == e.titlebar_height && rail.paused == c.paused { return }
+    release_rail(mut rail)
+    rail.warming = c.epoch
+    rail.principal = c.principal_epoch
+    rail.account = c.account_id.clone()
+    rail.paused = c.paused
+    rail.height = e.height
+    rail.inset = e.titlebar_height
+    let selected: u64 = 0
+    for i in 0..c.servers.len() { if c.servers[i].id == c.server_id { selected = i; break } }
+    let visible = happy.shell.launch_rail(c.servers.len(), selected, e)
+    let end = std.num.min(visible.start + 64, visible.end)
+    for i in visible.start..end {
+        let item = c.servers[i]
+        rail.placeholders.push(happy.shell.server_placeholder(item))
+        if item.image_version.is_empty() { continue }
+        let image = prepare_image(session, item, "", e.dark)
+        if image.handle != 0 { rail.images.push(move image) }
+    }
 }
 
 priv fn rail_images(mut rail: RailImages, mut store: happy.workspace.Store, shell: happy.shell.State, session: happy.auth.State, e: happy.ui.Event) needs { Platform } {
