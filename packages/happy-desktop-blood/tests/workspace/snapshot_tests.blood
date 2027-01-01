@@ -5,7 +5,7 @@ priv fn sidebar_example() -> str {
     {
       "taskScope":"sidebar", "cursor":"01a2ce8b-d40a-7000-8000-00000a000000",
       "profile":{"userId":"avery","name":"Avery Chen","email":"avery@example.test","photo":{"thumbhash":"self"}},
-      "config":{"node":{"name":"Studio"}},
+      "config":{"node":{"name":"Studio"},"featureFlags":["documents"]},
       "health":{"instanceId":"studio000000000000000001","capabilities":{"taskDrafts":true}},
       "inboxUnread":4, "feedHighlightsUnread":7,
       "teammates":[
@@ -30,7 +30,7 @@ priv fn sidebar_example() -> str {
             {"id":"hidden","title":"Helper","status":"idle","userVisible":false},
             {"id":"past","title":"Archived","status":"idle","archivedAt":1}
          ]}},
-        {"id":"notes","name":"Notes","status":"active","about":{"kind":"document"},"agent":null}
+        {"id":"notes","name":"Notes","status":"active","about":{"kind":"document","id":"noteagent","format":1},"agent":null}
       ],
       "taskMemberships":[{"taskId":"same","userId":"avery","unread":{"reason":"mention"}}],
       "bots":[{"id":"same","name":"Helper bot","status":"active","agent":{"id":"botagent","status":"idle","unread":{"reason":"message"}}}],

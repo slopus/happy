@@ -1,0 +1,77 @@
+namespace happy.workspace
+
+// Identity is needed even when Git has no counts yet. A later change or
+// deletion names one checkout and should only touch its task and agent.
+priv struct CheckoutCount {
+    priv task_id: str,
+    priv root_agent_id: str,
+    priv agent_id: str,
+    priv checkout_id: str,
+    priv insertions: u64 = 0,
+    priv deletions: u64 = 0,
+}
+
+@derive(std.Json)
+priv struct SidebarRepositoryList { priv tasks: Vec<SidebarTaskRepositories> }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarTaskRepositories {
+    priv task_id: str,
+    priv agent_id: str,
+    priv repositories: Vec<SidebarRepository>,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarRepository {
+    priv repository_id: str,
+    priv checkouts: Vec<SidebarCheckout>,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarCheckout {
+    priv checkout_id: str,
+    priv agent_id: str,
+    priv status: str,
+    priv changes: Option<SidebarChanges>,
+}
+
+@derive(std.Json, Copy)
+priv struct SidebarChanges { priv insertions: u64, priv deletions: u64 }
+
+/// The optional bulk response lists joined, active tasks only. Each checkout
+/// contributes once to the root and once to its own subtask, regardless of
+/// which repository that agent currently has in focus.
+priv fn checkout_counts(text: str) -> Option<Vec<CheckoutCount>> {
+    if text.len() > 32 * 1024 * 1024 { return .None }
+    let reply: SidebarRepositoryList = std.json.decode(text) catch { std.json.Bad { .. } => return .None }
+    if reply.tasks.len() > 100000 { return .None }
+    let tasks: Set<str> = Set.new()
+    let checkouts: Set<str> = Set.new()
+    let counts: Vec<CheckoutCount> = []
+    for task in reply.tasks {
+        if task.task_id.is_empty() || task.agent_id.is_empty() || !tasks.insert(task.task_id.clone()) { return .None }
+        for repo in task.repositories {
+            if repo.repository_id.is_empty() { return .None }
+            for entry in repo.checkouts {
+                if counts.len() >= 100000 || entry.agent_id.is_empty() || entry.checkout_id.is_empty() { return .None }
+                if !checkouts.insert(entry.checkout_id.clone()) { return .None }
+                if entry.status != "pending" && entry.status != "ready" && entry.status != "failed" { return .None }
+                let count = CheckoutCount {
+                    task_id: task.task_id.clone(), root_agent_id: task.agent_id.clone(),
+                    agent_id: entry.agent_id.clone(), checkout_id: entry.checkout_id.clone(),
+                }
+                if entry.status != "failed" && entry.changes is .Some(lines) {
+                    // Keep even a maximal batch summable without wrapping.
+                    if lines.insertions > 184467440737095 || lines.deletions > 184467440737095 { return .None }
+                    count.insertions = lines.insertions
+                    count.deletions = lines.deletions
+                }
+                counts.push(move count)
+            }
+        }
+    }
+    return .Some(move counts)
+}

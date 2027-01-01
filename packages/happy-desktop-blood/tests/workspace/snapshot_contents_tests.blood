@@ -1,0 +1,26 @@
+namespace happy.workspace
+
+test "recognized task content follows the feature flags across children and restore" {
+    let text = sidebar_example().replace("\"documents\"", "\"quests\"")
+    text = text.replace("\"name\":\"Review\"", "\"name\":\"Review\",\"about\":{\"kind\":\"quest\",\"id\":\"root\",\"format\":1}")
+    let .Some(visible) = snapshot_decode(text, "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(visible)
+    assert saved.rows[3].kind == .Quest && saved.rows[3].content_kind == "quest"
+    assert saved.rows[4].parent_kind == .Quest && saved.rows[4].parent_id == "same"
+    assert saved.rows[5].parent_kind == .Agent && saved.rows[5].group_id == "same"
+    assert saved.rows[9].kind == .Task && saved.rows[9].content_kind.is_empty()
+    assert saved.rows[11].kind == .Quest && sidebar_hit(saved.rows[11]).content_kind == "quest"
+    let .Some(edited) = sidebar_reproject(saved.rows, sidebar_move_reply(), 0, 0) else { assert false; return }
+    assert edited.rows[0].kind == .Quest && edited.rows[1].parent_kind == .Quest && edited.rows[2].depth == 2
+    for input in [text.replace("quests", "documents"), text.replace("\"format\":1", "\"format\":2")] {
+        let .Some(plain) = snapshot_decode(input, "avery") else { assert false; return }
+        assert plain.rows[3].item == "task:same" && plain.rows[3].kind == .Task && plain.rows[3].content_kind.is_empty()
+        assert plain.rows[4].parent_kind == .Task && plain.rows[5].agent_id == "leaf"
+    }
+}
+
+test "server emoji avatars do not advertise an image to download" {
+    let text = sidebar_example().replace("\"name\":\"Studio\"", "\"name\":\"Studio\",\"avatar\":{\"kind\":\"emoji\",\"emoji\":\"🚀\"}")
+    let .Some(s) = snapshot_decode(text, "avery") else { assert false; return }
+    assert s.server_name == "Studio" && s.node_emoji == "🚀" && s.node_avatar_revision.is_empty()
+}
