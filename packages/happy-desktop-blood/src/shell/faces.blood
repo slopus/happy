@@ -1,19 +1,5 @@
 namespace happy.controls
 
-/// The same stable seed-to-still mapping as Desktop's AvatarPlaceholder.
-@overflow(wrap)
-priv fn tile_number(seed: str) -> u32 {
-    let h: u32 = 0x811c9dc5
-    for i in 0..seed.len() {
-        h = (h ^ seed.byte(i).to_u32()) * 0x01000193
-    }
-    h = (h ^ (h >> 16)) * 0x85ebca6b
-    h = (h ^ (h >> 13)) * 0xc2b2ae35
-    (h ^ (h >> 16)) % 200 + 1
-}
-
-pub fn tile_path(seed: str) -> str { "avatars/${tile_number(seed)}.png" }
-
 /// Match the authorized picture cache. The presence of a task image does not
 /// depend on a user photo ID, which is a different source and revision.
 pub fn hit_picture_key(hit: happy.workspace.Hit) -> str {
