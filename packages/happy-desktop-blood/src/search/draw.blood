@@ -83,8 +83,13 @@ priv fn draw_row(row: Choice, store: happy.workspace.Store, f: Frame, cy: f64, a
     if amount > 0.0 {
         happy.ui.rect(f.x + 9.0, cy - 20.0, f.width - 26.0, 40.0, 6.0, happy.controls.mix_color(0, p.selected, amount))
     }
-    if !row.avatar.is_empty() { happy.controls.avatar(row.avatar, f.x + 31.0, cy, 20.0, p) }
-    else { happy.controls.icon(row.icon, f.x + 31.0, cy, 16.0, if active { p.text } else { p.secondary }) }
+    if row.icon.is_empty() {
+        if row.action is .Open(hit) {
+            let ink = p.clone()
+            if active { ink.secondary = p.text }
+            happy.controls.entity_face(hit, f.x + 31.0, cy, 20.0, ink)
+        }
+    } else { happy.controls.icon(row.icon, f.x + 31.0, cy, 16.0, if active { p.text } else { p.secondary }) }
     let end = f.x + f.width - 29.0
     if row.preference is .Some(pref) {
         let width = std.num.max(0.0, f.width - 162.0)

@@ -48,7 +48,7 @@ test "local hits arrive immediately and remote matches retain destination identi
     let local = project(store, index_for(store), [], false, true, "design", .Everything)
     assert local.lines.len() == 2 && local.height == 124.0
     assert local.lines[0].heading == "Results" && local.lines[0].choice.title == "Design review"
-    assert local.lines[1].choice.shortcut == "⌘2" && local.lines[1].choice.avatar == "Avery Chen"
+    assert local.lines[1].choice.shortcut == "⌘2" && local.lines[1].choice.icon.is_empty()
     store.search = happy.workspace.Search {
         phase: .Ready, query: "design", results: [
             happy.workspace.Hit { id: "tokens", key: "opaque", kind: .Task, title: "Update design tokens" },
