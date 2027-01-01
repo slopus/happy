@@ -54,7 +54,7 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy
         side.identities.insert(key.clone(), i)
         if (depth != 0 && (row.parent_kind == .Split || tile != .None)) || depth > hidden { continue }
         hidden = std.u64.MAX
-        if side.hide_subtasks && depth > 0 && (row.parent_kind == .Task || row.parent_kind == .Agent) {
+        if side.hide_subtasks && depth > 0 && row.kind == .Agent && conversation_parent(row.parent_kind) {
             hidden = depth
             continue
         }
@@ -78,7 +78,7 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy
         }
         if split && (leading >= store.rows.len() || trailing >= store.rows.len()) { continue }
         let children = false
-        if !split && position + 1 < limit && !(side.hide_subtasks && (row.kind == .Task || row.kind == .Agent)) {
+        if !split && position + 1 < limit && !(side.hide_subtasks && conversation_parent(row.kind)) {
             let next = happy.workspace.sidebar_row(view, position + 1)
             if next < store.rows.len() { children = happy.workspace.sidebar_depth(view, position + 1, store.rows[next].depth) > depth }
         }

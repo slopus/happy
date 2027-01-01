@@ -1,0 +1,44 @@
+namespace happy.shell
+
+test "corner centers and diameters match the physical grid at both scales" {
+    let one = corner(1.0)
+    let two = corner(2.0)
+    assert one.dot == 9.0 && one.badge == 13.0 && one.ring == 1.0 && one.offset == 9.5
+    assert two.dot == 8.5 && two.badge == 12.5 && two.ring == 1.0 && two.offset == 9.75
+    let p = happy.controls.Palette {}
+    assert news_color(false, p) == p.danger && news_color(true, p) != p.danger
+}
+
+test "quest and document subtrees use the same unread and disclosure rules as tasks" {
+    let store = long_store(5)
+    let kinds: Vec<happy.workspace.Kind> = [.Task, .Quest, .Document, .Artifact, .Bot]
+    for kind in kinds {
+        store.rows[0].kind = kind
+        store.rows[1].kind = .Agent
+        store.rows[1].parent_kind = kind
+        store.rows[1].parent_id = "task-0"
+        store.rows[1].depth = 1
+        store.rows[1].unread = 1
+        store.rows[2].kind = .Agent
+        store.rows[2].parent_kind = .Agent
+        store.rows[2].parent_id = "task-1"
+        store.rows[2].depth = 2
+        store.rows[3].kind = .Agent
+        store.rows[3].parent_kind = .Agent
+        store.rows[3].parent_id = "task-2"
+        store.rows[3].depth = 3
+        assert !row_news(store.rows[1], false, false) && row_news(store.rows[1], false, true)
+        assert !row_news(store.rows[1], true, true)
+        let side = Sidebar {}
+        store.settings.hide_subtasks = false
+        reindex(mut side, store)
+        let root = side.positions.get(0)?
+        assert side.slots[root].children
+        let bottom = side.slots[side.positions.get(3)?]
+        assert tree_x(bottom, 62.0) == 110.0 && !has_face(store.rows[3], bottom)
+        store.settings.hide_subtasks = true
+        reindex(mut side, store)
+        assert !side.slots[root].children && !side.positions.contains(1) && !side.positions.contains(3)
+        assert side.positions.contains(4)
+    }
+}

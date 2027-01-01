@@ -22,9 +22,9 @@ priv fn tile_draw(s: State, store: happy.workspace.Store, index: u64, slot: Slot
         }
     }
     tile_activity(s.working, slot.row, x, y, width, slot.height, radius, p)
-    if !active && row.unread > 0 {
-        let dot = 8.0 + 1.0 / s.scale
-        happy.ui.rect(x + width - 6.0 - dot, y + 6.0, dot, dot, dot * 0.5, if p.dark { 0x36b0caff } else { 0x1a7f99ff })
+    if row_news(row, active, store.settings.subtask_unread) {
+        let dot = corner(s.scale).dot
+        happy.ui.rect(x + width - 6.0 - dot, y + 6.0, dot, dot, dot * 0.5, news_color(happy.workspace.mentioned(row), p))
     }
     if s.focus == .Sidebar && s.keyboard && !s.searching && s.side.focus < s.side.slots.len() {
         let focused = s.side.slots[s.side.focus]

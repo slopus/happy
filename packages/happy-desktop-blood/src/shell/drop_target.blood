@@ -49,7 +49,7 @@ priv fn inspect_pickup(side: Sidebar, store: happy.workspace.Store, target: Targ
     let row = store.rows[i]
     if row.archived || row.space_id != store.space_id { return .None }
     if target.control == .Remove && !can_remove(store, slot, row) { return .None }
-    p.subtask = row.kind == .Agent && (row.parent_kind == .Task || row.parent_kind == .Agent || row.parent_kind == .Bot)
+    p.subtask = row.kind == .Agent && conversation_parent(row.parent_kind)
     p.item = if p.subtask { row.agent_id.clone() } else { row.item.clone() }
     if p.item.is_empty() || (p.subtask && row.parent_id.is_empty()) { return .None }
     p.key = row_key(row)

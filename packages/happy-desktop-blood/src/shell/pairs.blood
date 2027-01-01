@@ -13,6 +13,11 @@ priv fn draw_pair(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy
             happy.ui.rect(left, cy - 20.0, width, 40.0, 10.0, if active { p.selected } else { p.hover })
         }
         row_face(s, row, left + 16.0, cy, 20.0, p)
+        let unread = row_news(row, active, store.settings.subtask_unread)
+        if unread && !happy.workspace.muted(store, row) {
+            let metrics = corner(s.scale)
+            unread_dot(left + 16.0 + metrics.offset, cy - metrics.offset, metrics, happy.workspace.mentioned(row), p)
+        }
         let mark = s.working.marks.get(row_index) ?? MotionMark {}
         let end = left + width - 10.0
         if hot && s.hover.trailing == trailing && can_remove(store, slot, row) {
@@ -22,7 +27,7 @@ priv fn draw_pair(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy
             working_mark(s.working, mark, end - 6.0, cy - 0.6, p)
             end -= 23.0
         }
-        row_label(row.title, left + 34.0, cy, end, if active { 600 } else { 500 }, if active { p.text } else { p.secondary }, p.surface, s.working, mark, store.settings.title_shimmer)
+        row_label(row.title, left + 34.0, cy, end, if unread { 700 } else if active { 600 } else { 500 }, if active || unread { p.text } else { p.secondary }, p.surface, s.working, mark, store.settings.title_shimmer)
     }
     happy.ui.rect(x + width - 0.5, cy - 10.0, 1.0, 20.0, 0.0, p.divider)
 }

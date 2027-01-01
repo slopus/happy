@@ -7,7 +7,7 @@ priv fn tree_x(slot: Slot, x: f64) -> f64 {
 }
 
 priv fn has_face(row: happy.workspace.Row, slot: Slot) -> bool {
-    slot.depth == 0 || row.kind == .Task || row.kind == .Bot || row.kind == .User || !row.emoji.is_empty() || !row.avatar.is_empty() || !row.icon.is_empty()
+    slot.depth == 0 || task_family(row.kind) || row.kind == .Bot || row.kind == .User || !row.emoji.is_empty() || !row.avatar.is_empty() || !row.icon.is_empty()
 }
 
 priv fn mark_x(row: happy.workspace.Row, slot: Slot, x: f64) -> f64 {
@@ -45,13 +45,15 @@ priv fn tree_mark(s: State, row: happy.workspace.Row, slot: Slot, cx: f64, cy: f
     if folded && slot.child_count > 0 {
         let value = "${slot.child_count}"
         let width = happy.ui.measure(value, 8.5, 700, 3)
-        let h = 12.0 + 1.0 / s.scale
+        let metrics = corner(s.scale)
+        let h = metrics.badge
         let r = h * 0.5
-        let w = std.num.max(h, width + 6.0)
-        let bx = if face { cx + 8.0 } else { cx }
-        let by = if face { cy - 8.0 } else { cy }
-        happy.ui.rect(bx - w / 2.0, by - r, w, h, r, p.inset)
-        happy.ui.stroke(bx - w / 2.0, by - r, w, h, r, 1.0, p.ground)
+        let border = metrics.ring
+        let w = std.num.max(h, width + 4.0 + 2.0 * border)
+        let bx = if face { cx + metrics.offset + (w - h) * 0.5 } else { cx }
+        let by = if face { cy + metrics.offset } else { cy }
+        happy.ui.rect(bx - w / 2.0, by - r, w, h, r, p.surface)
+        happy.ui.rect(bx - w / 2.0 + border, by - r + border, w - 2.0 * border, h - 2.0 * border, r - border, p.inset)
         happy.ui.text(value, bx - width / 2.0, by, 8.5, 700, p.secondary, 3)
     }
 }
