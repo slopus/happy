@@ -46,6 +46,11 @@ test "Back, search and category hit bounds respect the rail and native window bu
     assert f.x == 360.0
     assert f.h == 744.0
     assert pick(state, store, f, e).target == .Back
+    assert f.back == 92.0
+    e.y = 11.0
+    assert pick(state, store, f, e).target == .None
+    e.y = 41.0
+    assert pick(state, store, f, e).target == .Back
     e.x = 78.0
     assert pick(state, store, f, e).target == .None
     e.y = 66.0
@@ -53,6 +58,18 @@ test "Back, search and category hit bounds respect the rail and native window bu
     e.y = 142.0
     assert pick(state, store, f, e).target == .Category(.Account)
     e.x = 32.0
+    assert pick(state, store, f, e).target == .None
+}
+
+test "Origin-bound Settings keeps its back control in the web header band" {
+    let store = happy.workspace.new()
+    store.restored = true
+    let state = new()
+    let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 26.0, y: 7.0, native: false }
+    let f = frame(e, 0.0, 288.0)
+    assert f.back == 12.0
+    assert pick(state, store, f, e).target == .Back
+    e.y = 36.0
     assert pick(state, store, f, e).target == .None
 }
 
@@ -200,11 +217,11 @@ test "A local write is only marked saved while its committed edit is pending" {
 test "Origin-bound web settings begin at the left edge and Mac keeps the rail" {
     let e = happy.ui.Event { width: 1280.0, height: 800.0 }
     let web = frame(e, 0.0, 288.0)
-    assert web.back == 6.0 && web.left == 288.0
+    assert web.back == 12.0 && web.left == 288.0
     e.native = true
     e.traffic_width = 84.0
     let mac = frame(e, 56.0, 288.0)
-    assert mac.back == 84.0 && mac.left == 344.0
+    assert mac.back == 92.0 && mac.left == 344.0
     assert mac.x == 360.0 && mac.w == 888.0
     assert web.h == mac.h + 8.0
     assert web.top == 40.0 && mac.top == 48.0
