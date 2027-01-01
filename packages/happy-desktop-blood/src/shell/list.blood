@@ -29,8 +29,6 @@ priv struct Sidebar {
     priv space: str = ""
     priv hide_subtasks: bool = false
     priv folded: Set<str> = Set.new()
-    priv projects_closed: bool = false
-    priv projects_y: f64 = 0.0
     priv bands: Vec<Band> = []
     priv captions: Map<u64, Caption> = Map.new()
     priv slots: Vec<Slot> = []
@@ -120,7 +118,6 @@ priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
         side.offset = 0.0
         side.focus = 0
         side.focus_id = ""
-        side.projects_closed = false
         side.folded = Set.new()
     }
     side.ready = true

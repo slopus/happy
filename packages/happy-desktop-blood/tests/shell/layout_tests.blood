@@ -131,11 +131,6 @@ test "partly visible active rows have no arrow, wholly hidden ones use the corre
     s.side.offset += 0.2
     assert arrow_y(s, e) == 0.0
     s.focus = .Sidebar
-    assert next_focus(s, e, false) == .Projects
-    s.focus = .Projects
-    assert focused_control(s, store).control == .Projects
-    assert next_focus(s, e, false) == .ProjectAdd
-    s.focus = .ProjectAdd
     assert next_focus(s, e, false) == .Footer
     s.side.offset = 0.0
     assert next_focus(s, e, false) == .Reveal

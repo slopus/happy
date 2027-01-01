@@ -30,7 +30,6 @@ priv struct SavedView {
     priv alternate: str = ""
     priv alternate_delta: f64 = 0.0
     priv offset: f64 = 0.0
-    priv projects_closed: bool = false
     priv folded: Vec<str> = []
 }
 
@@ -67,7 +66,7 @@ priv fn scope_key(store: happy.workspace.Store) -> str {
 priv fn space_key(session: Session) -> str { "${session.scope}.space.${session.space.len()}.${session.space}" }
 
 priv fn focus_name(focus: Focus) -> str {
-    match focus { .Content => "content", .Rail => "rail", .Sidebar => "sidebar", .Tabs => "tabs", .Toggle => "toggle", .Footer => "footer", .Projects => "projects", .ProjectAdd => "project-add", .Reveal => "reveal" }
+    match focus { .Content => "content", .Rail => "rail", .Sidebar => "sidebar", .Tabs => "tabs", .Toggle => "toggle", .Footer => "footer", .Reveal => "reveal" }
 }
 
 /// Reject oversized collections, nested data and long strings before handing
@@ -152,7 +151,7 @@ priv fn save_view(s: State) -> SavedView {
         hidden: s.hidden, active: s.tabs.active, focus: focus_name(s.focus), row: s.side.focus_id.clone(),
         keyboard: s.keyboard, footer: s.footer_index, rail_focus: s.rail_focus_id.clone(),
         alternate: s.side.alternate.clone(), alternate_delta: s.side.alternate_delta,
-        anchor: s.side.anchor.clone(), delta: s.side.anchor_delta, offset: s.side.offset, projects_closed: s.side.projects_closed,
+        anchor: s.side.anchor.clone(), delta: s.side.anchor_delta, offset: s.side.offset,
     }
     if s.side.focus < s.side.slots.len() {
         let kind = s.side.slots[s.side.focus].kind
@@ -203,9 +202,9 @@ priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView,
     if s.footer_index == 1 && !store.settings.status_bar_theme { s.footer_index = 2 }
     s.rail_focus_id = saved.rail_focus.clone()
     s.focus = match saved.focus {
-        "rail" => .Rail, "sidebar" => .Sidebar, "tabs" => .Tabs, "toggle" => .Toggle, "footer" => .Footer, "projects" => .Projects, "project-add" => .ProjectAdd, "reveal" => .Reveal, _ => .Content,
+        "rail" => .Rail, "sidebar" => .Sidebar, "tabs" => .Tabs, "toggle" => .Toggle, "footer" => .Footer, "reveal" => .Reveal, _ => .Content,
     }
-    s.side = Sidebar { space: store.space_id.clone(), projects_closed: saved.projects_closed, focus_id: saved.row.clone() }
+    s.side = Sidebar { space: store.space_id.clone(), focus_id: saved.row.clone() }
     for id in saved.folded { let _ = s.side.folded.insert(id.clone()) }
     reindex(mut s.side, store)
     if saved.control == "create" && !s.side.bands.is_empty() {
@@ -220,7 +219,7 @@ priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView,
     s.side.offset = happy.controls.scroll(saved.offset, 0.0, s.side.extent, height)
     restore_anchor(mut s.side, height)
     capture_anchor(mut s.side, store, height)
-    if s.hidden && (s.focus == .Sidebar || s.focus == .Rail || s.focus == .Reveal || s.focus == .Projects || s.focus == .ProjectAdd || s.focus == .Footer) { s.focus = .Toggle }
+    if s.hidden && (s.focus == .Sidebar || s.focus == .Rail || s.focus == .Reveal || s.focus == .Footer) { s.focus = .Toggle }
     if s.focus == .Tabs && !strip_visible(s.tabs) { s.focus = .Content }
 }
 
@@ -276,7 +275,6 @@ priv struct ViewStamp {
     priv rail: u64
     priv footer: u64
     priv offset: f64
-    priv projects_closed: bool
     priv folded: u64
 }
 
@@ -285,13 +283,13 @@ priv fn view_stamp(s: State) -> ViewStamp {
         route_revision: s.tabs.route_revision,
         width: s.preferred, hidden: s.hidden, active: s.tabs.active, count: s.tabs.items.len(),
         focus: s.focus, slot: s.side.focus, rail: s.rail_index, footer: s.footer_index,
-        offset: s.side.offset, projects_closed: s.side.projects_closed,
+        offset: s.side.offset,
         folded: s.side.folded.len(),
     }
 }
 
 priv fn viewport_changed(before: ViewStamp, s: State) -> bool {
-    before.offset != s.side.offset || before.projects_closed != s.side.projects_closed || before.folded != s.side.folded.len()
+    before.offset != s.side.offset || before.folded != s.side.folded.len()
 }
 
 priv fn view_changed(before: ViewStamp, s: State) -> bool {

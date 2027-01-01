@@ -63,7 +63,6 @@ priv fn set_pin_height(mut side: Sidebar, band_index: u64, lines: u64) -> bool {
         side.bands[i].bottom += delta
     }
     side.extent += delta
-    side.projects_y += delta
     true
 }
 

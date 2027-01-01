@@ -137,8 +137,6 @@ priv fn draw_list(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
     if landing < s.side.slots.len() { settle_paint(s, store, landing, e, p, now) }
     paint_section_handle(s, rail_width(e) + 6.0, body_top(e) - s.side.offset, w - 12.0, p)
     if s.gesture.moving { paint_drop(s, e, p) }
-    let projects = s.side.projects_y - s.side.offset
-    if projects < height && projects + 74.0 > 0.0 { draw_projects(s, rail_width(e), body_top(e) + projects, w, p) }
     happy.ui.restore()
     happy.ui.work(drawn, drawn, 0)
 }

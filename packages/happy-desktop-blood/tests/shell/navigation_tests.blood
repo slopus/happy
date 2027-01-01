@@ -143,7 +143,7 @@ test "Desktop uses a 16 point step and no face on a plain nested session" {
     assert has_face(child, next)
 }
 
-test "the empty workspace and Projects plus open the same scoped dialog" {
+test "only the main workspace offers project setup and the sidebar stops at its last real item" {
     let s = new()
     let store = long_store(5)
     reindex(mut s.side, store)
@@ -151,8 +151,10 @@ test "the empty workspace and Projects plus open the same scoped dialog" {
     assert target_at(s, store, e) == Target { control: .AddProject }
     assert focused_control(s, store).control == .AddProject
     e.x = 322.0
-    e.y = body_top(e) + s.side.projects_y + 10.0
-    assert target_at(s, store, e) == Target { control: .AddProject, index: 1 }
+    let last = s.side.slots[s.side.slots.len() - 1]
+    assert s.side.extent == slot_top(s.side, last) + last.height
+    e.y = body_top(e) + s.side.extent + 23.0
+    assert target_at(s, store, e).control == .None
     visit(mut s.tabs, row_tab(store.rows[1]), 300)
     assert target_at(s, store, pointer(808.0, 464.0)).control == .None
 }
