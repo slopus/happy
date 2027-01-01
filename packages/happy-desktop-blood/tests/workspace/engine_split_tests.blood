@@ -1,0 +1,33 @@
+namespace happy.workspace
+
+test "a ratio-only layout edit redraws the split parent without moving either child" {
+    let s = Store { space_id: "home", spaces: [Space { id: "home", row_end: 3 }], rows: [
+        Row { id: "pair", kind: .Split },
+        Row { id: "left", kind: .Task, parent_kind: .Split, parent_id: "pair" },
+        Row { id: "right", kind: .Task, parent_kind: .Split, parent_id: "pair" },
+    ] }
+    assert s.rows[0].split_ratio == 0.5
+    let next = Snapshot { sidebar_revision: 2, rows: s.rows.clone(), spaces: s.spaces.clone() }
+    next.rows[0].split_ratio = 0.625
+    assert next.rows[0] != s.rows[0]
+    install_layout(mut s, move next)
+    assert s.revision == 1 && s.rows_revision == 0 && s.sidebar_revision == 2
+    assert s.changed_rows_revision == s.revision && s.changed_rows.len() == 1 && s.changed_rows[0] == 0
+    assert s.rows[0].split_ratio == 0.625 && s.rows[1].id == "left" && s.rows[2].id == "right"
+    let echo = Snapshot { sidebar_revision: 3, rows: s.rows.clone(), spaces: s.spaces.clone() }
+    install_layout(mut s, move echo)
+    assert s.revision == 1 && s.sidebar_revision == 3
+    let mixed = Snapshot { sidebar_revision: 4, rows: s.rows.clone(), spaces: s.spaces.clone() }
+    mixed.rows[0].split_ratio = 0.25
+    mixed.rows[1].title = "Renamed"
+    install_layout(mut s, move mixed)
+    assert s.revision == 2 && s.changed_rows.is_empty()
+}
+
+test "a saved row without a ratio defaults to even halves and a custom width round-trips" {
+    let old: Row = std.json.decode("{}")?
+    assert old.split_ratio == 0.5
+    let resize = Row { kind: .Split, split_ratio: 0.75 }
+    let restored: Row = std.json.decode(std.json.encode(resize))?
+    assert restored == resize
+}
