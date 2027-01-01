@@ -112,6 +112,8 @@ async function web() {
     location.origin = origin;
     assert.equal(io.hb_store(1, ...input('key'), ...input('private')), 0);
     for (let i = 0; i < 2; i++) assert.ok(io.hb_store(0, ...input('key'), ...input('café')));
+    assert.equal(writes, 0);
+    assert.equal(io.hb_flush_preferences(), 1);
     assert.equal(writes, 1);
     assert.equal(io.hb_load(0, ...input('key'), 0, 0), 5);
     assert.ok(io.hb_remove(0, ...input('key')));
