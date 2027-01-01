@@ -1,0 +1,89 @@
+namespace happy.shell
+
+priv fn two_faces() -> happy.workspace.Store {
+    let store = long_store(80)
+    store.restored = true
+    store.sidebar_revision = 22
+    store.rows[1].kind = .Split
+    store.rows[1].item = "split:task-1"
+    store.rows[1].split_ratio = 0.375
+    for i in 2..4 {
+        store.rows[i].parent_kind = .Split
+        store.rows[i].parent_id = "task-1"
+        store.rows[i].depth = 1
+        store.rows[i].item = "task:task-$i"
+    }
+    store
+}
+
+test "an ordinary split selection restores the active face and authoritative width offline" {
+    let store = two_faces()
+    let s = new()
+    s.session.scope = "member"
+    s.session.space = "inbox"
+    reindex(mut s.side, store)
+    visit(mut s.tabs, row_tab(store.rows[2]), 10)
+    let left = selected_pair(s, store) ?? Slot { kind: .Search, top: 0.0 }
+    assert left.first_face == 2 && left.second_face == 3 && pair_share(left, store) == 0.375
+    visit(mut s.tabs, row_tab(store.rows[3]), 20)
+    let saved = std.json.encode(save_view(s))
+    let restored = new()
+    apply_view(mut restored, store, decode_view(saved, "member", "inbox"), 712.0)
+    let pair = selected_pair(restored, store) ?? Slot { kind: .Search, top: 0.0 }
+    assert selected(restored.tabs, store.rows[pair.second_face].id, .Task) && pair_share(pair, store) == 0.375
+    assert history_step(mut restored.tabs, false, 30) && selected(restored.tabs, store.rows[pair.first_face].id, .Task)
+    store.rows[1].split_ratio = 0.6
+    assert pair_share(pair, store) == 0.6
+}
+
+test "a swap keeps the selected item while separation removes only the two-card presentation" {
+    let store = two_faces()
+    let s = new()
+    reindex(mut s.side, store)
+    visit(mut s.tabs, row_tab(store.rows[2]), 1)
+    let initial = selected_pair(s, store) ?? Slot { kind: .Search, top: 0.0 }
+    let prior = store.rows[2].clone()
+    store.rows[2] = store.rows[3].clone()
+    store.rows[3] = prior
+    store.rows[1].split_ratio = 0.625
+    reindex(mut s.side, store)
+    let swapped = selected_pair(s, store) ?? Slot { kind: .Search, top: 0.0 }
+    assert selected(s.tabs, store.rows[swapped.second_face].id, .Task) && pair_share(swapped, store) == 0.625
+    assert initial.row == swapped.row
+    store.rows[1].kind = .Task
+    for i in 2..4 { store.rows[i].parent_id = ""; store.rows[i].depth = 0; store.rows[i].parent_kind = .Other }
+    reindex(mut s.side, store)
+    assert selected_pair(s, store).is_none() && selected(s.tabs, "task-2", .Task)
+}
+
+test "divider edits require the current revision, epoch and ordered keys" {
+    let store = two_faces()
+    let s = new()
+    reindex(mut s.side, store)
+    visit(mut s.tabs, row_tab(store.rows[3]), 1)
+    s.pair.live = true
+    s.pair.slot = selected_pair(s, store) ?? Slot { kind: .Search, top: 0.0 }
+    s.pair.parent = "task-1"
+    s.pair.epoch = store.epoch
+    s.pair.layout = store.sidebar_revision
+    s.pair.leading = store.rows[2].item.clone()
+    s.pair.trailing = store.rows[3].item.clone()
+    s.pair.right = true
+    let target = pair_target(s, store, pointer(0.0, 0.0))
+    assert target.x == 344.0 && target.width == 928.0 && target.selected_trailing
+    let edit = split_edit(s, store, 0.425) ?? happy.workspace.SplitEdit {}
+    assert edit.id == "task-1" && edit.leading == "task:task-2" && edit.trailing == "task:task-3"
+    store.revision = 2
+    store.changed_rows_revision = 2
+    store.changed_rows = [1]
+    s.hidden = true
+    assert store_visible(s, store, pointer(0.0, 0.0), 1)
+    store.sidebar_revision += 1
+    assert split_edit(s, store, 0.6).is_none()
+    store.sidebar_revision = 22
+    store.epoch += 1
+    assert split_edit(s, store, 0.6).is_none()
+    s.pair.epoch = store.epoch
+    store.rows[3].item = "task:other"
+    assert split_edit(s, store, 0.6).is_none()
+}

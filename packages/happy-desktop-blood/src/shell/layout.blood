@@ -101,6 +101,12 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy
             }
         }
         if split && (leading >= store.rows.len() || trailing >= store.rows.len()) { continue }
+        if split && row.kind == .Split && happy.workspace.split_pending(store, row.id) is .Some(edit) && edit.kind == .Swap &&
+           store.rows[leading].item == edit.leading && store.rows[trailing].item == edit.trailing {
+            let first_index = leading
+            leading = trailing
+            trailing = first_index
+        }
         let children = false
         if !single && !split && position + 1 < limit && !(side.hide_subtasks && conversation_parent(row.kind)) {
             let probe = position + 1

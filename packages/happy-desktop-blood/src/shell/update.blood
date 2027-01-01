@@ -24,11 +24,12 @@ priv fn reconcile(mut s: State, store: happy.workspace.Store, e: happy.ui.Event)
 pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     // The event completing bootstrap may be a click or key for the preceding
     // screen. Restore first, without routing it to a control not yet painted.
-    if !store.restored { cancel_quest(mut s, store); rail_cancel(mut s); cancel_gesture(mut s); return }
-    if s.session.loaded && !owns_view(s.session, store) { cancel_quest(mut s, store); rail_cancel(mut s); cancel_gesture(mut s); s = new() }
+    if !store.restored { cancel_pair(mut s); cancel_quest(mut s, store); rail_cancel(mut s); cancel_gesture(mut s); return }
+    if s.session.loaded && !owns_view(s.session, store) { cancel_pair(mut s); cancel_quest(mut s, store); rail_cancel(mut s); cancel_gesture(mut s); s = new() }
     s.scale = std.num.max(1.0, e.scale)
     if !s.session.loaded {
         restore_session(mut s, store, e)
+        reconcile_pair(mut s, store)
         motion_update(mut s, store, e)
         happy.ui.invalidate()
         return
@@ -38,9 +39,10 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     let palette_version = happy.search.visible_revision(s.search)
     let settings_was_open = s.surface == .Settings
     reconcile_rail(mut s, store, e)
-    if s.session.space != store.space_id { cancel_quest(mut s, store); change_space(mut s, store, e) }
+    if s.session.space != store.space_id { cancel_pair(mut s); cancel_quest(mut s, store); change_space(mut s, store, e) }
     reconcile(mut s, store, e)
     settle_tick(mut s, store, e)
+    reconcile_pair(mut s, store)
     reconcile_quest(mut s, store)
     let before = view_stamp(s)
     if e.kind == .Blur {
@@ -55,13 +57,13 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         flush_pending(mut s, e)
         return
     }
-    let modal = happy.pane.sharing(s.quest.state) && s.surface == .Workspace && !s.searching && s.menu == .None
+    let modal = !s.pair.live && happy.pane.sharing(s.quest.state) && s.surface == .Workspace && !s.searching && s.menu == .None
     if modal {
         // The first outside click dismisses the popover, even over the rail.
         let _ = quest_event(mut s, store, e)
     } else if joining_event(mut s, store, e) || rail_event(mut s, store, e) || command_event(mut s, mut store, e) || gesture_event(mut s, mut store, e) {
         // Captured pointer events do not also activate the row below.
-    } else if quest_event(mut s, store, e) {
+    } else if pair_event(mut s, mut store, e) || (!s.pair.live && quest_event(mut s, store, e)) {
         // Captured pane controls own the release, including an outside drag.
     } else if s.searching {
         search_event(mut s, mut store, e)
@@ -83,7 +85,9 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     } else if e.kind == .Scroll {
         wheel(mut s, store, e)
     }
+    reconcile_pair(mut s, store)
     reconcile_quest(mut s, store)
+    if s.pair.pressed && (s.searching || s.surface != .Workspace || s.menu != .None) { cancel_pair(mut s) }
     if s.quest.pressed && (s.searching || s.surface != .Workspace || s.menu != .None) { cancel_quest(mut s, store) }
     if s.focus == .Reveal && arrow_y(s, e) == 0.0 { s.focus = .Content }
     let shown = s.surface == .Settings && s.switch_id.is_empty() && !s.sign_out
@@ -96,6 +100,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     }
     s.settings_opened = false
     if s.session.space != store.space_id {
+        cancel_pair(mut s)
         cancel_quest(mut s, store)
         change_space(mut s, store, e)
     } else {
@@ -105,6 +110,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
             if !s.searching && s.surface == .Workspace { change_pending(mut s, e) }
         }
     }
+    reconcile_pair(mut s, store)
     motion_update(mut s, store, e)
     flush_pending(mut s, e)
 }
