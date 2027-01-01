@@ -40,3 +40,16 @@ test "The language picker reveals its existing choice and emits only a change" {
     assert take_avatars(mut s).is_none()
     assert language_label(0, happy.ui.Event { system_language: "de" }) == "System (Deutsch)"
 }
+
+test "Localized searches match visible labels and continue accepting English" {
+    let store = happy.workspace.new()
+    store.restored = true
+    let german = entries(store, .General, true, true, "sprache", "de")
+    assert german.len() == 1 && german[0] == .Language
+    let french = entries(store, .General, true, true, "barres de défilement", "fr")
+    assert french.len() == 1 && french[0] == .Preference(.Scrollbars)
+    let english = entries(store, .General, true, true, "scrollbars", "de")
+    assert english.len() == 1 && english[0] == .Preference(.Scrollbars)
+    assert entries(store, .General, true, true, "sprache", "en").is_empty()
+    assert entries(store, .General, true, true, "teams", "de").is_empty()
+}

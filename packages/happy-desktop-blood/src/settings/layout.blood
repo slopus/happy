@@ -100,7 +100,7 @@ priv fn entry_label(entry: Entry, store: happy.workspace.Store, native: bool) ->
     }
 }
 
-priv fn matches(entry: Entry, words: Vec<str>, native: bool) -> bool {
+priv fn matches(entry: Entry, words: Vec<str>, native: bool, locale: str) -> bool {
     if words.is_empty() { return true }
     let text = match entry {
         .Language => "Language system locale appearance",
@@ -124,30 +124,47 @@ priv fn matches(entry: Entry, words: Vec<str>, native: bool) -> bool {
         },
     }
     let detail = entry_description(entry, native)
-    if detail.is_empty() { includes_words(text, words) } else { includes_words("$text $detail", words) }
+    let corpus = if detail.is_empty() { text } else { "$text $detail" }
+    let found = includes_words(corpus, words)
+    if found || locale == "en" || locale.is_empty() { return found }
+    let label = match entry {
+        .Language => "Language",
+        .Identity => "Account",
+        .AuthorName => "Name",
+        .GitEmail => "Git email",
+        .Status => "Status",
+        .Destination(page) => title(page),
+        .SwitchServer => "Switch server",
+        .SignOut => "Sign out",
+        .Preference(pref) => preference_label(pref),
+    }
+    let page = happy.controls.tr(locale, title(entry_page(entry)))
+    let localized = happy.controls.tr(locale, label)
+    let description = happy.controls.tr(locale, detail)
+    includes_words("$corpus $page $localized $description", words)
 }
 
-priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filtering: bool, query: str) -> Vec<Entry> {
+priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filtering: bool, query: str, locale: str) -> Vec<Entry> {
     let items: Vec<Entry> = []
     let words: Vec<str> = if filtering && !query.is_empty() { std.text.lower(query).split(" ") } else { [] }
     for category in pages(store, native) {
         if !filtering && category != page { continue }
         if category is .Members | .Devices | .Teams {
-            if filtering && matches(.Destination(category), words, native) { items.push(.Destination(category)) }
+            if filtering && matches(.Destination(category), words, native, locale) { items.push(.Destination(category)) }
         } else if category == .Account {
-            if !native && matches(.SwitchServer, words, native) { items.push(.SwitchServer) }
-            if matches(.SignOut, words, native) { items.push(.SignOut) }
+            if !native && matches(.SwitchServer, words, native, locale) { items.push(.SwitchServer) }
+            if matches(.SignOut, words, native, locale) { items.push(.SignOut) }
             if has_author(store) {
-                if matches(.AuthorName, words, native) || matches(.GitEmail, words, native) {
+                if matches(.AuthorName, words, native, locale) || matches(.GitEmail, words, native, locale) {
                     items.push(.AuthorName)
                     items.push(.GitEmail)
                 }
-            } else if matches(.Identity, words, native) { items.push(.Identity) }
-            if store.status.available && matches(.Status, words, native) { items.push(.Status) }
+            } else if matches(.Identity, words, native, locale) { items.push(.Identity) }
+            if store.status.available && matches(.Status, words, native, locale) { items.push(.Status) }
         } else {
-            if category == .General && matches(.Language, words, native) { items.push(.Language) }
+            if category == .General && matches(.Language, words, native, locale) { items.push(.Language) }
             for pref in preferences() {
-                if preference_page(pref) == category && offered(store, pref) && matches(.Preference(pref), words, native) {
+                if preference_page(pref) == category && offered(store, pref) && matches(.Preference(pref), words, native, locale) {
                     items.push(.Preference(pref))
                 }
             }

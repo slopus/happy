@@ -11,7 +11,7 @@ test "Unread dots start off and follow the saved device option independently of 
     store.settings.subtask_unread = true
     store.settings.hide_subtasks = true
     assert value(store, .UnreadDots) == 1 && !can_select(store, .UnreadDots, 1)
-    let found = entries(store, .General, true, true, "unread dots")
+    let found = entries(store, .General, true, true, "unread dots", "en")
     assert found.len() == 1 && found[0] == .Preference(.UnreadDots)
     store.settings.hide_subtasks = false
     assert value(store, .UnreadDots) == 1
@@ -78,7 +78,7 @@ test "Shimmer follows the single stored setting in both directions without a sta
     assert can_select(store, .TitleShimmer, 1)
     assert !can_select(store, .TitleShimmer, 0)
     store.phase = .Reconnecting
-    assert entries(store, .General, true, true, "running titles")[0] == .Preference(.TitleShimmer)
+    assert entries(store, .General, true, true, "running titles", "en")[0] == .Preference(.TitleShimmer)
     assert value(store, .TitleShimmer) == 0
     store.settings.title_shimmer = true
     assert value(store, .TitleShimmer) == 1
