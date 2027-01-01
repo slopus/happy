@@ -1,5 +1,6 @@
 #include "../../../platform/mac/IO.m"
 #include <assert.h>
+#include <sys/resource.h>
 
 static int invalidations;
 static BOOL revoked;
@@ -50,6 +51,93 @@ static void verifyPaint(uint32_t handle) {
 static uint32_t prepare(NSString *url) {
     NSData *bytes = utf8(url);
     return hb_avatar_prepare(bytes.bytes, bytes.length, (const uint8_t *)"fixture", 7);
+}
+
+static void checkBody(NSArray *name) {
+    NSArray *member = @[@"A", @"S", @"https://studio.happy-clusters.com/v0/users/u1/photo", @"rev"];
+    NSArray *entity = @[@"A", @"S", @"https://studio.happy-clusters.com/v0/tasks/t1/avatar?size=64&theme=light", @"rev"];
+    assert(avatarLimit(name) == 8 * MiB && avatarLimit(nil) == MiB && avatarLimit(member) == MiB && avatarLimit(entity) == MiB);
+    const uint8_t gif[] = {'G','I','F','8','9','a',1,0,1,0,128,0,0,255,0,0,0,255,0,
+        44,0,0,0,0,1,0,1,0,0,2,2,68,1,0, 44,0,0,0,0,1,0,1,0,0,2,2,76,1,0,59};
+    NSMutableData *payload = [NSMutableData dataWithBytes:gif length:sizeof(gif)];
+    id compact = nil;
+    assert(avatarGIFBounds(payload) && [avatarSignature(payload) isEqual:@"image/gif"]);
+    assert(!avatarDecode(payload, member, &compact) && !avatarDecode(payload, entity, &compact));
+    CGImageRef image = avatarDecode(payload, name, &compact);
+    assert(image);
+    NSData *rgba = CFBridgingRelease(CGDataProviderCopyData(CGImageGetDataProvider(image)));
+    const uint8_t *pixel = rgba.bytes;
+    assert(pixel[0] == 255 && pixel[1] == 0 && pixel[3] == 255);
+    NSData *still = avatarPNG(image);
+    assert(still.length < MiB && [avatarSignature(still) isEqual:@"image/png"]);
+    CGImageRelease(image);
+    for (unsigned i = 0; i < 29; i++) assert(!avatarGIFBounds([payload subdataWithRange:NSMakeRange(0, i)]));
+    uint8_t *p = payload.mutableBytes;
+    p[24] = 2;
+    assert(!avatarDecode(payload, name, &compact));
+    p[24] = 1; p[7] = 32;
+    assert(!avatarDecode(payload, name, &compact));
+    HBAvatar *op = [HBAvatar new];
+    op.name = name;
+    NSURLSession *session = [NSURLSession sessionWithConfiguration:NSURLSessionConfiguration.ephemeralSessionConfiguration];
+    NSURLSessionDataTask *stub = [session dataTaskWithURL:[NSURL URLWithString:@"http://127.0.0.1/"]]; // Never resumed.
+    for (NSNumber *status in @[@200, @301, @304, @401, @404, @503]) {
+        NSHTTPURLResponse *r = [[NSHTTPURLResponse alloc] initWithURL:[NSURL URLWithString:name[2]]
+            statusCode:status.integerValue HTTPVersion:@"HTTP/1.1" headerFields:@{@"Content-Type":@"image/gif"}];
+        [op URLSession:session dataTask:stub didReceiveResponse:r completionHandler:^(NSURLSessionResponseDisposition how) {
+            assert((how == NSURLSessionResponseAllow) == (status.integerValue == 200));
+        }];
+    }
+    NSData *chunk = [NSMutableData dataWithLength:MiB];
+    for (unsigned i = 0; i < 8; i++) [op URLSession:session dataTask:stub didReceiveData:chunk];
+    assert(op.data.length == 8 * MiB);
+    [op URLSession:session dataTask:stub didReceiveData:utf8(@"x")];
+    assert(!op.data);
+    [session invalidateAndCancel];
+    puts("Server-only limits, first GIF frame, invalid dimensions, reply status and streamed overflow passed");
+}
+
+static long peakBytes(void) {
+    struct rusage usage;
+    assert(!getrusage(RUSAGE_SELF, &usage));
+    return usage.ru_maxrss;
+}
+
+static void checkPictureQueue(NSArray *name) {
+    avatars = nil;
+    waitingAvatars = nil;
+    assert(!activeAvatars);
+    long start = peakBytes();
+    NSData *url = utf8(name[2]);
+    uint32_t ids[192];
+    for (unsigned i = 0; i <= 192; i++) {
+        uint32_t handle = hb_avatar_prepare_scoped(url.bytes, url.length, NULL, 0, (const uint8_t *)"A", 1,
+            (const uint8_t *)"S", 1, (const uint8_t *)"rev", 3, 1);
+        if (i == 192) { assert(!handle); break; }
+        assert(handle && hb_avatar_state(handle) == 1);
+        ids[i] = handle;
+    }
+    assert(activeAvatars == 3 && waitingAvatars.count == 189);
+    for (HBAvatar *op in waitingAvatars) assert(!op.task && !op.data && !op.bitmap && !op.compact);
+    long queued = peakBytes();
+    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:10];
+    while (activeAvatars && limit.timeIntervalSinceNow > 0) {
+        assert(activeAvatars <= 3);
+        @autoreleasepool { [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]]; }
+    }
+    assert(!activeAvatars && !waitingAvatars.count);
+    size_t retained = 0;
+    for (unsigned i = 0; i < 192; i++) {
+        HBAvatar *op = avatars[@(ids[i])];
+        assert(hb_avatar_state(ids[i]) == 2 && !op.data && !op.task);
+        CGImageRef bitmap = (__bridge CGImageRef)op.bitmap;
+        retained += CGImageGetBytesPerRow(bitmap) * CGImageGetHeight(bitmap);
+        hb_avatar_release(ids[i]);
+        assert(!op.bitmap && !op.compact);
+    }
+    assert(!avatars.count && retained <= 192 * 108 * 108 * 4);
+    printf("Mac picture queue: 192 handles, 3 active, 189 waiting, %zu image bytes, peak RSS before/queued/loaded %ld/%ld/%ld bytes\n",
+           retained, start, queued, peakBytes());
 }
 
 static void checkDensity(NSArray *name) {
@@ -217,6 +305,7 @@ int main(int argc, const char **argv) {
             return 0;
         }
         checkThumb();
+        checkBody(name);
         checkDensity(name);
         checkDensity(@[@"A", @"S", directory, @"rev"]);
         puts("Mac scoped directory and node source sampling, 1x and 2x bitmap selection and disposal passed");
@@ -234,6 +323,7 @@ int main(int argc, const char **argv) {
         op.bitmap = decoded;
         avatars = [@{@1:op} mutableCopy];
         verifyPaint(1);
+        checkPictureQueue(name);
         NSString *tmp = [NSString stringWithUTF8String:getenv("TMPDIR")];
         assert([png writeToFile:[tmp stringByAppendingPathComponent:@"avatar.png"] atomically:YES]);
         puts("Mac avatar scope, size limits, center crop, clipping and release passed");

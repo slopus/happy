@@ -93,3 +93,40 @@ const handles = Array.from({length: 192}, () => prepare(path));
 assert.equal(handles.filter(Boolean).length, 192);
 assert.equal(prepare(path), 0);
 for (const handle of handles) io.hb_avatar_release(handle);
+
+const scoped = {path, name:['account', 'server', path, 'v'], onlyLocal:false};
+const MiB = 1024 * 1024;
+function response(chunks, mime = 'image/png', length) {
+    const headers = new Headers({'content-type':mime});
+    if (length !== undefined) headers.set('content-length', String(length));
+    return new Response(new ReadableStream({start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+    }}), {headers});
+}
+const part = new Uint8Array(MiB);
+globalThis.fetch = async () => response(Array(8).fill(part));
+assert.equal((await downloadAvatar(path, undefined, scoped.name)).bytes.length, 8 * MiB);
+await assert.rejects(downloadAvatar(path));
+for (const other of ['/v0/users/u1/photo', '/v0/tasks/t1/avatar?size=64&theme=light']) {
+    await assert.rejects(downloadAvatar(other, undefined, ['account', 'server', other, 'v']));
+}
+globalThis.fetch = async () => response([...Array(8).fill(part), new Uint8Array(1)], 'image/png', 1);
+await assert.rejects(downloadAvatar(path, undefined, scoped.name));
+globalThis.fetch = async () => response([png], 'image/png', 8 * MiB + 1);
+await assert.rejects(downloadAvatar(path, undefined, scoped.name));
+const gif = Uint8Array.from([71,73,70,56,57,97,1,0,1,0,128,0,0,255,0,0,0,255,0,44,0,0,0,0,1,0,1,0,0,2,2,68,1,0,59]);
+globalThis.fetch = async () => response([gif], 'image/gif');
+await assert.rejects(downloadAvatar(path));
+const fetchGIF = () => downloadAvatar(path, undefined, scoped.name);
+assert.equal(await prepareAvatar(scoped, fetchGIF), 'cropped');
+assert.equal(decodes, 2);
+gif[24] = 2;
+await assert.rejects(prepareAvatar(scoped, fetchGIF));
+gif[24] = 1;
+gif[7] = 32;
+await assert.rejects(prepareAvatar(scoped, fetchGIF));
+globalThis.fetch = async () => response([gif], 'image/jpeg');
+await assert.rejects(prepareAvatar(scoped, fetchGIF));
+assert.equal(decodes, 2);
+console.log('Web server-only body limits, declared and streamed overflow, GIF bounds and MIME mismatch passed');
