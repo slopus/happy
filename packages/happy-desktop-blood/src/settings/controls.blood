@@ -9,14 +9,21 @@ pub fn width(pref: Preference) -> f64 {
     }
 }
 
+priv fn fits(pref: Preference, w: f64) -> bool {
+    match pref {
+        .Theme => w >= 228.0,
+        .Scrollbars => w >= 176.0,
+        _ => w >= 28.0,
+    }
+}
+
 /// Return the value the press would request. Both the palette and this page use
 /// the same trailing box, even if a narrow window has shrunk the segments.
 pub fn control_hit(store: happy.workspace.Store, pref: Preference, x: f64, cy: f64, w: f64, e: happy.ui.Event) -> Option<u64> {
     let size = std.num.min(w, width(pref))
     let left = x + w - size
-    if !available(store, pref) || !happy.controls.hit(e, left, cy - 14.0, size, 28.0) { return .None }
+    if !fits(pref, w) || !available(store, pref) || !happy.controls.hit(e, left, cy - 14.0, size, 28.0) { return .None }
     if !segmented(pref) { return .Some(1 - value(store, pref)) }
-    if size <= 2.0 { return .None }
     let step = (size - 2.0) / choice_count(pref).to_f64()
     let slot = (std.num.max(0.0, e.x - left - 1.0) / step).to_u64()
     .Some(std.num.min(choice_count(pref) - 1, slot))
@@ -24,7 +31,7 @@ pub fn control_hit(store: happy.workspace.Store, pref: Preference, x: f64, cy: f
 
 pub fn draw_control(store: happy.workspace.Store, pref: Preference, x: f64, cy: f64, w: f64, focused: bool, p: happy.controls.Palette) needs { happy.Platform } {
     let size = std.num.min(w, width(pref))
-    if size <= 10.0 { return }
+    if !fits(pref, w) { return }
     let left = x + w - size
     let current = value(store, pref)
     let enabled = available(store, pref)

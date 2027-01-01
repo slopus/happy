@@ -1,0 +1,216 @@
+namespace happy.settings
+
+@derive(Eq)
+pub enum Action { None, Close, SignOut, SwitchServer(str) }
+
+@derive(Copy, Eq)
+priv enum Target { None, Back, Search, Clear, Category(Page), Item(Entry), Server(u64), Scrollbar }
+
+@derive(Copy, Eq)
+priv struct Hit {
+    priv target: Target = .None
+    priv choice: Option<u64> = .None
+}
+
+pub struct State {
+    priv page: Page = .General
+    priv filtering: bool = false
+    priv query: happy.controls.Field = happy.controls.field("")
+    priv focus: Target = .Category(.General)
+    priv keyboard: bool = false
+    priv hover: Hit = Hit {}
+    priv pressed: Hit = Hit {}
+    priv scroll: f64 = 0.0
+    priv scroll_until: u64 = 0
+    priv thumb_offset: f64 = 0.0
+    priv form: Layout = Layout {}
+    priv menu: bool = false
+    priv server: u64 = 0
+    priv first_server: u64 = 0
+    priv pressed_server: str = ""
+}
+
+pub fn new() -> State { State {} }
+
+pub fn open(mut s: State, page: Page) {
+    s = State { page: page, focus: .Category(page) }
+}
+
+priv fn search(mut s: State) {
+    s.filtering = true
+    s.focus = .Search
+    s.form.w = -1.0
+    s.scroll = 0.0
+    s.menu = false
+}
+
+priv fn stale(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> bool {
+    s.form.w != f.w || s.form.native != native ||
+        s.form.device != store.settings.theme_device_available || s.form.switcher != (store.servers.len() > 1)
+}
+
+priv fn page_layout(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> Layout needs { happy.Platform } {
+    let items = entries(store, s.page, native, s.filtering, s.query.value)
+    layout(items, store, f.w, native)
+}
+
+priv fn prepare(mut s: State, store: happy.workspace.Store, f: Frame, native: bool) needs { happy.Platform } {
+    if stale(s, store, f, native) {
+        s.form = page_layout(s, store, f, native)
+        s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h)
+        if s.focus is .Item(entry) {
+            let found = false
+            for row in s.form.rows { if row.entry == entry { found = true } }
+            if !found { s.focus = if s.filtering { .Search } else { .Category(s.page) } }
+        }
+        if !s.form.switcher { s.menu = false }
+    }
+}
+
+priv fn step(index: u64, size: u64, backwards: bool) -> u64 {
+    if size == 0 { return 0 }
+    if backwards { (index + size - 1) % size } else { (index + 1) % size }
+}
+
+priv fn category_next(current: Page, list: Vec<Page>, backwards: bool) -> Page {
+    for i in 0..list.len() {
+        if list[i] == current { return list[step(i, list.len(), backwards)] }
+    }
+    .General
+}
+
+priv fn focus_step(mut s: State, store: happy.workspace.Store, backwards: bool, h: f64) {
+    let order: Vec<Target> = [.Back, .Search]
+    for page in pages(store, s.form.native) { order.push(.Category(page)) }
+    for row in s.form.rows {
+        if row.entry == .Identity { continue }
+        if row.entry is .Preference(pref) && !available(store, pref) { continue }
+        order.push(.Item(row.entry))
+    }
+    let index: u64 = 0
+    for i in 0..order.len() { if order[i] == s.focus { index = i } }
+    s.focus = order[step(index, order.len(), backwards)]
+    reveal_focus(mut s, h)
+}
+
+priv fn reveal_focus(mut s: State, h: f64) {
+    if s.focus is .Item(entry) {
+        for row in s.form.rows {
+            if row.entry == entry {
+                let offset = happy.controls.reveal(s.scroll, row.top - 4.0, row.top + row.height + 4.0, h)
+                s.scroll = happy.controls.scroll(offset, 0.0, s.form.height, h)
+                return
+            }
+        }
+    }
+}
+
+priv fn first_match(mut s: State, store: happy.workspace.Store, h: f64) {
+    for row in s.form.rows {
+        if row.entry == .Identity { continue }
+        if row.entry is .Preference(pref) && !available(store, pref) { continue }
+        s.focus = .Item(row.entry)
+        reveal_focus(mut s, h)
+        return
+    }
+}
+
+priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit) -> Action needs { happy.Platform } {
+    match hit.target {
+        .Back => return .Close,
+        .Search => if !s.filtering { search(mut s) },
+        .Clear => {
+            s.query = happy.controls.field("")
+            search(mut s)
+        },
+        .Category(page) => {
+            let keyboard = s.keyboard
+            open(mut s, page)
+            s.keyboard = keyboard
+        },
+        .Item(.SignOut) => return .SignOut,
+        .Item(.SwitchServer) => {
+            if s.form.native || store.servers.len() < 2 { return .None }
+            s.menu = true
+            s.first_server = 0
+            s.server = 0
+            for i in 0..store.servers.len() {
+                if store.servers[i].id == store.server_id { s.server = i }
+            }
+        },
+        .Item(.Preference(pref)) => {
+            let choice = hit.choice ?? step(value(store, pref), choice_count(pref), false)
+            select(mut store, pref, choice)
+        },
+        _ => {},
+    }
+    .None
+}
+
+priv fn field_input(mut s: State, f: Frame, e: happy.ui.Event) needs { happy.Platform } {
+    let changed = happy.controls.field_update(mut s.query, e, f.rail + 40.0, 66.0, f.sidebar - 80.0, 28.0, 14.0, 400, 128)
+    if changed {
+        s.form.w = -1.0
+        s.scroll = 0.0
+        s.hover = Hit {}
+    }
+}
+
+priv fn key(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, f: Frame) -> Action needs { happy.Platform } {
+    let k = e.text.clone()
+    s.keyboard = true
+    if k == "Escape" {
+        if s.filtering && !s.query.value.is_empty() {
+            s.query = happy.controls.field("")
+            search(mut s)
+            return .None
+        }
+        return .Close
+    }
+    if (e.cmd || e.ctrl) && (k == "f" || k == "F") {
+        search(mut s)
+        s.query.anchor = 0
+        s.query.caret = s.query.value.len()
+        return .None
+    }
+    if k == "Tab" {
+        focus_step(mut s, store, e.shift, f.h)
+        return .None
+    }
+    if s.focus == .Search && s.filtering {
+        if k == "ArrowDown" || k == "Enter" { first_match(mut s, store, f.h) }
+        else { field_input(mut s, f, e) }
+        return .None
+    }
+    if e.cmd || e.ctrl || e.alt { return .None }
+    if k == "PageDown" || k == "PageUp" || k == "Home" || k == "End" {
+        let delta = match k {
+            "PageDown" => f.h * 0.9,
+            "PageUp" => -f.h * 0.9,
+            "Home" => -s.form.height,
+            _ => s.form.height,
+        }
+        s.scroll = happy.controls.scroll(s.scroll, delta, s.form.height, f.h)
+    } else if k == "ArrowDown" || k == "ArrowUp" {
+        if s.focus is .Category(page) {
+            let next = category_next(page, pages(store, e.native), k == "ArrowUp")
+            open(mut s, next)
+            s.keyboard = true
+        } else {
+            focus_step(mut s, store, k == "ArrowUp", f.h)
+        }
+    } else if k == "ArrowLeft" || k == "ArrowRight" {
+        if s.focus is .Item(.Preference(pref)) && segmented(pref) {
+            let index = step(value(store, pref), choice_count(pref), k == "ArrowLeft")
+            select(mut store, pref, index)
+        } else if k == "ArrowRight" && s.focus is .Category(_) {
+            first_match(mut s, store, f.h)
+        } else if k == "ArrowLeft" {
+            s.focus = if s.filtering { .Search } else { .Category(s.page) }
+        }
+    } else if k == "Enter" || k == " " {
+        let focus = s.focus
+        return activate(mut s, mut store, Hit { target: focus })
+    }
+    .None
+}

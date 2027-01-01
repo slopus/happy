@@ -21,3 +21,15 @@ test "A switch reads the current setting, including updates from another surface
     store.settings.hide_subtasks = true
     assert control_hit(store, .HideSubtasks, 100.0, 200.0, 300.0, event) == .Some(0)
 }
+
+test "After resize every visible choice maps to its own index and clipped choices have no target" {
+    let store = happy.workspace.new()
+    store.phase = .Ready
+    let event = happy.ui.Event { x: 190.0, y: 20.0 }
+    assert control_hit(store, .Theme, 0.0, 20.0, 200.0, event) == .None
+    assert control_hit(store, .HideSubtasks, 171.0, 20.0, 20.0, event) == .None
+    for i in 0..4 {
+        let press = happy.ui.Event { x: 450.0 + (i.to_f64() + 0.5) * 62.0, y: 20.0 }
+        assert control_hit(store, .Theme, 450.0, 20.0, 248.0, press) == .Some(i)
+    }
+}
