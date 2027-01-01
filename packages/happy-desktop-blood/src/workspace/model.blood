@@ -290,6 +290,8 @@ pub struct Store {
     pub revision: u64 = 0,
     /// Invalidates row indexes only when the layout or row identity changes.
     pub rows_revision: u64 = 0,
+    // Changed artwork on an otherwise stable set of placements.
+    pub picture_revision: u64 = 0,
     pub sidebar_revision: u64 = 0,
     pub sidebar_edit: SidebarEdit = SidebarEdit {},
     pub cards: Map<str, SidebarCard> = Map.new(),

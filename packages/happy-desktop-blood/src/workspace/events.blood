@@ -71,8 +71,13 @@ priv enum Change {
     InboxCreated, Inbox, Feed, Settings, MemberRemoved, Profile, Config, Sidebar, Card,
 }
 
-priv struct ChannelPatch {
+priv struct Appearance {
     priv subtitle: str = "",
+    priv visibility: str = "",
+    priv kind: str = "",
+    priv source: str = "",
+    priv color: str = "",
+    priv dark_color: str = "",
     priv picture: bool = false,
     priv avatar: str = "",
     priv icon: str = "",
@@ -98,7 +103,7 @@ priv struct Delta {
     priv marked: bool = false,
     priv ahead: bool = false,
     priv settings: str = "",
-    priv channel: ChannelPatch = ChannelPatch {},
+    priv appearance: Appearance = Appearance {},
     priv children: Option<Vec<str>> = .None,
 }
 
@@ -113,12 +118,13 @@ priv fn decode_patch(mut d: Delta, p: std.json.Cursor, task: bool) fails { std.j
     if task {
         d.id = p.field("taskId")?.as_str()?
         if changes.get_field("status")?.is_some() || changes.get_field("parentId")?.is_some() ||
-            changes.get_field("avatar")?.is_some() || changes.get_field("visibility")?.is_some() {
+            changes.get_field("visibility")?.is_some() {
             d.change = .Layout
             return
         }
         d.change = .Task
         d.title = changes.opt_str("name")?
+        decode_appearance(mut d.appearance, changes)?
     } else {
         d.id = p.field("agentId")?.as_str()?
         d.change = .Agent
@@ -151,17 +157,11 @@ priv fn decode_channel(mut d: Delta, channel: std.json.Cursor) fails { std.json.
     d.change = .Channel
     d.title = channel.opt_str("name")?
     if channel.opt_str("visibility")? is .Some(visibility) {
-        d.channel.subtitle = if visibility == "private" { "Private channel" } else { "Channel" }
+        d.appearance.visibility = visibility.clone()
+        d.appearance.subtitle = if visibility == "private" { "Private channel" } else { "Channel" }
     }
-    if channel.get_field("avatar")? is .Some(picture) {
-        d.channel.picture = true
-        if picture.kind()? == .Object {
-            d.channel.avatar = picture.str_or("thumbhash", "")?
-            d.channel.icon = picture.str_or("name", "")?
-            d.channel.emoji = picture.str_or("emoji", "")?
-        }
-    }
-    if d.title.is_none() && d.channel.subtitle.is_empty() && !d.channel.picture { d.change = .Ignore }
+    decode_appearance(mut d.appearance, channel)?
+    if d.title.is_none() && d.appearance.subtitle.is_empty() && !d.appearance.picture { d.change = .Ignore }
 }
 
 priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str) fails { std.json.Bad } {

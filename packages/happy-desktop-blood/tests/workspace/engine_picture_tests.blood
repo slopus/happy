@@ -1,0 +1,41 @@
+namespace happy.workspace
+
+test "a task picture patch updates all placements, retains ownership and skips identical pictures" {
+    let s = Store { rows: [
+        Row { id: "t", kind: .Task, owner_id: "owner", avatar_kind: "emoji", emoji: "old" },
+        Row { id: "other", kind: .Task, avatar: "unrelated" },
+        Row { id: "t", kind: .Task, pinned: true, avatar_kind: "icon", icon: "star", avatar_dark_color: "purple" },
+    ] }
+    s.index.tasks.insert("t", [0,2])
+    let picture = example_delta("task.updated", r#"{"taskId":"t","changes":{"avatar":{"kind":"image","source":"user","thumbhash":"new"}}}"#)?
+    assert picture.change == .Task
+    project_delta(mut s, picture, 1)
+    publish_rows(mut s, 17)
+    assert s.changed_rows == [0,2] && s.rows_revision == 0 && s.revision == 1
+    assert s.rows[0].owner_id == "owner" && s.rows[1].avatar == "unrelated"
+    for i in [0u64, 2] {
+        assert s.rows[i].avatar == "new" && s.rows[i].avatar_source == "user" && s.rows[i].avatar_kind == "image"
+        assert s.rows[i].icon.is_empty() && s.rows[i].emoji.is_empty() && s.rows[i].avatar_dark_color.is_empty()
+    }
+    project_delta(mut s, picture, 19)
+    publish_rows(mut s, 40)
+    assert s.revision == 1 && s.picture_revision == 1
+    let clear = example_delta("task.updated", r#"{"taskId":"t","changes":{"avatar":null}}"#)?
+    project_delta(mut s, clear, 50)
+    publish_rows(mut s, 66)
+    assert s.rows[0].avatar_kind.is_empty() && s.rows[0].avatar.is_empty() && s.rows[2].avatar_source.is_empty()
+    assert s.revision == 2 && s.rows_revision == 0 && s.picture_revision == 2
+}
+
+test "a picture on an off-layout conversation remains current in the authorized directory" {
+    let s = Store { directory: [Hit { kind: .Task, id: "hidden", title: "Name", owner_id: "who" }] }
+    s.index.directory_tasks.insert("hidden", 0)
+    let icon = example_delta("task.updated", r#"{"taskId":"hidden","changes":{"avatar":{"kind":"icon","name":"leaf","color":"green","darkColor":"lime"}}}"#)?
+    project_delta(mut s, icon, 3)
+    publish_rows(mut s, 19)
+    assert s.directory_revision == 1 && s.directory[0].title == "Name" && s.directory[0].owner_id == "who"
+    assert s.directory[0].icon == "leaf" && s.directory[0].avatar_color == "green" && s.directory[0].avatar_dark_color == "lime"
+    project_delta(mut s, icon, 21)
+    publish_rows(mut s, 50)
+    assert s.directory_revision == 1 && s.revision == 1
+}

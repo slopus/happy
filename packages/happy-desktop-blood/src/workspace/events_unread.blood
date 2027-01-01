@@ -95,17 +95,23 @@ priv fn patch_read_hit(mut hit: Hit, d: Delta) -> bool {
 // summaries with no layout placement. Hidden updates still advance storage.
 priv fn project_directory_conversation(mut s: Store, d: Delta, now: u64) {
     let .Some(at) = read_hit_position(s.index, d) else { return }
-    let renamed = false
+    let metadata = false
+    if d.change == .Task && picture_hit(mut s.directory[at], d.appearance) {
+        s.dirty.pictures = true
+        metadata = true
+    }
     if d.change == .Task || (d.change == .Agent && s.directory[at].kind == .Agent) {
         if d.title is .Some(title) && s.directory[at].title != title {
             s.directory[at].title = title.clone()
-            s.directory_revision += 1
-            renamed = true
-            mark_global(mut s.dirty, now)
+            metadata = true
         }
     }
+    if metadata {
+        s.directory_revision += 1
+        mark_global(mut s.dirty, now)
+    }
     let before = notifying_hit(s, s.directory[at])
-    if !patch_read_hit(mut s.directory[at], d) && !renamed { return }
+    if !patch_read_hit(mut s.directory[at], d) && !metadata { return }
     if !s.restored { return }
     let after = notifying_hit(s, s.directory[at])
     let child = s.directory[at].kind == .Agent
