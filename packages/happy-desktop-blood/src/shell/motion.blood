@@ -1,0 +1,119 @@
+namespace happy.controls
+
+/// CSS timing curves. The caller supplies the monotonic event clock, owns the
+/// value and requests a visible frame only while its transition is active.
+@derive(Copy)
+pub enum Curve { Linear, Ease, EaseIn, EaseOut, EaseInOut, Bezier(f64, f64, f64, f64) }
+
+priv fn bezier_axis(t: f64, p: f64, q: f64) -> f64 {
+    let u = 1.0 - t
+    t * (3.0 * u * (u * p + t * q) + t * t)
+}
+
+/// Invert the time axis first. A bracket guards Newton steps at flat tangents.
+/// Only time is clamped. Overshooting displacement curves remain possible.
+pub fn cubic_bezier(t: f64, x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
+    if t <= 0.0 { return 0.0 }
+    if t >= 1.0 { return 1.0 }
+    if x1 == y1 && x2 == y2 { return t }
+    let lo: f64 = 0.0
+    let hi: f64 = 1.0
+    let s = t
+    for i in 0..32 {
+        let error = bezier_axis(s, x1, x2) - t
+        if error > -0.000000001 && error < 0.000000001 { break }
+        if error < 0.0 { lo = s } else { hi = s }
+        let next = (lo + hi) * 0.5
+        if i < 7 {
+            let u = 1.0 - s
+            let slope = 3.0 * (u * u * x1 + 2.0 * u * s * (x2 - x1) + s * s * (1.0 - x2))
+            if slope > 0.000001 {
+                let guess = s - error / slope
+                if guess > lo && guess < hi { next = guess }
+            }
+        }
+        s = next
+    }
+    bezier_axis(s, y1, y2)
+}
+
+priv fn curve_points(curve: Curve) -> (f64, f64, f64, f64) {
+    match curve {
+        .Linear => (0.0, 0.0, 1.0, 1.0),
+        .Ease => (0.25, 0.1, 0.25, 1.0),
+        .EaseIn => (0.42, 0.0, 1.0, 1.0),
+        .EaseOut => (0.0, 0.0, 0.58, 1.0),
+        .EaseInOut => (0.42, 0.0, 0.58, 1.0),
+        .Bezier(x1, y1, x2, y2) => (x1, y1, x2, y2),
+    }
+}
+
+pub fn ease(curve: Curve, t: f64) -> f64 {
+    let (x1, y1, x2, y2) = curve_points(curve)
+    cubic_bezier(t, x1, y1, x2, y2)
+}
+
+pub fn lerp(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+
+priv fn mix_channel(a: u32, b: u32, t: f64) -> u32 {
+    (lerp((a & 255).to_f64(), (b & 255).to_f64(), t) + 0.5).to_u32()
+}
+
+/// The drawing ABI packs sRGB as RRGGBBAA. Interpolate premultiplied color so
+/// fading to transparent black cannot darken the edge of a tinted control.
+pub fn mix_color(a: u32, b: u32, t: f64) -> u32 {
+    if a == b || t <= 0.0 { return a }
+    if t >= 1.0 { return b }
+    let start = (a & 255).to_f64()
+    let end = (b & 255).to_f64()
+    let alpha = lerp(start, end, t)
+    if alpha < 0.5 { return 0 }
+    let blend = if start == end { t } else { t * end / alpha }
+    let red = mix_channel(a >> 24, b >> 24, blend)
+    let green = mix_channel(a >> 16, b >> 16, blend)
+    let blue = mix_channel(a >> 8, b >> 8, blend)
+    (red << 24) | (green << 16) | (blue << 8) | (alpha + 0.5).to_u32()
+}
+
+pub fn progress(start: u64, duration: u64, now: u64, reduced: bool) -> f64 {
+    if reduced || duration == 0 { return 1.0 }
+    if now <= start { return 0.0 }
+    let elapsed = now - start
+    if elapsed >= duration { return 1.0 }
+    elapsed.to_f64() / duration.to_f64()
+}
+
+@derive(Copy)
+pub struct Motion {
+    priv from: f64 = 0.0
+    priv target: f64 = 0.0
+    priv start: u64 = 0
+    priv duration: u64 = 0
+    priv points: (f64, f64, f64, f64) = curve_points(.Linear)
+}
+
+pub fn motion(value: f64) -> Motion { Motion { from: value, target: value } }
+
+pub fn moving(m: Motion, now: u64) -> bool {
+    m.duration != 0 && (now < m.start || now - m.start < m.duration)
+}
+
+pub fn sample(m: Motion, now: u64) -> f64 {
+    if !moving(m, now) { return m.target }
+    let (x1, y1, x2, y2) = m.points
+    let t = progress(m.start, m.duration, now, false)
+    lerp(m.from, m.target, cubic_bezier(t, x1, y1, x2, y2))
+}
+
+/// Updating an unchanged target never restarts the clock. Interruptions start
+/// at the value the previous curve would have drawn at this exact instant.
+pub fn retarget(mut m: Motion, target: f64, duration: u64, curve: Curve, now: u64, reduced: bool) {
+    if reduced || duration == 0 {
+        m = motion(target)
+        return
+    }
+    if m.target == target { return }
+    let from = sample(m, now)
+    if from == target { m = motion(target) }
+    else { m = Motion { from, target, start: now, duration, points: curve_points(curve) } }
+}

@@ -1,0 +1,51 @@
+namespace happy.controls
+
+priv fn motion_near(a: f64, b: f64) -> bool { a > b - 0.00001 && a < b + 0.00001 }
+
+test "CSS cubic timing solves x before y and preserves overshoot" {
+    assert ease(.Linear, -0.5) == 0.0 && ease(.Linear, 1.5) == 1.0
+    assert motion_near(ease(.Ease, 0.5), 0.80240339)
+    assert motion_near(ease(.EaseIn, 0.5), 0.31535681)
+    assert motion_near(ease(.EaseOut, 0.5), 0.68464319)
+    assert motion_near(ease(.EaseInOut, 0.25), 0.12916193)
+    assert ease(.Bezier(0.25, 1.5, 0.75, 1.5), 0.5) > 1.0
+    assert motion_near(cubic_bezier(0.125, 0.0, 0.0, 0.0, 1.0), 0.5)
+    assert cubic_bezier(0.0, 0.0, 1.0, 0.0, 1.0) == 0.0
+    assert cubic_bezier(1.0, 1.0, 0.0, 1.0, 0.0) == 1.0
+}
+
+test "Idle and reduced transitions need no future frame" {
+    assert progress(150, 80, 140, false) == 0.0
+    assert progress(150, 80, 190, false) == 0.5
+    assert progress(150, 80, 230, false) == 1.0
+    assert progress(150, 0, 150, false) == 1.0
+    assert progress(150, 80, 160, true) == 1.0
+    let m = motion(28.0)
+    assert !moving(m, 100)
+    retarget(mut m, 108.0, 100, .EaseIn, 100, false)
+    assert moving(m, 120)
+    retarget(mut m, 108.0, 100, .EaseIn, 120, true)
+    assert !moving(m, 120) && sample(m, 120) == 108.0
+    retarget(mut m, 0.0, 0, .EaseOut, 250, false)
+    assert !moving(m, 250) && sample(m, 250) == 0.0
+}
+
+test "Interrupted motions stay continuous and unchanged targets do not restart" {
+    let m = motion(10.0)
+    retarget(mut m, 90.0, 100, .Linear, 500, false)
+    retarget(mut m, 90.0, 100, .Linear, 520, false)
+    assert sample(m, 525) == 30.0
+    retarget(mut m, 10.0, 80, .EaseOut, 525, false)
+    assert sample(m, 525) == 30.0
+    assert motion_near(sample(m, 565), 16.3071362)
+    assert moving(m, 604) && !moving(m, 605)
+    assert sample(m, 605) == 10.0 && sample(m, 500000) == 10.0
+}
+
+test "Premultiplied interpolation preserves hue, alpha and exact endpoints" {
+    assert mix_color(0xff4433ff, 0x00000000, 0.5) == 0xff443380
+    assert mix_color(0x12345600, 0xabcdef00, 0.5) == 0
+    assert mix_color(0x000000ff, 0xffffffff, 0.5) == 0x808080ff
+    assert mix_color(0x11223344, 0x55667788, -0.2) == 0x11223344
+    assert mix_color(0x11223344, 0x55667788, 1.2) == 0x55667788
+}
