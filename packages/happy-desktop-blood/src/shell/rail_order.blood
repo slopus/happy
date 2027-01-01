@@ -75,7 +75,6 @@ priv fn rail_event(mut s: State, store: happy.workspace.Store, e: happy.ui.Event
         s.rail_press = rail_press(store, target.index, e.y, s.rail_offset)
         s.rail_press.capture = happy.ui.capture(true)
         s.hover = target
-        s.keyboard = false
         return true
     }
     if e.kind == .Cancel || e.kind == .Blur || e.kind == .Resize || e.kind == .Key || e.kind == .Down ||
@@ -96,8 +95,7 @@ priv fn rail_event(mut s: State, store: happy.workspace.Store, e: happy.ui.Event
     if !e.secondary && s.rail_press.moving {
         s.reorder = rail_request(s.rail_press, store)
     } else if !e.secondary && release.control == .Server && release.index == id {
-        s.focus = .Rail
-        rail_focus(mut s, store, id)
+        if s.rail_press.id == store.server_id { s.keyboard = false }
         server_select(mut s, store, id)
     }
     rail_cancel(mut s)

@@ -178,6 +178,12 @@ priv fn toggle_sidebar(mut s: State, store: happy.workspace.Store, e: happy.ui.E
 
 priv fn server_select(mut s: State, store: happy.workspace.Store, index: u64) {
     if index >= store.servers.len() { return }
+    // A click on a different server belongs to the incoming workspace. Keep
+    // the outgoing row, tab or keyboard focus intact for its next restore.
+    if store.servers[index].id == store.server_id {
+        s.focus = .Rail
+        rail_focus(mut s, store, index)
+    }
     select_server_id(mut s, store, store.servers[index].id.clone())
 }
 
