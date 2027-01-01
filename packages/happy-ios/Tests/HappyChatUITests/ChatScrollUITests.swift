@@ -2,6 +2,26 @@ import ObjectiveC
 import XCTest
 
 extension XCUIApplication {
+    /// What to measure and touch the whole screen by: the app, except on an
+    /// open Duo. There the app says it is upright (669 by 951) in a window
+    /// that lies on its side (951 by 669), and a touch placed by the app
+    /// never arrives where it was meant to; the window's do.
+    var screen: XCUIElement {
+        liesOnItsSide ? windows.firstMatch : self
+    }
+
+    var liesOnItsSide: Bool {
+        let window = windows.firstMatch
+        guard window.exists else { return false }
+        let own = frame, shown = window.frame
+        return abs(own.width - shown.height) < 1 && abs(own.height - shown.width) < 1 && own.width != own.height
+    }
+
+    /// A place on the screen by its own points.
+    func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+    }
+
     /// The bar's first button: Back, where something is pushed. An open Duo
     /// keeps its bar's buttons at the window's side, in a toolbar outside
     /// the navigation bar.
@@ -17,6 +37,18 @@ extension XCUIApplication {
         let frame = back.frame
         return (bar.buttons.allElementsBoundByIndex + toolbars.buttons.allElementsBoundByIndex)
             .filter { ![back.identifier, "BackButton", "chat-title"].contains($0.identifier) && $0.frame != frame }.map(\.identifier)
+    }
+}
+
+extension XCUIScreen {
+    /// The screen the app is on: an iPhone Duo has two, and the main one,
+    /// outside, is black while it is open.
+    static var lit: XCUIScreen {
+        guard screens.count > 1 else { return main }
+        let window = XCUIApplication().windows.firstMatch
+        guard window.exists else { return main }
+        let size = window.frame.size
+        return screens.first { abs($0.screenshot().image.size.width - size.width) < 2 && abs($0.screenshot().image.size.height - size.height) < 2 } ?? main
     }
 }
 

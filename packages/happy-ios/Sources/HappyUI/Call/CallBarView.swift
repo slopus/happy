@@ -18,6 +18,7 @@ final class CallBarView: UIView {
         var statusBar: CGFloat
         var compactWidth: Bool
         var landscape: Bool
+        var pad = false
     }
 
     var environment = Environment(safeArea: LayoutInsets(), statusBar: 0, compactWidth: true, landscape: false) {
@@ -82,7 +83,7 @@ final class CallBarView: UIView {
     /// The bar's height in its environment.
     var barHeight: CGFloat {
         CallBarLayout.height(safeArea: environment.safeArea, statusBar: environment.statusBar,
-                             compactWidth: environment.compactWidth, landscape: environment.landscape)
+                             compactWidth: environment.compactWidth, landscape: environment.landscape, pad: environment.pad)
     }
 
     func apply(_ state: CallState, clock: String?, animated: Bool) {
@@ -140,7 +141,7 @@ final class CallBarView: UIView {
         super.layoutSubviews()
         let layout = CallBarLayout(
             width: bounds.width, safeArea: environment.safeArea, statusBar: environment.statusBar,
-            compactWidth: environment.compactWidth, landscape: environment.landscape,
+            compactWidth: environment.compactWidth, landscape: environment.landscape, pad: environment.pad,
             titleSize: titleLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 20)),
             subtitleSize: subtitleLabel.isHidden ? .zero : subtitleLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 20))
         )
