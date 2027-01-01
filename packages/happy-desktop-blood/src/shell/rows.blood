@@ -27,18 +27,23 @@ priv fn route_icon(row: happy.workspace.Row) -> str {
 
 priv fn row_face(s: State, row: happy.workspace.Row, cx: f64, cy: f64, size: f64, p: happy.controls.Palette) needs { happy.Platform } {
     let half = size * 0.5
-    if !row.item.is_empty() && !row.avatar.is_empty() {
+    let person = row.kind == .User || (row.kind == .Channel && !row.avatar_user_id.is_empty())
+    if !row.emoji.is_empty() && !person { happy.controls.emoji_face(row.emoji, cx, cy, size, p); return }
+    if !row.item.is_empty() {
         let handle = s.pictures.get(row.item) ?? 0
-        if happy.ui.avatar(handle, cx - half, cy - half, size, size * 0.28) { return }
+        if handle != 0 && happy.ui.avatar(handle, cx - half, cy - half, size, happy.controls.face_radius(size, person)) { return }
     }
-    if !row.emoji.is_empty() {
-        happy.controls.center(row.emoji, cx, cy, size * 0.7, 400, p.text)
-    } else if row.kind == .Task || row.kind == .Agent || row.kind == .Bot || row.kind == .User {
-        let seed = if row.kind == .Task && !row.owner_id.is_empty() { row.owner_id } else { row.id }
-        happy.ui.image(tile_path(seed), cx - half, cy - half, size, size, 1.0)
-    } else {
-        happy.controls.icon(route_icon(row), cx, cy, size * 0.8, p.secondary)
-    }
+    let seed = row_seed(row)
+    if !seed.is_empty() {
+        happy.controls.generated_face(seed, cx, cy, size, person)
+    } else if row.content_kind == "todo_list" {
+        happy.controls.icon("tasks", cx, cy, size * 0.8, p.secondary)
+    } else if row.kind == .Channel {
+        let icon = if row.channel_kind == "group_dm" { "users" } else if row.channel_visibility == "private" { "lock" } else { "hash" }
+        happy.controls.icon(icon, cx, cy, size * 0.8, p.secondary)
+    } else if row.kind == .Widget {
+        happy.controls.icon("widget", cx, cy, size * 0.8, 0xff9500ff)
+    } else { happy.controls.icon(route_icon(row), cx, cy, size * 0.8, p.secondary) }
 }
 
 priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy: f64, w: f64, hot: bool, now: u64, p: happy.controls.Palette) needs { happy.Platform } {

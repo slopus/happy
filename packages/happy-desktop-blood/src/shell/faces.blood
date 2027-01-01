@@ -41,7 +41,7 @@ pub fn generated_face(seed: str, cx: f64, cy: f64, size: f64, person: bool) need
 }
 
 pub fn emoji_face(value: str, cx: f64, cy: f64, size: f64, p: Palette) needs { happy.Platform } {
-    happy.ui.rect(cx - size * 0.5, cy - size * 0.5, size, size, face_radius(size, false), p.inset)
+    happy.ui.rect(cx - size * 0.5, cy - size * 0.5, size, size, face_radius(size, false), if !p.dark { 0x00000008 } else if p.ground == 0x050505ff { 0xffffff0f } else { 0xffffff14 })
     center(value, cx, cy, size * 2.0 / 3.0, 400, p.text)
 }
 
