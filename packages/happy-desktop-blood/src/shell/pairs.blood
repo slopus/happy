@@ -31,7 +31,7 @@ priv fn draw_pair(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy
         if !remove { end = change_stats(row, end, cy, active, p) }
         let weight: u32 = if unread { 700 } else if active { 600 } else { 500 }
         end = privacy_end(row, left + 34.0, end, cy, weight, p)
-        row_label(row.title, left + 34.0, cy, end, weight, if active || unread { p.text } else { p.secondary }, p.surface, s.working, mark, store.settings.title_shimmer)
+        row_label(row.title, left + 34.0, cy, end, weight, if active || unread { p.text } else { p.secondary }, p.surface, s.native, s.working, mark, store.settings.title_shimmer)
     }
     happy.ui.rect(x + width - 0.5, cy - 10.0, 1.0, 20.0, 0.0, p.divider)
 }
