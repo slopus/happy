@@ -1,0 +1,39 @@
+namespace happy.workspace
+
+test "replay requires a scoped member and tenant identity from the matching endpoint" {
+    assert proof_identity(r#"{"profile":{"userId":"member","other":true}}"#, true) == .Some("member")
+    assert proof_identity(r#"{"instanceId":"tenant","capabilities":{}}"#, false) == .Some("tenant")
+    for bad in ["", "{}", "null", r#"{"profile":{"userId":null}}"#, r#"{"profile":{"userId":""}}"#,
+                r#"{"instanceId":""}"#, r#"{"instanceId":3}"#] {
+        assert proof_identity(bad, true).is_none()
+        assert proof_identity(bad, false).is_none()
+    }
+    assert proof_identity(r#"{"instanceId":"tenant"}"#, true).is_none()
+    assert proof_identity(r#"{"profile":{"userId":"member"}}"#, false).is_none()
+    let large = r#"{"instanceId":"tenant"}"#
+    large.push(" ".repeat(131072))
+    assert proof_identity(large, false).is_none()
+}
+
+test "read responses from an older credential cannot prove a pending edit" {
+    let s = Store { restored: true, phase: .Ready }
+    s.engine.credential = 1
+    s.engine.proof = WriteProof { credential: 1, member: 7, health: 8 }
+    assert !proof_ready(s)
+    assert proof_current(s, 7) && proof_current(s, 8)
+    assert !proof_current(s, 0) && !proof_current(s, 2)
+    s.engine.credential = 2
+    assert !proof_current(s, 7) && !proof_current(s, 8)
+    s.engine.proof = WriteProof { credential: 1, verified: true }
+    assert !proof_ready(s)
+    s.engine.proof.credential = 2
+    assert proof_ready(s)
+    s.engine.paused = true
+    assert !proof_ready(s)
+    s.engine.paused = false
+    s.blocked = .Unauthorized
+    assert !proof_ready(s)
+    s.blocked = .Allowed
+    s.restored = false
+    assert !proof_ready(s)
+}

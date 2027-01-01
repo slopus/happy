@@ -16,7 +16,7 @@ test "discarded navigation has no placement while matching task channel and web 
 }
 
 test "web and computer links keep their distinct artwork in saved folders" {
-    let text = sidebar_example().replace("\"type\":\"web\"", "\"type\":\"computer\",\"computerId\":\"test-machine\"")
+    let text = sidebar_example().replace("\"type\":\"web\"", "\"type\":\"computer\",\"computerId\":\"ac000000-0000-4000-8000-000000000001\"").replace("https://example.test", "http://localhost:3000")
     let .Some(s) = snapshot_decode(text.replace("nav:activity", "nav:quests"), "avery") else { assert false; return }
     let saved = offline_faces_snapshot(s)
     assert saved.rows[6].item == "link:guide" && saved.rows[6].icon == "computer"

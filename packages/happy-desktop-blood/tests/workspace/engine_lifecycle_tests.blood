@@ -173,8 +173,9 @@ test "confirmed server access loss is scoped to the active request and grant" {
     s.engine.config = OptionalRead { id: 4, credential: 2 }
     s.engine.cards = OptionalRead { id: 5, credential: 2 }
     s.engine.sidebar = OptionalRead { id: 6, credential: 2 }
+    s.engine.proof = WriteProof { member: 7, health: 8, credential: 2 }
     let e = happy.ui.Event { kind: .Http, status: 403, text: r#"{"code":"server_banned"}"# }
-    for i in 1..7 {
+    for i in 1..9 {
         e.kind = if i == 2 { .Stream } else { .Http }
         e.id = i.to_u32()
         assert access_lost(s, e)
@@ -193,6 +194,7 @@ test "confirmed server access loss is scoped to the active request and grant" {
     assert access_lost(s, e)
     s.engine.credential = 3
     assert !access_lost(s, e)
+    assert !current_request(s, 7) && !current_request(s, 8)
 }
 
 

@@ -113,6 +113,7 @@ priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: 
         } else if e.kind == .Tick { happy.ui.wake((s.actions.layout.deadline - e.now_ms).to_u32()) }
         return
     }
+    if !proof_ready(s) { return }
     if e.now_ms < s.actions.layout.retry_at {
         if e.kind == .Tick { happy.ui.wake((s.actions.layout.retry_at - e.now_ms).to_u32()) }
         return

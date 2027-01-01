@@ -34,3 +34,57 @@ test "offline links require explicit saved feature evidence" {
     assert offline_install(mut s, move prior, source.rows.len(), source.directory.len())
     assert !s.links_offered && s.rows == source.rows && !row_available(s, s.rows[6])
 }
+
+test "only the current live HTTPS placement can supply a web target" {
+    let .Some(snap) = snapshot_decode(sidebar_example(), "avery") else { assert false; return }
+    let s = offline_test_store()
+    s.web_links = snap.web_links.clone()
+    s.space_id = "home"
+    s.phase = .Ready
+    let row = s.rows[6].clone()
+    assert row.link_target == .Web && !row.archived && sidebar_hit(row).link_target == .Web
+    assert web_link(s, row).is_none()
+    s.links_offered = true
+    assert web_link(s, row) == .Some("https://example.test")
+    s.space_id = "work"
+    assert web_link(s, row).is_none()
+    s.space_id = "home"
+    s.phase = .Reconnecting
+    assert web_link(s, row).is_none()
+    s.phase = .Ready
+    s.rows[6].title = "New link"
+    assert web_link(s, row).is_none()
+    s.rows[6] = row.clone()
+    assert !offline_rows(s, 0).contains("example.test") && !offline_meta(s).contains("https://")
+    let pages = offline_test_pages(s)
+    let rows = s.rows.len()
+    let hits = s.directory.len()
+    assert offline_install(mut s, move pages, rows, hits)
+    assert s.web_links.len() == 0 && row_available(s, row) && web_link(s, row).is_none()
+}
+
+test "invalid targets retain a disabled row without losing the rest of the sidebar" {
+    let text = sidebar_example()
+    for url in ["javascript:void(0)", "https://user@example.test", "https://localhost", "https://127.0.0.1", "https://example.test:70000", "https://bad host/"] {
+        let .Some(s) = snapshot_decode(text.replace("https://example.test", url), "avery") else { assert false; return }
+        assert s.web_links.len() == 0 && s.rows.len() == 13 && s.rows[6].archived
+        assert s.rows[6].link_target == .Unsupported && s.rows[6].item == "link:guide"
+    }
+    let malformed = text.replace("\"url\":\"https://example.test\"", "\"url\":false")
+    let .Some(s) = snapshot_decode(malformed, "avery") else { assert false; return }
+    assert s.rows[6].link_target == .Unsupported && s.rows[6].archived
+    let .Some(plain) = snapshot_decode(text.replace("https://example.test", "http://example.test"), "avery") else { assert false; return }
+    assert plain.rows[6].link_target == .Web && plain.web_links.len() == 0
+}
+
+test "computer links must have an actual identity and an allowed local address" {
+    let body = sidebar_example().replace("\"type\":\"web\"", "\"type\":\"computer\",\"computerId\":\"ac000000-0000-4000-8000-000000000001\"")
+    let local = body.replace("https://example.test", "http://[::1]:8080/status")
+    let .Some(s) = snapshot_decode(local, "avery") else { assert false; return }
+    assert s.rows[6].link_target == .Computer && s.rows[6].link_computer_id.len() == 36
+    assert !s.rows[6].archived && s.rows[6].icon == "computer" && s.web_links.len() == 0
+    for bad in [body, local.replace("8080", "3128"), local.replace("8080", "28975"), local.replace("ac000000-", "wrong-")] {
+        let .Some(invalid) = snapshot_decode(bad, "avery") else { assert false; return }
+        assert invalid.rows[6].archived && invalid.rows[6].link_target == .Unsupported
+    }
+}

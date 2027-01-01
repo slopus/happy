@@ -163,6 +163,7 @@ priv fn status_dispatch(mut s: Store, connection: happy.session.Connection, e: h
         }
         return
     }
+    if !proof_ready(s) { return }
     if s.actions.status.verify {
         s.actions.status.verify = false
         profile_changed(mut s, e.now_ms)

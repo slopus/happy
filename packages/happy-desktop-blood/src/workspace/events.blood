@@ -106,6 +106,8 @@ priv struct Delta {
     priv count: u64 = 0,
     priv channel_count: u64 = 0,
     priv channel_mentions: u64 = 0,
+    priv notify: str = "",
+    priv channel_hidden: bool = false,
     priv marked: bool = false,
     priv ahead: bool = false,
     priv settings: str = "",
@@ -210,7 +212,16 @@ priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str
     } else if name == "messaging.channel.updated" {
         decode_channel(mut d, p.field("channel")?)?
     } else if name == "messaging.member.updated" {
-        if p.field("userId")?.as_str()? == user_id { d.change = .Layout }
+        if p.field("userId")?.as_str()? != user_id { return }
+        let .Some(member) = p.opt_field("member")? else { d.change = .Layout; return }
+        if member.str_or("userId", user_id)? != user_id { return }
+        let .Some(membership) = p.opt_field("membership")? else { d.change = .Layout; return }
+        if membership.str_or("userId", user_id)? != user_id { return }
+        d.id = p.field("channelId")?.as_str()?
+        d.notify = membership.str_or("notify", "")?
+        d.channel_hidden = membership.bool_or("hidden", false)?
+        if d.notify == "none" || d.notify == "mentions" || d.notify == "all" { d.change = .Channel }
+        else { d.change = .Layout }
     } else if name == "messaging.read.updated" {
         let read = p.field("read")?
         if read.str_or("userId", user_id)? != user_id { return }

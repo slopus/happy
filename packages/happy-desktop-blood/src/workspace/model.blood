@@ -356,6 +356,7 @@ pub struct Store {
     priv disk: Disk = Disk {},
     priv actions: Actions = Actions {},
     priv index: RowIndex = RowIndex {},
+    priv web_links: Map<str, str> = Map.new(),
     priv dirty: Dirty = Dirty {},
     priv live_activity: bool = false,
     priv unread_main: u64 = 0,
