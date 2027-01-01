@@ -27,6 +27,9 @@ priv struct Sidebar {
     priv ready: bool = false
     priv links_offered: bool = false
     priv local_draft: bool = false
+    priv draft_operation: u64 = 0
+    priv draft_task: str = ""
+    priv draft_agent: str = ""
     priv revision: u64 = 0
     priv space: str = ""
     priv hide_subtasks: bool = false
@@ -112,7 +115,7 @@ priv fn scroll_list(mut side: Sidebar, delta: f64, height: f64) {
 }
 
 priv fn needs_index(side: Sidebar, store: happy.workspace.Store) -> bool {
-    !side.ready || side.links_offered != store.links_offered || side.revision != store.rows_revision || side.space != store.space_id || side.hide_subtasks != store.settings.hide_subtasks
+    !side.ready || draft_binding_changed(side, store) || side.links_offered != store.links_offered || side.revision != store.rows_revision || side.space != store.space_id || side.hide_subtasks != store.settings.hide_subtasks
 }
 
 priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
@@ -122,6 +125,7 @@ priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
         side.focus_id = ""
         side.folded = Set.new()
     }
+    update_draft_binding(mut side, store)
     side.ready = true
     side.links_offered = store.links_offered
     side.revision = store.rows_revision

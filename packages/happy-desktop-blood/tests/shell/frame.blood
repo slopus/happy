@@ -55,6 +55,10 @@ priv struct ShellFrame {
     priv saved_prefs_applied: bool = false
     priv local_draft: bool = false
     priv draft_selected: bool = false
+    priv draft_pending: bool = false
+    priv draft_dormant: bool = false
+    priv draft_confirmed: bool = false
+    priv draft_failed: bool = false
     priv draft_y: f64 = -1.0
 }
 
@@ -115,6 +119,10 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
     let settings = s.surface == .Settings
     let frame = ShellFrame {
         local_draft: s.side.local_draft, draft_selected: draft_selected(s.tabs),
+        draft_pending: s.side.draft_operation != 0 && s.side.draft_operation == store.task_draft.operation && store.task_draft.phase == .Pending,
+        draft_dormant: s.side.draft_operation != 0 && s.side.draft_operation == store.task_draft.operation && store.task_draft.dormant,
+        draft_confirmed: draft_confirmed(s.side, store),
+        draft_failed: s.side.draft_operation != 0 && s.side.draft_operation == store.task_draft.operation && store.task_draft.phase == .Failed,
         pointer_held: s.gesture.held, dragging: s.gesture.moving, target_valid: s.gesture.valid,
         drag_widget: s.gesture.source.widget.clone(), drag_item: s.gesture.source.item.clone(),
         drop_widget: s.gesture.destination.intent.widget.clone(), drop_after: s.gesture.destination.intent.after.clone(),

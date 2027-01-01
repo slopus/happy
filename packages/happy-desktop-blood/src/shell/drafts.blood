@@ -46,8 +46,13 @@ priv fn discard_draft(mut tabs: Tabs, now: u64) {
     remove_draft_routes(mut tabs.forward)
 }
 
-priv fn close_local_draft(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+priv fn close_local_draft(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     if !s.side.local_draft { return }
+    let op = s.side.draft_operation
+    if op != 0 && op == store.task_draft.operation && owns_draft(s, store) {
+        happy.workspace.task_draft_close(mut store, op)
+    }
+    s.side.draft_operation = 0
     discard_draft(mut s.tabs, happy.io.wall_ms())
     change_draft_layout(mut s, store, e, false)
     geometry_changed(mut s, store, e)
@@ -71,7 +76,7 @@ priv fn draft_close_target(side: Sidebar, target: Target) -> bool {
     target.control == .Remove && side.local_draft && target.index < side.slots.len() && side.slots[target.index].kind == .Draft
 }
 
-priv fn draft_press_event(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+priv fn draft_press_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     let press = s.gesture.source.down
     if s.gesture.draft_layout != s.visible_version || !draft_close_target(s.side, press) || e.secondary ||
        e.kind is .Down | .Key | .Cancel | .Blur | .Scroll | .Resize || s.hidden || s.searching || s.surface != .Workspace {
@@ -82,6 +87,6 @@ priv fn draft_press_event(mut s: State, store: happy.workspace.Store, e: happy.u
     if target_at(s, store, e) != press { cancel_gesture(mut s); return }
     if e.kind == .Up {
         cancel_gesture(mut s)
-        close_local_draft(mut s, store, e)
+        close_local_draft(mut s, mut store, e)
     }
 }

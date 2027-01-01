@@ -141,3 +141,81 @@ test "the draft close lane cannot target a real row after removal or movement" {
     reindex(mut s.side, store)
     assert !draft_close_target(s.side, close)
 }
+
+test "only a ready member's explicit New Tab may activate or resume a dormant draft" {
+    let store = draft_store()
+    store.phase = .Ready
+    store.restored = true
+    store.account_id = "account"
+    store.server_id = "server"
+    store.instance_id = "instance"
+    store.user_id = "member"
+    let s = new()
+    s.session = Session { loaded: true, scope: scope_key(store), space: store.space_id.clone(), account: "account", server: "server", instance: "instance", member: "member" }
+    s.side.local_draft = true
+    reindex(mut s.side, store)
+    let press = pointer(217.0, 225.0)
+    let key = happy.ui.Event { kind: .Key, text: "n", cmd: true }
+    assert may_start_draft(s, store, press) && may_start_draft(s, store, key)
+    for e in [happy.ui.Event { kind: .Resize }, happy.ui.Event { kind: .Tick }, happy.ui.Event { kind: .Frame }] {
+        assert !may_start_draft(s, store, e)
+    }
+    store.task_draft.operation = 123
+    store.task_draft.phase = .Pending
+    s.side.draft_operation = 123
+    assert !may_start_draft(s, store, press)
+    store.task_draft.dormant = true
+    assert may_start_draft(s, store, key) && !may_start_draft(s, store, happy.ui.Event { kind: .Tick })
+    store.phase = .Reconnecting
+    assert !may_start_draft(s, store, key)
+    store.phase = .Ready
+    store.task_drafts = false
+    assert !may_start_draft(s, store, key)
+    store.task_drafts = true
+    store.user_id = "other"
+    assert !may_start_draft(s, store, key)
+}
+
+test "a delayed private draft binds once by both IDs without selecting over another task" {
+    let store = draft_store()
+    store.user_id = "member"
+    let s = new()
+    s.session.scope = "member-scope"
+    s.session.space = "inbox"
+    s.side.local_draft = true
+    s.side.draft_operation = 137
+    reindex(mut s.side, store)
+    visit(mut s.tabs, Tab { id: "", title: "New Tab" }, 1)
+    visit(mut s.tabs, row_tab(store.rows[7]), 2)
+    s.searching = true
+    store.task_draft.operation = 136
+    store.task_draft.phase = .Confirmed
+    store.task_draft.task_id = store.rows[15].id.clone()
+    store.task_draft.agent_id = "session"
+    assert !draft_binding_changed(s.side, store)
+    store.task_draft.operation = 137
+    assert needs_index(s.side, store)
+    reindex(mut s.side, store)
+    assert s.side.draft_task == store.rows[15].id && s.side.draft_agent == "session" && !needs_index(s.side, store)
+    assert selected(s.tabs, store.rows[7].id, .Agent) && s.searching && s.side.positions.contains(15)
+    store.rows[15].draft = true
+    store.rows[15].owner_id = "member"
+    store.rows[15].agent_id = "different"
+    assert !draft_echo(s.side, store.rows[15], store.user_id)
+    store.rows[15].agent_id = "session"
+    assert !draft_echo(s.side, store.rows[15], "another-member")
+    store.rows_revision += 1
+    reindex(mut s.side, store)
+    assert !s.side.positions.contains(15) && draft_hit(s, store, 267.0).kind == .Draft
+    assert s.searching && selected(s.tabs, store.rows[7].id, .Agent)
+    let saved = std.json.encode(save_view(s))
+    let restored = new()
+    apply_view(mut restored, store, decode_view(saved, "member-scope", "inbox"), 1112.0)
+    assert restored.side.draft_operation == 137 && !restored.side.positions.contains(15)
+    assert selected(restored.tabs, store.rows[7].id, .Agent)
+    restored.side.local_draft = false
+    restored.side.draft_operation = 0
+    reindex(mut restored.side, store)
+    assert restored.side.draft_task.is_empty() && restored.side.positions.contains(15)
+    assert selected(restored.tabs, store.rows[7].id, .Agent)
+}

@@ -97,13 +97,13 @@ priv fn workspace_key(mut s: State, mut store: happy.workspace.Store, e: happy.u
     }
     if command {
         if (e.text == "w" || e.text == "W") && draft_selected(s.tabs) && s.side.local_draft {
-            close_local_draft(mut s, store, e)
+            close_local_draft(mut s, mut store, e)
             return
         }
         if e.text == "k" || e.text == "K" { show_search(mut s, mut store, e) }
         else if e.text == "," { search_settings(mut s) }
         else if e.text == "s" || e.text == "S" { toggle_sidebar(mut s, store, e) }
-        else if e.text == "n" || e.text == "N" { new_tab(mut s, store, e) }
+        else if e.text == "n" || e.text == "N" { new_tab(mut s, mut store, e) }
         else if shell_strip(s) && tab_command(mut s.tabs, e, happy.io.wall_ms()) { geometry_changed(mut s, store, e) }
         return
     }
@@ -120,7 +120,7 @@ priv fn workspace_key(mut s: State, mut store: happy.workspace.Store, e: happy.u
     } else if e.text.starts_with("Arrow") || e.text == "Home" || e.text == "End" || e.text == "PageUp" || e.text == "PageDown" {
         move_focus(mut s, store, e)
     } else if e.text == "Delete" && s.focus == .Sidebar && draft_focused(s.side) {
-        close_local_draft(mut s, store, e)
+        close_local_draft(mut s, mut store, e)
     } else if e.text == "Delete" && s.focus == .Tabs {
         let index = s.tabs.active
         close_tab(mut s.tabs, index, happy.io.wall_ms())

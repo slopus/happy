@@ -55,6 +55,8 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy
         if i >= store.rows.len() { continue }
         let depth = happy.workspace.sidebar_depth(view, position, store.rows[i].depth)
         if !held_entry(store, store.rows[i]) { continue }
+        // A matching Cloud echo is already represented by the draft slot.
+        if store.rows[i].draft && draft_echo(side, store.rows[i], store.user_id) { continue }
         // Desktop keeps one supported half in the split's original position.
         // The layout in the store remains untouched for future capability changes.
         let single = false
