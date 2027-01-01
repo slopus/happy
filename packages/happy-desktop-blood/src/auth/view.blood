@@ -124,8 +124,8 @@ priv fn view_center(label: str, x: f64, y: f64, size: f64, weight: u32, color: u
     happy.ui.text(label, x - w * 0.5, y, size, weight, color, 0)
 }
 
-priv fn view_label(phase: Phase, row: u64) -> str {
-    match phase {
+priv fn view_label(s: State, row: u64) -> str {
+    match s.phase {
         .SignedOut => match row {
             1 => "Sign in with Apple",
             2 => "Continue with Google",
@@ -133,7 +133,9 @@ priv fn view_label(phase: Phase, row: u64) -> str {
             _ => "Continue with email",
         },
         .Authorizing | .Connecting => "Cancel",
-        .NoServer | .Failed => if row == 1 { "Try again" } else { "Sign out" },
+        .NoServer | .Failed => {
+            if row == 1 { "Try again" } else if s.phase is .Failed && !can_sign_out(s) { "Back" } else { "Sign out" }
+        },
         .Boot | .Ready => "",
     }
 }
@@ -147,7 +149,7 @@ priv fn view_button(s: State, x: f64, y: f64, row: u64, ink: u32, dark: bool) ne
     if s.view.keyboard && s.view.focus == row {
         happy.ui.stroke(x - 3.0, y - 3.0, 286.0, 50.0, 25.0, 2.0, if dark { 0x409cffff } else { 0x0066ffff })
     }
-    let label = view_label(s.phase, row)
+    let label = view_label(s, row)
     if s.phase is .SignedOut {
         // Ionicons logo-apple, logo-google, logo-github and mail-outline.
         let icon = match row { 1 => "", 2 => "", 3 => "", _ => "" }
