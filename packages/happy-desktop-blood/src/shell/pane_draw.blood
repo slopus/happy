@@ -62,8 +62,12 @@ pub fn draw(s: State, store: happy.workspace.Store, t: Target, e: happy.ui.Event
     let f = frame(s, t, e, !agent_id(store, t).is_empty(), phase != .Idle)
     let h = e.height - 16.0
     let toggle_icon = if s.collapsed { "panel-expand" } else { "panel-collapse" }
+    // The gap shows both shadows. Neither shadow can tint the adjacent face.
+    if f.main > 0.0 { happy.controls.pane_shadow(f.x, f.main, h, p) }
+    if f.visible { happy.controls.pane_shadow(f.side, f.width, h, p) }
+    if f.main > 0.0 { happy.controls.pane_face(f.x, f.main, h, p) }
+    if f.visible { happy.controls.pane_face(f.side, f.width, h, p) }
     if f.main > 0.0 {
-        happy.controls.pane_surface(f.x, f.main, h, p)
         happy.controls.pane_clip(f.x, f.main, h)
         if t.picture == 0 || !happy.ui.avatar(t.picture, f.x + 16.0, 14.0, 28.0, 7.0) {
             happy.ui.rect(f.x + 16.0, 14.0, 28.0, 28.0, 7.0, ripple(p))
@@ -76,7 +80,6 @@ pub fn draw(s: State, store: happy.workspace.Store, t: Target, e: happy.ui.Event
         happy.ui.restore()
     }
     if f.visible {
-        happy.controls.pane_surface(f.side, f.width, h, p)
         happy.controls.pane_clip(f.side, f.width, h)
         strip(s, f, phase, p, e)
         if f.main == 0.0 { button(s, .Toggle, f.toggle, toggle_icon, p, e.native) }
