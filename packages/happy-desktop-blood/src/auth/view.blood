@@ -33,7 +33,14 @@ priv fn view_hit(phase: Phase, e: happy.ui.Event) -> u64 {
     let top = view_top(e.height, count)
     for row in 0..count {
         let y = top + row.to_f64() * 56.0
-        if e.y >= y && e.y < y + 44.0 { return row + 1 }
+        if e.y >= y && e.y < y + 44.0 {
+            // Desktop's pill has two 22 pt end caps. The transparent
+            // corners outside the painted border do not start a sign-in.
+            let dx = e.x - std.num.clamp(e.x, left + 22.0, left + 258.0)
+            let dy = e.y - (y + 22.0)
+            if dx * dx + dy * dy <= 22.0 * 22.0 { return row + 1 }
+            return 0
+        }
     }
     0
 }
