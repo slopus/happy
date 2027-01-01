@@ -1,0 +1,36 @@
+namespace happy.workspace
+
+test "a personal link needs the links flag while its saved position remains stable" {
+    let body = sidebar_example().replace("Read me", "Pipelines").replace("Review", "Pipelines").replace("general", "Pipelines")
+    let .Some(off) = snapshot_decode(body, "avery") else { assert false; return }
+    let .Some(on) = snapshot_decode(body.replace("\"documents\"", "\"documents\",\"links\""), "avery") else { assert false; return }
+    assert !off.links_offered && on.links_offered && off.rows == on.rows && off.spaces == on.spaces
+    let s = offline_test_identity()
+    let saved = off.rows[6]
+    assert saved.item == "link:guide" && !row_available(s, saved) && !hit_available(s, sidebar_hit(saved))
+    assert row_available(s, off.rows[3]) && row_available(s, off.rows[8]) && row_available(s, off.rows[0])
+    let .Some(feature) = sidebar_config_decode("{\"config\":{\"node\":{\"name\":\"Studio\"},\"featureFlags\":[\"links\"]}}") else { assert false; return }
+    s.links_offered = feature.links_offered
+    assert row_available(s, saved) && hit_available(s, sidebar_hit(saved))
+    assert !row_available(s, Row { kind: .Link, id: "nav:pipelines", item: "nav:pipelines" })
+    assert !row_available(s, Row { kind: .Link, id: "guide", item: "link:missing" })
+}
+
+test "offline links require explicit saved feature evidence" {
+    let source = offline_test_store()
+    source.links_offered = true
+    let s = offline_test_identity()
+    let pages = offline_test_pages(source)
+    assert offline_install(mut s, move pages, source.rows.len(), source.directory.len())
+    assert s.links_offered && row_available(s, s.rows[6])
+    let old = offline_test_pages(source)
+    let .Some(meta) = old.meta else { assert false; return }
+    let text = std.json.encode(meta).replace("\"links_offered\":true,", "")
+    assert !text.contains("links_offered")
+    let prior = OfflinePages {}
+    assert offline_read_meta(mut prior, text)
+    assert offline_read_rows(mut prior, 0, offline_rows(source, 0))
+    assert offline_read_hits(mut prior, 0, offline_hits(source, 0))
+    assert offline_install(mut s, move prior, source.rows.len(), source.directory.len())
+    assert !s.links_offered && s.rows == source.rows && !row_available(s, s.rows[6])
+}

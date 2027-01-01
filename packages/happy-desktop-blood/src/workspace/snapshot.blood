@@ -13,6 +13,7 @@ priv struct Snapshot {
     priv instance_id: str = "",
     priv task_drafts: bool = false,
     priv task_repositories: bool = false,
+    priv links_offered: bool = false,
     priv user_status: bool = false,
     priv status_emoji: str = "",
     priv status_text: str = "",
@@ -77,6 +78,7 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
     let items = SidebarItems {}
     if wire.config is .Some(config) {
         items.features = sidebar_features(config)
+        result.links_offered = items.features.links_offered
         result.server_name = items.features.server_name.clone()
         result.node_avatar_revision = items.features.node_avatar_revision.clone()
         result.node_emoji = items.features.node_emoji.clone()
@@ -216,6 +218,7 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
 priv struct SidebarReadMark { priv unread: bool, priv mentioned: bool = false }
 
 priv struct SidebarFeatures {
+    priv links_offered: bool = false,
     priv server_name: str = "",
     priv node_emoji: str = "",
     priv node_avatar_revision: str = "",
@@ -239,6 +242,7 @@ priv fn sidebar_features(config: SidebarConfig) -> SidebarFeatures {
     // Display is controlled by feature flags. taskContentKinds is the
     // separate list of kinds the server offers to create.
     for flag in config.feature_flags {
+        if flag == "links" { result.links_offered = true }
         if flag == "documents" { result.documents = true }
         if flag == "quests" { result.quests = true }
         if flag == "task_artifacts" { result.task_artifacts = true }
