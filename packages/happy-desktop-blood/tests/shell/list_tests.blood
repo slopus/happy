@@ -1,0 +1,57 @@
+namespace happy.shell
+
+priv fn long_store(count: u64) -> happy.workspace.Store {
+    let store = happy.workspace.new()
+    store.space_id = "inbox"
+    store.spaces.push(happy.workspace.Space { id: "inbox", name: "Inbox", row_end: count })
+    for i in 0..count {
+        store.rows.push(happy.workspace.Row { id: "task-$i", kind: .Task, title: "Task $i", space_id: "inbox", pinned: i == 0 })
+    }
+    store
+}
+
+test "layout follows measured 40px rows and keeps the viewport floor on disclosure" {
+    let store = long_store(1000)
+    let side = Sidebar {}
+    reindex(mut side, store)
+    assert side.visited == 1000 && side.slots.len() == 1003
+    assert side.slots[0].top == 6.0 && side.slots[1].top == 52.0
+    assert side.slots[2].top == 78.0 && side.slots[3].top == 137.0 && side.slots[4].top == 179.0
+    assert row_visible(side, 0, 720.0) && !row_visible(side, 999, 720.0)
+    scroll_list(mut side, 99999.0, 720.0)
+    assert row_visible(side, 999, 720.0) && !row_visible(side, 0, 720.0)
+    assert side.slots.len() - first_visible(side) <= 18
+    let before = side.offset
+    side.pinned_closed = true
+    reindex(mut side, store)
+    assert side.offset == before
+    scroll_list(mut side, 20.0, 720.0)
+    assert side.offset == before
+    scroll_list(mut side, -40.0, 720.0)
+    assert side.offset == before - 40.0
+    store.revision += 1
+    assert !needs_index(side, store)
+    store.rows_revision += 1
+    assert needs_index(side, store)
+}
+
+test "subtask filtering retains folder children but hides nested task families" {
+    let store = happy.workspace.new()
+    store.rows = [
+        happy.workspace.Row { id: "folder", kind: .Folder },
+        happy.workspace.Row { id: "parent", kind: .Task, depth: 1, parent_id: "folder", parent_kind: .Folder },
+        happy.workspace.Row { id: "child", kind: .Task, depth: 2, parent_id: "parent", parent_kind: .Task },
+        happy.workspace.Row { id: "leaf", kind: .Task, depth: 3, parent_id: "child", parent_kind: .Task },
+    ]
+    let side = Sidebar {}
+    reindex(mut side, store)
+    assert side.positions.len() == 4
+    store.settings.hide_subtasks = true
+    assert needs_index(side, store)
+    reindex(mut side, store)
+    assert side.positions.len() == 2
+    assert side.slots[2].children && !side.slots[3].children
+    let _ = side.folded.insert("folder")
+    reindex(mut side, store)
+    assert side.positions.len() == 1
+}
