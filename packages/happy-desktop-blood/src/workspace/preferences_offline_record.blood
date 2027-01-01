@@ -44,6 +44,8 @@ priv struct SavedActions {
     priv teams: Option<Vec<Team>> = .None,
     @std.Json(omit_empty)
     priv repositories: Option<Vec<RepositorySummary>> = .None,
+    @std.Json(omit_empty)
+    priv skills: Option<Vec<SkillSummary>> = .None,
 }
 
 priv fn saved_choices(values: Vec<PreferenceValue>) -> Vec<SavedChoice> {
@@ -106,6 +108,7 @@ priv fn actions_encode(s: Store) -> str {
         bots: s.actions.attention.values.clone(), member: saved_member(s), placement: saved_placement(s), devices: saved_devices(s),
         teams: saved_teams(s),
         repositories: saved_repositories(s),
+        skills: saved_skills(s),
     }
     std.json.encode(record)
 }
@@ -148,6 +151,7 @@ priv fn restore_actions(mut s: Store, move record: SavedActions) -> bool {
     if !attention_restore(mut s.actions.attention, record.bots) || !restore_draft(mut s, record.draft) { return false }
     if !restore_teams(mut s, move record.teams) { return false }
     if !restore_repositories(mut s, move record.repositories) { return false }
+    if !restore_skills(mut s, move record.skills) { return false }
     if !restore_profile(mut s, record.profile) || !restore_member(mut s, record.member) || !restore_placement(mut s, record.placement) ||
         !restore_devices(mut s, record.devices) { return false }
     s.actions.local = move record.local

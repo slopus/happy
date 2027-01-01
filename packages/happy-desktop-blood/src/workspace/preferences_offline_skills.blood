@@ -1,0 +1,72 @@
+namespace happy.workspace
+
+@derive(std.Json)
+priv struct SkillPackLabel { priv id: str, priv title: str }
+
+@derive(std.Json)
+priv struct SkillEntry {
+    priv id: str,
+    priv path: str,
+    priv name: str,
+    priv description: str,
+    priv status: str,
+    priv pack: SkillPackLabel,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SkillPageWire {
+    priv skills: Vec<SkillEntry>,
+    priv next_page_cursor: Option<str> = .None,
+}
+
+// Exclude pack sources, raw diagnostics, ranking metadata, file bodies and
+// operation cursors. The saved summaries only ever have display authority.
+priv fn valid_skills(items: Vec<SkillSummary>) -> bool {
+    if items.len() > 1000 { return false }
+    let ids: Set<str> = Set.new()
+    for item in items {
+        if item.id.is_empty() || item.id.len() > 512 || !ids.insert(item.id.clone()) ||
+            item.name.is_empty() || item.name.len() > 1024 || item.path.is_empty() || item.path.len() > 1024 ||
+            item.pack_id.is_empty() || item.pack_id.len() > 256 || item.pack_title.len() > 1024 ||
+            item.description.len() > 16384 || (item.status != "ready" && item.status != "invalid") { return false }
+    }
+    std.json.encode(items).len() <= 196608
+}
+
+priv fn skill_page(current: SkillDirectory, text: str) -> Option<SkillDirectory> {
+    if text.is_empty() || text.len() > 8388608 { return .None }
+    let reply = std.json.decode<SkillPageWire>(text) ?? return .None
+    if reply.skills.len() > 100 { return .None }
+    let page = SkillDirectory {}
+    if current.loading_more {
+        if !current.can_load_more || current.items.is_empty() || reply.skills.is_empty() { return .None }
+        page.items = current.items.clone()
+    }
+    for item in reply.skills {
+        page.items.push(SkillSummary {
+            id: item.id.clone(), path: item.path.clone(), name: item.name.clone(), description: item.description.clone(),
+            status: item.status.clone(), pack_id: item.pack.id.clone(), pack_title: item.pack.title.clone(),
+        })
+    }
+    if !valid_skills(page.items) { return .None }
+    if reply.next_page_cursor is .Some(next) {
+        if reply.skills.is_empty() || next != "${page.items.len()}" { return .None }
+        page.can_load_more = page.items.len() < 1000
+        if !page.can_load_more { page.error = "Showing the first 1,000 skills." }
+    }
+    .Some(move page)
+}
+
+priv fn saved_skills(s: Store) -> Option<Vec<SkillSummary>> {
+    if s.skills.available && s.actions.skills.known { return .Some(s.skills.items.clone()) }
+    .None
+}
+
+priv fn restore_skills(mut s: Store, move items: Option<Vec<SkillSummary>>) -> bool {
+    let .Some(rows) = items else { return true }
+    if !valid_skills(rows) { return false }
+    s.actions.skills.known = true
+    s.skills = SkillDirectory { available: true, phase: .Ready, items: move rows, revision: s.skills.revision + 1 }
+    true
+}
