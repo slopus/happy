@@ -54,20 +54,23 @@ pub struct SplitState {
 pub fn split_new() -> SplitState { SplitState {} }
 pub fn split_width(s: SplitState) -> f64 { s.ratio }
 
-// The shell keeps this pair of flags per typed task. Closing its secondary
-// pane retains the active tab, even while the opposite task stays open.
+// The shell keeps this value per authorized task. Bit 0 means visible.
+// Files is either active (2), retained beside Activity (4), or absent (0).
+// A temporary New tab and its address field never leave this view.
 pub fn split_panel(s: SplitState, right: bool) -> u64 {
     let open = if right { s.second_open } else { s.first_open }
     let files = if right { s.second_files } else { s.first_files }
+    let added = if right { s.second_added } else { s.first_added }
     let value: u64 = if open { 1 } else { 0 }
-    if files { value + 2 } else { value }
+    if files { value + 2 } else if added { value + 4 } else { value }
 }
 
 pub fn split_restore_panel(mut s: SplitState, right: bool, panel: u64) {
-    let open = panel == 1 || panel == 3
+    let open = panel == 1 || panel == 3 || panel == 5
     let files = panel == 2 || panel == 3
-    if right { s.second_open = open; s.second_files = files }
-    else { s.first_open = open; s.first_files = files }
+    let added = files || panel == 4 || panel == 5
+    if right { s.second_open = open; s.second_files = files; s.second_added = added }
+    else { s.first_open = open; s.first_files = files; s.first_added = added }
 }
 
 priv fn stored_share(value: f64) -> f64 {

@@ -162,3 +162,37 @@ test "switching and closing tabs never changes the other task and Escape keeps t
     assert panel_tabs(s, t, true).width == 0.0
     assert pair_key(mut s, t, shortcut) == .None
 }
+
+test "closing a new tab selects Activity and keeps Files present through restore and swap" {
+    let t = test_pair()
+    let s = split_new()
+    pair_toggle(mut s, false)
+    let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 573.0, y: 76.0 }
+    assert pair_part(s, t, e) == .Panel(false, .OpenFiles)
+    choose_panel(mut s, false, .OpenFiles)
+    e.x = 540.0
+    e.y = 28.0
+    assert pair_part(s, t, e) == .Panel(false, .Add)
+    choose_panel(mut s, false, .Add)
+    e.x = 603.0
+    assert pair_part(s, t, e) == .Panel(false, .CloseStart)
+    e.y = 37.0
+    assert pair_part(s, t, e) == .Panel(false, .Start)
+    choose_panel(mut s, false, .CloseStart)
+    assert panel_tabs(s, t, false).active == .Activity && panel_tabs(s, t, false).files == 70.0
+    assert split_panel(s, false) == 5 && split_panel(s, true) == 0
+    pair_toggle(mut s, false)
+    let saved = split_panel(s, false)
+    assert saved == 4
+    split_restore(mut s, 0.561)
+    split_restore_panel(mut s, true, saved)
+    pair_toggle(mut s, true)
+    assert panel_tabs(s, t, true).active == .Activity && panel_tabs(s, t, true).files == 70.0
+    assert split_panel(s, true) == 5 && split_panel(s, false) == 0
+    choose_panel(mut s, true, .CloseFiles)
+    assert split_panel(s, true) == 1
+    for value in 0..8 {
+        split_restore_panel(mut s, true, value)
+        assert split_panel(s, true) == (if value < 6 { value } else { 0 })
+    }
+}
