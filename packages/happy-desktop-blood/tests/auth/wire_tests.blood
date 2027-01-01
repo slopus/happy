@@ -13,7 +13,7 @@ test "Only eligible servers can receive tokens, with pinned origins and a stable
 }
 
 test "JWT recipients are matched exactly for both string and array audiences" {
-    let raw = r#"{"sub":"one","aud":["https://studio.happy-clusters.com/","https://happy-clusters.com/"]}"#
+    let raw = r#"{"sub":"one","aud":["https://studio.happy-clusters.com/","https://happy-clusters.com/"],"happy_server":"https://studio.happy-clusters.com/"}"#
     let payload = std.enc.base64_str(raw, .UrlNoPad)
     let token = "opaque.$payload.signature"
     assert token_subject(token, "https://studio.happy-clusters.com/") == .Some("one")
@@ -22,6 +22,22 @@ test "JWT recipients are matched exactly for both string and array audiences" {
     let id = std.enc.base64_str(r#"{"aud":"happy"}"#, .UrlNoPad)
     assert token_subject("opaque.$id.signature", "happy").is_some()
     assert token_subject("opaque.$id.signature", "other").is_none()
+}
+
+test "Server grants must name the same account, audience and resource" {
+    let resource = "https://studio.happy-clusters.com/"
+    let grant = Grant { access_token: "opaque", refresh_token: "test", expires_in: 3600 }
+    assert !valid_grant(grant, resource, "one")
+    for value in [
+        r#"{"sub":"one","aud":"https://studio.happy-clusters.com/","happy_server":"https://orbit.happy-clusters.com/"}"#,
+        r#"{"sub":"one","aud":"https://studio.happy-clusters.com/"}"#,
+        r#"{"sub":"one","aud":"https://studio.happy-clusters.com","happy_server":"https://studio.happy-clusters.com/"}"#,
+        r#"{"sub":"two","aud":"https://studio.happy-clusters.com/","happy_server":"https://studio.happy-clusters.com/"}"#
+    ] {
+        let payload = std.enc.base64_str(value, .UrlNoPad)
+        grant.access_token = "fixture.$payload.signature"
+        assert !valid_grant(grant, resource, "one")
+    }
 }
 
 test "Cookie session decoding handles a signed-out response and a nullable profile" {

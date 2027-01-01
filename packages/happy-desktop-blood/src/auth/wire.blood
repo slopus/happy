@@ -110,6 +110,10 @@ priv fn token_subject(token: str, audience: str) -> Option<str> {
     }
     let sub = claims.str_or("sub", "") catch { std.json.Bad { .. } => return .None }
     if audience != "happy" && (sub.is_empty() || sub.len() > 256) { return .None }
+    if audience != "happy" && audience != "$ACCOUNTS/" {
+        let resource = claims.str_or("happy_server", "") catch { std.json.Bad { .. } => return .None }
+        if resource != audience { return .None }
+    }
     .Some(sub)
 }
 
