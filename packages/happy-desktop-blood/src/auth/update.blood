@@ -57,7 +57,9 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         if e.status != 1 { show_error(mut s, STORAGE_FAILURE); return }
         if op == .Load { loaded(mut s, e.text); return }
         if op == .Erase { signed_out(mut s); return }
-        if s.after_save == .Directory {
+        if s.after_save == .Issue {
+            choose(mut s)
+        } else if s.after_save == .Directory {
             if s.roster.is_empty() { read_directory(mut s) } else { choose(mut s) }
         } else {
             let expires = s.saved.server_expires

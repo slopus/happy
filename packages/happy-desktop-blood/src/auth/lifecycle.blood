@@ -173,13 +173,30 @@ priv fn choose(mut s: State) needs { happy.Platform } {
     wait_for(mut s, .Issue, id)
 }
 
+priv fn discard_server(mut s: State) {
+    s.saved.server = Grant {}
+    s.saved.server_id = ""
+    s.saved.server_name = ""
+    s.saved.server_expires = 0
+}
+
 priv fn remove_target(mut s: State) needs { happy.Platform } {
     if !s.native { no_server(mut s); return }
+    let revoked = s.target == s.saved.server_id && !s.saved.server_id.is_empty()
     s.roster = s.roster.filter { server => server.id != s.target }
     s.last_refresh = 0
     s.attempts = 0
     s.recovery = false
     s.target = ""
+    if revoked {
+        // Erase the revoked grant even if no eligible replacement exists or
+        // acquiring the next one fails before we could persist it.
+        revoke(s.saved.server.refresh_token)
+        discard_server(mut s)
+        s.after_save = .Issue
+        save(mut s)
+        return
+    }
     choose(mut s)
 }
 
