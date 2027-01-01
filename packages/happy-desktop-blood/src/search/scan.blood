@@ -1,0 +1,83 @@
+namespace happy.search
+
+// The large, less frequently visited suffix of the active space and directory
+// is processed in bounded batches. Retain at most one full scoped result list.
+priv struct Scan {
+    initialized: bool = false,
+    q: Query = Query { text: "", words: [] },
+    scope: happy.workspace.SearchScope = .Everything,
+    cursor: u64 = 0,
+    row_count: u64 = 0,
+    total: u64 = 0,
+    matches: Vec<Ranked> = [],
+}
+
+priv fn start_scan(mut index: Index, store: happy.workspace.Store, scope: happy.workspace.SearchScope, text: str) {
+    let rows = index.end - index.first - index.rows.len()
+    let directory = if scope is .Everything | .People | .Channels { store.directory.len() } else { 0 }
+    let extra_people = directory - std.num.min(128, directory)
+    index.more = Scan {
+        initialized: true, q: query(text), scope, row_count: rows,
+        total: rows + extra_people,
+    }
+}
+
+priv fn scanning(index: Index) -> bool { index.more.cursor < index.more.total }
+
+priv fn extra_hit(mut scan: Scan, hit: happy.workspace.Hit, at: u64, activity: u64) {
+    if !eligible(hit, scan.scope) { return }
+    let score = rank(std.text.lower(hit.title), std.text.lower(hit.snippet), scan.q)
+    if score == 6 { return }
+    if scan.matches.len() >= 50 && scan.matches[49].order < scan.cursor + 128 {
+        let last = scan.matches[49]
+        if score > last.score || (score == last.score && activity <= last.updated_at) { return }
+    }
+    scan.matches.push(Ranked { score, order: at + 128, updated_at: activity, choice: choice_for(hit, 0) })
+}
+
+priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
+    if !scanning(index) { return false }
+    let first = index.first + index.rows.len()
+    let count = index.more.matches.len()
+    // Only a sorted cutoff from the *previous* batch can exclude later rows.
+    let stop = std.num.min(index.more.total, index.more.cursor + 128)
+    for i in index.more.cursor..stop {
+        if i < index.more.row_count {
+            let row = store.rows[first + i]
+            extra_hit(mut index.more, row_hit(row), i, row.updated_at)
+        } else {
+            let at = i - index.more.row_count + 128
+            extra_hit(mut index.more, store.directory[at], i, 0)
+        }
+    }
+    index.more.cursor = stop
+    if count == index.more.matches.len() { return false }
+    sorted(mut index.more.matches)
+    if index.more.matches.len() > 50 { index.more.matches = index.more.matches.slice(0, 50) }
+    true
+}
+
+// If the row hasn't been inspected yet the scan will read the new value. For
+// inspected rows check only the changed row, without restarting on unread or
+// running flag changes. Keep any existing result until its own data changes.
+priv fn patch_scanned(mut index: Index, store: happy.workspace.Store, row: u64) -> bool {
+    let i = row - index.first - index.rows.len()
+    if i >= index.more.cursor || i >= index.more.row_count { return false }
+    let live = row_hit(store.rows[row])
+    for item in index.more.matches {
+        if item.order != i + 128 { continue }
+        if item.choice.action is .Open(hit) {
+            if hit == live { return false }
+        } else if item.choice.title == live.title && item.choice.key == identity(live) { return false }
+        index.more = Scan {}
+        return true
+    }
+    if !eligible(live, index.more.scope) { return false }
+    let score = rank(std.text.lower(live.title), "", index.more.q)
+    if score == 6 { return false }
+    if index.more.matches.len() >= 50 && score >= index.more.matches[49].score { return false }
+    extra_hit(mut index.more, live, i, store.rows[row].updated_at)
+    sorted(mut index.more.matches)
+    if index.more.matches.len() > 50 { index.more.matches = index.more.matches.slice(0, 50) }
+    true
+}

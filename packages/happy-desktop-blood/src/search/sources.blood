@@ -33,6 +33,7 @@ priv fn local_rows(store: happy.workspace.Store, index: Index, recent: Vec<Recen
         let score = rank(item.title, "", q)
         if score < 6 { add_hit(mut rows, item.hit, recent, score, store.rows[index.first + i].updated_at) }
     }
+    for entry in index.more.matches { rows.push(entry.clone()) }
     for r in recent {
         let hit = visit_hit(r)
         if !eligible(hit, scope) { continue }
@@ -42,7 +43,7 @@ priv fn local_rows(store: happy.workspace.Store, index: Index, recent: Vec<Recen
     if scope is .Everything | .People | .Channels {
         for i in 0..std.num.min(128, store.directory.len()) {
             let hit = store.directory[i]
-            if !in_scope(scope, hit) || hit.id.is_empty() || hit.title.is_empty() { continue }
+            if !eligible(hit, scope) { continue }
             let score = rank(std.text.lower(hit.title), std.text.lower(hit.snippet), q)
             if score < 6 { add_hit(mut rows, hit, recent, score, 0) }
         }
@@ -98,6 +99,7 @@ priv fn remote_rows(mut out: Results, answer: happy.workspace.Search, recent: Ve
 
 priv fn project(store: happy.workspace.Store, index: Index, recent: Vec<Recent>, hidden: bool, native: bool, text: str, scope: happy.workspace.SearchScope) -> Results {
     let out = Results {}
+    if !store.restored { return out }
     if text.is_empty() && scope == .Everything {
         suggestions(mut out, recent, hidden)
         return out
@@ -113,7 +115,9 @@ priv fn project(store: happy.workspace.Store, index: Index, recent: Vec<Recent>,
         section(mut out, scope_label(scope), rows, 50, true)
     }
     if ready { remote_rows(mut out, store.search, recent) }
-    if current && store.search.phase == .Failed {
+    if scanning(index) && out.lines.is_empty() {
+        notice(mut out, "Searching…", "", false)
+    } else if current && store.search.phase == .Failed {
         notice(mut out, "Search unavailable", store.search.error, true)
     } else if ready && store.search.partial {
         notice(mut out, "Some results are unavailable", "", false)
