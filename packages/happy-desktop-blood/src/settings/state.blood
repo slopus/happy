@@ -1,10 +1,10 @@
 namespace happy.settings
 
-@derive(Eq)
-pub enum Action { None, Close, SignOut, SwitchServer(str) }
+@derive(Copy, Eq)
+pub enum Action { None, Close, SignOut, ServerPicker }
 
 @derive(Copy, Eq)
-priv enum Target { None, Back, Search, Category(Page), Item(Entry), Server(u64), Scrollbar, Status(StatusControl) }
+priv enum Target { None, Back, Search, Category(Page), Item(Entry), Scrollbar, Status(StatusControl) }
 
 @derive(Copy, Eq)
 priv struct Hit {
@@ -27,11 +27,6 @@ pub struct State {
     priv scroll_until: u64 = 0
     priv thumb_offset: f64 = 0.0
     priv form: Layout = Layout {}
-    priv menu: bool = false
-    priv server: u64 = 0
-    priv server_target: str = ""
-    priv first_server: u64 = 0
-    priv pressed_server: str = ""
 }
 
 pub fn new() -> State { State {} }
@@ -67,12 +62,11 @@ priv fn search(mut s: State) {
     s.focus = .Search
     s.form.w = -1.0
     s.hover = Hit {}
-    s.menu = false
 }
 
 priv fn stale(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> bool {
     s.form.status != store.status.available || s.form.w != f.w || s.form.native != native || s.form.devices != store.devices.available ||
-        s.form.device != store.settings.theme_device_available || s.form.switcher != (store.servers.len() > 1)
+        s.form.device != store.settings.theme_device_available
 }
 
 priv fn page_layout(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> Layout needs { happy.Platform } {
@@ -103,7 +97,6 @@ priv fn prepare(mut s: State, mut store: happy.workspace.Store, f: Frame, native
             for row in s.form.rows { if row.entry == entry { found = true } }
             if !found { s.focus = if s.filtering { .Search } else { .Category(s.page) } }
         }
-        if !s.form.switcher { s.menu = false }
     }
     if directory_page(s) { prepare_directory(mut s, store, f) }
     if s.draft.loaded || s.page == .Account || s.filtering { reconcile_status(mut s, store) }
@@ -166,6 +159,12 @@ priv fn first_match(mut s: State, store: happy.workspace.Store, h: f64) {
     }
 }
 
+/// A browser knows only its current origin. Auth owns the Cloud picker and
+/// its destination. Mac switches between authorized workspaces on the rail.
+priv fn picker_action(store: happy.workspace.Store, native: bool) -> Action {
+    if native || !store.restored { .None } else { .ServerPicker }
+}
+
 priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit) -> Action needs { happy.Platform } {
     match hit.target {
         .Back => return .Close,
@@ -177,10 +176,7 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit) -> Ac
         },
         .Item(.SignOut) => return .SignOut,
         .Status(part) => status_action(mut s, mut store, part),
-        .Item(.SwitchServer) => {
-            if s.form.native || store.servers.len() < 2 { return .None }
-            begin_server_menu(mut s, store)
-        },
+        .Item(.SwitchServer) => return picker_action(store, s.form.native),
         .Item(.Preference(pref)) => {
             let choice = hit.choice ?? step(value(store, pref), choice_count(pref), false)
             select(mut store, pref, choice)
@@ -191,7 +187,7 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit) -> Ac
 }
 
 priv fn field_input(mut s: State, f: Frame, e: happy.ui.Event) needs { happy.Platform } {
-    let changed = happy.controls.field_update(mut s.query, e, f.rail + 40.0, 74.0, f.sidebar - 80.0, 28.0, 14.0, 400, 128)
+    let changed = happy.controls.field_update(mut s.query, e, f.rail + 40.0, f.top + 26.0, f.sidebar - 80.0, 28.0, 14.0, 400, 128)
     if changed {
         s.form.w = -1.0
         s.hover = Hit {}

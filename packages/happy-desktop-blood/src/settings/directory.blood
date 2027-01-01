@@ -129,20 +129,20 @@ priv fn draw_device(item: happy.workspace.Device, cy: f64, f: Frame, p: happy.co
 priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
     if s.page == .Devices && !store.devices.available { return }
     let count = directory_count(s.page, store)
-    let top = 82.0 - s.scroll
+    let top = f.top + 34.0 - s.scroll
     let first = std.num.min(count, first_row(s.scroll))
     let last = std.num.min(count, first_row(s.scroll + f.h) + 1)
-    happy.ui.clip(f.left, 48.0, f.panel, f.h)
+    happy.ui.clip(f.left, f.top, f.panel, f.h)
     if count == 0 {
-        happy.controls.center(directory_message(s.page, store), f.x + f.w / 2.0, 48.0 + std.num.min(180.0, f.h / 2.0), 13.0, 600, p.secondary)
+        happy.controls.center(directory_message(s.page, store), f.x + f.w / 2.0, f.top + std.num.min(180.0, f.h / 2.0), 13.0, 600, p.secondary)
     } else {
-        if top > 48.0 {
+        if top > f.top {
             let heading = if s.page == .Members { store.server_name.clone() } else if store.devices.phase == .Failed { "Devices unavailable" } else { "When each one last used your account, to within 15 minutes." }
             happy.controls.label(heading, f.x + 12.0, top - 17.0, f.w - 24.0, 13.0, 400, p.secondary)
         }
         // Limit the card to the clip plus one radius, even on a huge server.
         let y = std.num.max(36.0, top)
-        let bottom = std.num.min(60.0 + f.h, top + count.to_f64() * 60.0)
+        let bottom = std.num.min(f.top + 12.0 + f.h, top + count.to_f64() * 60.0)
         happy.ui.rect(f.x, y, f.w, bottom - y, 10.0, p.inset)
         for i in first..last {
             let row = top + 60.0 * i.to_f64()

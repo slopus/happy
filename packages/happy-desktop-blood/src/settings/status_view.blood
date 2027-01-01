@@ -4,8 +4,8 @@ priv fn status_emojis() -> Vec<str> { ["👋", "☕", "📅", "💻", "🎧", "�
 
 priv fn picker_rect(f: Frame, g: StatusGeometry) -> (f64, f64) {
     let x = std.num.max(f.x, std.num.min(f.x + f.w - 204.0, g.x))
-    let y = if g.cy + 100.0 > 48.0 + f.h { g.cy - 98.0 } else { g.cy + 20.0 }
-    (x, std.num.max(48.0, y))
+    let y = if g.cy + 100.0 > f.top + f.h { g.cy - 98.0 } else { g.cy + 20.0 }
+    (x, std.num.max(f.top, y))
 }
 
 priv fn picker_hit(f: Frame, g: StatusGeometry, e: happy.ui.Event) -> Option<u64> {
