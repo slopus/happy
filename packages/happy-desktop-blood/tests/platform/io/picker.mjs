@@ -5,7 +5,7 @@ const apex = 'https://happybases.com', studio = 'https://studio.happybases.com';
 const marker = `1234567890123.${'b'.repeat(32)}.${'Q'.repeat(43)}`;
 const hash = '#pick=' + marker;
 assert.deepEqual(pickerDestination(apex, studio + '/' + hash), {slug:'studio', hash});
-for (const dest of [studio + '/#pick=x', studio + '/bad/' + hash, studio + ':443/' + hash,
+for (const dest of [studio + '/', studio + '/#pick=x', studio + '/bad/' + hash, studio + ':443/' + hash,
     studio + '/?' + hash, 'https://a.b.happybases.com/' + hash, studio + '/' + hash + 'a']) {
     assert.equal(pickerDestination(apex, dest), null);
 }
@@ -39,3 +39,18 @@ globalThis.sessionStorage = {getItem() { throw Error(); }};
 const blocked = createIO({memory:() => mem});
 assert.equal(blocked.hb_load(2, 0, name.length, 1024, 1024), 'invalid'.length);
 console.log('Web picker validates root, captures opaque markers and blocks unavailable storage or malformed arrivals');
+
+let navigation = '';
+globalThis.location = {origin:apex, hash:'', pathname:'/', search:'', assign(url) { navigation = url; }};
+const nav = createIO({memory:() => mem});
+function go(url) {
+    const encoded = new TextEncoder().encode(url);
+    data.set(encoded);
+    return nav.hb_navigate(0, encoded.length);
+}
+assert.equal(go(studio + '/'), 0);
+assert.equal(navigation, '');
+assert.equal(go(studio + '/' + hash), 1);
+assert.equal(navigation, studio + '/' + hash);
+assert.equal(go('/auth/login?provider=google'), 1);
+assert.equal(navigation, apex + '/auth/login?provider=google');

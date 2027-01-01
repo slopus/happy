@@ -6,16 +6,27 @@ const maxValue = MiB, maxBody = 16 * MiB, maxFrame = 2 * MiB;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const prefix = 'engineering.happy.desktop.blood.';
-const signalPrefix = prefix + 'signal.';
+const sessionSignalKey = prefix + 'signal.session';
+const logoutKey = prefix + 'cloud.logout';
 const maxPreferences = 256, maxPreferenceBytes = 4 * MiB;
 
 // Load our namespace once before the first Wasm event. The Web Storage API is
 // synchronous, so defer writes until after input and coalesce by changed key.
 function createPreferences(storageName, valueCap, countCap, byteCap) {
     const cache = new Map(), saved = new Map(), dirty = new Set();
+    const markers = new Map();
+    const immediate = key => storageName === 'localStorage' && (key === sessionSignalKey || key === logoutKey);
     let store, timer, size = 0;
 
     function accept(key, value) {
+        if (immediate(key)) {
+            if (value === null) markers.delete(key);
+            else {
+                const bytes = value.length <= 1024 ? encoder.encode(value) : null;
+                markers.set(key, bytes && bytes.length <= 1024 ? bytes : encoder.encode('invalid'));
+            }
+            return;
+        }
         if (dirty.has(key)) return;
         const old = cache.get(key);
         if (old) {
@@ -34,7 +45,9 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         for (const key of cache.keys()) accept(key, null);
         try {
             store = globalThis[storageName];
-            if (storageName === 'sessionStorage') {
+            if (storageName === 'localStorage') {
+                for (const key of [logoutKey, sessionSignalKey]) accept(key, store.getItem(key));
+            } else {
                 // Pending login or picker state must survive a crowded tab.
                 for (const key of [arrivalKey, prefix + 'cloud.login']) {
                     const value = store.getItem(key);
@@ -44,7 +57,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
             const count = Math.min(1024, store.length);
             for (let i = 0; i < count && cache.size < countCap; i++) {
                 const key = store.key(i);
-                if (!key?.startsWith(prefix) || key.length > prefix.length + 1024) continue;
+                if (!key?.startsWith(prefix) || immediate(key) || key.length > prefix.length + 1024) continue;
                 accept(key, store.getItem(key));
             }
         } catch { store = null; }
@@ -59,7 +72,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         const name = key.slice(prefix.length);
         if (!name || encoder.encode(name).length > 1024) return '';
         accept(key, event.newValue);
-        return key === signalPrefix + 'session' ? name : '';
+        return key === sessionSignalKey ? name : '';
     }
 
     function flush() {
@@ -84,7 +97,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         if (!store) return 0;
         // Marker writes occur only at a session boundary. Persist before navigation
         // or return to the caller, without draining or delaying ordinary layout work.
-        if (storageName === 'sessionStorage' || key === signalPrefix + 'session') {
+        if (storageName === 'sessionStorage' || immediate(key)) {
             if (value !== undefined && (value.length > 1024 || encoder.encode(value).length > 1024)) return 0;
             if (storageName === 'sessionStorage' && value !== undefined && !cache.has(key) && cache.size >= countCap) return 0;
             if (value === undefined) store.removeItem(key);
@@ -113,11 +126,11 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
     function removePrefix(match) {
         if (!store || match.length <= prefix.length) return 0;
         for (const key of cache.keys()) {
-            if (key.startsWith(match) && key !== signalPrefix + 'session') update(key, undefined);
+            if (key.startsWith(match)) update(key, undefined);
         }
         return 1;
     }
-    return {read: key => cache.get(key)?.data, available:() => !!store, update, flush, reload, peerChange, removePrefix};
+    return {read: key => markers.get(key) ?? cache.get(key)?.data, available:() => !!store, update, flush, reload, peerChange, removePrefix};
 }
 
 function hostedURL(input) {
@@ -194,9 +207,10 @@ const pickerFragment = /^#pick=\d{13}\.[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/;
 export function pickerDestination(origin, dest) {
     if (origin !== 'https://happybases.com') return null;
     const i = dest.indexOf('#');
-    const hash = i < 0 ? '' : dest.slice(i);
-    if (hash && !pickerFragment.test(hash)) return null;
-    const root = workspaceRoot.exec(i < 0 ? dest : dest.slice(0, i));
+    if (i < 0) return null;
+    const hash = dest.slice(i);
+    if (!pickerFragment.test(hash)) return null;
+    const root = workspaceRoot.exec(dest.slice(0, i));
     return root && {slug:root[1], hash};
 }
 

@@ -39,7 +39,7 @@ function get() {
 function set(value) { return io.hb_store(0, ...key, ...put(128, value)); }
 
 assert.equal(get(), 'café');
-assert.equal(reads, 1);
+assert.equal(reads, 3);
 assert.equal(io.hb_store(1, ...key, ...put(128, 'rejected')), 0);
 assert.equal(io.hb_load(1, ...key, 512, 256), 0);
 assert.equal(io.hb_remove(1, ...key), 0);
@@ -50,7 +50,7 @@ for (let i = 0; i < 10000; i++) {
     assert.equal(get(), layout);
 }
 const ms = performance.now() - start;
-assert.deepEqual([reads, writes, removes], [1, 0, 0]);
+assert.deepEqual([reads, writes, removes], [3, 0, 0]);
 assert.equal(io.hb_flush_preferences(), 1);
 assert.equal(io.hb_flush_preferences(), 1);
 assert.equal(writes, 1);
@@ -77,6 +77,21 @@ assert.equal(storage.size, 1);
 for (let i = 0; i < 256; i++) assert.equal(io.hb_store(0, ...put(0, `k${i}`), ...put(128, 'x')), 1);
 assert.equal(io.hb_store(0, ...put(0, 'extra'), ...put(128, 'x')), 0);
 assert.equal(io.hb_flush_preferences(), 1);
+const marker = put(0, 'cloud.logout');
+assert.equal(io.hb_store(0, ...marker, ...put(128, 'pending')), 1);
+assert.equal(storage.get(prefix + 'cloud.logout'), 'pending');
+assert.equal(io.hb_load(0, ...marker, 512, 256), 7);
+io = make(); // No flush or pagehide before constructing the new application.
+assert.equal(io.hb_load(0, ...marker, 512, 256), 7);
+assert.equal(decoder.decode(bytes.subarray(512, 519)), 'pending');
+fail = true;
+assert.equal(io.hb_store(0, ...marker, ...put(128, 'new')), 0);
+assert.equal(io.hb_load(0, ...marker, 512, 256), 7);
+fail = false;
+assert.equal(io.hb_remove(0, ...marker), 1);
+assert.equal(storage.has(prefix + 'cloud.logout'), false);
+assert.equal(io.hb_load(0, ...marker, 512, 256), 0);
+console.log('Web logout marker survives a fresh adapter with a full preference cache and no pagehide');
 storage.clear();
 io = make();
 bytes.fill(65, 1024, 1024 + 1048576);
