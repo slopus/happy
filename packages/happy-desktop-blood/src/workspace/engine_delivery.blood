@@ -7,9 +7,14 @@ priv fn stream_lost(mut s: Store, now: u64) needs { happy.Platform } {
     backoff(mut s, now)
 }
 
+priv fn advance_cursor(mut s: Store, cursor: str) -> bool {
+    if cursor <= s.event_cursor { return false }
+    s.event_cursor = cursor.clone()
+    true
+}
+
 priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } {
-    if d.cursor <= s.event_cursor { return }
-    s.event_cursor = d.cursor.clone()
+    if !advance_cursor(mut s, d.cursor) { return }
     if d.change == .Ignore { return }
     if d.change == .Layout {
         s.engine.layout_cursor = d.cursor.clone()

@@ -6,6 +6,7 @@ priv struct RowIndex {
     priv tasks: Map<str, Vec<u64>> = Map.new(),
     priv agents: Map<str, Vec<u64>> = Map.new(),
     priv channels: Map<str, Vec<u64>> = Map.new(),
+    priv directory_channels: Map<str, u64> = Map.new(),
     priv inbox_rows: Vec<u64> = [],
     priv feed_rows: Vec<u64> = [],
 }
@@ -49,7 +50,44 @@ priv fn publish_rows(mut s: Store, now: u64) {
     s.dirty.due = 0
 }
 
+priv fn patch_channel(mut row: Row, d: Delta) -> bool {
+    let changed = false
+    if d.title is .Some(title) && row.title != title {
+        row.title = title.clone()
+        changed = true
+    }
+    if !d.channel.subtitle.is_empty() && row.subtitle != d.channel.subtitle {
+        row.subtitle = d.channel.subtitle.clone()
+        changed = true
+    }
+    if d.channel.picture && (row.avatar != d.channel.avatar || row.icon != d.channel.icon || row.emoji != d.channel.emoji) {
+        row.avatar = d.channel.avatar.clone()
+        row.icon = d.channel.icon.clone()
+        row.emoji = d.channel.emoji.clone()
+        changed = true
+    }
+    changed
+}
+
+priv fn patch_channel_hit(mut hit: Hit, d: Delta) -> bool {
+    let changed = false
+    if d.title is .Some(title) && hit.title != title {
+        hit.title = title.clone()
+        changed = true
+    }
+    if !d.channel.subtitle.is_empty() && hit.snippet != d.channel.subtitle {
+        hit.snippet = d.channel.subtitle.clone()
+        changed = true
+    }
+    if d.channel.picture && hit.avatar != d.channel.avatar {
+        hit.avatar = d.channel.avatar.clone()
+        changed = true
+    }
+    changed
+}
+
 priv fn patch_row(mut row: Row, d: Delta) -> bool {
+    if d.change == .Channel { return patch_channel(mut row, d) }
     let changed = false
     if d.change == .Task || d.change == .Agent {
         if d.change == .Task || row.kind == .Agent {
@@ -103,6 +141,22 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
         .Task | .Membership => patch_index(mut s.rows, mut s.dirty, s.index.tasks, d, now),
         .Agent | .Mentions => patch_index(mut s.rows, mut s.dirty, s.index.agents, d, now),
         .ChannelRead => patch_index(mut s.rows, mut s.dirty, s.index.channels, d, now),
+        .Channel => {
+            if s.index.directory_channels.lookup(d.id) is .Some(at) {
+                if patch_channel_hit(mut s.directory[at], d) {
+                    s.directory_revision += 1
+                    s.dirty.all = true
+                    if s.dirty.due == 0 { s.dirty.due = now + 16 }
+                }
+            }
+            patch_index(mut s.rows, mut s.dirty, s.index.channels, d, now)
+        },
+        .InboxCreated => {
+            if s.inbox_unread < 99 {
+                let total = Delta { cursor: "", change: .Inbox, count: s.inbox_unread + 1 }
+                project_delta(mut s, total, now)
+            }
+        },
         .Inbox | .Feed => {
             if d.change == .Inbox {
                 if s.inbox_unread == d.count { return }

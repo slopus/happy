@@ -66,7 +66,18 @@ priv fn resumed_hello(data: str, after: str) -> bool fails { std.json.Bad } {
 }
 
 @derive(Copy, Eq)
-priv enum Change { Ignore, Layout, Task, Agent, Membership, Mentions, ChannelRead, Inbox, Feed, Settings }
+priv enum Change {
+    Ignore, Layout, Task, Agent, Membership, Mentions, Channel, ChannelRead,
+    InboxCreated, Inbox, Feed, Settings,
+}
+
+priv struct ChannelPatch {
+    priv subtitle: str = "",
+    priv picture: bool = false,
+    priv avatar: str = "",
+    priv icon: str = "",
+    priv emoji: str = "",
+}
 
 // Keep the part of an envelope which can change our projection. In particular,
 // message bodies and tool output are never stored in the workspace.
@@ -80,6 +91,7 @@ priv struct Delta {
     priv marker: Option<bool> = .None,
     priv count: u64 = 0,
     priv settings: str = "",
+    priv channel: ChannelPatch = ChannelPatch {},
 }
 
 priv fn decode_patch(mut d: Delta, p: std.json.Cursor, task: bool) fails { std.json.Bad } {
@@ -103,12 +115,40 @@ priv fn decode_patch(mut d: Delta, p: std.json.Cursor, task: bool) fails { std.j
     d.updated_at = changes.opt_u64("updatedAt")?
 }
 
+// Channel notifications also accompany ordinary activity. Only project the
+// metadata displayed on joined channels. Direct message names come from people.
+priv fn decode_channel(mut d: Delta, channel: std.json.Cursor) fails { std.json.Bad } {
+    d.id = channel.field("id")?.as_str()?
+    if channel.opt_field("archivedAt")?.is_some() {
+        d.change = .Layout
+        return
+    }
+    if channel.str_or("kind", "")? == "dm" { return }
+    d.change = .Channel
+    d.title = channel.opt_str("name")?
+    if channel.opt_str("visibility")? is .Some(visibility) {
+        d.channel.subtitle = if visibility == "private" { "Private channel" } else { "Channel" }
+    }
+    if channel.get_field("avatar")? is .Some(picture) {
+        d.channel.picture = true
+        if picture.kind()? == .Object {
+            d.channel.avatar = picture.str_or("thumbhash", "")?
+            d.channel.icon = picture.str_or("name", "")?
+            d.channel.emoji = picture.str_or("emoji", "")?
+        }
+    }
+    if d.title.is_none() && d.channel.subtitle.is_empty() && !d.channel.picture { d.change = .Ignore }
+}
+
 priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str) fails { std.json.Bad } {
     if name == "task.updated" || name == "agent.updated" {
         decode_patch(mut d, p, name == "task.updated")?
     } else if name == "feed.highlights.updated" || name == "feed.unread.updated" {
         d.change = .Feed
         d.count = p.field("highlightsUnread")?.as_u64()?
+    } else if name == "inbox.created" {
+        if p.field("entry")?.kind()? != .Object { fail event_error() }
+        d.change = .InboxCreated
     } else if name == "inbox.updated" {
         d.change = .Inbox
         d.count = p.field("unread")?.as_u64()?
@@ -124,6 +164,10 @@ priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str
         d.change = .Membership
         d.id = membership.field("taskId")?.as_str()?
         d.marker = .Some(membership.field("unread")?.kind()? != .Null)
+    } else if name == "messaging.channel.updated" {
+        decode_channel(mut d, p.field("channel")?)?
+    } else if name == "messaging.member.updated" {
+        if p.field("userId")?.as_str()? == user_id { d.change = .Layout }
     } else if name == "messaging.read.updated" {
         let read = p.field("read")?
         if read.str_or("userId", user_id)? != user_id { return }
@@ -133,7 +177,9 @@ priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str
         if d.count == 0 && read.bool_or("markedUnread", false)? { d.count = 1 }
     } else if name == "sidebar.updated" || name == "task.left" || name == "task.joined" ||
         name == "task.deleted" || name == "bot.updated" || name == "bot.deleted" ||
-        name == "profile.updated" || name == "messaging.channel.updated" || name == "messaging.member.updated" {
+        name == "profile.updated" || name.starts_with("member.") || name.starts_with("team.") ||
+        name.starts_with("role.") || name.starts_with("policies.") || name.starts_with("bot.access.") ||
+        name == "automaton.hidden" || name == "automaton.shown" {
         d.change = .Layout
     }
 }

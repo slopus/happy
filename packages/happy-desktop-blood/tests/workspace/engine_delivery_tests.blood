@@ -1,0 +1,60 @@
+namespace happy.workspace
+
+priv fn example_delta(name: str, payload: str) -> Delta fails { std.json.Bad } {
+    let text = "{\"cursor\":\"00000000-0005-7000-8000-000000000000\",\"type\":\"$name\",\"payload\":$payload}"
+    let input = std.json.Cursor.new(text)
+    decode_delta(event_doc(mut input)?, "member", "", name)?
+}
+
+test "an inbox creation is applied once over a delayed snapshot, bounded by 99" {
+    let d = example_delta("inbox.created", r#"{"entry":{"id":"new"}}"#)?
+    let s = Store { inbox_unread: 4 }
+    s.rows.push(Row { id: "nav:inbox", kind: .Link, unread: 4 })
+    s.index.inbox_rows.push(0)
+    let r = Refresh {}
+    for _ in 0..2 {
+        if advance_cursor(mut s, d.cursor) {
+            project_delta(mut s, d, 1)
+            assert record_overlay(mut r, d)
+        }
+    }
+    assert s.inbox_unread == 5 && s.rows[0].unread == 5
+    let before = Store { inbox_unread: 4 }
+    let _ = replay_overlay(mut before, r, "00000000-0001-7000-8000-000000000000", 3)
+    assert before.inbox_unread == 5
+    let covered = Store { inbox_unread: 5 }
+    let _ = replay_overlay(mut covered, r, d.cursor, 3)
+    assert covered.inbox_unread == 5
+    for _ in 0..110 { project_delta(mut s, d, 4) }
+    assert s.inbox_unread == 99 && s.rows[0].unread == 99
+    project_delta(mut s, example_delta("inbox.updated", r#"{"unread":1}"#)?, 5)
+    assert s.inbox_unread == 1 && s.rows[0].unread == 1
+}
+
+test "channel activity skips layout reads while joined metadata updates the directory and row" {
+    let s = new()
+    s.rows.push(Row { id: "c", kind: .Channel, title: "general", subtitle: "Channel" })
+    s.directory.push(Hit { id: "c", kind: .Channel, title: "general", snippet: "Channel" })
+    s.index.channels.insert("c", [0])
+    s.index.directory_channels.insert("c", 0)
+    let ordinary = example_delta("messaging.channel.updated", r#"{"channel":{"id":"c","kind":"channel","name":"general","visibility":"public","archivedAt":null,"avatar":null,"lastSeq":2003}}"#)?
+    assert ordinary.change == .Channel
+    project_delta(mut s, ordinary, 1)
+    publish_rows(mut s, 20)
+    assert s.revision == 0 && s.directory_revision == 0
+    let renamed = example_delta("messaging.channel.updated", r#"{"channel":{"id":"c","name":"design","visibility":"private","avatar":{"emoji":"star"}}}"#)?
+    project_delta(mut s, renamed, 21)
+    publish_rows(mut s, 40)
+    assert s.rows[0].title == "design" && s.rows[0].subtitle == "Private channel" && s.rows[0].emoji == "star"
+    assert s.directory[0].title == "design" && s.directory[0].snippet == "Private channel"
+    assert s.directory_revision == 1 && s.revision == 1 && s.changed_rows.is_empty()
+    project_delta(mut s, example_delta("messaging.read.updated", r#"{"channelId":"c","read":{"unread":0,"mentions":0,"markedUnread":true}}"#)?, 41)
+    assert s.rows[0].unread == 1
+}
+
+test "authority hints request an authoritative refresh while unrelated channel members do not" {
+    assert example_delta("team.updated", "{}")?.change == .Layout
+    assert example_delta("policies.changed", "{}")?.change == .Layout
+    assert example_delta("messaging.member.updated", r#"{"userId":"other","member":null}"#)?.change == .Ignore
+    assert example_delta("messaging.member.updated", r#"{"userId":"member","member":null}"#)?.change == .Layout
+}
