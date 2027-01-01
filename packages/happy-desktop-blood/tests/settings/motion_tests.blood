@@ -1,0 +1,64 @@
+namespace happy.settings
+
+test "A switch reverses at the sampled position with a shortened return trip" {
+    let m = ControlMotion {}
+    let e = happy.ui.Event { now_ms: 100 }
+    change_visual(mut m, .ThemeSwitch, 0, 1, e)
+    assert m.effects.len() == 1 && fraction(m, .ThemeSwitch, 1, false, true) == 0.0
+    assert update_clock(mut m, 170, false)
+    let middle = fraction(m, .ThemeSwitch, 1, false, true)
+    assert middle > 0.8023 && middle < 0.8025
+    e.now_ms = 170
+    change_visual(mut m, .ThemeSwitch, 1, 0, e)
+    assert m.effects.len() == 1 && fraction(m, .ThemeSwitch, 1, false, false) == middle
+    assert update_clock(mut m, 281, false)
+    assert !update_clock(mut m, 282, false)
+    assert fraction(m, .ThemeSwitch, 1, false, false) == 0.0
+    assert m.effects.is_empty()
+}
+
+test "Segment fill and text fade for 120 ms without moving the focus target" {
+    let m = ControlMotion {}
+    let e = happy.ui.Event { now_ms: 20 }
+    change_visual(mut m, .Theme, 0, 2, e)
+    assert m.effects.len() == 4
+    assert fraction(m, .Theme, 0, false, false) == 1.0
+    assert fraction(m, .Theme, 2, false, true) == 0.0
+    assert update_clock(mut m, 80, false)
+    assert fraction(m, .Theme, 2, false, true) > 0.8
+    assert fraction(m, .Theme, 0, true, false) < 0.2
+    assert !update_clock(mut m, 140, false)
+    assert fraction(m, .Theme, 2, true, true) == 1.0
+    assert fraction(m, .Theme, 0, true, false) == 0.0
+    assert !update_clock(mut m, 1000, false)
+}
+
+test "Rapid choices bound motion by segment count and stop when hidden or reduced" {
+    let m = ControlMotion {}
+    let e = happy.ui.Event {}
+    for i in 0..1000 {
+        e.now_ms = i
+        change_visual(mut m, .Theme, i % 4, (i + 1) % 4, e)
+        assert m.effects.len() <= 8
+    }
+    assert !update_clock(mut m, 1000, true)
+    assert m.effects.is_empty()
+    e.reduced_motion = true
+    change_visual(mut m, .ThemeSwitch, 1, 0, e)
+    assert m.effects.is_empty()
+    e.reduced_motion = false
+    change_visual(mut m, .ThemeSwitch, 1, 0, e)
+    assert !update_clock(mut m, 60000, false)
+}
+
+test "Rejected and unaccepted edits immediately show the authoritative value" {
+    let m = ControlMotion {}
+    let e = happy.ui.Event { now_ms: 100 }
+    change_visual(mut m, .DeviceTheme, 0, 0, e)
+    assert m.effects.is_empty()
+    change_visual(mut m, .DeviceTheme, 0, 1, e)
+    assert update_clock(mut m, 174, false)
+    assert fraction(m, .DeviceTheme, 1, false, true) > 0.8
+    assert fraction(m, .DeviceTheme, 1, false, false) == 0.0
+    assert !update_clock(mut m, 240, false)
+}

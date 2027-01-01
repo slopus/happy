@@ -64,6 +64,7 @@ priv fn scroll_to(mut s: State, f: Frame, delta: f64, now: u64) needs { happy.Pl
     let next = happy.controls.scroll(s.scroll, delta, s.form.height, f.h)
     if next == s.scroll { return }
     s.scroll = next
+    s.motion = ControlMotion {}
     s.hover = Hit {}
     if s.scroll_until == 0 { happy.ui.wake(2000) }
     s.scroll_until = now + 2000
@@ -76,6 +77,13 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
         return .None
     }
     let hit = pick(s, store, f, e)
+    if hit != s.hover && s.pressed.target != .Scrollbar {
+        let over: Option<(Preference, u64)> = .None
+        if hit.target is .Item(.Preference(pref)) && segmented(pref) {
+            if hit.choice is .Some(index) { over = .Some((pref, index)) }
+        }
+        control_hover(mut s.motion, store, over, e)
+    }
     if e.kind == .Down {
         s.keyboard = false
         s.pressed = hit
@@ -123,13 +131,18 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
         s.pressed = Hit {}
         if down.target == .Item(.Status) { status_field(mut s, f, e) }
         else if down.target == .Search { field_input(mut s, f, e) }
-        else if down == hit && hit.target != .None { return activate(mut s, mut store, hit) }
+        else if down == hit && hit.target != .None { return activate(mut s, mut store, hit, e) }
     }
     .None
 }
 
 pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) -> Action needs { happy.Platform } {
     if !store.restored { return .None }
+    if e.kind == .Frame {
+        control_frame(mut s.motion, e)
+        return .None
+    }
+    if e.reduced_motion && !s.motion.effects.is_empty() { s.motion.effects = [] }
     let f = frame(e, rail_width, sidebar_width)
     prepare(mut s, mut store, f, e.native)
     if e.kind == .Tick {
@@ -144,6 +157,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
     }
     if e.kind == .Blur || e.kind == .Cancel || e.kind == .Resize {
         s.draft.picker = false
+        s.motion = ControlMotion {}
         if s.draft.loaded { status_field(mut s, f, happy.ui.Event { kind: .Blur }) }
         s.pressed = Hit {}
         s.hover = Hit {}

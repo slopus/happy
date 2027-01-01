@@ -30,6 +30,10 @@ pub fn control_hit(store: happy.workspace.Store, pref: Preference, x: f64, cy: f
 }
 
 pub fn draw_control(store: happy.workspace.Store, pref: Preference, x: f64, cy: f64, w: f64, focused: bool, p: happy.controls.Palette) needs { happy.Platform } {
+    draw_animated_control(ControlMotion {}, store, pref, x, cy, w, focused, p)
+}
+
+pub fn draw_animated_control(m: ControlMotion, store: happy.workspace.Store, pref: Preference, x: f64, cy: f64, w: f64, focused: bool, p: happy.controls.Palette) needs { happy.Platform } {
     let size = std.num.min(w, width(pref))
     if !fits(pref, w) { return }
     let left = x + w - size
@@ -42,12 +46,14 @@ pub fn draw_control(store: happy.workspace.Store, pref: Preference, x: f64, cy: 
         for i in 0..count {
             let start = left + 2.0 + step * i.to_f64()
             let selected = i == current
-            if selected {
-                happy.ui.rect(start, cy - 12.0, step - 2.0, 24.0, 6.0, p.surface)
-                happy.ui.stroke(start + 0.5, cy - 11.5, step - 3.0, 23.0, 5.5, 1.0, p.modal_border)
-                if focused { happy.ui.stroke(start, cy - 12.0, step - 2.0, 24.0, 6.0, 2.0, p.focus) }
+            let fill = fraction(m, pref, i, false, selected)
+            if fill > 0.0 {
+                happy.ui.rect(start, cy - 12.0, step - 2.0, 24.0, 6.0, happy.controls.mix_color(0, p.surface, fill))
+                happy.ui.stroke(start + 0.5, cy - 11.5, step - 3.0, 23.0, 5.5, 1.0, happy.controls.mix_color(0, p.modal_border, fill))
             }
-            let ink = if !enabled { p.tertiary } else if selected { p.text } else { p.secondary }
+            if selected && focused { happy.ui.stroke(start, cy - 12.0, step - 2.0, 24.0, 6.0, 2.0, p.focus) }
+            let emphasis = fraction(m, pref, i, true, selected || m.over == .Some((pref, i)))
+            let ink = if !enabled { p.tertiary } else { happy.controls.mix_color(p.secondary, p.text, emphasis) }
             happy.controls.center(choice_label(pref, i), start + step * 0.5 - 1.0, cy, 12.0, 600, ink)
         }
         return
@@ -55,10 +61,11 @@ pub fn draw_control(store: happy.workspace.Store, pref: Preference, x: f64, cy: 
     let on = current == 1
     let inactive: u32 = if p.dark { 0x3a393fff } else { 0x8a8a8aff }
     let active: u32 = if p.dark { 0x1976d2ff } else { p.accent }
-    let track = if !enabled { p.divider } else if on { active } else { inactive }
+    let travel = fraction(m, pref, 1, false, on)
+    let track = if !enabled { p.divider } else { happy.controls.mix_color(inactive, active, travel) }
     happy.ui.rect(left, cy - 8.0, 28.0, 16.0, 8.0, track)
     if !on { happy.ui.stroke(left + 0.5, cy - 7.5, 27.0, 15.0, 7.5, 1.0, p.divider) }
-    let thumb = if on { left + 14.0 } else { left + 2.0 }
+    let thumb = left + 2.0 + 12.0 * travel
     happy.ui.rect(thumb, cy - 6.0, 12.0, 12.0, 6.0, 0xffffffff)
     if focused { happy.ui.stroke(left - 3.0, cy - 11.0, 34.0, 22.0, 11.0, 2.0, p.focus) }
 }

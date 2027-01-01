@@ -1,0 +1,116 @@
+namespace happy.settings
+
+/// A table of transient visual properties, keyed by control and segment.
+/// The finite preference catalog bounds it even during a rapid gesture burst.
+/// It deliberately carries no preference values after the last frame.
+priv struct Transition {
+    priv pref: Preference
+    priv index: u64
+    priv ink: bool
+    priv active: bool
+    priv motion: happy.controls.Motion
+}
+
+pub struct ControlMotion {
+    priv effects: Vec<Transition> = []
+    priv over: Option<(Preference, u64)> = .None
+    priv now: u64 = 0
+}
+
+priv fn unit(on: bool) -> f64 { if on { 1.0 } else { 0.0 } }
+
+/// CSS reversals shorten the return trip according to the currently eased
+/// fraction. A new press starts from the position at the press timestamp.
+priv fn transition(mut m: ControlMotion, pref: Preference, index: u64, ink: bool, active: bool, now: u64) {
+    let duration: u64 = if segmented(pref) { 120 } else { 140 }
+    let target = unit(active)
+    let start = happy.controls.motion(1.0 - target)
+    let slot = m.effects.len()
+    for i in 0..m.effects.len() {
+        let effect = m.effects[i]
+        if effect.pref != pref || effect.index != index || effect.ink != ink { continue }
+        if effect.active == active { return }
+        slot = i
+        start = effect.motion
+        break
+    }
+    let from = happy.controls.sample(start, now)
+    let distance = if active { 1.0 - from } else { from }
+    let remaining = (duration.to_f64() * distance + 0.5).to_u64()
+    happy.controls.retarget(mut start, target, remaining, .Ease, now, false)
+    let effect = Transition { pref, index, ink, active, motion: start }
+    if slot == m.effects.len() { m.effects.push(effect) }
+    else { m.effects[slot] = effect }
+}
+
+priv fn fraction(m: ControlMotion, pref: Preference, index: u64, ink: bool, active: bool) -> f64 {
+    for effect in m.effects {
+        if effect.pref == pref && effect.index == index && effect.ink == ink {
+            // A failed optimistic write must never leave the transition
+            // showing an old value over the restored state.
+            if effect.active != active { return unit(active) }
+            return happy.controls.sample(effect.motion, m.now)
+        }
+    }
+    unit(active)
+}
+
+priv fn update_clock(mut m: ControlMotion, now: u64, reduced: bool) -> bool {
+    m.now = now
+    if m.effects.is_empty() { return false }
+    if !reduced {
+        for effect in m.effects {
+            if happy.controls.moving(effect.motion, now) { return true }
+        }
+    }
+    m.effects = []
+    false
+}
+
+/// Called on visible display events only. The host paints the final frame
+/// automatically and needs no additional invalidation for an unchanged state.
+pub fn control_frame(mut m: ControlMotion, e: happy.ui.Event) needs { happy.Platform } {
+    if update_clock(mut m, e.now_ms, e.reduced_motion) { happy.ui.frame() }
+}
+
+priv fn change_visual(mut m: ControlMotion, pref: Preference, before: u64, after: u64, e: happy.ui.Event) {
+    m.now = e.now_ms
+    if e.reduced_motion {
+        m.effects = []
+        return
+    }
+    if before == after || after >= choice_count(pref) || before >= choice_count(pref) { return }
+    if segmented(pref) {
+        transition(mut m, pref, before, false, false, e.now_ms)
+        transition(mut m, pref, after, false, true, e.now_ms)
+        if m.over != .Some((pref, before)) { transition(mut m, pref, before, true, false, e.now_ms) }
+        if m.over != .Some((pref, after)) { transition(mut m, pref, after, true, true, e.now_ms) }
+    } else {
+        transition(mut m, pref, 1, false, after == 1, e.now_ms)
+    }
+}
+
+/// Start a transition only once the scoped store accepts the edit.
+pub fn select_animated(mut m: ControlMotion, mut store: happy.workspace.Store, pref: Preference, index: u64, e: happy.ui.Event) needs { happy.Platform } {
+    if !can_select(store, pref, index) { return }
+    let before = value(store, pref)
+    select(mut store, pref, index)
+    change_visual(mut m, pref, before, value(store, pref), e)
+    control_frame(mut m, e)
+}
+
+pub fn control_hover(mut m: ControlMotion, store: happy.workspace.Store, next: Option<(Preference, u64)>, e: happy.ui.Event) needs { happy.Platform } {
+    if m.over == next { return }
+    if !e.reduced_motion {
+        if m.over is .Some(old) {
+            let (pref, index) = old
+            if segmented(pref) && index != value(store, pref) { transition(mut m, pref, index, true, false, e.now_ms) }
+        }
+        if next is .Some(hit) {
+            let (pref, index) = hit
+            if segmented(pref) && index != value(store, pref) { transition(mut m, pref, index, true, true, e.now_ms) }
+        }
+    }
+    m.over = next
+    control_frame(mut m, e)
+}
