@@ -71,3 +71,36 @@ export function checkouts(tasks, now, initial) {
   }
   return { snapshot: () => structuredClone({ tasks: [...changes.keys()].sort((a,b) => a-b).map(row) }), set };
 }
+
+// The work shown in the sidebar consists of conversation children. This
+// synthetic quest has no separate mission nodes, feed items or grant tokens.
+export function questBodies(snapshot) {
+  const task = snapshot.tasks.find(t => t.about?.kind === 'quest');
+  if (!task) return { list: { quests: [] } };
+  const { ownerUserId, creatorAgentId, avatar, createdAt, updatedAt, name } = task;
+  const id = task.agent.id;
+  const states = { total: 0, todo: 0, active: 0, blocked: 0, done: 0, canceled: 0 };
+  const progress = { ...states, blockedOnPeople: 0, blockedOn: [], missions: states };
+  const spend = { costUsd: 0, costComplete: true, creditsUsd: 0 };
+  const summary = { status: 'active', category: 'active', progress, workers: 0, openNeeds: 0, spend };
+  const common = { id, taskId: task.id, agentId: id, avatar, ownerUserId, creatorAgentId, private: task.private,
+    createdAt, updatedAt, taskVersion: task.version };
+  const quest = { ...common, name, version: updatedAt, summary };
+  const empty = () => ({ quest: [], mission: [], task: [] });
+  function statuses(root) {
+    const labels = root ? ['planned', 'active'] : ['todo', 'in_progress', 'in_review'];
+    const tone = { todo: 'neutral', active: 'info', blocked: 'danger', done: 'success', canceled: 'neutral' };
+    return [...labels, 'blocked', 'done', 'canceled'].map((id, index) => {
+      const category = index === 0 ? 'todo' : index < labels.length ? 'active' : id;
+      const label = id === 'todo' ? 'To do' : id[0].toUpperCase() + id.slice(1).replace('_', ' ');
+      return { id, label, enabled: true, category, order: index * 10, tone: tone[category] };
+    });
+  }
+  const view = { fields: empty(), statuses: { quest: statuses(true), mission: statuses(false), task: statuses(false) } };
+  const node = { ...common, ...summary, kind: 'quest', questId: id, missionId: null, title: name,
+    fields: {}, blockedOn: [], blockedReason: null, assignees: [], rank: 'a0', archived: false, workers: [],
+    version: 1, grants: [], path: [], documentId: `${id}.doc`, workflowDocumentId: null,
+    view, ownView: {}, ownStatusesAdded: empty(), viewVersion: 1, counts: { feed: 0, artifacts: 0, posts: 0 },
+    canGrant: false };
+  return { list: { quests: [quest] }, detail: { node }, item: { quest } };
+}

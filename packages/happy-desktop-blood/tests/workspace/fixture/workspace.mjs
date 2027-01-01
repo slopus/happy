@@ -17,6 +17,9 @@ const routes = new Map([
   ['GET /v0/events', 'events'],
   ['GET /v0/me/devices', 'devices'],
   ['GET /v0/tasks/repositories', 'repositories'],
+  ['GET /v0/quests', 'quests'],
+  ['GET /v0/quests/a10000000000000000000002', 'quest'],
+  ['GET /v0/quest-nodes/a10000000000000000000002', 'questNode'],
   ['GET /v0/profile', 'profile'],
   ['PATCH /v0/profile', 'profileWrite'],
   ['PUT /v0/profile/status', 'status'],
@@ -560,6 +563,12 @@ function createServer(name, options, pause) {
       case 'mentions':
         if (params.get('mentionsOnly') !== 'true') return invalid();
         return send(200, { ...model().mentions(after ?? ''), cursor: latest() });
+      case 'quest': case 'quests': case 'questNode': {
+        if (!options.tallProfile) return send(404, { code: 'not_found' });
+        const bodies = options.tallProfile.questBodies(snapshot());
+        const body = operation === 'quests' ? bodies.list : operation === 'quest' ? bodies.item : bodies.detail;
+        return body ? send(200, body) : send(404, { code: 'not_found' });
+      }
       case 'repositories': return send(200, repositories());
       case 'devices': return send(200, model().devices());
       case 'stream':
