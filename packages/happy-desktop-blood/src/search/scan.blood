@@ -29,6 +29,10 @@ priv fn scanning(index: Index) -> bool { index.more.cursor < index.more.total }
 priv fn extra_hit(mut scan: Scan, hit: happy.workspace.Hit, at: u64, activity: u64) {
     if !eligible(hit, scan.scope) { return }
     let score = rank(std.text.lower(hit.title), std.text.lower(hit.snippet), scan.q)
+    ranked_hit(mut scan, hit, at, activity, score)
+}
+
+priv fn ranked_hit(mut scan: Scan, hit: happy.workspace.Hit, at: u64, activity: u64, score: u64) {
     if score == 6 { return }
     if scan.matches.len() >= 50 && scan.matches[49].order < scan.cursor + 128 {
         let last = scan.matches[49]
@@ -70,6 +74,12 @@ priv fn revalidate(mut index: Index, store: happy.workspace.Store, previous: Res
     sorted(mut index.more.matches)
 }
 
+// Bound both the retained item count and the bytes per cached title. Longer
+// titles and rows beyond the cache still take part in every search.
+priv fn cached_title(title: str) -> str {
+    if title.len() <= 256 { std.text.lower(title) } else { "" }
+}
+
 priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
     if !scanning(index) { return false }
     let first = index.first + index.rows.len()
@@ -79,7 +89,18 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
     for i in index.more.cursor..stop {
         if i < index.more.row_count {
             let row = store.rows[(first + i) % index.count]
-            extra_hit(mut index.more, row_hit(row), i, row.updated_at)
+            if i == index.labels.len() && i < 8192 {
+                index.labels.push(cached_title(row.title))
+            }
+            let score = if i < index.labels.len() && !index.labels[i].is_empty() {
+                rank(index.labels[i], "", index.more.q)
+            } else { rank(std.text.lower(row.title), "", index.more.q) }
+            if score < 6 {
+                let hit = row_hit(row)
+                if eligible(hit, index.more.scope) {
+                    ranked_hit(mut index.more, hit, i, row.updated_at, score)
+                }
+            }
         } else {
             let at = i - index.more.row_count + 128
             extra_hit(mut index.more, store.directory[at], i, 0)
@@ -91,11 +112,26 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
     true
 }
 
+// Let the first changed batch paint immediately. If the query has no early
+// matches, avoid a timer round trip per 128 rows. Charge extra for multi-word
+// queries. The synchronous input path only searches the initial prefix.
+priv fn scan_step(mut index: Index, store: happy.workspace.Store) -> bool {
+    let batches = std.num.max(1, 8 / std.num.max(1, index.more.q.words.len()))
+    for _ in 0..batches {
+        if advance(mut index, store) { return true }
+        if !scanning(index) { break }
+    }
+    false
+}
+
 // If the row hasn't been inspected yet the scan will read the new value. For
 // inspected rows check only the changed row, without restarting on unread or
 // running flag changes. Keep any existing result until its own data changes.
 priv fn patch_scanned(mut index: Index, store: happy.workspace.Store, row: u64) -> bool {
     let i = position(index, row)
+    // A new query can still reuse labels past its current cursor. Keep those
+    // labels current even during an interruption or an empty query.
+    if i < index.labels.len() { index.labels[i] = cached_title(store.rows[row].title) }
     if i >= index.more.row_count { return false }
     let live = row_hit(store.rows[row])
     for item in index.more.matches {

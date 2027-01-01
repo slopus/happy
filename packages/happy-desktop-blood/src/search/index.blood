@@ -16,6 +16,9 @@ priv struct Index {
     changes: u64 = 0,
     count: u64 = 0,
     more: Scan = Scan {},
+    // Normalized titles only, in scan order, while this palette is open.
+    // Reset with the layout or after a missed change set.
+    labels: Vec<str> = [],
 }
 
 priv fn indexed(row: happy.workspace.Row) -> Indexed {
@@ -80,6 +83,7 @@ priv fn sync_index(mut index: Index, store: happy.workspace.Store, scope: happy.
             if patch(mut index, store, at, scope, text) { changed = true }
         }
     } else {
+        index.labels = []
         if index.more.cursor > 0 {
             index.more = Scan {}
             changed = true
