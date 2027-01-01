@@ -222,18 +222,20 @@ pub fn draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
     let title = view_title_y(e.height)
     let center = e.width * 0.5
     let ink: u32 = if e.dark { 0xffffffff } else { 0x14112eff }
+    let half = if e.scale >= 2.0 { 0.5 } else { 0.0 }
     if title >= 28.0 {
         // Match the 32 px title and its -0.03em tracking. Core Text and
         // Canvas use different font metrics for their middle baselines.
         let width = happy.ui.tracked_measure("Happy Cloud", 32.0, 700, 0, -0.96)
-        let title_baseline = title + if e.native { -1.0 } else { 2.0 }
-        happy.ui.tracked_text("Happy Cloud", center - width * 0.5, title_baseline, 32.0, 700, ink, 0, -0.96)
+        let title_baseline = title + if e.native { -1.0 + half } else { 2.0 - half }
+        let title_left = center - width * 0.5 + if e.native { 0.25 } else { 0.0 }
+        happy.ui.tracked_text("Happy Cloud", title_left, title_baseline, 32.0, 700, ink, 0, -0.96)
         let badge = (ink & 0xffffff00) | 0xc7
         happy.ui.stroke(center + 97.5, title - 16.5, 37.0, 17.0, 3.5, 1.0, (ink & 0xffffff00) | 0x66)
-        let tag_y = title - if e.native { 9.0 } else { 8.0 }
-        happy.ui.tracked_text("BETA", center + 102.0, tag_y, 10.0, 700, badge, 3, 0.6)
+        let tag_y = title - if e.native { 9.0 } else { 8.0 - half }
+        happy.ui.tracked_text("BETA", center + 102.5, tag_y, 10.0, 700, badge, 3, 0.6)
     }
-    let copy_y = title + if e.native { 43.0 } else { 44.0 }
+    let copy_y = title + if e.native { 43.0 } else { 44.0 + half }
     view_copy(s, center, std.num.max(copy_y, 20.0), ink)
     let top = view_top(e.height, count)
     for index in 0..count {
