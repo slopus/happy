@@ -89,6 +89,7 @@ priv fn fold(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, inde
         else { let _ = s.side.folded.insert(id) }
     } else { return }
     refresh_index(mut s, store)
+    geometry_changed(mut s, store, e)
     if opening { reveal_slot(mut s.side, index + 1, viewport(e)) }
 }
 

@@ -27,6 +27,7 @@ priv struct Sidebar {
     priv projects_closed: bool = false
     priv projects_y: f64 = 0.0
     priv bands: Vec<Band> = []
+    priv captions: Map<u64, Caption> = Map.new()
     priv slots: Vec<Slot> = []
     priv positions: Map<u64, u64> = Map.new()
     priv identities: Map<str, u64> = Map.new()

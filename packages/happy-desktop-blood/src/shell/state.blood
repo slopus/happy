@@ -81,6 +81,12 @@ priv fn pane_width(s: State, e: happy.ui.Event) -> f64 {
 
 priv fn geometry_changed(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     let width = pane_width(s, e)
+    let card_width = sidebar_width(s.preferred, e) - 12.0
+    if layout_captions(mut s.side, store, card_width) {
+        restore_anchor(mut s.side, viewport(e))
+        capture_anchor(mut s.side, store, viewport(e))
+        s.visible_version += 1
+    }
     layout_tabs(mut s.tabs, s.side, store, width)
 }
 
