@@ -104,8 +104,8 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
             ready(mut s, expiry * 1000)
         }
         .WebLogout => {
+            if happy.io.get(LOGOUT_MARK).is_empty() { notify_peers() }
             let _ = happy.io.remove(LOGOUT_MARK)
-            notify_peers()
             signed_out(mut s)
         }
         _ => show_error(mut s, BAD_RESPONSE)
@@ -146,7 +146,7 @@ pub fn update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         s.native = e.native
         first_lookup(mut s)
     } else if signal_event(s, e) {
-        begin_check(mut s)
+        begin_check(mut s, e.kind == .Storage)
     } else if e.kind == .Secret && s.choice_write != 0 && e.id == s.choice_write {
         choice_saved(mut s, e.status)
     } else if s.deadline != 0 && s.now_ms >= s.deadline {

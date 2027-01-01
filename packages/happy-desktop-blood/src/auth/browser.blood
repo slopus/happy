@@ -26,7 +26,12 @@ priv fn consume_login() -> bool needs { happy.Platform } {
     started != 0 && started <= now && now - started <= 600000
 }
 
-priv fn begin_check(mut s: State) needs { happy.Platform } {
+priv fn begin_check(mut s: State, peer_event: bool) needs { happy.Platform } {
+    if !happy.io.get(LOGOUT_MARK).is_empty() || (peer_event && happy.io.get(SESSION_SIGNAL).is_empty()) {
+        happy.io.cancel(s.request)
+        signed_out(mut s)
+        return
+    }
     // A peer signal supersedes a pending offline restore or retry. An uncertain
     // identity must stay covered and use the finite verification retry budget.
     s.local_wait = false

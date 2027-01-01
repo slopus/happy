@@ -67,6 +67,11 @@ priv fn navigate(mut s: State, url: str) needs { happy.Platform } {
 
 pub fn begin(mut s: State, provider: Provider) needs { happy.Platform } {
     if !accepts_login(s) { return }
+    if !s.native && !happy.io.get(LOGOUT_MARK).is_empty() {
+        s.previous = .WebLogout
+        sign_out(mut s)
+        return
+    }
     forget(mut s)
     s.provider = provider
     s.phase = .Authorizing
@@ -121,8 +126,12 @@ pub fn sign_out(mut s: State) needs { happy.Platform } {
         revoke(s.saved.server.refresh_token)
         revoke(s.saved.account.refresh_token)
     } else {
-        let _ = happy.io.set(LOGOUT_MARK, "pending")
+        let first = happy.io.get(LOGOUT_MARK).is_empty()
+        let marked = happy.io.set(LOGOUT_MARK, "pending")
         clear_web_profile()
+        // Commit the local sign-out boundary before any network response.
+        // A retry after a failed POST or reload must not repeat the signal.
+        if first && marked { notify_peers() }
     }
     forget(mut s)
     s.phase = .Boot
