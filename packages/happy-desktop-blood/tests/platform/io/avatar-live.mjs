@@ -21,7 +21,7 @@ const server = createServer((req, res) => {
     if (req.url === '/') {
         return res.writeHead(200, {'Content-Type':'text/html', 'Set-Cookie':'avatar_test=yes; HttpOnly; SameSite=Strict; Path=/'}).end('<canvas width="108" height="108"></canvas>');
     }
-    if (['/io.mjs', '/avatar.mjs', '/avatar-worker.mjs'].includes(req.url)) {
+    if (['/io.mjs', '/local.mjs', '/local-worker.mjs', '/avatar.mjs', '/avatar-worker.mjs'].includes(req.url)) {
         return res.writeHead(200, {'Content-Type':'text/javascript'}).end(readFileSync(new URL(req.url.slice(1), root)));
     }
     if (req.url === '/forbidden') { leaked++; return res.writeHead(403).end(); }

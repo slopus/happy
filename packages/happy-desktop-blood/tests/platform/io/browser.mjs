@@ -17,6 +17,9 @@ let unexpected = 0;
 const cloud = await startCloud({
     serve(req, res) {
         if (req.url === '/') return res.writeHead(200, {'Content-Type': 'text/html'}).end('<title>Private I/O check</title>');
+        if (req.url === '/local.mjs' || req.url === '/local-worker.mjs') {
+            return res.writeHead(200, {'Content-Type':'text/javascript'}).end(readFileSync(new URL('../../../platform/web' + req.url, import.meta.url)));
+        }
         if (req.url === '/avatar.mjs' || req.url === '/avatar-worker.mjs') {
             return res.writeHead(200, {'Content-Type': 'text/javascript'}).end(req.url === '/avatar.mjs' ? avatar : worker);
         }

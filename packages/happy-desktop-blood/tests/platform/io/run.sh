@@ -22,7 +22,12 @@ if [[ $(uname) == Darwin ]]; then
     clang -std=gnu11 -O2 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=13.0 -DHB_QA=1 \
         -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO -lsqlite3 \
         tests/platform/io/avatar.m -o "$TMPDIR/avatar"
-    "$TMPDIR/avatar"
+    HAPPY_BLOOD_PROFILE="$TMPDIR/pictures" "$TMPDIR/avatar"
+    HAPPY_BLOOD_PROFILE="$TMPDIR/pictures" "$TMPDIR/avatar" offline
+    if [[ ${1:-} == --local ]]; then
+        node tests/platform/io/local-live.mjs
+        exit 0
+    fi
     if [[ ${1:-} == --avatars ]]; then
         node tests/platform/io/avatar-live.mjs
         exit 0
@@ -45,6 +50,7 @@ if [[ $(uname) == Darwin ]]; then
 fi
 node tests/platform/io/preferences.mjs
 node tests/platform/io/tabs.mjs
+node tests/platform/io/picker.mjs
 node tests/platform/io/avatar.mjs
 if [[ ${1:-} == --offline ]]; then exit 0; fi
 node tests/platform/io/loopback.mjs

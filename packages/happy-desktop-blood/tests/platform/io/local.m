@@ -128,6 +128,12 @@ int main(int argc, const char **argv) {
             checkChain(@"C", NO, NO);
             checkChain(@"D", YES, NO);
             checkChain(@"E", NO, YES);
+            uint32_t canceled = call(4, @"F", scope, @"0", seed);
+            assert(canceled);
+            hb_cancel(canceled);
+            assert(!call(4, @"F", scope, [NSString stringWithFormat:@"@%u", canceled], edit));
+            check(3, @"F", scope, @"", @"", 1);
+            assert(rows.count == 2);
             puts("SQLite predecessor chaining, clear race, failed dependency and scope checks passed");
             puts("SQLite restart, flush, profile separation, ordered reads, conflict, rollback, cancellation and tombstones passed");
         }

@@ -1,3 +1,4 @@
+import {createLocal} from './local.mjs';
 import {createAvatars} from './avatar.mjs';
 
 const MiB = 1024 * 1024;
@@ -33,6 +34,13 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         for (const key of cache.keys()) accept(key, null);
         try {
             store = globalThis[storageName];
+            if (storageName === 'sessionStorage') {
+                // Pending login or picker state must survive a crowded tab.
+                for (const key of [arrivalKey, prefix + 'cloud.login']) {
+                    const value = store.getItem(key);
+                    if (value != null) accept(key, value);
+                }
+            }
             const count = Math.min(1024, store.length);
             for (let i = 0; i < count && cache.size < countCap; i++) {
                 const key = store.key(i);
@@ -109,7 +117,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         }
         return 1;
     }
-    return {read: key => cache.get(key)?.data, update, flush, reload, peerChange, removePrefix};
+    return {read: key => cache.get(key)?.data, available:() => !!store, update, flush, reload, peerChange, removePrefix};
 }
 
 function hostedURL(input) {
@@ -179,18 +187,49 @@ async function readBody(reader) {
     }
 }
 
-export function createIO({memory, receive, context, invalidate}) {
+const arrivalKey = prefix + 'cloud.pick.arrival';
+const workspaceRoot = /^https:\/\/([a-z0-9][a-z0-9-]{1,30}[a-z0-9])\.happybases\.com\/$/;
+const pickerFragment = /^#pick=\d{13}\.[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/;
+
+export function pickerDestination(origin, dest) {
+    if (origin !== 'https://happybases.com') return null;
+    const i = dest.indexOf('#');
+    const hash = i < 0 ? '' : dest.slice(i);
+    if (hash && !pickerFragment.test(hash)) return null;
+    const root = workspaceRoot.exec(i < 0 ? dest : dest.slice(0, i));
+    return root && {slug:root[1], hash};
+}
+
+// Keep an interrupted selection quarantined before the first session read.
+// Blood verifies expiry and the account binding, then removes the marker.
+function capturePicker(tab, origin) {
+    if (!workspaceRoot.test(origin + '/')) return false;
+    if (!tab.available()) return true;
+    if (!location.hash?.startsWith('#pick')) return false;
+    const marker = location.pathname === '/' && !location.search && pickerFragment.test(location.hash)
+        ? location.hash.slice(6) : 'invalid';
+    try {
+        if (!tab.update(arrivalKey, marker) || sessionStorage.getItem(arrivalKey) !== marker) return true;
+        history.replaceState(history.state, '', location.pathname + location.search);
+        return false;
+    } catch { return true; }
+}
+
+export function createIO({memory, receive, context, invalidate, storageWorker}, hostOrigin = globalThis.location?.origin) {
     const pending = new Map();
+    const {revoke, ...avatars} = createAvatars({context, invalidate}, text);
     const preferences = createPreferences('localStorage', maxValue, maxPreferences, maxPreferenceBytes);
     const tab = createPreferences('sessionStorage', 1024, 16, 16 * 1024);
+    let blockedArrival = capturePicker(tab, hostOrigin);
     globalThis.addEventListener?.('storage', event => {
         const key = preferences.peerChange(event);
-        if (key) receive(16, 0, 0, key);
+        if (key) { revoke(); receive(16, 0, 0, key); }
     });
     globalThis.addEventListener?.('pageshow', event => {
         if (!event.persisted) return;
         preferences.reload();
         tab.reload();
+        blockedArrival = capturePicker(tab, hostOrigin);
         receive(17, 0, 0, '');
     });
     let sequence = 0;
@@ -233,9 +272,11 @@ export function createIO({memory, receive, context, invalidate}) {
         });
         return id;
     }
+    const {hb_local, cancelLocal} = createLocal({begin, bytes, text, storageWorker, onClear:revoke});
     return {
-        ...createAvatars({context, invalidate}, text),
-        hb_cancel: cancel,
+        hb_local,
+        ...avatars,
+        hb_cancel(id) { cancelLocal(id >>> 0); cancel(id); },
         hb_flush_preferences() {
             const local = preferences.flush();
             const session = tab.flush();
@@ -243,7 +284,8 @@ export function createIO({memory, receive, context, invalidate}) {
         },
         hb_load(mode, p, n, out, capacity) {
             try {
-                const data = preferenceStore(mode).read(preferenceKey(p, n));
+                const key = preferenceKey(p, n);
+                const data = mode === 2 && key === arrivalKey && blockedArrival ? encoder.encode('invalid') : preferenceStore(mode).read(key);
                 if (!data) return 0;
                 if (data.length <= capacity) bytes(out, data.length).set(data);
                 return data.length;
@@ -296,9 +338,7 @@ export function createIO({memory, receive, context, invalidate}) {
         hb_navigate(p, n) {
             try {
                 const dest = text(p, n, 16384);
-                // Only the hosted picker can change origins, and only to a bare server root.
-                const server = location.origin === 'https://happybases.com' &&
-                    /^https:\/\/[a-z0-9][a-z0-9-]{1,30}[a-z0-9]\.happybases\.com\/$/.test(dest);
+                const server = pickerDestination(location.origin, dest);
                 location.assign(server ? dest : hostedURL(dest).href);
                 return 1;
             } catch { return 0; }
