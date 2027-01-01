@@ -174,6 +174,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         hb_remove(mode, kp, kn) {
             if (mode === 0 && text(kp, kn) === 'cloud.logout') { saved.logout = ''; return 1; }
             if (mode === 0 && text(kp, kn) === 'signal.session') {
+                if (saved.retireFailure) return saved.retireFailure === 'ignored' ? 1 : 0;
                 if (saved.signal) saved.removals++;
                 saved.signal = '';
                 return 1;
