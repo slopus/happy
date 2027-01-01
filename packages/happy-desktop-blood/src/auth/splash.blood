@@ -25,13 +25,14 @@ priv fn scene(clock: LaunchClock, path: str, slot: u64, x: f64, y: f64, size: f6
     // A settled scene releases its full sheet as soon as it switches to rest.
     if frame != REST_FRAME && elapsed + 150 < scene_appear(slot) { return }
     let opacity = scene_opacity(slot, elapsed, clock.settled)
+    if clock.held && opacity == 0.0 { return }
     let left = (x - size * 0.5 + 0.5).to_u64().to_f64()
     let top = (y - size * 0.5 + 0.5).to_u64().to_f64()
     happy.ui.clip(left, top, size, size)
     if elapsed < scene_start(slot) || frame == REST_FRAME {
         let still = if frame == REST_FRAME { "auth/rest.png" } else { "auth/start.png" }
         happy.ui.image(still, left - slot.to_f64() * 100.0, top, 600.0, 100.0, opacity)
-        if frame != REST_FRAME && elapsed + 180 >= scene_start(slot) {
+        if !clock.held && frame != REST_FRAME && elapsed + 180 >= scene_start(slot) {
             happy.ui.image(path, left, top, 10.0 * size, 9.0 * size, 0.0)
         }
     } else {
@@ -81,7 +82,7 @@ priv fn splash_draw(clock: LaunchClock, e: happy.ui.Event) needs { happy.Platfor
     let h = e.height
     sky_background(clock, e)
     if w < 900.0 || h < 420.0 { return }
-    if !clock.settled && clock.elapsed_ms >= scene_start(0) + 2800 && clock.elapsed_ms < scene_start(0) + 3000 {
+    if !clock.held && !clock.settled && clock.elapsed_ms >= scene_start(0) + 2800 && clock.elapsed_ms < scene_start(0) + 3000 {
         // Warm the shared rest poses only when the first scene is finishing.
         happy.ui.image("auth/rest.png", 0.0, 0.0, 600.0, 100.0, 0.0)
     }
