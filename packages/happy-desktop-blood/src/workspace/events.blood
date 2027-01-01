@@ -94,6 +94,8 @@ priv struct Delta {
     priv task_version: str = "",
     priv task_previous: str = "",
     priv task_complete: bool = false,
+    priv task_private: Option<bool> = .None,
+    priv has_shares: Option<bool> = .None,
     priv updated_at: Option<u64> = .None,
     priv running: Option<bool> = .None,
     priv waiting: Option<bool> = .None,
@@ -136,6 +138,7 @@ priv fn decode_patch(mut d: Delta, p: std.json.Cursor, task: bool) fails { std.j
         d.change = .Task
         d.title = changes.opt_str("name")?
         decode_appearance(mut d.appearance, changes)?
+        privacy_decode(mut d, changes)?
     } else {
         d.id = p.field("agentId")?.as_str()?
         d.change = .Agent

@@ -62,6 +62,7 @@ priv fn task_copy(text: str, id: str, cursor: str) -> Delta fails { std.json.Bad
     let d = Delta { change: .Task, id: id.clone(), task_version: version.clone(),
         task_complete: true, cursor: cursor.clone(), title: body.opt_str("name")?, updated_at: body.opt_u64("updatedAt")? }
     decode_appearance(mut d.appearance, body)?
+    privacy_decode(mut d, body)?
     d
 }
 
