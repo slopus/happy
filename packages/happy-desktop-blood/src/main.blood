@@ -7,6 +7,7 @@ priv struct Application {
     shell: happy.shell.State = happy.shell.new()
     screen: Route = .Launch
     workspace_drawn: bool = false
+    appearance: Appearance = Appearance {}
     rail: RailImages = RailImages {}
     transition: Transition = Transition {}
     monitor: Monitor = Monitor {}
@@ -114,6 +115,10 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
     let slot = state()
     std.hot.with_box_mut<Application, ()>(slot) { mut app =>
         let resize = !app.started || e.width != app.event.width || e.height != app.event.height || e.dark != app.event.dark || e.scale != app.event.scale || e.reduced_motion != app.event.reduced_motion || e.fullscreen != app.event.fullscreen
+        if !app.started {
+            let name = happy.io.get(LAUNCH_COLOR)
+            app.appearance = Appearance { hint: appearance_theme(name), retained: !name.is_empty() }
+        }
         let previous = app.session.phase
         let revision = app.store.revision
         happy.auth.update(mut app.session, e)
@@ -121,6 +126,7 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
         if app.session.phase == .Ready { update_workspace(mut app, e, revision) }
         if app.session.phase != .Ready || !same_workspace(app.session.active, app.store) { clear_workspace(mut app) }
         let screen = route(app.session, app.store, app.store.restored)
+        appearance_update(mut app.appearance, screen, app.session, app.store)
         if !app.transition.target.is_empty() && (screen == .Workspace || !transition_allowed(app.transition, app.session)) {
             app.transition = Transition {}
             happy.ui.invalidate()
@@ -148,6 +154,9 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
 pub fn draw() needs { Platform } {
     let slot = state()
     std.hot.with_box_mut<Application, ()>(slot) { mut app =>
+        // Keep platform OS flags intact for all later workspace updates.
+        let system_dark = app.event.dark
+        if app.screen == .Launch || app.screen == .Retrying { app.event.dark = launch_dark(app.appearance.hint, system_dark) }
         match app.screen {
             .Workspace => happy.shell.draw(app.shell, app.store, app.event),
             .Launch => draw_cover(app),
@@ -158,6 +167,7 @@ pub fn draw() needs { Platform } {
             .Auth => happy.auth.draw(app.session, app.event),
         }
         record_frame(mut app)
+        app.event.dark = system_dark
         app.workspace_drawn = app.screen == .Workspace
     }
 }

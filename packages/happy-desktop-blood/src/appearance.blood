@@ -1,0 +1,58 @@
+namespace happy
+
+// The surface reads this single color hint before showing a new window. It
+// contains no account, server or user identifier and is erased on sign-out.
+priv const LAUNCH_COLOR: str = "launch.appearance"
+
+priv struct Appearance {
+    hint: happy.workspace.Theme = .System
+    epoch: u64 = 0
+    retained: bool = false
+}
+
+priv fn appearance_name(theme: happy.workspace.Theme) -> str {
+    match theme { .Light => "light", .Dark => "dark", .Midnight => "midnight", .System => "system" }
+}
+
+priv fn appearance_theme(value: str) -> happy.workspace.Theme {
+    match value { "light" => .Light, "dark" => .Dark, "midnight" => .Midnight, _ => .System }
+}
+
+priv fn appearance_key(account: str, server: str) -> str {
+    "shell.v1.${account.len()}.$account.${server.len()}.$server.appearance"
+}
+
+priv fn saved_appearance(account: str, server: str, fallback: happy.workspace.Theme) -> happy.workspace.Theme needs { Platform } {
+    if account.is_empty() || server.is_empty() { return fallback }
+    let choice = happy.io.get(appearance_key(account, server))
+    if choice.is_empty() { fallback } else { appearance_theme(choice) }
+}
+
+priv fn launch_dark(theme: happy.workspace.Theme, system: bool) -> bool {
+    theme == .Dark || theme == .Midnight || (theme == .System && system)
+}
+
+priv fn appearance_update(mut view: Appearance, screen: Route, session: happy.auth.State, store: happy.workspace.Store) needs { Platform } {
+    if session.phase == .SignedOut || session.phase == .NoServer {
+        if view.retained { let _ = happy.io.remove(LAUNCH_COLOR) }
+        view = Appearance {}
+        return
+    }
+    if screen != .Workspace { return }
+    let theme = store.settings.theme
+    if view.epoch == store.epoch && view.hint == theme { return }
+    let value = appearance_name(theme)
+    let key = appearance_key(store.account_id, store.server_id)
+    if happy.io.get(key) != value { let _ = happy.io.set(key, value) }
+    if !view.retained || view.hint != theme { let _ = happy.io.set(LAUNCH_COLOR, value) }
+    view = Appearance { hint: theme, epoch: store.epoch, retained: true }
+}
+
+test "launch honors the saved appearance before system defaults" {
+    assert launch_dark(appearance_theme("dark"), false)
+    assert launch_dark(appearance_theme("midnight"), false)
+    assert !launch_dark(appearance_theme("light"), true)
+    assert launch_dark(appearance_theme("system"), true)
+    assert !launch_dark(appearance_theme("unknown"), false)
+    assert appearance_key("a.b", "c") != appearance_key("a", "b.c")
+}

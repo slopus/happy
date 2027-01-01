@@ -24,6 +24,7 @@ priv fn begin_change(mut app: Application, target: str, e: happy.ui.Event) needs
             theme: app.store.settings.theme,
         }
     }
+    app.transition.theme = saved_appearance(app.transition.account, target, app.appearance.hint)
     app.transition.target = target.clone()
     clear_workspace(mut app)
     // A cached grant has no pending HTTP completion. Begin the new workspace
@@ -56,6 +57,7 @@ priv fn transition_input(mut app: Application, e: happy.ui.Event) needs { Platfo
     if happy.auth.switching(app.session) {
         happy.auth.switch_server(mut app.session, next)
         app.transition.target = happy.auth.switch_target(app.session)
+        app.transition.theme = saved_appearance(app.transition.account, app.transition.target, app.appearance.hint)
     } else {
         begin_change(mut app, next, e)
     }

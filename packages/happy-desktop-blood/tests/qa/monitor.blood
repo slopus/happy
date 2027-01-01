@@ -52,6 +52,7 @@ priv fn record_frame(mut app: Application) needs { Platform } {
     let name = draw_route(app.screen, app.session.phase)
     let signed_out = app.session.phase == .SignedOut
     let frame = "{\"frame\":${app.monitor.draws},\"source\":\"draw\",\"route\":\"$name\","
+    frame.push("\"drawDark\":${app.event.dark},")
     frame.push("\"nowMs\":${app.event.now_ms},\"epoch\":${app.session.active.epoch},")
     frame.push("\"loginVisible\":$signed_out,\"workspaceVisible\":$workspace,\"settingsReady\":$workspace,")
     frame.push("\"revision\":${app.store.revision},\"published\":${app.monitor.published}")
