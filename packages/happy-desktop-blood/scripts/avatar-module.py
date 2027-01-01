@@ -5,9 +5,14 @@ from pathlib import Path
 
 
 def bundle(web):
-    # Work only on staged copies. Keep the license on disk and in the cached
-    # module. WebGL receives the original shader text, including final newlines.
+    # Reject a source checkout or symlinked shader directory before touching
+    # files. Only the staged browser copy should omit the raw shader inputs.
+    source = Path(__file__).resolve().parents[1] / 'assets/avatars/shader'
     folder = web / 'assets/avatars/shader'
+    if folder.resolve() == source or not folder.resolve().is_relative_to(web.resolve()):
+        raise ValueError('Expected a staged browser package')
+    # Keep the license on disk and in the cached module. WebGL receives the
+    # original shader text, including final newlines.
     inputs = [folder / name for name in ('table.json', 'avatar.vert', 'avatar.frag')]
     table, vertex, fragment = [p.read_bytes().decode('utf-8') for p in inputs]
     values = json.loads(table)
