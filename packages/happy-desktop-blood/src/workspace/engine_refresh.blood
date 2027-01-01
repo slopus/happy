@@ -93,6 +93,10 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     if snap.cursor >= s.engine.config.cursor {
         happy.io.cancel(s.engine.config.id)
         s.engine.config = OptionalRead {}
+        if s.node_emoji != snap.node_emoji {
+            s.node_emoji = snap.node_emoji.clone()
+            changed = true
+        }
         if s.node_avatar_revision != snap.node_avatar_revision {
             s.node_avatar_revision = snap.node_avatar_revision.clone()
             changed = true

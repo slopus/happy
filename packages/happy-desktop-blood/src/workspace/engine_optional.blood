@@ -89,25 +89,22 @@ priv fn optional_response(mut read: OptionalRead, e: happy.ui.Event) -> bool {
     true
 }
 
-priv fn config_revision(text: str) -> str fails { std.json.Bad } {
-    let input = std.json.Cursor.new(text)
-    let node = event_doc(mut input)?.field("config")?.field("node")?
-    let .Some(avatar) = node.opt_field("avatar")? else { return "" }
-    let digest = avatar.str_or("digest", "")?
-    if !digest.is_empty() { return digest }
-    avatar.str_or("thumbhash", "")?
-}
-
 priv fn config_result(mut s: Store, e: happy.ui.Event) {
     if e.status == 401 && s.engine.config.credential == s.engine.credential { unauthorized(mut s) }
     if !optional_response(mut s.engine.config, e) { return }
-    let .Ok(revision) = try config_revision(e.text) else {
+    let .Some(features) = sidebar_config_decode(e.text) else {
         optional_retry(mut s.engine.config, e.now_ms)
         return
     }
     s.engine.config.failures = 0
+    let changed = s.node_avatar_revision != features.node_avatar_revision || s.node_emoji != features.node_emoji
+    s.node_avatar_revision = features.node_avatar_revision.clone()
+    s.node_emoji = features.node_emoji.clone()
+    if !features.server_name.is_empty() && features.server_name != s.server_name {
+        s.server_name = features.server_name.clone()
+        changed = true
+    }
+    let result = features_apply(mut s, features)
     disk_meta(mut s)
-    if s.node_avatar_revision == revision { return }
-    s.node_avatar_revision = move revision
-    s.revision += 1
+    if changed || result { s.revision += 1 }
 }

@@ -25,7 +25,9 @@ priv fn sidebar_layout(mut result: Snapshot, mut items: SidebarItems, layout: Si
     for link in layout.links {
         let key = "link:${link.id}"
         if link.id.is_empty() || items.rows.contains(key) { return false }
-        items.rows.insert(move key, Row { id: link.id.clone(), kind: .Link, title: link.title.clone(), icon: "link" })
+        let icon = "globe"
+        if link.link is .Some(target) && target.type == "computer" { icon = "computer" }
+        items.rows.insert(move key, Row { id: link.id.clone(), kind: .Link, title: link.title.clone(), icon: move icon })
     }
     for split in layout.splits {
         let key = "split:${split.id}"
@@ -194,7 +196,8 @@ priv fn sidebar_extra(key: str) -> Option<Row> {
             "widgets" => "Widgets",
             _ => return .None,
         }
-        return .Some(Row { id: key.clone(), kind: .Link, title: move title, icon: move id })
+        let icon = if id == "quests" { "folder" } else { move id }
+        return .Some(Row { id: key.clone(), kind: .Link, title: move title, icon: move icon })
     }
     return match parts[0] {
         "automaton" => .Some(Row { id: move id, kind: .Automaton, title: "Automaton" }),
