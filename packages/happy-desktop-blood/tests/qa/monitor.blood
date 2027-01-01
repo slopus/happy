@@ -3,7 +3,7 @@ namespace happy
 // This source is admitted only to a separate build whose transport is isolated
 // to the local QA service. It never receives credentials or response content.
 priv struct Monitor {
-    counts: [u64; 18] = [0u64; 18]
+    counts: [u64; 19] = [0u64; 19]
     published: u64 = 0
     draws: u64 = 0
     cursor: str = ""
@@ -23,7 +23,7 @@ priv fn record_cursor(mut m: Monitor, raw: u32, store: happy.workspace.Store) {
 }
 
 priv fn record(mut m: Monitor, raw: u32, before: u64, after: u64) {
-    if raw < 18 { m.counts[raw.to_u64()] += 1 }
+    if raw < 19 { m.counts[raw.to_u64()] += 1 }
     if before != after { m.published += 1 }
 }
 

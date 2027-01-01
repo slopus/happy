@@ -216,7 +216,7 @@ priv fn entity_key(kind: happy.workspace.Kind, id: str) -> str {
         .Channel => "channel", .Folder => "folder", .Document => "document", .Quest => "quest",
         .Link => "link", .Split => "split", .Space => "space", .User => "user", .Message => "message",
         .Artifact => "artifact", .Page => "page", .Vault => "vault", .VaultFile => "vaultFile",
-        .VaultFolder => "vaultFolder", .Todo => "todo", .CalendarEvent => "event", .Tool => "tool", .Other => "other",
+        .VaultFolder => "vaultFolder", .Todo => "todo", .CalendarEvent => "event", .Tool => "tool", .Widget => "widget", .Other => "other",
     }
     "$tag:$id"
 }

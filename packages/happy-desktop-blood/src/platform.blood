@@ -32,6 +32,7 @@ pub extern service Platform {
     fn load(secret: u32, key: [u8], mut out: [u8]) -> u32 = "hb_load"
     fn store(secret: u32, key: [u8], value: [u8]) -> u32 = "hb_store"
     fn remove(secret: u32, key: [u8]) -> u32 = "hb_remove"
+    fn local(op: u32, account: [u8], scope: [u8], key: [u8], value: [u8]) -> u32 = "hb_local"
     fn secret(op: u32, key: [u8], value: [u8]) -> u32 = "hb_secret"
     fn random(mut out: [u8]) -> u32 = "hb_random"
     fn wall_ms() -> f64 = "hb_wall_ms"

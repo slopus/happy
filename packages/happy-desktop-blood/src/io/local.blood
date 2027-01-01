@@ -1,0 +1,57 @@
+namespace happy.io
+
+// All completions arrive as .Local events stamped with a distinct operation
+// id. An empty scope must never accidentally authorize a root-level operation.
+pub fn local_read(scope: str, key: str) -> u32 needs { happy.Platform } {
+    if scope.is_empty() || key.is_empty() { return 0 }
+    happy.Platform.local(0, "", scope, key, "")
+}
+
+pub fn local_write(scope: str, key: str, value: str) -> u32 needs { happy.Platform } {
+    if scope.is_empty() || key.is_empty() { return 0 }
+    happy.Platform.local(1, "", scope, key, value)
+}
+
+pub fn local_remove(scope: str, key: str) -> u32 needs { happy.Platform } {
+    if scope.is_empty() || key.is_empty() { return 0 }
+    happy.Platform.local(2, "", scope, key, "")
+}
+
+pub fn cache_scope(server_id: str, base_url: str) -> str {
+    if server_id.is_empty() || base_url.is_empty() { return "" }
+    "${server_id.len()}:$server_id$base_url"
+}
+
+// The host delivers each committed key and its opaque value with status 4.
+// Only the terminal success authorizes publication of the restored snapshot.
+pub fn cache_read(account: str, scope: str) -> u32 needs { happy.Platform } {
+    if account.is_empty() || scope.is_empty() { return 0 }
+    happy.Platform.local(3, account, scope, "", "")
+}
+
+pub fn cache_commit(account: str, scope: str, generation: str, changes: str) -> u32 needs { happy.Platform } {
+    if account.is_empty() || scope.is_empty() || generation.is_empty() || changes.is_empty() { return 0 }
+    happy.Platform.local(4, account, scope, generation, changes)
+}
+
+pub fn cache_clear(account: str, scope: str) -> u32 needs { happy.Platform } {
+    if account.is_empty() || scope.is_empty() { return 0 }
+    happy.Platform.local(5, account, scope, "", "")
+}
+
+pub fn cache_clear_account(account: str) -> u32 needs { happy.Platform } {
+    if account.is_empty() { return 0 }
+    happy.Platform.local(6, account, "", "", "")
+}
+
+test "origin and server form an unambiguous local scope" {
+    assert cache_scope("aa", "bc") != cache_scope("a", "abc")
+    assert cache_scope("s1", "https://a") == "2:s1https://a"
+    assert cache_scope("", "https://a").is_empty()
+    assert cache_scope("s", "").is_empty()
+}
+
+// Limited to the app's prefixed preference namespace on each platform.
+pub fn remove_prefix(prefix: str) -> bool needs { happy.Platform } {
+    !prefix.is_empty() && happy.Platform.remove(3, prefix) != 0
+}
