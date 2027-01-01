@@ -167,3 +167,20 @@ test "Default Settings starts in search while an explicit page remains selected"
     open(mut state, .Account)
     assert !state.filtering && state.focus == .Category(.Account)
 }
+
+test "Search includes the descriptions of available settings in page order" {
+    let store = happy.workspace.new()
+    store.restored = true
+    let filtered = entries(store, .General, true, true, "Hide")
+    assert filtered[0] == .Preference(.Scrollbars)
+    assert filtered[1] == .Preference(.HideSubtasks)
+    assert entries(store, .General, false, true, "scrolling automatic")[0] == .Preference(.Scrollbars)
+    assert entries(store, .General, true, true, "other devices keep").is_empty()
+    store.settings.theme_device_available = true
+    assert entries(store, .General, true, true, "other devices keep")[0] == .Preference(.DeviceTheme)
+    assert entries(store, .General, true, true, "in this browser").is_empty()
+    assert entries(store, .General, false, true, "in this browser")[0] == .SignOut
+    assert entries(store, .General, false, true, "shown next to your name").is_empty()
+    store.status.available = true
+    assert entries(store, .General, false, true, "shown next to your name")[0] == .Status
+}

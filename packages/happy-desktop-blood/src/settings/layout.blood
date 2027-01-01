@@ -91,7 +91,7 @@ priv fn entry_label(entry: Entry, store: happy.workspace.Store, native: bool) ->
     }
 }
 
-priv fn matches(entry: Entry, words: Vec<str>) -> bool {
+priv fn matches(entry: Entry, words: Vec<str>, native: bool) -> bool {
     if words.is_empty() { return true }
     let text = match entry {
         .Identity => "Account profile name email",
@@ -111,7 +111,8 @@ priv fn matches(entry: Entry, words: Vec<str>) -> bool {
             "${title(preference_page(pref))} ${preference_label(pref)} $extra"
         },
     }
-    includes_words(text, words)
+    let detail = entry_description(entry, native)
+    if detail.is_empty() { includes_words(text, words) } else { includes_words("$text $detail", words) }
 }
 
 priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filtering: bool, query: str) -> Vec<Entry> {
@@ -120,15 +121,15 @@ priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filterin
     for category in pages(store, native) {
         if !filtering && category != page { continue }
         if category is .Members | .Devices {
-            if filtering && matches(.Destination(category), words) { items.push(.Destination(category)) }
+            if filtering && matches(.Destination(category), words, native) { items.push(.Destination(category)) }
         } else if category == .Account {
-            if !native && store.servers.len() > 1 && matches(.SwitchServer, words) { items.push(.SwitchServer) }
-            if matches(.SignOut, words) { items.push(.SignOut) }
-            if matches(.Identity, words) { items.push(.Identity) }
-            if store.status.available && matches(.Status, words) { items.push(.Status) }
+            if !native && store.servers.len() > 1 && matches(.SwitchServer, words, native) { items.push(.SwitchServer) }
+            if matches(.SignOut, words, native) { items.push(.SignOut) }
+            if matches(.Identity, words, native) { items.push(.Identity) }
+            if store.status.available && matches(.Status, words, native) { items.push(.Status) }
         } else {
             for pref in preferences() {
-                if preference_page(pref) == category && offered(store, pref) && matches(.Preference(pref), words) {
+                if preference_page(pref) == category && offered(store, pref) && matches(.Preference(pref), words, native) {
                     items.push(.Preference(pref))
                 }
             }
