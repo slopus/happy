@@ -20,7 +20,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     // The event completing bootstrap may be a click or key for the preceding
     // screen. Restore first, without routing it to a control not yet painted.
     if !store.restored { cancel_quest(mut s, store); rail_cancel(mut s); cancel_gesture(mut s); return }
-    if s.session.loaded && s.session.instance != store.instance_id { cancel_quest(mut s, store); rail_cancel(mut s); cancel_gesture(mut s); s = new() }
+    if s.session.loaded && !owns_view(s.session, store) { cancel_quest(mut s, store); rail_cancel(mut s); cancel_gesture(mut s); s = new() }
     s.scale = std.num.max(1.0, e.scale)
     if !s.session.loaded {
         restore_session(mut s, store, e)

@@ -76,3 +76,53 @@ test "adding or closing a draft above the viewport retains the current scroll an
     restore_anchor(mut side, 720.0)
     assert side.offset == 617.5
 }
+
+test "a reconnect retains the local view while account server member and instance changes reset it" {
+    let store = draft_store()
+    store.account_id = "a"
+    store.server_id = "s"
+    store.user_id = "m"
+    store.instance_id = "i"
+    let session = Session { loaded: true, account: "a", server: "s", member: "m", instance: "i" }
+    let key = scope_key(store)
+    store.epoch += 1
+    assert owns_view(session, store) && key == scope_key(store)
+    store.account_id = "b"
+    assert !owns_view(session, store) && key != scope_key(store)
+    store.account_id = "a"
+    store.server_id = "other"
+    assert !owns_view(session, store) && key != scope_key(store)
+    store.server_id = "s"
+    store.user_id = "different"
+    assert !owns_view(session, store) && key != scope_key(store)
+    store.user_id = "m"
+    store.instance_id = "replacement"
+    assert !owns_view(session, store) && key != scope_key(store)
+}
+
+test "a held update never reopens a discarded draft or changes a later search target" {
+    let store = draft_store()
+    let s = new()
+    s.side.local_draft = true
+    reindex(mut s.side, store)
+    visit(mut s.tabs, row_tab(store.rows[4]), 1)
+    visit(mut s.tabs, Tab { title: "New Tab", id: "" }, 2)
+    visit(mut s.tabs, row_tab(store.rows[7]), 3)
+    assert history_step(mut s.tabs, false, 4) && draft_selected(s.tabs)
+    assert history_step(mut s.tabs, true, 5) && selected(s.tabs, store.rows[7].id, .Agent)
+    s.searching = true
+    store.rows[6].title = "Updated"
+    store.rows_revision += 1
+    reindex(mut s.side, store)
+    prune_projected(mut s.tabs, s.side)
+    assert s.searching && s.side.local_draft && selected(s.tabs, store.rows[7].id, .Agent)
+    s.searching = false
+    discard_draft(mut s.tabs, 6)
+    s.side.local_draft = false
+    visit(mut s.tabs, row_tab(store.rows[3]), 7)
+    store.rows[6].draft = true
+    store.rows_revision += 1
+    reindex(mut s.side, store)
+    prune_projected(mut s.tabs, s.side)
+    assert selected(s.tabs, store.rows[3].id, .Quest) && !s.side.local_draft
+}

@@ -46,6 +46,9 @@ priv struct Session {
     priv scope: str = ""
     priv space: str = ""
     priv instance: str = ""
+    priv account: str = ""
+    priv server: str = ""
+    priv member: str = ""
     priv last: str = ""
     priv loaded: bool = false
     priv dirty: bool = false
@@ -272,10 +275,20 @@ priv fn load_view(mut s: State, store: happy.workspace.Store, e: happy.ui.Event)
     happy.ui.work(0, 0, s.side.visited)
 }
 
+/// A reconnect may rotate the transport epoch. Only a principal or tenant
+/// change invalidates the in-memory window, including an unsent draft.
+priv fn owns_view(session: Session, store: happy.workspace.Store) -> bool {
+    session.instance == store.instance_id && session.account == store.account_id &&
+        session.server == store.server_id && session.member == store.user_id
+}
+
 priv fn restore_session(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     if s.session.loaded { return }
     s.session.scope = scope_key(store)
     s.session.instance = store.instance_id.clone()
+    s.session.account = store.account_id.clone()
+    s.session.server = store.server_id.clone()
+    s.session.member = store.user_id.clone()
     load_view(mut s, store, e)
     reveal_server(mut s, store, e)
 }
