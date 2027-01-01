@@ -18,6 +18,7 @@ static NSString *utf8(const uint8_t *p, size_t n) {
 }
 
 #include "Graphics.h"
+#include "Grain.h"
 
 static double clockMS(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-6; }
 static double launched, started;
@@ -270,11 +271,13 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     checkExport();
     while (clipDepth) hb_restore();
     // An undamaged image remains visible even when the app skips its draw call.
-    if (previousImages.count) {
+    if (previousImages.count || grainActive) {
         const NSRect *regions = NULL;
         NSInteger count = 0;
         [self getRectsBeingDrawn:&regions count:&count];
-        if (count > 1 || !NSContainsRect(dirtyRect, self.bounds)) retainUndamagedImages();
+        BOOL full = count <= 1 && NSContainsRect(dirtyRect, self.bounds);
+        if (!full && previousImages.count) retainUndamagedImages();
+        finishGrain(full);
     }
     finishImages();
     canvas = NULL;
@@ -531,7 +534,7 @@ static void installMenus(void) {
     hb_receive(Blur, 0, 0, NULL, 0);
 }
 - (void)applicationDidResignActive:(NSNotification *)note { [surface cancelPress]; }
-- (void)windowWillClose:(NSNotification *)note { [surface cancelPress]; }
+- (void)windowWillClose:(NSNotification *)note { [surface cancelPress]; releaseGrain(); }
 - (void)windowDidChangeOcclusionState:(NSNotification *)note {
     if (requested || animationRequested) scheduleFrame();
 }
