@@ -1,0 +1,49 @@
+namespace happy.workspace
+
+test "a duplicate or older resource on a fresh event cursor cannot change task artwork" {
+    let old = "00000000-0001-7000-8000-000000000000"
+    let middle = "00000000-0001-7000-8000-000000000001"
+    let saved = "00000000-0001-7000-8000-000000000002"
+    let s = Store { rows: [Row { kind: .Task, id: "t", task_version: old.clone() }, Row { kind: .Task, id: "t", pinned: true, task_version: old.clone() }] }
+    s.index.tasks.insert("t", [0,1])
+    let patch = example_delta("task.updated", r#"{"taskId":"t","previousVersion":"00000000-0001-7000-8000-000000000000","version":"00000000-0001-7000-8000-000000000002","changes":{"name":"Accepted","avatar":{"kind":"image","thumbhash":"latest"}}}"#)?
+    assert patch.task_version == saved && patch.task_previous == old
+    project_delta(mut s, patch, 1)
+    publish_rows(mut s, 17)
+    assert s.revision == 1 && s.picture_revision == 1 && s.rows[0].task_version == saved
+    for version in [saved.clone(), middle.clone()] {
+        let stale = Delta { cursor: "00000000-0009-7000-8000-000000000000", change: .Task, id: "t",
+            task_version: version.clone(), title: .Some("Stale"), appearance: Appearance { picture: true } }
+        assert task_outdated(s, stale)
+        project_delta(mut s, stale, 30)
+    }
+    publish_rows(mut s, 50)
+    assert s.revision == 1 && s.picture_revision == 1 && s.dirty.due == 0
+    for row in s.rows { assert row.title == "Accepted" && row.avatar == "latest" && row.task_version == saved }
+}
+
+test "a task version can advance without publishing and an agent update uses its own identity" {
+    let s = Store { rows: [Row { id: "t", kind: .Task, agent_id: "agent", title: "Unchanged" }] }
+    s.index.tasks.insert("t", [0])
+    s.index.agents.insert("agent", [0])
+    let patch = example_delta("task.updated", r#"{"taskId":"t","version":"00000000-0005-7000-8000-000000000000","changes":{"name":"Unchanged"}}"#)?
+    project_delta(mut s, patch, 1)
+    publish_rows(mut s, 21)
+    assert s.revision == 0 && s.rows[0].task_version == patch.task_version
+    let stage = example_delta("agent.updated", r#"{"agentId":"agent","version":"00000000-0001-7000-8000-000000000000","changes":{"status":"working"}}"#)?
+    project_delta(mut s, stage, 22)
+    assert s.rows[0].running && s.rows[0].task_version == patch.task_version
+}
+
+test "a restored directory entry and buffered snapshot replay reject older task fields" {
+    let s = Store { directory: [Hit { kind: .Task, id: "t", title: "Prior" }] }
+    s.index.directory_tasks.insert("t", 0)
+    let current = example_delta("task.updated", r#"{"taskId":"t","version":"00000000-0004-7000-8000-000000000000","changes":{"name":"Latest"}}"#)?
+    project_delta(mut s, current, 1)
+    let stale = example_delta("task.updated", r#"{"taskId":"t","version":"00000000-0003-7000-8000-000000000000","changes":{"name":"Prior"}}"#)?
+    let r = Refresh {}
+    assert record_overlay(mut r, stale)
+    replay_overlay(mut s, r, "00000000-0002-7000-8000-000000000000", 2)
+    assert s.directory[0].title == "Latest" && s.directory[0].task_version == current.task_version
+    assert s.directory_revision == 1
+}

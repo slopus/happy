@@ -91,6 +91,8 @@ priv struct Delta {
     priv change: Change = .Ignore,
     priv id: str = "",
     priv title: Option<str> = .None,
+    priv task_version: str = "",
+    priv task_previous: str = "",
     priv updated_at: Option<u64> = .None,
     priv running: Option<bool> = .None,
     priv waiting: Option<bool> = .None,
@@ -117,6 +119,12 @@ priv fn decode_patch(mut d: Delta, p: std.json.Cursor, task: bool) fails { std.j
     let changes = p.field("changes")?
     if task {
         d.id = p.field("taskId")?.as_str()?
+        d.task_version = p.str_or("version", "")?
+        d.task_previous = p.str_or("previousVersion", "")?
+        if !d.task_version.is_empty() && (!valid_cursor(d.task_version) ||
+            (!d.task_previous.is_empty() && (!valid_cursor(d.task_previous) || d.task_previous >= d.task_version))) {
+            return
+        }
         if changes.get_field("status")?.is_some() || changes.get_field("parentId")?.is_some() ||
             changes.get_field("visibility")?.is_some() {
             d.change = .Layout
