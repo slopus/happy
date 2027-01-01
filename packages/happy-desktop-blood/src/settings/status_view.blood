@@ -1,0 +1,107 @@
+namespace happy.settings
+
+priv fn status_emojis() -> Vec<str> { ["👋", "☕", "📅", "💻", "🎧", "🏝️", "🚆", "💬", "💡", "🌱", "✅", "🌙"] }
+
+priv fn picker_rect(f: Frame, g: StatusGeometry) -> (f64, f64) {
+    let x = std.num.max(f.x, std.num.min(f.x + f.w - 204.0, g.x))
+    let y = if g.cy + 100.0 > 48.0 + f.h { g.cy - 98.0 } else { g.cy + 20.0 }
+    (x, std.num.max(48.0, y))
+}
+
+priv fn picker_hit(f: Frame, g: StatusGeometry, e: happy.ui.Event) -> Option<u64> {
+    let (x, y) = picker_rect(f, g)
+    if !happy.controls.hit(e, x + 6.0, y + 6.0, 192.0, 64.0) { return .None }
+    .Some(((e.y - y - 6.0) / 32.0).to_u64() * 6 + ((e.x - x - 6.0) / 32.0).to_u64())
+}
+
+priv fn choose_emoji(mut s: State) {
+    s.draft.emoji = status_emojis()[s.draft.index].clone()
+    s.draft.picker = false
+    s.focus = .Item(.Status)
+}
+
+priv fn picker_input(mut s: State, e: happy.ui.Event, f: Frame) -> Action needs { happy.Platform } {
+    if e.kind == .Key {
+        s.keyboard = true
+        match e.text {
+            "ArrowLeft" => s.draft.index = step(s.draft.index, 12, true),
+            "ArrowRight" => s.draft.index = step(s.draft.index, 12, false),
+            "ArrowUp" | "ArrowDown" => s.draft.index = (s.draft.index + 6) % 12,
+            "Enter" | " " => choose_emoji(mut s),
+            "Escape" | "Tab" => s.draft.picker = false,
+            _ => {},
+        }
+    } else if status_rect(s, f) is .Some(g) {
+        let index = picker_hit(f, g, e)
+        if e.kind == .Down {
+            s.keyboard = false
+            s.draft.pressed = index
+            if index.is_none() { s.draft.picker = false }
+        } else if e.kind == .Up {
+            if index == s.draft.pressed && index is .Some(i) {
+                s.draft.index = i
+                choose_emoji(mut s)
+            }
+            s.draft.pressed = .None
+        } else if e.kind == .Move && index is .Some(i) && i != s.draft.index {
+            s.draft.index = i
+            happy.ui.invalidate()
+        } else if e.kind == .Scroll {
+            s.draft.picker = false
+            happy.ui.invalidate()
+        }
+    }
+    .None
+}
+
+priv fn draw_picker(s: State, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    if status_rect(s, f) is .Some(g) {
+        let (x, y) = picker_rect(f, g)
+        happy.ui.rect(x, y, 204.0, 76.0, 10.0, p.surface)
+        happy.ui.stroke(x, y, 204.0, 76.0, 10.0, 1.0, p.divider)
+        let emojis = status_emojis()
+        for i in 0..emojis.len() {
+            let cx = x + 22.0 + (i % 6).to_f64() * 32.0
+            let cy = y + 22.0 + (i / 6).to_f64() * 32.0
+            if s.draft.index == i {
+                happy.ui.rect(cx - 16.0, cy - 16.0, 32.0, 32.0, 6.0, p.selected)
+                if s.keyboard { happy.ui.stroke(cx - 16.0, cy - 16.0, 32.0, 32.0, 6.0, 1.5, p.focus) }
+            }
+            happy.controls.center(emojis[i], cx, cy, 18.0, 400, p.text)
+        }
+    }
+}
+
+priv fn draw_status(s: State, store: happy.workspace.Store, g: StatusGeometry, p: happy.controls.Palette) needs { happy.Platform } {
+    if !store.status.available || !s.draft.loaded || s.draft.epoch != store.epoch { return }
+    let field = s.focus == .Item(.Status)
+    let x = g.x + 40.0
+    let width = g.right - x
+    happy.ui.rect(x, g.cy - 16.0, width, 32.0, 7.0, p.surface)
+    happy.ui.stroke(x, g.cy - 16.0, width, 32.0, 7.0, if field { 1.5 } else { 1.0 }, if field { p.focus } else { p.divider })
+    happy.controls.field_draw(s.draft.text, "What are you up to?", x + 10.0, g.cy, width - 20.0, 30.0, 13.0, 400, field && !s.draft.saving, p)
+    for part in [StatusControl.Emoji, .Remove, .Clear, .Save] {
+        let (left, y, w) = status_button(g, part)
+        let enabled = status_enabled(s.draft, store, part)
+        let over = s.hover.target == .Status(part) && enabled
+        if part == .Save || over || part == .Emoji {
+            let fill = if part == .Save && enabled { p.accent } else if over { p.selected } else if part == .Emoji { p.surface } else { p.inset }
+            happy.ui.rect(left, y - 14.0, w, 28.0, if part == .Emoji { 7.0 } else { 14.0 }, fill)
+        }
+        if focus(s, .Status(part)) { happy.ui.stroke(left - 1.0, y - 15.0, w + 2.0, 30.0, 12.0, 1.5, p.focus) }
+        let ink: u32 = if !enabled { p.tertiary } else if part == .Save { 0xffffffff } else { p.text }
+        let label = match part {
+            .Emoji => "",
+            .Remove => "Remove emoji",
+            .Clear => "Clear status",
+            .Save => if s.draft.saving { "Saving…" } else { "Save" },
+        }
+        if part == .Emoji {
+            if s.draft.emoji.is_empty() { happy.controls.icon("smile", left + w / 2.0, y, 18.0, ink) }
+            else { happy.controls.center(s.draft.emoji, left + w / 2.0, y, 18.0, 400, ink) }
+        } else { happy.controls.center(label, left + w / 2.0, y, 12.0, 600, ink) }
+    }
+    if !store.status.error.is_empty() {
+        happy.controls.label(store.status.error, g.x, g.buttons + if g.narrow { 66.0 } else { 32.0 }, g.right - g.x, 12.0, 400, p.danger)
+    }
+}

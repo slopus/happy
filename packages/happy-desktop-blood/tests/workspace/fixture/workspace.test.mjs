@@ -41,6 +41,25 @@ const write = { method: 'PUT', body: { value: true } };
 const search = (q, limit = 50) => ({ method: 'POST', body: { q, types: ['task'], limit } });
 const feed = n => envelope(n, 'feed.highlights.updated', { highlightsUnread: n });
 
+test('health and member identity agree across reads and one-shot mismatches are isolated', async t => {
+  const { json, studio } = await listen(t, { sharedStudio: true });
+  const health = await json('health');
+  assert.equal(health.webOrigin, 'https://studio.happybases.com');
+  assert.notEqual(health.instanceId, scopes.Studio.serverId);
+  assert.deepEqual((await json(bootstrap)).health, health);
+  assert.deepEqual(await json('health', { name: 'MinaStudio' }), health);
+  const other = await json('health', { name: 'Harbor' });
+  assert.notEqual(other.instanceId, health.instanceId);
+  studio.mismatchNext('health');
+  assert.deepEqual(await json('health'), other);
+  assert.deepEqual(await json('health'), health);
+  studio.mismatchNext('instance');
+  assert.deepEqual((await json(bootstrap)).health, other);
+  studio.mismatchNext('member');
+  assert.equal((await json(bootstrap)).profile.userId, scopes.Harbor.userId);
+  assert.deepEqual(await json(bootstrap), studio.snapshot());
+});
+
 test('paginated mentions and ranked task search use different continuation rules', async t => {
   const { json, request, studio } = await listen(t, { rows: 80, extraMentions: 5, mentionPageSize: 2 });
   assert.equal((await request(bootstrap, { name: 'unknown' })).status, 401);
@@ -149,4 +168,24 @@ test('catch-up honors a fixed end, filtered pages advance, an expired cursor cau
   studio.disconnect();
   assert.match(await stream.text(), /"gap":true,"resumed":false/);
   assert.equal((await json(bootstrap)).feedHighlightsUnread, start + 6);
+});
+
+test('profile status belongs to one workspace member and can be cleared', async t => {
+  const { request, json, studio } = await listen(t);
+  const update = body => ({ method: 'PUT', body });
+  const path = 'profile/status';
+  for (const invalid of [{ text: 'a\nb' }, { text: 'a'.repeat(101) }, { emoji: '📎📎' }]) {
+    assert.equal((await request(path, update(invalid))).status, 400);
+  }
+  const initial = studio.sequence();
+  const { status } = await json(path, update({ text: ' Away ', emoji: '📎', mutationId: 'one' }));
+  assert.equal(status.text, 'Away');
+  assert.deepEqual((await json(bootstrap)).profile.status, status);
+  assert.equal((await json(bootstrap, { name: 'Orbit' })).profile.status, null);
+  const delta = (await json(`events?after=${cursor(initial)}`)).events[0];
+  assert.equal(delta.type, 'profile.updated');
+  assert.equal(delta.payload.mutationId, 'one');
+  assert.equal((await json(path, update({ text: 'Available' }))).status.emoji, null);
+  assert.equal((await json(path, { method: 'DELETE' })).status, null);
+  assert.equal(studio.snapshot().profile.status, null);
 });

@@ -1,0 +1,61 @@
+namespace happy.workspace
+
+test "Profile status is a Unicode line of up to 100 characters" {
+    let status = ""
+    for _ in 0..100 { status.push("🌱") }
+    assert status_validation("", status).is_empty()
+    status.push("x")
+    assert !status_validation("", status).is_empty()
+    assert !status_validation("", "two\nlines").is_empty()
+    assert !status_validation("", "tab\there").is_empty()
+    assert !status_validation("", "one two").is_empty()
+    assert status_validation("👩‍💻", "").is_empty()
+    assert status_body(StatusAction {}).is_empty()
+    let body = status_body(StatusAction { text: "Desk", mutation: "m" })
+    let wire = std.json.Cursor.new(body)
+    assert wire.field("text")?.as_str()? == "Desk"
+    assert wire.opt_str("emoji")?.is_none()
+    assert wire.field("mutationId")?.as_str()? == "m"
+}
+
+test "Status acknowledges matching writes and ignores older snapshots" {
+    let s = Store {}
+    status_install(mut s, "", "Active", 10)
+    s.actions.status.text = "Reading"
+    s.actions.status.mutation = "m"
+    s.actions.status.id = 7
+    s.status.saving = true
+    assert status_echo(s, "m") && !status_echo(s, "") && !status_echo(s, "another")
+    status_response(mut s, happy.ui.Event { kind: .Http, id: 6, status: 401 }, 0)
+    assert s.status.text == "Active" && s.status.saving && !take_unauthorized(mut s)
+    let response = """
+        {"status":{"emoji":null,"text":"Reading","updatedAt":20}}
+        """
+    status_response(mut s, happy.ui.Event { kind: .Http, id: 7, status: 200, text: response }, 0)
+    assert s.status.text == "Reading" && !s.status.saving && s.status.error.is_empty()
+    assert status_echo(s, "m")
+    let before = s.revision
+    status_install(mut s, "", "Active", 10)
+    status_install(mut s, "", "Reading", 20)
+    assert s.revision == before && s.status.text == "Reading"
+    s.actions.status.id = 8
+    s.status.saving = true
+    status_response(mut s, happy.ui.Event { kind: .Http, id: 8, status: 200, text: "{\"status\":null}" }, 0)
+    assert s.status.text.is_empty() && s.status.emoji.is_empty() && !s.status.saving
+    status_install(mut s, "", "Reading", 20)
+    assert s.status.text.is_empty()
+}
+
+test "Status keeps the confirmed value when rejected or suspended" {
+    let s = Store { status: ProfileStatus { available: true, text: "Confirmed", saving: true } }
+    s.actions.status = StatusAction { id: 7, mutation: "attempt", text: "Draft" }
+    status_response(mut s, happy.ui.Event { kind: .Http, id: 7, status: 400, text: "sensitive response" }, 0)
+    assert s.status.text == "Confirmed" && !s.status.saving
+    assert !s.status.error.is_empty() && !s.status.error.contains("sensitive")
+    assert !status_echo(s, "attempt")
+    s.actions.status = StatusAction { id: 8, mutation: "retry", text: "Again" }
+    s.status.saving = true
+    actions_retire(mut s.actions)
+    status_response(mut s, happy.ui.Event { kind: .Http, id: 8, status: 401 }, 0)
+    assert !take_unauthorized(mut s) && s.status.saving && s.actions.status.mutation == "retry"
+}

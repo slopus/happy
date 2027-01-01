@@ -10,7 +10,7 @@ priv struct SidebarBootstrap {
     priv profile: SidebarProfile,
     @std.Json(raw)
     priv user_settings: str,
-    priv health: Option<SidebarHealth> = .None,
+    priv health: SidebarHealth,
     priv config: Option<SidebarConfig> = .None,
     priv teammates: Vec<SidebarPerson>,
     priv messaging_channels: Vec<SidebarChannelJoin>,
@@ -24,18 +24,35 @@ priv struct SidebarBootstrap {
     priv conversation_mentions_complete: bool,
 }
 
-@derive(std.Json, Copy)
-priv struct SidebarHealth { priv capabilities: SidebarCapabilities }
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarHealth {
+    priv instance_id: str,
+    priv capabilities: SidebarCapabilities,
+}
 
 @derive(std.Json, Copy)
 @std.Json(rename_all: "camelCase")
-priv struct SidebarCapabilities { priv account_devices: bool = false }
+priv struct SidebarCapabilities {
+    priv account_devices: bool = false,
+    priv task_drafts: bool = false,
+    priv user_status: bool = false,
+}
 
 @derive(std.Json)
 priv struct SidebarConfig { priv node: Option<SidebarNode> = .None }
 
 @derive(std.Json)
-priv struct SidebarNode { priv name: str }
+priv struct SidebarNode {
+    priv name: str,
+    priv avatar: Option<SidebarNodeAvatar> = .None,
+}
+
+@derive(std.Json)
+priv struct SidebarNodeAvatar {
+    priv digest: Option<str> = .None,
+    priv thumbhash: Option<str> = .None,
+}
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
@@ -43,11 +60,24 @@ priv struct SidebarProfile {
     priv user_id: str,
     priv name: str,
     priv email: Option<str> = .None,
+    priv status: Option<SidebarProfileStatus> = .None,
+    priv updated_at: u64 = 0,
     priv photo: Option<SidebarPicture> = .None,
 }
 
 @derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarProfileStatus {
+    priv emoji: Option<str>,
+    priv text: str,
+    priv updated_at: u64,
+}
+
+@derive(std.Json)
 priv struct SidebarPicture {
+    priv kind: str = "",
+    priv source: Option<str> = .None,
+    priv color: Option<str> = .None,
     priv thumbhash: Option<str> = .None,
     priv name: Option<str> = .None,
     priv emoji: Option<str> = .None,
@@ -108,6 +138,7 @@ priv struct SidebarRoot {
     priv id: str,
     priv name: str,
     priv status: str,
+    priv draft: bool = false,
     priv owner_user_id: Option<str> = .None,
     priv about: Option<SidebarAbout> = .None,
     priv avatar: Option<SidebarPicture> = .None,
@@ -133,7 +164,8 @@ priv struct SidebarAgent {
 
 @derive(std.Json)
 priv struct SidebarLayout {
-    priv cursor: str,
+    priv cursor: str = "",
+    priv revision: u64,
     priv spaces: Vec<SidebarSpace>,
     priv entries: Vec<SidebarEntry>,
     priv hidden: Vec<SidebarHidden>,

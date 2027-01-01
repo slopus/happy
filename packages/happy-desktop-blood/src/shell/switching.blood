@@ -1,0 +1,48 @@
+namespace happy.shell
+
+priv fn server_placeholder(server: happy.session.Server) -> str {
+    if server.slug.is_empty() { tile_path(server.id) } else { tile_path(server.slug) }
+}
+
+/// Handles are allocated and revoked by the active principal's image cache.
+/// Resolve each visible server directly, never by a shared display name.
+priv fn server_tile(server: happy.session.Server, selected: bool, y: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    if !happy.ui.avatar(server.avatar_handle, 14.0, y, 36.0, 10.0) {
+        happy.ui.image(server_placeholder(server), 14.0, y, 36.0, 36.0, 1.0)
+    }
+    if selected { happy.ui.rect(4.0, y + 15.5, 5.0, 5.0, 2.5, p.text) }
+}
+
+/// The transient switching screen retains only the same account's public
+/// roster and this scalar. It cannot paint a previous workspace or its badges.
+pub fn rail_offset(s: State) -> f64 { s.rail_offset }
+
+pub fn switching_scroll(count: u64, offset: f64, e: happy.ui.Event) -> f64 {
+    let delta = if e.kind == .Scroll && e.x >= 0.0 && e.x < 56.0 { e.dy } else { 0.0 }
+    let height = std.num.max(0.0, e.height - rail_top(e) - 40.0)
+    happy.controls.scroll(offset, delta, (count + 1).to_f64() * 44.0, height)
+}
+
+pub fn switching_hit(servers: Vec<happy.session.Server>, offset: f64, e: happy.ui.Event) -> str {
+    if e.kind != .Down || e.x < 14.0 || e.x >= 50.0 || e.y < rail_top(e) - 4.0 || e.y >= e.height - 40.0 { return "" }
+    let distance = e.y - rail_top(e) + offset
+    if distance < 0.0 { return "" }
+    let i = (distance / 44.0).to_u64()
+    if i >= servers.len() || distance - i.to_f64() * 44.0 >= 36.0 { return "" }
+    servers[i].id.clone()
+}
+
+pub fn draw_switching(servers: Vec<happy.session.Server>, selected_id: str, offset: f64, e: happy.ui.Event, theme: happy.workspace.Theme) needs { happy.Platform } {
+    let p = happy.controls.palette(theme, e.dark)
+    let top = rail_top(e)
+    happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, p.ground)
+    happy.ui.clip(0.0, top - 4.0, 56.0, std.num.max(0.0, e.height - top - 36.0))
+    let i = ((std.num.max(0.0, offset) + 4.0) / 44.0).to_u64()
+    while i < servers.len() {
+        let y = top + i.to_f64() * 44.0 - offset
+        if y >= e.height - 40.0 { break }
+        server_tile(servers[i], servers[i].id == selected_id, y, p)
+        i += 1
+    }
+    happy.ui.restore()
+}

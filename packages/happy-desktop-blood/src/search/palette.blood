@@ -11,6 +11,9 @@ pub struct State {
     priv selected: u64 = 0,
     priv offset: f64 = 0.0,
     priv pressed: str = "",
+    priv keyboard: bool = false,
+    priv pointer_x: f64 = 0.0,
+    priv pointer_y: f64 = 0.0,
     priv hovered: Option<happy.workspace.SearchScope> = .None,
     priv epoch: u64 = 0,
     priv account: str = "",
@@ -23,7 +26,7 @@ pub struct State {
 pub fn new() -> State { State { field: happy.controls.field("") } }
 
 priv fn same_session(s: State, store: happy.workspace.Store) -> bool {
-    s.epoch == store.epoch && s.account == store.account_id && s.server == store.server_id
+    store.restored && s.epoch == store.epoch && s.account == store.account_id && s.server == store.server_id
 }
 
 priv fn active_key(s: State) -> str {
@@ -41,9 +44,13 @@ priv fn reveal(mut s: State, viewport: f64) {
 
 priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, reset: bool) {
     let key = if reset { "" } else { active_key(s) }
+    let previous = if key.is_empty() { 0.0 } else { s.results.lines[s.selected].top }
     if !s.text.is_empty() || s.scope != .Everything {
         let _ = sync_index(mut s.index, store, s.scope, s.text)
-    }
+        if reset || !s.index.more.initialized || s.directory_revision != store.directory_revision {
+            start_scan(mut s.index, store, s.scope, s.text)
+        }
+    } else { s.index.more = Scan {} }
     s.results = project(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope)
     s.search_revision = store.search.revision
     s.directory_revision = store.directory_revision
@@ -57,6 +64,9 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
     for i in 0..s.results.lines.len() {
         if s.results.lines[i].choice.key == key {
             s.selected = i
+            // Preserve the highlighted row's distance from the viewport edge
+            // when a response inserts a section above a scrolled selection.
+            if s.offset > 0.0 { s.offset += s.results.lines[i].top - previous }
             break
         }
     }
@@ -66,6 +76,7 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
 }
 
 pub fn open(mut s: State, mut store: happy.workspace.Store, recent: Vec<Recent>, sidebar_hidden: bool) needs { happy.Platform } {
+    if !store.restored { s = new(); return }
     if store.search.scope != .Everything || !store.search.query.is_empty() { happy.workspace.search_cancel(mut store) }
     s = State {
         field: happy.controls.field(""), recent: recent.slice(0, std.num.min(50, recent.len())), hidden: sidebar_hidden,
@@ -77,7 +88,8 @@ pub fn open(mut s: State, mut store: happy.workspace.Store, recent: Vec<Recent>,
 priv fn needs_results(mut s: State, store: happy.workspace.Store) -> bool {
     if s.scope == .Everything && s.text.is_empty() { return false }
     let changed = sync_index(mut s.index, store, s.scope, s.text)
-    changed || s.search_revision != store.search.revision || s.directory_revision != store.directory_revision
+    let current = s.scope == store.search.scope && store.search.query == s.text
+    changed || (current && s.search_revision != store.search.revision) || s.directory_revision != store.directory_revision
 }
 
 priv fn scope_change(mut s: State, mut store: happy.workspace.Store, scope: happy.workspace.SearchScope, e: happy.ui.Event) needs { happy.Platform } {
@@ -140,6 +152,24 @@ priv fn edit(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, 
     rebuild(mut s, store, e, true)
 }
 
+// Hosts supply the latest pointer position with keyboard input. Keep the
+// keyboard selection until a press or a deliberate move from that position.
+priv fn pointer_intent(mut s: State, e: happy.ui.Event) -> bool {
+    if e.kind == .Key || e.kind == .Text {
+        s.keyboard = true
+        s.pointer_x = e.x
+        s.pointer_y = e.y
+        return false
+    }
+    if e.kind == .Down { s.keyboard = false }
+    if e.kind != .Move || !s.keyboard { return true }
+    let dx = e.x - s.pointer_x
+    let dy = e.y - s.pointer_y
+    if dx * dx + dy * dy < 9.0 { return false }
+    s.keyboard = false
+    true
+}
+
 priv fn pointer(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, f: Frame) -> Action needs { happy.Platform } {
     if e.kind == .Down && !happy.controls.hit(e, f.x, f.y, f.width, f.height) { return .Close }
     let dragging = s.field.dragging
@@ -183,7 +213,20 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         rebuild(mut s, store, e, false)
         happy.ui.invalidate()
     }
+    if e.kind == .Tick && scanning(s.index) {
+        let start = s.index.more.cursor
+        let changed = advance(mut s.index, store)
+        happy.ui.work(s.index.more.cursor - start, 0, 0)
+        let finished_empty = !scanning(s.index) && s.results.lines.is_empty() && store.search.phase != .Loading
+        if changed || finished_empty {
+            rebuild(mut s, store, e, false)
+            happy.ui.invalidate()
+        }
+    }
+    defer { if scanning(s.index) { happy.ui.wake(1) } }
     let f = frame(e, s.results.height)
+    let intentional = pointer_intent(mut s, e)
+    if e.kind == .Move && !intentional && !s.field.dragging { return .None }
     match e.kind {
         .Key => { if s.focused { return key_press(mut s, mut store, e, f) } },
         .Text => { if s.focused { edit(mut s, mut store, e, f) } },

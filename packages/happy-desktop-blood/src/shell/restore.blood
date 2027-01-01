@@ -174,6 +174,7 @@ priv fn restore_session(mut s: State, store: happy.workspace.Store, e: happy.ui.
     if s.session.loaded { return }
     s.session.scope = scope_key(store)
     load_view(mut s, store, e)
+    reveal_server(mut s, store, e)
 }
 
 priv fn change_space(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
@@ -192,13 +193,48 @@ pub fn flush(mut s: State) needs { happy.Platform } {
     s.session.due = 0
 }
 
+/// Track only the persisted scalars that input can change. Comparing them does
+/// not enumerate tabs, clone row strings, or encode preferences on a click.
+@derive(Copy)
+priv struct ViewStamp {
+    priv width: f64
+    priv hidden: bool
+    priv active: u64
+    priv count: u64
+    priv focus: Focus
+    priv slot: u64
+    priv offset: f64
+    priv pinned_closed: bool
+    priv folded: u64
+}
+
+priv fn view_stamp(s: State) -> ViewStamp {
+    ViewStamp {
+        width: s.preferred, hidden: s.hidden, active: s.tabs.active, count: s.tabs.items.len(),
+        focus: s.focus, slot: s.side.focus, offset: s.side.offset, pinned_closed: s.side.pinned_closed,
+        folded: s.side.folded.len(),
+    }
+}
+
+priv fn viewport_changed(before: ViewStamp, s: State) -> bool {
+    before.offset != s.side.offset || before.pinned_closed != s.side.pinned_closed || before.folded != s.side.folded.len()
+}
+
+priv fn view_changed(before: ViewStamp, s: State) -> bool {
+    before.width != s.preferred || before.hidden != s.hidden || before.active != s.tabs.active ||
+    before.count != s.tabs.items.len() || before.focus != s.focus || before.slot != s.side.focus || viewport_changed(before, s)
+}
+
+priv fn defer_save(mut session: Session, now_ms: u64) -> bool {
+    if session.scope.is_empty() { return false }
+    let schedule = session.due == 0
+    session.dirty = true
+    session.due = now_ms + 150
+    schedule
+}
+
 priv fn change_pending(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
-    if s.session.scope.is_empty() { return }
-    s.session.dirty = true
-    if e.kind == .Scroll || e.kind == .Move {
-        if s.session.due == 0 { happy.ui.wake(150) }
-        s.session.due = e.now_ms + 150
-    } else { flush(mut s) }
+    if defer_save(mut s.session, e.now_ms) { happy.ui.wake(150) }
 }
 
 priv fn flush_pending(mut s: State, e: happy.ui.Event) needs { happy.Platform } {

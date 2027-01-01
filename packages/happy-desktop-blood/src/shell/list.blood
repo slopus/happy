@@ -121,6 +121,9 @@ priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
         if row.archived || row.space_id != store.space_id { continue }
         let key = row_key(row)
         side.identities.insert(key.clone(), i)
+        // A split is a single destination. Its halves remain addressable for
+        // search and document titles but are never painted as extra rows.
+        if row.parent_kind == .Split { continue }
         if row.depth > hidden_depth { continue }
         hidden_depth = std.u64.MAX
         if side.hide_subtasks && (row.parent_kind == .Task || row.parent_kind == .Agent) {
@@ -139,7 +142,7 @@ priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
             create_added = true
             y += 42.0
         }
-        let children = i + 1 < end && store.rows[i + 1].depth > row.depth && !(side.hide_subtasks && (row.kind == .Task || row.kind == .Agent))
+        let children = row.kind != .Split && i + 1 < end && store.rows[i + 1].depth > row.depth && !(side.hide_subtasks && (row.kind == .Task || row.kind == .Agent))
         if children && side.folded.contains(key) { hidden_depth = row.depth }
         let pos = side.slots.len()
         side.positions.insert(i, pos)
@@ -213,7 +216,7 @@ priv fn entity_key(kind: happy.workspace.Kind, id: str) -> str {
         .Channel => "channel", .Folder => "folder", .Document => "document", .Quest => "quest",
         .Link => "link", .Split => "split", .Space => "space", .User => "user", .Message => "message",
         .Artifact => "artifact", .Page => "page", .Vault => "vault", .VaultFile => "vaultFile",
-        .VaultFolder => "vaultFolder", .Todo => "todo", .CalendarEvent => "event", .Tool => "tool", .Other => "other",
+        .VaultFolder => "vaultFolder", .Todo => "todo", .CalendarEvent => "event", .Tool => "tool", .Widget => "widget", .Other => "other",
     }
     "$tag:$id"
 }

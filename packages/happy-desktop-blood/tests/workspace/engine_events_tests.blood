@@ -20,6 +20,19 @@ test "reject mismatched event identities and trailing JSON" {
     assert !valid_cursor("00000000-0001-7000-8000-000000000&/0")
 }
 
+test "only the current user's profile event can identify a local status echo" {
+    let p = std.json.Cursor.new(r#"{"userId":"self","mutationId":"saved"}"#)
+    let own = Delta { cursor: "c1" }
+    decode_payload(mut own, "profile.updated", p, "self")?
+    assert own.change == .Profile && own.id == "saved"
+    let remote = Delta { cursor: "c2" }
+    decode_payload(mut remote, "profile.updated", p, "peer")?
+    assert remote.change == .Profile && remote.id.is_empty()
+    let other = Delta { cursor: "c3" }
+    decode_payload(mut other, "profile.updated", std.json.Cursor.new(r#"{"userId":"self"}"#), "self")?
+    assert other.change == .Profile && other.id.is_empty()
+}
+
 test "an empty filtered page advances toward a fixed inclusive bound" {
     let text = r#"{"events":[],"cursor":"00000000-0002-7000-8000-000000000000","latestCursor":"00000000-0009-7000-8000-000000000000"}"#
     let s = Store { user_id: "u", event_cursor: "00000000-0001-7000-8000-000000000000" }

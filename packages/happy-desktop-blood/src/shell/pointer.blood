@@ -18,13 +18,12 @@ priv fn footer_target(index: u64) -> Target {
 }
 
 priv fn tab_target(tabs: Tabs, dx: f64) -> Target {
-    let x = -tabs.offset
-    for i in 0..tabs.items.len() {
-        x += tabs.items[i].width
-        if dx < x {
-            if dx >= x - 26.0 && dx < x - 8.0 { return Target { control: .Close, index: i } }
-            return Target { control: .Tab, index: i }
-        }
+    let i = tab_at(tabs, dx + tabs.offset)
+    if i < tabs.items.len() {
+        let item = tabs.items[i]
+        let right = item.left + item.width - tabs.offset
+        if dx >= right - 26.0 && dx < right - 8.0 { return Target { control: .Close, index: i } }
+        return Target { control: .Tab, index: i }
     }
     Target { control: .Drag }
 }
@@ -92,7 +91,7 @@ priv fn slot_activate(mut s: State, mut store: happy.workspace.Store, e: happy.u
     if i >= s.side.slots.len() { return }
     let slot = s.side.slots[i]
     s.focus = .Sidebar
-    focus_row(mut s.side, store, i)
+    if i != s.side.focus { focus_row(mut s.side, store, i) }
     match slot.kind {
         .Section => fold(mut s, store, e, i),
         .Search => show_search(mut s, mut store),
@@ -100,7 +99,7 @@ priv fn slot_activate(mut s: State, mut store: happy.workspace.Store, e: happy.u
         .Row => {
             if target.control == .Fold || (slot.children && store.rows[slot.row].kind == .Folder) {
                 fold(mut s, store, e, i)
-            } else {
+            } else if !selected(s.tabs, store.rows[slot.row].id, store.rows[slot.row].kind) {
                 activate_tab(mut s, store, e, row_tab(store.rows[slot.row]))
             }
         },
@@ -115,8 +114,8 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Eve
         .Toggle => { s.focus = .Toggle; toggle_sidebar(mut s, store, e) },
         .Create => new_tab(mut s, store, e),
         .Search => show_search(mut s, mut store),
-        .Server => { s.focus = .Rail; s.rail_index = i; server_select(mut s, store, i) },
-        .Add => { s.focus = .Rail; s.rail_index = i; open_menu(mut s, .Account) },
+        .Server => { s.focus = .Rail; rail_focus(mut s, store, i); server_select(mut s, store, i) },
+        .Add => { s.focus = .Rail; rail_focus(mut s, store, i); open_menu(mut s, .Account) },
         .Row => slot_activate(mut s, mut store, e, target),
         .Fold => slot_activate(mut s, mut store, e, target),
         .Resize => { s.resizing = true; s.drag_offset = e.x - 56.0 - sidebar_width(s.preferred, e) },
@@ -127,7 +126,13 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Eve
             s.footer_index = i
             activate_tab(mut s, store, e, Tab { kind: .Page, id: "feedback", title: "Report a bug" })
         },
-        .Tab => { s.focus = .Tabs; select_tab(mut s.tabs, i, happy.io.wall_ms()); geometry_changed(mut s, store, e) },
+        .Tab => {
+            s.focus = .Tabs
+            if i != s.tabs.active {
+                select_tab(mut s.tabs, i, happy.io.wall_ms())
+                position_tabs(mut s.tabs, pane_width(s, e))
+            }
+        },
         .Close => { close_tab(mut s.tabs, i, happy.io.wall_ms()); geometry_changed(mut s, store, e) },
         .MenuItem => menu_choose(mut s, mut store, i),
     }

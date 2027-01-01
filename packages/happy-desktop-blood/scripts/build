@@ -18,9 +18,10 @@ if [[ $qa == 1 ]]; then
     cp -R "$ROOT/src" "$src"
     cp tests/qa/monitor.blood tests/workspace/load/probe.blood "$src/"
     cp tests/qa/work.blood "$src/ui/"
+    cp tests/shell/frame.blood "$src/shell/"
 fi
 compile_both "$src" "$TMPDIR/native"
-cp platform/web/{index.html,surface.mjs,io.mjs} "$TMPDIR/web/"
+cp platform/web/{index.html,surface.mjs,io.mjs,avatar.mjs,avatar-worker.mjs} "$TMPDIR/web/"
 cp "$TMPDIR/native/happy.wasm" "$TMPDIR/web/"
 cp -R assets "$TMPDIR/web/"
 cp -R assets "$resources/"

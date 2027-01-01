@@ -2,6 +2,17 @@
 #import <QuartzCore/CADisplayLink.h>
 #include "../happy.h"
 
+// A trapped Blood export returns a zero sentinel. Never continue dispatching
+// with partially updated state or publish a successful capture in that case.
+extern int32_t blood_last_trap_code(void);
+static void checkExport(void) {
+    int32_t code = blood_last_trap_code();
+    if (code) {
+        fprintf(stderr, "Blood export failed (code %d).\n", code);
+        exit(EXIT_FAILURE);
+    }
+}
+
 static NSString *utf8(const uint8_t *p, size_t n) {
     return n ? [[NSString alloc] initWithBytes:p length:n encoding:NSUTF8StringEncoding] ?: @"" : @"";
 }
@@ -18,6 +29,10 @@ static void markLaunch(NSString *stage) {
     if (launchStages) launchStages[stage] = @(clockMS() - launched);
 }
 static NSUInteger drawCount, eventCount, inputCount, linkFrames, timerFrames;
+#if HB_QA
+static double requestMS;
+static NSMutableArray *callbacks;
+#endif
 static BOOL insideBlood, requested, dragRequested, capturing;
 static uint32_t cursor;
 static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
@@ -32,7 +47,7 @@ enum { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Resize = 11 };
 @property (strong) NSTrackingArea *tracking;
 @property (copy) NSString *marked;
 @property NSRange selection;
-- (void)frameTick;
+- (void)frameTick:(BOOL)fromDisplay;
 @end
 
 static HBSurface *surface;
@@ -67,6 +82,7 @@ static void deliver(uint32_t kind, double dx, double dy, uint32_t mods, uint32_t
     eventCount++;
     hb_event(kind, size.width, size.height, p.x, p.y, dx, dy, clockMS() - launched, flags() | mods,
              identifier, status, bytes, length);
+    checkExport();
     insideBlood = NO;
 }
 
@@ -100,6 +116,9 @@ void hb_wake(uint32_t delay) {
 void hb_invalidate(void) {
     requested = YES;
     if (frameTimer || (!capturing && !(surface.window.occlusionState & NSWindowOcclusionStateVisible))) return;
+#if HB_QA
+    if (callbacks) requestMS = clockMS() - started;
+#endif
     if (@available(macOS 14.0, *)) {
         displayLink.paused = NO;
     }
@@ -109,8 +128,7 @@ void hb_invalidate(void) {
         NSInteger hz = surface.window.screen.maximumFramesPerSecond;
         frameTimer = [NSTimer timerWithTimeInterval:1.0 / (hz ?: 60) repeats:NO block:^(__unused NSTimer *timer) {
             frameTimer = nil;
-            timerFrames++;
-            [surface frameTick];
+            [surface frameTick:NO];
         }];
         [NSRunLoop.mainRunLoop addTimer:frameTimer forMode:NSRunLoopCommonModes];
     }
@@ -131,8 +149,14 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (void)displayLinkFired:(id)sender { linkFrames++; [self frameTick]; }
-- (void)frameTick {
+- (void)displayLinkFired:(id)sender { [self frameTick:YES]; }
+- (void)frameTick:(BOOL)fromDisplay {
+    if (fromDisplay) linkFrames++; else timerFrames++;
+#if HB_QA
+    if (callbacks && callbacks.count < 32768) {
+        [callbacks addObject:@[@(fromDisplay ? 1 : 2), @(requestMS), @(clockMS() - started)]];
+    }
+#endif
     if (@available(macOS 14.0, *)) displayLink.paused = YES;
     [frameTimer invalidate];
     frameTimer = nil;
@@ -150,6 +174,7 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     canvas = NSGraphicsContext.currentContext.CGContext;
     cursor = 0;
     hb_draw();
+    checkExport();
     while (clipDepth) hb_restore();
     finishImages();
     canvas = NULL;

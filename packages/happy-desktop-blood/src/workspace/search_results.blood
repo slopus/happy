@@ -67,14 +67,14 @@ priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Optio
             hit.kind = if tag == "bot" { .Bot } else { .Automaton }
             hit.id = item.field(if tag == "bot" { "botId" } else { "automatonId" })?.as_str()?
             hit.agent_id = item.str_or("agentId", "")?
-            hit.title = item.field("name")?.as_str()?
+            hit.title = item.str_or("name", "")?
             hit.snippet = item.str_or("username", "")?
         },
         "channel" => {
             hit.kind = .Channel
             hit.id = item.field("channelId")?.as_str()?
             hit.channel_id = hit.id.clone()
-            hit.title = item.field("name")?.as_str()?
+            hit.title = item.str_or("name", "")?
         },
         "message" => {
             hit.kind = .Message
@@ -90,7 +90,7 @@ priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Optio
         "user" => {
             hit.kind = .User
             hit.id = item.field("userId")?.as_str()?
-            hit.title = item.field("name")?.as_str()?
+            hit.title = item.str_or("name", "")?
         },
         "artifact" | "document" | "todo" | "calendar_event" => {
             hit.artifact_id = item.field("artifactId")?.as_str()?
@@ -108,7 +108,7 @@ priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Optio
                 "document" => {
                     hit.kind = .Document
                     hit.id = hit.artifact_id.clone()
-                    hit.title = item.field("name")?.as_str()?
+                    hit.title = item.str_or("name", "")?
                 },
                 _ => {
                     hit.kind = .Artifact
@@ -119,7 +119,7 @@ priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Optio
         },
         "vault" | "vault_file" | "vault_folder" => {
             hit.vault_id = item.field("vaultId")?.as_str()?
-            hit.title = item.field("name")?.as_str()?
+            hit.title = item.str_or("name", "")?
             if tag == "vault" {
                 hit.kind = .Vault
                 hit.id = hit.vault_id.clone()
@@ -137,7 +137,7 @@ priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Optio
         "page" => {
             hit.kind = .Page
             hit.id = item.field("pageId")?.as_str()?
-            hit.title = item.field("name")?.as_str()?
+            hit.title = item.str_or("name", "")?
         },
         _ => { return .None },
     }

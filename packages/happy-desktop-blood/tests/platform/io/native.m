@@ -8,6 +8,7 @@
 static uint32_t expected, kind, status, events, heartbeats, opens;
 static NSString *text;
 static BOOL done, cancelOnFrame;
+void hb_invalidate(void) {}
 
 void hb_receive(uint32_t which, uint32_t number, uint32_t code, const uint8_t *p, size_t n) {
     assert([NSThread isMainThread]);
@@ -129,6 +130,9 @@ int main(int argc, const char **argv) {
         assert(hb_load(0, S("../pref"), a, 2) == 5 && a[0] == 0);
         assert(hb_load(0, S("../pref"), a, 32) == 5 && !memcmp(a, "café", 5));
         assert(!hb_load(1, S("../pref"), a, 32));
+        assert(!hb_store(2, S("cloud.login"), S("marker")));
+        assert(!hb_load(2, S("cloud.login"), a, 32));
+        assert(!hb_remove(2, S("cloud.login")));
         assert(hb_remove(0, S("../pref")) && hb_remove(0, S("../pref")));
         flush();
         expect(hb_secret(1, S("session"), S("synthetic")), 15, 1);

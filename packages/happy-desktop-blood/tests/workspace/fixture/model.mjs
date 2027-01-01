@@ -4,8 +4,16 @@ const mina = { accountId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Mina Pa
 export const scopes = {
   Studio: { ...avery, serverId: '11111111-1111-4111-8111-111111111111', userId: 'u11111111111111111111111' },
   Orbit:  { ...avery, serverId: '22222222-2222-4222-8222-222222222222', userId: 'u22222222222222222222222' },
+  MinaStudio: { ...mina, serverId: '11111111-1111-4111-8111-111111111111', userId: 'u55555555555555555555555' },
   Harbor: { ...mina,  serverId: '33333333-3333-4333-8333-333333333333', userId: 'u33333333333333333333333' },
 };
+
+// An instance is created independently of the Cloud directory entry and shared by its members.
+export function authority(server, tenant) {
+  if (tenant) return { instanceId: tenant.instanceId, webOrigin: `https://${tenant.slug}.happybases.com` };
+  const slug = server === 'MinaStudio' ? 'studio' : server.toLowerCase();
+  return { instanceId: 'i' + scopes[server].serverId[0].repeat(23), webOrigin: `https://${slug}.happybases.com` };
+}
 
 // Use an increasing UUIDv7 per durable change. Live frames have their own subpositions.
 const epoch = Date.UTC(2027, 0, 1);
@@ -24,18 +32,51 @@ const titles = {
     'Plan the next release and verify the new desktop experience on every screen', 'Triage feedback'],
   Orbit: ['Orbit launch checklist'],
   Harbor: ['Gather launch notes'],
+  MinaStudio: ['Gather launch notes'],
 };
 const minutes = [2, 5, 18, 60, 180];
 const sam = { id: 'u44444444444444444444444', name: 'Sam Rivera', username: 'sam', photo: null };
 const general = { id: 'c11111111111111111111111', name: 'general', kind: 'channel', joined: true, archived: false };
 const key = i => `a${String(i).padStart(6, '0')}`;
 
+const sectionTasks = [
+  'Review onboarding', 'Release notes', 'Sketch the home screen', 'Project roadmap', 'Customer interviews',
+  'Keyboard navigation', 'Refresh app icons', 'Archive cleanup', 'Build verification', 'Tune search',
+  'Check translations', 'Plan a team demo', 'Record the walkthrough', 'Prepare preview', 'Verify layout',
+  'Documentation', 'Button states', 'Sort feedback', 'Review tests', 'Update component library',
+];
+const pins = [
+  ['large', 'avatars', 3], ['pin', 'list', 2], ['small', 'icons', 10], ['empty', 'icons', 0], ['later', 'list', 2],
+];
+const groups = pins.flatMap(([id, , count]) => Array(count).fill(id));
+
+function populate(sidebar, tasks, userId, nested) {
+  sidebar.spaces[0].widgets = pins.map(([id, kind], index) => ({ id, kind, orderKey: key(index) }));
+  for (let i = 0; i < groups.length; i++) sidebar.entries[i].widgetId = groups[i];
+  if (!nested) return;
+  // A folder with a nested task and a two-pane split exercise grouped entries.
+  const folderId = 'f10000000000000000000001';
+  const splitId = 's10000000000000000000001';
+  const top = groups.length;
+  const pairs = sidebar.entries.slice(top, top + 4);
+  sidebar.folders.push({ id: folderId, name: 'Release planning', createdBy: userId, revision: 1,
+    shared: false, avatar: null, items: pairs.slice(0, 2).map(e => e.item) });
+  sidebar.splits.push({ id: splitId, spaceId: 'home', ratio: 0.5, items: pairs.slice(2).map(e => e.item) });
+  sidebar.entries.splice(top, 4, { ...pairs[0], item: `folder:${folderId}` }, { ...pairs[2], item: `split:${splitId}` });
+  const parent = tasks[top].agent;
+  parent.subtasks = [{ ...parent, id: 'a10000000000000000999999', parentAgentId: parent.id,
+    title: 'Check keyboard shortcuts', status: 'running', subtasks: [] }];
+}
+
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
-  accountDevices = true, multiSpace = false, settings: seedSettings = {},
+  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false,
 } = {}) {
-  const { userId, name, email } = scopes[server];
+  const { userId } = tenant ?? scopes[server];
+  const { name, email } = tenant ? (scale.account ?? avery) : scopes[server];
   const studio = server === 'Studio';
+  const rich = populated && (studio || tenant);
+  const serverName = tenant?.name ?? (server === 'MinaStudio' ? 'Studio' : server);
   const tasks = new Map();
   const agents = new Map();
   const reads = new Map();
@@ -49,18 +90,22 @@ export function createModel(server, {
     }
   }
   let feedUnread = 0;
+  let status = null;
+  let profileVersion = cursor(1);
+  let profileUpdatedAt = now;
   let revision = 1;
   const id = (kind, index) => kind + userId[1] + String(index + 1).padStart(22, '0');
 
-  function addTask(title, updatedAt) {
+  function addTask(title, updatedAt, supplied) {
     const i = nextId++;
+    const agentId = supplied?.agentId ?? id('a', i);
     const agent = {
-      id: id('a', i), rootAgentId: id('a', i), parentAgentId: null, userVisible: true, unread: null,
+      id: agentId, rootAgentId: agentId, parentAgentId: null, userVisible: true, unread: null,
       title, status: studio && i === 1 ? 'running' : 'idle', version: cursor(1),
       updatedAt, lastActivityAt: updatedAt, archivedAt: null, archivingAt: null, subtasks: [],
     };
     const task = {
-      id: id('t', i), name: title, ownerUserId: userId, agent, status: 'active', version: cursor(1),
+      id: supplied?.taskId ?? id('t', i), name: title, ownerUserId: userId, agent, status: 'active', version: cursor(1),
       createdAt: updatedAt - 60000, updatedAt, archivedAt: null, archivingAt: null,
       draft: false, private: false, avatar: null, canArchive: true,
     };
@@ -70,14 +115,19 @@ export function createModel(server, {
   }
 
   function seedTasks(count) {
-    if (!Number.isInteger(count) || count < titles[server].length || count > 10000) throw new RangeError('Invalid row count');
+    if (!Number.isInteger(count) || count < (titles[server]?.length ?? 1) || count > 10000 ||
+        (tenant && count !== tenant.rows)) throw new RangeError('Invalid row count');
     tasks.clear();
     agents.clear();
     reads.clear();
     home.length = work.length = nextId = 0;
     for (let i = 0; i < count; i++) {
-      const title = titles[server][i] ?? `Workspace item ${i + 1}`;
-      const task = addTask(title, now - (minutes[i] ?? 180 + i) * 60000);
+      const supplied = tenant ? scale.task(tenant, i + 1) : undefined;
+      const title = supplied?.title ?? titles[server][i] ?? (rich ? sectionTasks[i - 5] : null) ?? `Workspace item ${i + 1}`;
+      const task = addTask(title, now - (minutes[i] ?? 180 + i) * 60000, supplied);
+      if (rich && i < groups.length && i % 3 !== 1) {
+        task.avatar = { kind: 'emoji', emoji: ['🎨', '🌱', '📐', '📅', '📌', '💬', '📚'][i % 7] };
+      }
       home.push(task);
       if (studio && (i === 2 || i < extraMentions)) {
         const agentId = task.agent.id;
@@ -89,11 +139,11 @@ export function createModel(server, {
       for (const title of ['Work review', 'Check deployment logs', 'Draft status post']) work.push(addTask(title, now));
     }
   }
-  seedTasks(studio ? rows : 1);
+  seedTasks(tenant?.rows ?? (studio ? (rich ? Math.max(25, rows) : rows) : 1));
 
   function insertActivity(title) {
     const task = addTask(title, Date.now());
-    home.splice(studio ? 1 : 0, 0, task);
+    home.splice(rich ? groups.length + (studio ? 4 : 0) : studio ? 1 : 0, 0, task);
     revision++;
     return { taskId: task.id, revision };
   }
@@ -121,13 +171,15 @@ export function createModel(server, {
     const entries = (items, spaceId, pin) => items.map((task, i) => ({
       item: `task:${task.id}`, spaceId, widgetId: studio && i === 0 ? pin : null, orderKey: key(i),
     }));
-    return structuredClone({
-      taskScope: 'sidebar', cursor: position, config: { node: { name: server } },
-      health: { capabilities: { accountDevices: accountDevices !== false, searchV2: true } },
-      profile: { userId, name, email, photo: null, saved: true, version: cursor(1), updatedAt: now },
+    const result = structuredClone({
+      taskScope: 'sidebar', cursor: position, config: { node: { name: serverName } },
+      health: { ...authority(server, tenant), capabilities: {
+        accountDevices: accountDevices !== false, searchV2: true, taskDrafts: true, sidebarLayout: true, userStatus: true,
+      } },
+      profile: { userId, name, email, status, photo: null, saved: true, version: profileVersion, updatedAt: profileUpdatedAt },
       permissions: { owner: true, granted: [] }, bots: [],
-      teammates: [{ id: userId, name, photo: null }, ...(studio ? [sam] : [])].map(member => ({
-        ...member, kind: 'member', canLogIn: true, version: cursor(1), updatedAt: now,
+      teammates: [{ id: userId, name, photo: null, status, version: profileVersion, updatedAt: profileUpdatedAt }, ...(studio ? [sam] : [])].map(member => ({
+        kind: 'member', canLogIn: true, version: cursor(1), updatedAt: now, status: null, ...member,
       })),
       messagingChannels: studio ? [{
         channel: { id: general.id, name: general.name, kind: general.kind, visibility: 'public',
@@ -146,6 +198,8 @@ export function createModel(server, {
       }),
       conversationMentions: page.reads, conversationMentionsComplete: page.complete,
     });
+    if (rich) populate(result.sidebar, result.tasks, userId, studio);
+    return result;
   }
 
   // This independent snapshot remains authoritative when notifications are missed or replayed.
@@ -181,14 +235,20 @@ export function createModel(server, {
     }
     return { results: results.slice(0, limit), truncated: results.length > limit, partial: false };
   }
+  function setStatus(value, version) {
+    status = value;
+    profileVersion = version;
+    profileUpdatedAt = value?.updatedAt ?? Date.now();
+  }
+
   function devices() {
     if (accountDevices === 'empty') return { devices: [] };
     return { devices: [{
       id: `i-${id('d', 0)}`, current: true, name: 'Test notebook', kind: 'desktop', platform: 'macos',
       model: 'Notebook', osVersion: '15.1', appVersion: '1.0', account: true,
-      servers: [{ id: scopes[server].serverId, name: server }],
+      servers: [{ id: scopes[server].serverId, name: serverName }],
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { seedTasks, insertActivity, orderedTasks, snapshot, mentions, apply, search, devices };
+  return { seedTasks, insertActivity, orderedTasks, snapshot, mentions, apply, search, devices, setStatus };
 }

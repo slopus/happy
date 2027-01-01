@@ -177,12 +177,13 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
             s.dirty.all = true
             if s.dirty.due == 0 { s.dirty.due = now + 16 }
         },
-        .Layout | .Settings | .MemberRemoved | .Ignore => (),
+        .Layout | .Settings | .MemberRemoved | .Profile | .Config | .Ignore => (),
     }
 }
 
 priv fn same_structure(a: Row, b: Row) -> bool {
-    a.id == b.id && a.kind == b.kind && a.agent_id == b.agent_id && a.space_id == b.space_id &&
+    a.id == b.id && a.kind == b.kind && a.group_id == b.group_id && a.draft == b.draft &&
+        a.item == b.item && a.agent_id == b.agent_id && a.space_id == b.space_id &&
         a.section == b.section && a.widget_kind == b.widget_kind && a.parent_kind == b.parent_kind &&
         a.parent_id == b.parent_id && a.depth == b.depth && a.pinned == b.pinned && a.archived == b.archived
 }
@@ -195,7 +196,8 @@ priv fn same_layout(s: Store, rows: Vec<Row>, spaces: Vec<Space>) -> bool {
     for i in 0..spaces.len() {
         let a = s.spaces[i]
         let b = spaces[i]
-        if a.id != b.id || a.row_start != b.row_start || a.row_end != b.row_end { return false }
+        if a.id != b.id || a.row_start != b.row_start || a.row_end != b.row_end ||
+            a.recents_start != b.recents_start || a.widgets != b.widgets { return false }
     }
     true
 }

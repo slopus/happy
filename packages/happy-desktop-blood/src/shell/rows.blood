@@ -73,7 +73,10 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
     let weight: u32 = if unread { 700 } else if active { 600 } else { 500 }
     if right > left {
         happy.ui.clip(left, cy - 12.0, right - left, 24.0)
-        happy.ui.text(row.title, left, cy - 0.4, 14.0, weight, color, 0)
+        if row.kind == .Split {
+            let title = happy.workspace.sidebar_split_title(store.rows, slot.row)
+            happy.ui.text(title, left, cy - 0.4, 14.0, weight, color, 0)
+        } else { happy.ui.text(row.title, left, cy - 0.4, 14.0, weight, color, 0) }
         happy.ui.restore()
     }
 }

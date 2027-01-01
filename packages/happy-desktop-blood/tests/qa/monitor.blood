@@ -3,13 +3,27 @@ namespace happy
 // This source is admitted only to a separate build whose transport is isolated
 // to the local QA service. It never receives credentials or response content.
 priv struct Monitor {
-    counts: [u64; 18] = [0u64; 18]
+    counts: [u64; 19] = [0u64; 19]
     published: u64 = 0
     draws: u64 = 0
+    cursor: str = ""
+    epoch: u64 = 0
+    stream_advances: u64 = 0
+    http_advances: u64 = 0
+}
+
+priv fn record_cursor(mut m: Monitor, raw: u32, store: happy.workspace.Store) {
+    if raw != 13 && raw != 9 { return }
+    let cursor = happy.workspace.cursor(store)
+    if m.epoch == store.epoch && !cursor.is_empty() && m.cursor != cursor {
+        if raw == 13 { m.stream_advances += 1 } else { m.http_advances += 1 }
+    }
+    m.epoch = store.epoch
+    m.cursor = move cursor
 }
 
 priv fn record(mut m: Monitor, raw: u32, before: u64, after: u64) {
-    if raw < 18 { m.counts[raw.to_u64()] += 1 }
+    if raw < 19 { m.counts[raw.to_u64()] += 1 }
     if before != after { m.published += 1 }
 }
 
@@ -44,7 +58,8 @@ priv fn record_frame(mut app: Application) needs { Platform } {
     if workspace {
         let account = std.json.encode(app.store.account_id)
         let server = std.json.encode(app.store.server_id)
-        frame.push(",\"account\":$account,\"server\":$server")
+        let shell = happy.shell.frame_info(app.shell, app.store, app.event)
+        frame.push(",\"account\":$account,\"server\":$server,\"shell\":$shell")
     }
     frame.push("}")
     Platform.frame(frame)
@@ -59,6 +74,7 @@ pub fn dump() needs { Platform } {
         for value in app.monitor.counts { counts.push(value) }
         let totals = std.json.encode(counts)
         let result = "{\"updates\":$totals,\"published\":${app.monitor.published},\"draws\":${app.monitor.draws},"
+        result.push("\"streamAdvances\":${app.monitor.stream_advances},\"httpAdvances\":${app.monitor.http_advances},")
         result.push(snapshot[1..snapshot.len()])
         Platform.projection(result)
     }

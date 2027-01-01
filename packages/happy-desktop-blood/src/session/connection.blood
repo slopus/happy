@@ -3,6 +3,9 @@ namespace happy.session
 pub struct Server {
     pub id: str = ""
     pub name: str = ""
+    pub slug: str = ""
+    pub image_version: str = ""
+    pub avatar_handle: u32 = 0
 }
 
 /// A scoped credential belongs to precisely one account/server epoch. Only the
@@ -14,6 +17,8 @@ pub struct Connection {
     pub base_url: str = ""
     pub token: str = ""
     pub epoch: u64 = 0
+    pub principal_epoch: u64 = 0
+    pub warm_grant: bool = false
     pub credential_revision: u64 = 0
     pub paused: bool = false
     pub account_name: str = ""

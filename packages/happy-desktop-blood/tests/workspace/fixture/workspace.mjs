@@ -1,12 +1,19 @@
-import { createModel, cursor, envelope, scopes } from './model.mjs';
+import { authority, createModel, cursor, envelope, scopes } from './model.mjs';
+import { createRequire } from 'node:module';
+import { existsSync, readFileSync } from 'node:fs';
 export { cursor, envelope, scopes };
 
 const routes = new Map([
+  ['GET /v0/health', 'health'],
+  ['GET /v0/config', 'config'],
+  ['GET /v0/node/avatar', 'avatar'],
   ['GET /v0/bootstrap/desktop', 'bootstrap'],
   ['GET /v0/conversation-reads', 'mentions'],
   ['GET /v0/events/stream', 'stream'],
   ['GET /v0/events', 'events'],
   ['GET /v0/me/devices', 'devices'],
+  ['PUT /v0/profile/status', 'status'],
+  ['DELETE /v0/profile/status', 'status'],
   ['POST /v0/search', 'search'],
   ...['sidebar.hideSubtasks', 'tasks.autoJoin', 'surfaces.autoJoin', 'receipts.send', 'ui.theme', 'ui.theme.overrides']
     .map(key => [`PUT /v0/user-settings/${key}`, 'write']),
@@ -16,13 +23,39 @@ function frame(event) {
   return `id: ${event.cursor}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
-function createServer(name, options) {
-  const model = createModel(name, options);
+// Tests in the repo and the portable QA harness have different relative paths.
+function imageAsset(key) {
+  const folder = ['../../auth/fixtures/avatars/', '../auth/avatars/']
+    .map(path => new URL(path, import.meta.url)).find(dir => existsSync(new URL('metadata.json', dir)));
+  if (!folder) throw Error('Copy the matching synthetic auth avatar directory');
+  const { thumbhash } = JSON.parse(readFileSync(new URL('metadata.json', folder), 'utf8'))[key];
+  return { meta: { kind: 'image', source: 'user', thumbhash }, bytes: readFileSync(new URL(`${key}.png`, folder)) };
+}
+
+function createServer(name, options, pause) {
+  // Build only the selected server. A clean scale model can be discarded after switching.
+  let materialized;
+  function model() {
+    if (!materialized) {
+      if (options.tenant) {
+        pause.cool?.();
+        pause.cool = () => { if (sequence === 10) materialized = undefined; };
+      }
+      materialized = createModel(name, options);
+    }
+    return materialized;
+  }
   const endpoints = {};
   const streams = new Set();
+  const stamps = new WeakMap();
+  const log = [];
+  const delays = new Map();
+  const timers = new Map();
   const pages = [];
   const gates = new Set();
   const faults = [];
+  const mismatches = new Set();
+  const other = name === 'Harbor' ? 'Studio' : 'Harbor';
   const history = new Map();
   let sequence = 10;
   let floor = sequence;
@@ -31,18 +64,38 @@ function createServer(name, options) {
   let fetched = 0;
   let closed = false;
   const latest = () => cursor(sequence);
-  const snapshot = () => model.snapshot(latest());
+  const original = name === 'Orbit' ? 'orbit' : ['Studio', 'MinaStudio'].includes(name) ? 'studio' : null;
+  let image = options.avatars && original ? imageAsset(original) : null;
+  let broken = false;
+  function config() {
+    return { node: { name: options.tenant?.name ?? (name === 'MinaStudio' ? 'Studio' : name), avatar: image?.meta ?? null } };
+  }
+  function snapshot() {
+    const result = model().snapshot(latest());
+    if (options.avatars) result.config = structuredClone(config());
+    return result;
+  }
+  function avatar(mode) {
+    if (!options.avatars || !original || !['original', 'replacement', 'missing', 'error'].includes(mode)) {
+      throw Error('Invalid avatar control');
+    }
+    broken = mode === 'error';
+    image = mode === 'missing' ? null : imageAsset(mode === 'replacement' ? 'replacement' : original);
+    publish([envelope(sequence + 1, 'config.updated', {})]);
+  }
   const metrics = () => structuredClone({ cursor: latest(), endpoints, pages, streams: opened,
     activeStreams: streams.size, closedStreams: opened - streams.size, frames, fetched });
 
   function write(stream, text) {
-    if (stream.destroyed || stream.writableEnded) return;
-    endpoints['GET /v0/events/stream'].responseBytes += Buffer.byteLength(text);
+    if (pause.current || stream.destroyed || stream.writableEnded) return;
+    const size = Buffer.byteLength(text);
+    endpoints['GET /v0/events/stream'].responseBytes += size;
+    stamps.get(stream).responseBytes += size;
     stream.write(text);
   }
 
   function replay(events) {
-    if (!streams.size || !events.length) return;
+    if (pause.current || !streams.size || !events.length) return;
     const text = events.map(frame).join('');
     for (const stream of streams) {
       write(stream, text);
@@ -55,14 +108,14 @@ function createServer(name, options) {
       if (event.cursor !== cursor(sequence + 1)) throw new Error('Expected consecutive workspace cursor');
       const change = structuredClone(event);
       history.set(++sequence, filtered ? null : change);
-      if (!filtered) model.apply(change);
+      if (!filtered) model().apply(change);
       if (sequence - floor > 8192) history.delete(++floor);
     }
     if (deliver && !filtered) replay(events);
   }
 
   function insertActivity(title = 'New feedback') {
-    const { taskId, revision } = model.insertActivity(title);
+    const { taskId, revision } = model().insertActivity(title);
     publish([envelope(sequence + 1, 'sidebar.updated', { revision })]);
     return taskId;
   }
@@ -128,39 +181,77 @@ function createServer(name, options) {
     faults.push({ operation, status, code });
   }
 
+  function mismatchNext(kind) {
+    if (!['health', 'instance', 'member'].includes(kind)) throw Error('Unknown mismatch');
+    mismatches.add(kind);
+  }
+
+  function delay(op, ms) {
+    if (![...routes.values()].includes(op) || !Number.isInteger(ms) || ms < 0 || ms > 60000) {
+      throw Error('Invalid operation or delay');
+    }
+    delays.set(op, ms);
+  }
+
   async function respond(req, res) {
     const { pathname, searchParams: params } = new URL(req.url, 'http://127.0.0.1');
     const path = `${req.method} ${pathname}`;
     const operation = routes.get(path);
-    if (!operation || closed) return res.writeHead(closed ? 503 : 404).end();
-    const counts = endpoints[path] ??= { requests: 0, requestBytes: 0, responseBytes: 0, errors: 0 };
+    if (closed) return res.writeHead(503).end();
+    // Never retain query strings, request bodies, credentials or unrecognized paths.
+    const key = operation ? path : 'unknown';
+    const stamp = { op: operation ?? 'unknown', path: key, startedMs: performance.now(), readyMs: null,
+      sentMs: null, doneMs: null, status: null, requestBytes: 0, responseBytes: 0 };
+    stamps.set(res, stamp);
+    log.push(stamp);
+    if (log.length > 512) log.shift();
+    res.once('close', () => { stamp.doneMs = performance.now(); });
+    const counts = endpoints[key] ??= { requests: 0, requestBytes: 0, responseBytes: 0, errors: 0 };
     counts.requests++;
+    const hold = pause.current;
+    if (hold) await hold.promise;
+    if (closed || res.destroyed) return;
+    const ms = delays.get(operation);
+    if (ms) await new Promise(resolve => {
+      const timer = setTimeout(() => { timers.delete(timer); resolve(); }, ms);
+      timers.set(timer, resolve);
+    });
+    if (closed || res.destroyed) return;
     const matches = item => item.operation === operation || item.operation === path;
     const gate = [...gates].find(g => !g.busy && matches(g));
     if (gate) gate.busy = true;
     const failed = faults.findIndex(matches);
     const fault = failed < 0 ? null : faults.splice(failed, 1)[0];
-    async function release() {
-      if (!gate) return;
-      gate.arrived.resolve();
-      await gate.wait.promise;
-      gates.delete(gate);
+    async function release(status) {
+      stamp.readyMs = performance.now();
+      if (gate) {
+        gate.arrived.resolve();
+        await gate.wait.promise;
+        gates.delete(gate);
+      }
+      if (closed || res.destroyed) return false;
+      stamp.sentMs = performance.now();
+      stamp.status = status;
+      return true;
     }
     async function send(status, value) {
-      const text = JSON.stringify(value);
-      await release();
-      if (res.destroyed) return;
+      const binary = Buffer.isBuffer(value);
+      const text = binary ? value : JSON.stringify(value);
+      if (!await release(status)) return;
       if (status >= 400) counts.errors++;
-      counts.responseBytes += Buffer.byteLength(text);
-      res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(text);
+      stamp.responseBytes = Buffer.byteLength(text);
+      counts.responseBytes += stamp.responseBytes;
+      res.writeHead(status, { 'Content-Type': binary ? 'image/png' : 'application/json', 'Cache-Control': 'no-store' }).end(text);
     }
     const invalid = () => send(400, { code: 'invalid_request' });
+    if (!operation) return send(404, { code: 'not_found' });
     let body;
-    if (req.method !== 'GET') {
+    if (req.method === 'POST' || req.method === 'PUT') {
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
+        stamp.requestBytes += chunk.length;
         counts.requestBytes += chunk.length;
         if (size <= 65536) chunks.push(chunk);
       }
@@ -171,16 +262,31 @@ function createServer(name, options) {
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
     switch (operation) {
-      case 'bootstrap':
+      case 'config': return send(200, { config: config() });
+      case 'avatar':
+        if (broken) return send(503, { code: 'service_unavailable' });
+        return image ? send(200, image.bytes) : send(404, { code: 'not_found' });
+      case 'health': {
+        const { health } = snapshot();
+        if (mismatches.delete('health')) Object.assign(health, authority(other));
+        return send(200, health);
+      }
+      case 'bootstrap': {
         if (params.get('view') !== 'sidebar') return invalid();
-        return send(200, snapshot());
+        const result = snapshot();
+        if (mismatches.delete('instance')) Object.assign(result.health, authority(other));
+        if (mismatches.delete('member')) {
+          const { userId, name, email } = scopes[other];
+          Object.assign(result.profile, { userId, name, email });
+        }
+        return send(200, result);
+      }
       case 'mentions':
         if (params.get('mentionsOnly') !== 'true') return invalid();
-        return send(200, { ...model.mentions(after ?? ''), cursor: latest() });
-      case 'devices': return send(200, model.devices());
+        return send(200, { ...model().mentions(after ?? ''), cursor: latest() });
+      case 'devices': return send(200, model().devices());
       case 'stream':
-        await release();
-        if (!closed && !res.destroyed) stream(res, after);
+        if (await release(200)) stream(res, after);
         return;
       case 'events': {
         const from = position(after);
@@ -201,7 +307,21 @@ function createServer(name, options) {
         const { q, types, limit = 30 } = body;
         if (typeof q !== 'string' || !q.trim() || [...q].length > 256 ||
             (types !== undefined && !Array.isArray(types)) || !Number.isInteger(limit) || limit < 1 || limit > 100) return invalid();
-        return send(200, model.search(body));
+        return send(200, model().search(body));
+      }
+      case 'status': {
+        let status = null;
+        if (req.method === 'PUT') {
+          const { emoji = null, text = '' } = body;
+          if (typeof text !== 'string' || /[\r\n]/.test(text) || [...text.trim()].length > 100 ||
+              (!emoji && !text.trim()) || (emoji !== null && (typeof emoji !== 'string' || !/^\p{RGI_Emoji}$/v.test(emoji)))) return invalid();
+          status = { emoji, text: text.trim(), updatedAt: Date.now() };
+        }
+        model().setStatus(status, cursor(sequence + 1));
+        const payload = { userId: (options.tenant ?? scopes[name]).userId };
+        if (body?.mutationId) payload.mutationId = body.mutationId;
+        publish([envelope(sequence + 1, 'profile.updated', payload)]);
+        return send(200, { status });
       }
       case 'write': {
         const key = pathname.split('/').at(-1);
@@ -217,24 +337,52 @@ function createServer(name, options) {
 
   function close() {
     closed = true;
+    for (const [timer, resolve] of timers) { clearTimeout(timer); resolve(); }
+    timers.clear();
     for (const gate of gates) gate.wait.resolve();
     gates.clear();
     disconnect();
   }
-  const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext,
-    orderedTasks: model.orderedTasks, seedTasks: model.seedTasks, sequence: () => sequence,
+  const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
+    avatar, delay, timings: () => structuredClone(log),
+    orderedTasks: space => model().orderedTasks(space), seedTasks: count => model().seedTasks(count), sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
-  return { controls, respond, close };
+  function resume(from) {
+    if (from < floor) disconnect();
+    else if (from < sequence) replay(read(from, sequence));
+  }
+  return { controls, respond, close, resume };
 }
 
 export function createWorkspace(options = {}) {
-  const names = Object.keys(scopes);
-  const servers = new Map(names.map(name => [name, createServer(name, options)]));
+  const pause = { current: null };
+  const scale = options.scale;
+  const members = scale ? Object.fromEntries(scale.servers.map(item => [item.key, item])) : scopes;
+  const names = Object.keys(members).filter(name => name !== 'MinaStudio' || options.sharedStudio);
+  if (scale && !scale.task) {
+    const { task } = createRequire(import.meta.url)('../scale50/manifest.mjs');
+    options = { ...options, scale: { ...scale, task } };
+  }
+  const now = options.now ?? Date.now();
+  const servers = new Map(names.map(name => [name, createServer(name, {
+    ...options, now, tenant: scale ? members[name] : undefined,
+  }, pause)]));
+  function holdAll() {
+    if (pause.current) throw Error('Already holding workspace HTTP');
+    const gate = pause.current = Promise.withResolvers();
+    const positions = [...servers.values()].map(server => [server, server.controls.sequence()]);
+    return { release() {
+      if (pause.current !== gate) return;
+      pause.current = null;
+      for (const [server, from] of positions) server.resume(from);
+      gate.resolve();
+    } };
+  }
   async function workspace(req, res, scope) {
-    const name = names.find(key => ['accountId', 'serverId', 'userId'].every(field => scopes[key][field] === scope?.[field]));
+    const name = names.find(key => ['accountId', 'serverId', 'userId'].every(field => members[key][field] === scope?.[field]));
     if (!name) return res.writeHead(401).end();
     return servers.get(name).respond(req, res);
   }
-  return { workspace, server: name => servers.get(name).controls,
-    close: () => { for (const server of servers.values()) server.close(); } };
+  return { workspace, holdAll, server: name => servers.get(name).controls,
+    close: () => { pause.current?.resolve(); for (const server of servers.values()) server.close(); } };
 }

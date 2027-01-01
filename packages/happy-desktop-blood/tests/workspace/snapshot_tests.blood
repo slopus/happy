@@ -6,6 +6,7 @@ priv fn sidebar_example() -> str {
       "taskScope":"sidebar", "cursor":"01a2ce8b-d40a-7000-8000-00000a000000",
       "profile":{"userId":"avery","name":"Avery Chen","email":"avery@example.test","photo":{"thumbhash":"self"}},
       "config":{"node":{"name":"Studio"}},
+      "health":{"instanceId":"studio000000000000000001","capabilities":{"taskDrafts":true}},
       "inboxUnread":4, "feedHighlightsUnread":7,
       "teammates":[
         {"id":"avery","name":"Avery Chen","photo":null},
@@ -153,7 +154,7 @@ test "first frame requires the preferences array and allows fresh member default
     let .Some(saved) = decoded else { return }
     assert saved.user_settings == prefs && !saved.account_devices
     assert !saved.mentions_after.is_empty()
-    let fresh = text.replace(prefs, " [ ] ").replace("\"config\":", "\"health\":{\"capabilities\":{\"accountDevices\":true}},\"config\":")
+    let fresh = text.replace(prefs, " [ ] ").replace("\"taskDrafts\":true", "\"accountDevices\":true")
     let empty = snapshot_decode(fresh, "avery")
     assert empty.is_some()
     let .Some(defaults) = empty else { return }
@@ -162,4 +163,109 @@ test "first frame requires the preferences array and allows fresh member default
     assert snapshot_decode(text.replace(prefs, "null"), "avery").is_none()
     assert snapshot_decode(text.replace(prefs, "{}"), "avery").is_none()
     assert snapshot_decode(text.replace("userSettings", "missing"), "avery").is_none()
+}
+
+test "the first server space is active even when its rows are empty" {
+    let text = sidebar_example().replace("\"spaces\":[", "\"spaces\":[{\"id\":\"start\",\"name\":\"Start\",\"widgets\":[]},")
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.space_id == "start" && s.spaces[0].id == "start"
+    assert s.spaces[0].row_start == 0 && s.spaces[0].row_end == 0
+    assert s.spaces[1].id == "home" && s.spaces[1].row_start == 0 && s.spaces[1].row_end == 11
+    assert s.rows[0].space_id == "home" && s.rows[11].space_id == "work"
+}
+
+test "hidden membership is local to one space and preserves the other placement" {
+    let text = sidebar_example().replace("\"item\":\"agent:child\"", "\"item\":\"task:same\"")
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.rows.len() == 12
+    assert s.rows[3].kind == .Task && s.rows[3].id == "same" && s.rows[3].unread == 3
+    assert s.spaces[1].row_start == 11 && s.spaces[1].row_end == 12
+    assert s.rows[11].id == "nav:inbox"
+    assert s.tasks.get("same")?.len() == 1
+    assert s.agents.get("root")?.len() == 1
+}
+
+test "reject missing placement targets instead of accepting a partial layout" {
+    let text = sidebar_example()
+    assert snapshot_decode(text.replace("\"widgetId\":\"tiles\"", "\"widgetId\":\"absent\""), "avery").is_none()
+    assert snapshot_decode(text.replace("\"spaceId\":\"work\"", "\"spaceId\":\"absent\""), "avery").is_none()
+    assert snapshot_decode(text.replace("\"id\":\"heads\"", "\"id\":\"tiles\""), "avery").is_none()
+    assert snapshot_decode(text.replace("\"id\":\"empty\"", "\"id\":\"home\""), "avery").is_none()
+}
+
+test "profile status is scoped to this member and clears independently of the capability" {
+    let status = "{\"emoji\":\"🌿\",\"text\":\"In a meeting\",\"updatedAt\":1234}"
+    let text = sidebar_example().replace("\"taskDrafts\":true", "\"userStatus\":true").replace("\"profile\":{", "\"profile\":{\"status\":$status,")
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.user_status && !s.account_devices
+    assert s.status_emoji == "🌿" && s.status_text == "In a meeting" && s.status_updated_at == 1234
+    let plain = snapshot_decode(text.replace("\"🌿\"", "null"), "avery")
+    assert plain.is_some()
+    let .Some(no_emoji) = plain else { return }
+    assert no_emoji.status_emoji.is_empty() && no_emoji.status_text == "In a meeting"
+    let empty = snapshot_decode(text.replace(status, "null"), "avery")
+    assert empty.is_some()
+    let .Some(cleared) = empty else { return }
+    assert cleared.user_status && cleared.status_emoji.is_empty() && cleared.status_text.is_empty()
+    assert cleared.status_updated_at == 0
+    assert snapshot_decode(text, "sam").is_none()
+}
+
+test "only a cleared status uses the version time of its enclosing profile" {
+    let text = sidebar_example().replace("\"profile\":{", "\"profile\":{\"updatedAt\":222,\"status\":null,")
+    let empty = snapshot_decode(text, "avery")
+    assert empty.is_some()
+    let .Some(cleared) = empty else { return }
+    assert cleared.status_updated_at == 222 && cleared.status_text.is_empty()
+    let set = snapshot_decode(text.replace("\"status\":null", "\"status\":{\"emoji\":null,\"text\":\"Away\",\"updatedAt\":111}"), "avery")
+    assert set.is_some()
+    let .Some(away) = set else { return }
+    assert away.status_updated_at == 111 && away.status_text == "Away"
+}
+
+test "keep the owning group across placements and across subtask sessions" {
+    let text = sidebar_example().replace("\"name\":\"Review\"", "\"name\":\"\",\"draft\":true")
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.task_drafts && s.rows[3].draft && s.rows[11].draft
+    assert s.rows[3].group_id == "same" && s.rows[3].agent_id == "root"
+    assert s.rows[4].group_id == "same" && s.rows[4].agent_id == "child"
+    assert s.rows[5].group_id == "same" && s.rows[5].agent_id == "leaf"
+    assert s.rows[11].group_id == "same" && s.rows[11].agent_id == "root"
+    assert s.rows[1].group_id == "same" && s.rows[1].agent_id == "botagent" && !s.rows[1].draft
+    assert s.rows[9].group_id == "notes" && !s.rows[9].draft
+    assert s.rows[2].group_id.is_empty() && s.rows[7].group_id.is_empty()
+}
+
+test "the instance comes from authenticated health metadata even on first visit" {
+    let text = sidebar_example()
+    let decoded = snapshot_decode(text, "")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.instance_id == "studio000000000000000001" && s.user_id == "avery"
+    assert snapshot_decode(text.replace("instanceId", "serverId"), "").is_none()
+    assert snapshot_decode(text.replace("studio000000000000000001", ""), "").is_none()
+    assert snapshot_decode(text.replace("\"health\"", "\"missing\""), "").is_none()
+}
+
+test "only the active node image supplies the avatar revision" {
+    let text = sidebar_example()
+    let .Some(plain) = snapshot_decode(text, "avery") else { assert false; return }
+    assert plain.node_avatar_revision.is_empty()
+    let icon = text.replace("\"name\":\"Studio\"", "\"name\":\"Studio\",\"avatar\":{\"kind\":\"icon\",\"thumbhash\":\"tile\"}")
+    let .Some(pictured) = snapshot_decode(icon, "avery") else { assert false; return }
+    assert pictured.node_avatar_revision == "tile"
+    let image = icon.replace("\"kind\":\"icon\",\"thumbhash\":\"tile\"", "\"kind\":\"image\",\"digest\":\"new\",\"thumbhash\":\"tile\"")
+    let .Some(newer) = snapshot_decode(image, "avery") else { assert false; return }
+    assert newer.node_avatar_revision == "new"
+    let emoji = icon.replace("\"kind\":\"icon\",\"thumbhash\":\"tile\"", "\"kind\":\"emoji\",\"emoji\":\"🌿\"")
+    let .Some(glyph) = snapshot_decode(emoji, "avery") else { assert false; return }
+    assert glyph.node_avatar_revision.is_empty()
 }

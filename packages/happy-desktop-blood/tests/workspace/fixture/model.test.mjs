@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createModel, cursor, envelope } from './model.mjs';
+import { createModel, cursor, envelope, scopes } from './model.mjs';
+
+import { createWorkspace } from './workspace.mjs';
 
 test('only the intended scope contains each synthetic result and unread row', () => {
   const studio = createModel('Studio');
   const snapshot = studio.snapshot(cursor(10));
+  assert.equal(snapshot.health.capabilities.sidebarLayout, true);
   assert.equal(snapshot.tasks.length, 5);
   assert.equal(snapshot.sidebar.entries[0].widgetId, 'pin');
   assert.deepEqual(studio.orderedTasks().map(task => task.unread), [0, 0, 1, 0, 0]);
@@ -40,8 +43,7 @@ test('ordered replay rows map to distinct layout entries and snapshot changes ar
   assert.ok(before.cursor < after.cursor);
 });
 
-test('a second workspace, seeded settings and inserted activity keep existing task identities', async () => {
-  const { createWorkspace } = await import('./workspace.mjs');
+test('a second workspace, seeded settings and inserted activity keep existing task identities', () => {
   const fixture = createWorkspace({ multiSpace: true, rows: 80, settings: { 'ui.theme': 'dark' } });
   const studio = fixture.server('Studio');
   const before = studio.orderedTasks();
@@ -59,5 +61,23 @@ test('a second workspace, seeded settings and inserted activity keep existing ta
   assert.equal(studio.snapshot().sidebar.entries[1].item, `task:${inserted}`);
   assert.equal(studio.snapshot().sidebar.revision, 2);
   assert.equal(studio.snapshot().cursor, cursor(11));
+  fixture.close();
+});
+
+
+test('a second account on the same host receives only its own snapshot and settings', () => {
+  const fixture = createWorkspace({ sharedStudio: true, settings: { 'ui.theme': 'dark' } });
+  const mine = fixture.server('MinaStudio');
+  const snapshot = mine.snapshot();
+  assert.equal(scopes.MinaStudio.serverId, scopes.Studio.serverId);
+  assert.equal(snapshot.config.node.name, 'Studio');
+  assert.equal(snapshot.profile.userId, scopes.MinaStudio.userId);
+  assert.equal(snapshot.profile.name, 'Mina Park');
+  assert.deepEqual(snapshot.userSettings, []);
+  assert.deepEqual(snapshot.tasks.map(task => task.name), ['Gather launch notes']);
+  assert.notEqual(snapshot.tasks[0].id, fixture.server('Harbor').snapshot().tasks[0].id);
+  mine.insertActivity('Another note');
+  assert.equal(fixture.server('Studio').orderedTasks().length, 5);
+  assert.equal(fixture.server('Studio').sequence(), 10);
   fixture.close();
 });

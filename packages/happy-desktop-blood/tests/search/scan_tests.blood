@@ -1,0 +1,104 @@
+namespace happy.search
+
+priv fn settle(mut s: State, store: happy.workspace.Store) -> u64 {
+    let ticks: u64 = 0
+    while scanning(s.index) {
+        let start = s.index.more.cursor
+        let changed = advance(mut s.index, store)
+        assert s.index.more.cursor > start && s.index.more.cursor <= start + 128
+        assert s.index.more.matches.len() <= 50
+        if changed || !scanning(s.index) { rebuild(mut s, store, window(), false) }
+        ticks += 1
+    }
+    ticks
+}
+
+test "a delayed or offline server does not hide row 997 and changes stay visible" {
+    let store = studio()
+    for i in 2..1000 {
+        store.rows.push(happy.workspace.search_test_task("$i", "Routine row $i", "", ""))
+    }
+    store.rows[997].title = "Seagrass"
+    store.search = happy.workspace.Search { query: "seagrass", phase: .Loading, scope: .Agents }
+    let s = State { field: happy.controls.field("seagrass"), text: "seagrass", scope: .Agents }
+    rebuild(mut s, store, window(), true)
+    assert s.results.notice == "Searching…" && s.index.rows.len() == 128
+    assert settle(mut s, store) == 7
+    assert active_key(s) == "task:997"
+    store.search.phase = .Failed
+    store.search.error = "Offline"
+    store.search.revision += 1
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert active_key(s) == "task:997" && s.results.failed
+    store.rows[997].title = "Saltmarsh"
+    store.changed_rows = [997]
+    store.changed_rows_revision += 1
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    let _ = settle(mut s, store)
+    assert s.results.lines.is_empty()
+    store.rows[998].title = "Seagrass meadow"
+    store.changed_rows = [998]
+    store.changed_rows_revision += 1
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert active_key(s) == "task:998"
+    store.rows = store.rows.slice(0, 998)
+    store.rows_revision += 1
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    let _ = settle(mut s, store)
+    assert s.results.lines.is_empty()
+}
+
+test "scope and query mismatches cannot replace a newer highlighted remote hit" {
+    let store = studio()
+    store.search = happy.workspace.Search { query: "mangrove", scope: .Agents, phase: .Ready, revision: 6 }
+    for i in 0..32 {
+        store.search.results.push(happy.workspace.Hit { id: "$i", kind: .Task, title: "Mangrove $i" })
+    }
+    let s = State {
+        text: "mangrove", field: happy.controls.field("mangrove"), scope: .Agents,
+        epoch: 1, account: "avery", server: "studio",
+    }
+    rebuild(mut s, store, window(), true)
+    for _ in 0..14 { navigate(mut s, false, 365.0) }
+    assert active_key(s) == "task:14" && s.offset > 0.0 && s.field.caret == 8
+    let old_offset = s.offset
+    let current = store.search.clone()
+    store.search = happy.workspace.Search { query: "mang", phase: .Ready, scope: .Agents, revision: 7 }
+    assert !needs_results(mut s, store)
+    assert active_key(s) == "task:14" && s.selected == 14 && s.offset == old_offset
+    store.search.query = "mangrove"
+    store.search.scope = .Everything
+    assert !needs_results(mut s, store)
+    assert active_key(s) == "task:14" && s.offset == old_offset
+    store.search = move current
+    store.search.revision = 8
+    store.phase = .Reconnecting
+    store.search.results = store.search.results.slice(2, 32)
+    assert same_session(s, store) && needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert active_key(s) == "task:14" && s.selected == 12 && s.offset == old_offset - 80.0
+    assert s.focused && s.field.caret == 8 && s.field.value == "mangrove"
+    store.restored = false
+    assert !same_session(s, store)
+    let disabled = project(store, s.index, [], false, true, "", .Everything)
+    assert disabled.lines.is_empty()
+}
+
+test "shared Space results are content and layout spaces never appear as commands" {
+    let store = studio()
+    store.spaces = [happy.workspace.Space { id: "hidden", name: "Neptune" }]
+    let local = project(store, index_for(store), [], false, true, "neptune", .Everything)
+    assert local.lines.is_empty()
+    store.search = happy.workspace.Search {
+        query: "neptune", phase: .Ready,
+        results: [happy.workspace.Hit { kind: .Space, id: "shared", title: "Neptune" }],
+    }
+    let cloud = project(store, index_for(store), [], false, true, "neptune", .Everything)
+    assert cloud.lines.len() == 1
+    let .Open(hit) = cloud.lines[0].choice.action else { assert false; return }
+    assert hit.kind == .Space && hit.id == "shared"
+}

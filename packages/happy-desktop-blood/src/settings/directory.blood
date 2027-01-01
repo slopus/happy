@@ -1,0 +1,141 @@
+namespace happy.settings
+
+/// Keep only stable keys and positions for the visible directory. All row text
+/// comes from the current workspace revision, including role and device status.
+priv struct Directory {
+    priv ready: bool = false
+    priv revision: u64 = 0
+    priv indices: Vec<u64> = []
+    priv keys: Vec<str> = []
+}
+
+priv fn directory_page(s: State) -> bool { !s.filtering && (s.page is .Members | .Devices) }
+
+priv fn directory_revision(page: Page, store: happy.workspace.Store) -> u64 {
+    if page == .Devices { store.devices.revision } else { store.directory_revision }
+}
+
+priv fn first_row(scroll: f64) -> u64 { (std.num.max(0.0, scroll - 34.0) / 60.0).to_u64() }
+
+priv fn directory_index(page: Page, store: happy.workspace.Store, revision: u64) -> Directory {
+    let result = Directory { ready: true, revision: revision }
+    if page == .Members {
+        for i in 0..store.directory.len() {
+            if store.directory[i].kind != .User { continue }
+            result.indices.push(i)
+            result.keys.push(store.directory[i].id.clone())
+        }
+    } else if store.devices.available {
+        for i in 0..store.devices.items.len() {
+            result.indices.push(i)
+            result.keys.push(store.devices.items[i].id.clone())
+        }
+    }
+    result
+}
+
+priv fn prepare_directory(mut s: State, store: happy.workspace.Store, f: Frame) {
+    let revision = directory_revision(s.page, store)
+    if !s.directory.ready || s.directory.revision != revision {
+        let old = first_row(s.scroll)
+        let next = directory_index(s.page, store, revision)
+        if s.scroll > 34.0 && old < s.directory.keys.len() {
+            let anchor = s.directory.keys[old].clone()
+            for i in 0..next.keys.len() {
+                if !anchor.is_empty() && next.keys[i] == anchor {
+                    s.scroll += (i.to_f64() - old.to_f64()) * 60.0
+                    break
+                }
+            }
+        }
+        s.directory = move next
+    }
+    s.form.height = 82.0 + s.directory.indices.len().to_f64() * 60.0
+    s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h)
+}
+
+priv fn device_name(item: happy.workspace.Device) -> str {
+    if !item.name.trim().is_empty() { return item.name.clone() }
+    if !item.model.trim().is_empty() { return item.model.clone() }
+    match item.kind {
+        "desktop" => "Desktop",
+        "phone" => "Phone",
+        "tablet" => "Tablet",
+        "web" => "Browser",
+        _ => "Device",
+    }
+}
+
+priv fn device_detail(item: happy.workspace.Device) -> str {
+    if item.current { return "This device" }
+    if item.last_used_at.is_empty() { return item.platform.clone() }
+    let parts = item.last_used_at.split("T")
+    if parts.len() == 2 && parts[1].ends_with("Z") {
+        let time = parts[1].split(":")
+        if time.len() >= 3 { return "${parts[0]} ${time[0]}:${time[1]} UTC" }
+    }
+    item.last_used_at.clone()
+}
+
+priv fn directory_message(page: Page, store: happy.workspace.Store) -> str {
+    if page == .Members { return "No members" }
+    match store.devices.phase {
+        .Loading | .Idle => "Reading your devices…",
+        .Reconnecting => "Reconnecting…",
+        .Failed => "Devices unavailable",
+        .Ready => "No devices",
+    }
+}
+
+priv fn draw_member(item: happy.workspace.Hit, cy: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    let name = if item.title.is_empty() { "Member" } else { item.title.clone() }
+    let role = match item.role {
+        "owner" => "Owner",
+        "member" => "Member",
+        "admin" => "Admin",
+        _ => item.role.clone(),
+    }
+    happy.controls.avatar(name, f.x + 30.0, cy, 36.0, p)
+    happy.controls.label(name, f.x + 60.0, if role.is_empty() { cy } else { cy - 9.0 }, f.w - 72.0, 13.0, 600, p.text)
+    if !role.is_empty() { happy.controls.label(role, f.x + 60.0, cy + 10.0, f.w - 72.0, 12.0, 400, p.secondary) }
+}
+
+priv fn draw_device(item: happy.workspace.Device, cy: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    let detail = device_detail(item)
+    let glyph = if item.kind == "web" { "globe" } else { "laptop" }
+    happy.controls.icon(glyph, f.x + 30.0, cy, 20.0, p.secondary)
+    happy.controls.label(device_name(item), f.x + 60.0, if detail.is_empty() { cy } else { cy - 9.0 }, f.w - 72.0, 13.0, 600, p.text)
+    if !detail.is_empty() { happy.controls.label(detail, f.x + 60.0, cy + 10.0, f.w - 72.0, 13.0, 400, p.secondary) }
+}
+
+priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    if s.page == .Devices && !store.devices.available { return }
+    if !s.directory.ready || s.directory.revision != directory_revision(s.page, store) { return }
+    let count = s.directory.indices.len()
+    let top = 82.0 - s.scroll
+    let first = std.num.min(count, first_row(s.scroll))
+    let last = std.num.min(count, first_row(s.scroll + f.h) + 1)
+    happy.ui.clip(f.left, 48.0, f.panel, f.h)
+    if count == 0 {
+        happy.controls.center(directory_message(s.page, store), f.x + f.w / 2.0, 48.0 + std.num.min(180.0, f.h / 2.0), 13.0, 600, p.secondary)
+    } else {
+        if top > 48.0 {
+            let heading = if s.page == .Members { store.server_name.clone() } else if store.devices.phase == .Failed { "Devices unavailable" } else { "When each one last used your account, to within 15 minutes." }
+            happy.controls.label(heading, f.x + 12.0, top - 17.0, f.w - 24.0, 13.0, 400, p.secondary)
+        }
+        // Limit the card to the clip plus one radius, even on a huge server.
+        let y = std.num.max(36.0, top)
+        let bottom = std.num.min(60.0 + f.h, top + count.to_f64() * 60.0)
+        happy.ui.rect(f.x, y, f.w, bottom - y, 10.0, p.inset)
+        for i in first..last {
+            let index = s.directory.indices[i]
+            let row = top + 60.0 * i.to_f64()
+            if i != 0 { happy.ui.rect(f.x + 12.0, row - 1.0, f.w - 24.0, 1.0, 0.0, p.divider) }
+            if s.page == .Members { draw_member(store.directory[index], row + 30.0, f, p) }
+            else { draw_device(store.devices.items[index], row + 30.0, f, p) }
+        }
+    }
+    happy.ui.restore()
+    draw_scrollbar(s, store, s.form.height, s.scroll, f, p)
+    happy.ui.work(last - first, last - first, 0)
+}

@@ -16,11 +16,16 @@ priv fn advance_cursor(mut s: Store, cursor: str) -> bool {
 priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } {
     if !advance_cursor(mut s, d.cursor) { return }
     if d.change == .Ignore { return }
+    if d.change == .Config {
+        optional_request(mut s.engine.config, d.cursor, now + 250)
+        return
+    }
     if d.change == .MemberRemoved && d.id == s.account_id {
         revoke(mut s)
         return
     }
-    if d.change == .Layout || d.change == .MemberRemoved {
+    if d.change == .Profile && status_echo(s, d.id) { return }
+    if d.change == .Layout || d.change == .MemberRemoved || d.change == .Profile {
         s.engine.layout_cursor = d.cursor.clone()
         if s.engine.layout_due == 0 { s.engine.layout_due = now + 250 }
         return
@@ -39,6 +44,12 @@ priv fn project_live(mut s: Store, d: Delta, now: u64) needs { happy.Platform } 
     }
 }
 
+// A brief hello/close loop must keep backing off. An established stream
+// receiving live traffic is healthy even if it reconnects before thirty seconds.
+priv fn stream_progress(mut engine: Engine, now: u64) {
+    if engine.stream.hello && now >= engine.stream.connected_at + 5000 { engine.delay = 500 }
+}
+
 priv fn stream_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
     let now = e.now_ms
     if e.status == 401 {
@@ -52,7 +63,7 @@ priv fn stream_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } 
         return
     }
     s.engine.stream.expires = now + 45000
-    if s.engine.stream.hello && now >= s.engine.stream.connected_at + 30000 { s.engine.delay = 500 }
+    if e.status == 2 { stream_progress(mut s.engine, now) }
     if e.status != 1 { return }
     let frame = stream_frame(e.text)
     if frame.name == "hello" {
@@ -74,7 +85,10 @@ priv fn stream_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } 
     if frame.id <= s.event_cursor { return }
     let input = std.json.Cursor.new(frame.data)
     let parsed = try { decode_delta(event_doc(mut input)?, s.user_id, frame.id, frame.name)? }
-    if parsed is .Ok(d) { accept_delta(mut s, d, now) }
+    if parsed is .Ok(d) {
+        stream_progress(mut s.engine, now)
+        accept_delta(mut s, d, now)
+    }
     else { stream_lost(mut s, now) }
 }
 

@@ -26,3 +26,59 @@ test "new tabs remain distinct and old visits are bounded" {
     let recent = search_visits(tabs, Sidebar {}, happy.workspace.new())
     assert recent.len() == 50 && recent[0].id == "task-68" && recent[49].id == "task-19"
 }
+
+test "search visits retain live subtargets without saving titles, owners or snippets" {
+    let store = long_store(4)
+    store.rows[0].owner_name = "Name in memory"
+    let s = new()
+    reindex(mut s.side, store)
+    let hit = happy.workspace.Hit { id: "match", kind: .Message, title: "Remote title", channel_id: "channel-one", message_id: "line-12", snippet: "private contents" }
+    open_tab(mut s.tabs, hit_tab(hit), 1)
+    hit.message_id = "line-18"
+    open_tab(mut s.tabs, hit_tab(hit), 2)
+    open_tab(mut s.tabs, row_tab(store.rows[0]), 3)
+    open_tab(mut s.tabs, row_tab(store.rows[1]), 4)
+    let recent = search_visits(s.tabs, s.side, store)
+    assert recent.len() == 2
+    let owner = recent[0].hit.clone() ?? happy.workspace.Hit {}
+    let message = recent[1].hit.clone() ?? happy.workspace.Hit {}
+    assert owner.owner_name == "Name in memory"
+    assert message.message_id == "line-18" && message.channel_id == "channel-one" && message.snippet.is_empty()
+    let saved = std.json.encode(save_view(s))
+    assert !saved.contains("Name in memory") && !saved.contains("Remote title")
+    assert !saved.contains("private contents") && !saved.contains("line-18")
+}
+
+test "the active tab remains fully visible through narrow resize, cycle, close and restore" {
+    let store = long_store(18)
+    let s = new()
+    reindex(mut s.side, store)
+    for i in 0..18 {
+        open_tab(mut s.tabs, row_tab(store.rows[i]), i)
+        s.tabs.items[i].natural = 288.0
+    }
+    position_tabs(mut s.tabs, 370.0)
+    assert tab_at(s.tabs, s.tabs.offset) == 16
+    assert tab_target(s.tabs, 353.0) == Target { control: .Close, index: 17 }
+    position_tabs(mut s.tabs, 136.0)
+    assert s.tabs.items[17].left == s.tabs.offset && s.tabs.items[17].width == 136.0
+    let key = happy.ui.Event { kind: .Key, text: "Tab", ctrl: true }
+    assert tab_command(mut s.tabs, key, 40)
+    position_tabs(mut s.tabs, 136.0)
+    assert s.tabs.active == 0 && s.tabs.offset == 0.0
+    key.shift = true
+    assert tab_command(mut s.tabs, key, 41)
+    position_tabs(mut s.tabs, 136.0)
+    assert tab_target(s.tabs, 30.0) == Target { control: .Tab, index: 17 }
+    key.text = "w"
+    assert tab_command(mut s.tabs, key, 42)
+    position_tabs(mut s.tabs, 136.0)
+    assert s.tabs.active == 16 && s.tabs.items[16].left == s.tabs.offset
+    let restored = new()
+    apply_view(mut restored, store, save_view(s), 560.0)
+    for item in mut restored.tabs.items { item.natural = 288.0 }
+    position_tabs(mut restored.tabs, 930.0)
+    assert restored.tabs.active == 16 && restored.tabs.items[16].width == 288.0
+    assert restored.tabs.items[16].left + 288.0 == restored.tabs.offset + 930.0
+    assert tab_target(restored.tabs, 913.0) == Target { control: .Close, index: 16 }
+}

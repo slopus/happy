@@ -5,3 +5,65 @@ test "server avatar selection matches Desktop for ASCII and Unicode identities" 
     assert tile_path("orbit") == "avatars/145.png"
     assert tile_path("東京") == "avatars/56.png"
 }
+
+test "same display labels do not alias server pictures or switch destinations" {
+    let servers: Vec<happy.session.Server> = [
+        happy.session.Server { id: "one", name: "Same", slug: "studio", avatar_handle: 3 },
+        happy.session.Server { id: "two", name: "Same", slug: "orbit", avatar_handle: 6 },
+    ]
+    let first = server_placeholder(servers[0])
+    assert first == tile_path("studio") && first != server_placeholder(servers[1])
+    servers[0].avatar_handle = 0
+    servers[0].name = "Renamed"
+    assert server_placeholder(servers[0]) == first
+    assert switching_hit(servers, 0.0, pointer(32.0, 70.0)) == "one"
+    assert switching_hit(servers, 0.0, pointer(32.0, 114.0)) == "two"
+    assert switching_hit(servers, 0.0, pointer(32.0, 90.0)).is_empty()
+    assert switching_hit(servers, 0.0, pointer(32.0, 158.0)).is_empty()
+    let e = pointer(32.0, 72.0)
+    e.kind = .Scroll
+    e.dy = 44.0
+    assert switching_hit(servers, 0.0, e).is_empty()
+    let offset = switching_scroll(50, 0.0, e)
+    assert offset == 44.0 && switching_hit(servers, offset, pointer(32.0, 70.0)) == "two"
+    e.x = 57.0
+    assert switching_scroll(50, offset, e) == offset
+}
+
+test "only visible server tiles are requested, including the selected fiftieth server" {
+    let store = happy.workspace.new()
+    for i in 0..50 { store.servers.push(happy.session.Server { id: "srv-$i", name: "Team" }) }
+    let e = pointer(0.0, 0.0)
+    let s = new()
+    assert rail_start(s, e) == 0 && rail_end(s, store, e) == 17
+    s.rail_offset = 40.0
+    assert rail_start(s, e) == 1 && rail_end(s, store, e) == 17
+    store.server_id = "srv-49"
+    reveal_server(mut s, store, e)
+    assert s.rail_index == 49 && rail_start(s, e) == 33 && rail_end(s, store, e) == 50
+    assert rail_target(s, store, pointer(32.0, 742.0)).index == 49
+    s.hidden = true
+    assert rail_start(s, e) == 0 && rail_end(s, store, e) == 0
+    s.surface = .Settings
+    assert rail_start(s, e) == 33 && rail_end(s, store, e) == 50
+}
+
+test "keyboard rail focus follows its server through roster reorder and deletion" {
+    let store = happy.workspace.new()
+    store.server_id = "srv-0"
+    for i in 0..50 { store.servers.push(happy.session.Server { id: "srv-$i", name: "Same label" }) }
+    let s = new()
+    let e = pointer(0.0, 0.0)
+    s.focus = .Rail
+    reveal_server(mut s, store, e)
+    e.text = "End"
+    rail_move(mut s, store, e, false)
+    assert s.rail_focus_id == "srv-49" && s.rail_index == 49
+    let last = store.servers.remove(49)?
+    store.servers.insert(1, move last)?
+    reconcile_rail(mut s, store, e)
+    assert s.rail_index == 1 && s.rail_focus_id == "srv-49" && s.rail_offset <= 44.0
+    let _ = store.servers.remove(1)?
+    reconcile_rail(mut s, store, e)
+    assert s.rail_index == 0 && s.rail_focus_id == store.server_id
+}

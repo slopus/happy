@@ -35,6 +35,10 @@ pub fn invalidate() needs { happy.Platform } { happy.Platform.invalidate() }
 pub fn wake(delay_ms: u32) needs { happy.Platform } { happy.Platform.wake(delay_ms) }
 pub fn drag() needs { happy.Platform } { happy.Platform.drag() }
 
+pub fn avatar(handle: u32, x: f64, y: f64, size: f64, radius: f64) -> bool needs { happy.Platform } {
+    handle != 0 && happy.Platform.avatar(handle, x, y, size, radius) != 0
+}
+
 pub fn tracked_text(value: str, x: f64, y: f64, size: f64, weight: u32, color: u32, font: u32, tracking: f64) needs { happy.Platform } {
     happy.Platform.tracked_text(value, x, y, size, weight, color, font, tracking)
 }

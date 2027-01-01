@@ -30,6 +30,7 @@ static void prepareCapture(void) {
     }
     capturing = capturePath || diagnosticPath;
 #if HB_QA
+    if (diagnosticPath) callbacks = [NSMutableArray array];
     if (!loadPlayback()) {
         fprintf(stderr, "Invalid private QA configuration or input script.\n");
         exit(EXIT_FAILURE);
@@ -57,6 +58,9 @@ static void capture(void) {
             @"timerFrames":@(timerFrames), @"inputCount":@(inputCount)
         } mutableCopy];
 #if HB_QA
+        report[@"callbacks"] = callbacks;
+        report[@"projectionCount"] = @(projectionCount);
+        report[@"originUptimeMS"] = @(started);
         report[@"frames"] = frameMarkers();
         report[@"framesDropped"] = @(framesDropped);
         report[@"scriptCount"] = @(script.count);
@@ -84,6 +88,7 @@ static void capture(void) {
 static void scheduleCapture(void) {
     if (!capturing) return;
 #if HB_QA
+    publishStart();
     schedulePlayback();
 #endif
     double delay = options[@"HAPPY_BLOOD_SCREENSHOT_MS"] ? options[@"HAPPY_BLOOD_SCREENSHOT_MS"].doubleValue : 1000;

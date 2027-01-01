@@ -33,6 +33,9 @@ pub struct State {
     priv hover: Target = Target {}
     priv hover_at: u64 = 0
     priv rail_index: u64 = 0
+    priv rail_focus_id: str = ""
+    priv rail_count: u64 = 0
+    priv rail_active: u64 = 0
     priv footer_index: u64 = 0
     priv rail_offset: f64 = 0.0
     priv preferred: f64 = 288.0
@@ -58,7 +61,7 @@ pub fn take_switch_server(mut s: State) -> str {
 }
 
 priv fn rail_top(e: happy.ui.Event) -> f64 {
-    if e.native && !e.fullscreen { 44.0 } else { 12.0 }
+    if e.native && !e.fullscreen { 52.0 } else { 12.0 }
 }
 
 priv fn toggle_x(e: happy.ui.Event) -> f64 {
@@ -86,8 +89,9 @@ priv fn refresh_index(mut s: State, store: happy.workspace.Store) needs { happy.
 priv fn tab_changed(tabs: Tabs, store: happy.workspace.Store) -> bool {
     for i in store.changed_rows {
         if i >= store.rows.len() { return true }
+        let row = store.rows[i]
         for tab in tabs.items {
-            if same(tab, store.rows[i].id, store.rows[i].kind) { return true }
+            if same(tab, row.id, row.kind) || (row.parent_kind == .Split && same(tab, row.parent_id, .Split)) { return true }
         }
     }
     false
@@ -105,6 +109,13 @@ pub fn store_visible(s: State, store: happy.workspace.Store, e: happy.ui.Event, 
     if !s.hidden {
         for index in store.changed_rows {
             if row_visible(s.side, index, viewport(e)) { return true }
+            if index >= store.rows.len() { return true }
+            let row = store.rows[index]
+            if row.parent_kind == .Split && row.space_id == s.side.space {
+                if s.side.identities.lookup(entity_key(.Split, row.parent_id)) is .Some(parent) {
+                    if row_visible(s.side, parent, viewport(e)) { return true }
+                }
+            }
         }
     }
     tab_changed(s.tabs, store)
@@ -158,9 +169,7 @@ priv fn search_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui
     match action {
         .None => {},
         .Close => {},
-        .Open(item) => {
-            activate_tab(mut s, store, e, Tab { id: item.id.clone(), title: item.title.clone(), kind: item.kind, agent_id: item.agent_id.clone() })
-        },
+        .Open(item) => activate_tab(mut s, store, e, hit_tab(item)),
         .Page(id) => activate_tab(mut s, store, e, Tab { id: id.clone(), title: page_title(id), kind: .Page }),
         .Settings(page) => show_settings(mut s, page),
         .SidebarToggle => toggle_sidebar(mut s, store, e),

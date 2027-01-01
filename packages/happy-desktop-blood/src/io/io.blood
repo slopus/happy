@@ -48,6 +48,14 @@ pub fn tab_set(key: str, value: str) -> bool needs { happy.Platform } {
 
 pub fn tab_remove(key: str) -> bool needs { happy.Platform } { happy.Platform.remove(2, key) != 0 }
 
+pub fn avatar_load(url: str, token: str) -> u32 needs { happy.Platform } {
+    happy.Platform.avatar_prepare(url, token)
+}
+
+pub fn avatar_release(handle: u32) needs { happy.Platform } {
+    if handle != 0 { happy.Platform.avatar_release(handle) }
+}
+
 pub fn secret(op: u32, key: str, value: str) -> u32 needs { happy.Platform } { happy.Platform.secret(op, key, value) }
 pub fn wall_ms() -> u64 needs { happy.Platform } { happy.Platform.wall_ms().to_u64() }
 pub fn open_url(url: str) -> bool needs { happy.Platform } { happy.Platform.open(url) != 0 }

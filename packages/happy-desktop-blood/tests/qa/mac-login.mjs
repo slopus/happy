@@ -28,22 +28,37 @@ async function launch(name,events) {
         HAPPY_BLOOD_PROFILE:join(root,'profile'),HAPPY_BLOOD_SCRIPT:script,
         HAPPY_BLOOD_QA_ORIGIN:cloud.origin,HAPPY_BLOOD_REDUCED_MOTION:'1',
         HAPPY_BLOOD_SCREENSHOT:join(out,`${name}.png`),HAPPY_BLOOD_SCREENSHOT_MS:'1800',
-        HAPPY_BLOOD_DIAGNOSTICS:report,HAPPY_BLOOD_PROJECTION:snapshot,
+        HAPPY_BLOOD_DIAGNOSTICS:report,HAPPY_BLOOD_PROJECTION:snapshot,HAPPY_BLOOD_FRAMES:'1',
     }});
     const timing=JSON.parse(readFileSync(report));
     assert.equal(timing.scriptPlayed,events.length);
     const state=JSON.parse(readFileSync(snapshot));
     console.log(name, JSON.stringify({startup:timing.startupMS,draws:timing.drawCount,rows:state.rows.length,updates:state.updates}));
     writeFileSync(join(out,`${name}.requests.json`),JSON.stringify(cloud.stats(),null,2));
+    assert.equal(timing.framesDropped,0);
+    assert.equal(timing.frames.length,state.draws);
+    assert.ok(state.rows.length>0, 'missing synthetic workspace rows');
+    const first=timing.frames.findIndex(frame=>frame.workspaceVisible);
+    assert.ok(first>=0,'the workspace was never visible');
+    for(const [index,frame] of timing.frames.entries()) {
+        assert.equal(frame.frame,index+1);
+        if (name==='restored') assert.equal(frame.loginVisible,false,'login appeared on restore');
+        if (index<first) continue;
+        assert.equal(frame.route,'workspace');
+        assert.equal(frame.settingsReady,true);
+        assert.equal(frame.account,timing.frames[first].account);
+        assert.equal(frame.server,timing.frames[first].server);
+    }
     return state;
 }
 try {
     mkdirSync(out,{recursive:true});
-    await launch('signed-in',[{ms:350,kind:'click',x:630,y:582}]);
+    const signedIn=await launch('signed-in',[{ms:350,kind:'click',x:630,y:582}]);
     for(const route of ['authorize','identity','session','servers','grant']) {
         assert.equal(cloud.stats()[route]?.calls,1,route);
     }
-    await launch('restored',[]);
+    const restored=await launch('restored',[]);
+    assert.deepEqual(restored.rows,signedIn.rows);
     assert.equal(cloud.stats().authorize.calls,1);
     console.log('Synthetic server requests',JSON.stringify(cloud.stats()));
 } finally {

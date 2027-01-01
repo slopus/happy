@@ -5,6 +5,13 @@ namespace happy
 @derive(Copy, Eq)
 priv enum Route { Auth, Launch, Retrying, Workspace }
 
+priv fn activation(kind: happy.ui.Kind) -> bool {
+    match kind {
+        .Move | .Down | .Up | .Scroll | .Key | .Text => true,
+        _ => false,
+    }
+}
+
 priv fn same_workspace(c: happy.session.Connection, store: happy.workspace.Store) -> bool {
     c.epoch != 0 && c.epoch == store.epoch &&
         !c.account_id.is_empty() && c.account_id == store.account_id &&
@@ -12,7 +19,7 @@ priv fn same_workspace(c: happy.session.Connection, store: happy.workspace.Store
 }
 
 priv fn route(session: happy.auth.State, store: happy.workspace.Store, restored: bool) -> Route {
-    if session.phase == .Boot { return .Launch }
+    if session.phase == .Boot || happy.auth.checking(session) { return .Launch }
     if session.phase != .Ready { return .Auth }
     if !same_workspace(session.active, store) { return .Launch }
     if restored { return .Workspace }

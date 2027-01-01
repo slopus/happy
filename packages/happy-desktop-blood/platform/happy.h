@@ -21,6 +21,9 @@ void hb_line(double x1, double y1, double x2, double y2, double line_width, uint
 void hb_text(const uint8_t *value, size_t len, double x, double y, double size, uint32_t weight, uint32_t color, uint32_t font);
 double hb_measure(const uint8_t *value, size_t len, double size, uint32_t weight, uint32_t font);
 void hb_image(const uint8_t *path, size_t len, double x, double y, double w, double h, double alpha);
+uint32_t hb_avatar_prepare(const uint8_t *url, size_t url_len, const uint8_t *token, size_t token_len);
+void hb_avatar_release(uint32_t handle);
+uint32_t hb_avatar(uint32_t handle, double x, double y, double size, double radius);
 void hb_clip(double x, double y, double w, double h);
 void hb_restore(void);
 void hb_cursor(uint32_t kind);
@@ -46,6 +49,9 @@ void hb_wake(uint32_t delay_ms);
 uint32_t hb_clipboard(const uint8_t *text, size_t len);
 uint32_t hb_origin(uint8_t *out, size_t capacity);
 uint32_t hb_navigate(const uint8_t *url, size_t len);
+uint32_t hb_local(uint32_t op, const uint8_t *account, size_t account_len,
+                  const uint8_t *scope, size_t scope_len, const uint8_t *key,
+                  size_t key_len, const uint8_t *value, size_t value_len);
 uint32_t hb_secret(uint32_t op, const uint8_t *key, size_t key_len, const uint8_t *value, size_t value_len);
 
 void hb_drag(void);
