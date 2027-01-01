@@ -111,11 +111,17 @@ final class NewWorkUITests: XCTestCase {
     /// A swipe from the left edge across `fraction` of the screen, let go
     /// of at rest there.
     private func swipeBack(to fraction: CGFloat, hold: TimeInterval) {
-        let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
+        // An iPad's is its main panel's, beside the sidebar: from a little
+        // inside it, as its very edge is the sidebar's.
+        let screen = app.screen.frame
+        let left = UIDevice.current.userInterfaceIdiom == .pad ? trace.frame.minX + 10 : screen.minX
+        let width = screen.maxX - left
         // Let go short of half way it is cancelled by its points, not its
         // share: a third of an open Duo's window takes the system all the way.
-        let share = fraction < 0.5 ? min(fraction, 120 / app.screen.frame.width) : fraction
-        let end = app.screen.coordinate(withNormalizedOffset: CGVector(dx: share, dy: 0.45))
+        let across = fraction < 0.5 ? min(width * fraction, 120) : width * fraction
+        let edge = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.45))
+        let start = edge.withOffset(CGVector(dx: left - screen.minX + 2, dy: 0))
+        let end = edge.withOffset(CGVector(dx: left - screen.minX + across, dy: 0))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: hold)
     }
 

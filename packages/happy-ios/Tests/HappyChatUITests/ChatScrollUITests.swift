@@ -118,7 +118,11 @@ extension XCUIApplication {
     /// the navigation bar.
     var barButton: XCUIElement {
         let bar = navigationBars.buttons.firstMatch, side = toolbars.buttons
-        guard liesOnItsSide else { return bar.exists || !side.firstMatch.exists ? bar : side.firstMatch }
+        guard liesOnItsSide else {
+            // An iPad's first bar is its sidebar's: Back is the main panel's.
+            if UIDevice.current.userInterfaceIdiom == .pad, backButton.exists { return backButton }
+            return bar.exists || !side.firstMatch.exists ? bar : side.firstMatch
+        }
         // A page that is still coming in has neither yet.
         for _ in 0..<15 {
             let back = side["BackButton"].firstMatch

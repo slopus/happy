@@ -112,8 +112,10 @@ final class HomeSearchOpeningUITests: XCTestCase {
     func testFromAListReadDown() {
         turnForAShortList()
         let header = switcher.frame
-        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
-            forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).withOffset(CGVector(dx: 0, dy: -26)),
+        // Down the list itself, which on an iPad is the sidebar's.
+        let list = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: field.frame.midX, dy: app.screen.frame.height * 0.6))
+        list.press(
+            forDuration: 0.05, thenDragTo: list.withOffset(CGVector(dx: 0, dy: -26)),
             withVelocity: .slow, thenHoldForDuration: 0.5)
         sleep(1)
         let rest = field.frame

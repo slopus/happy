@@ -82,8 +82,9 @@ final class SplitScrollUITests: XCTestCase {
         // drag that caught the list past an end, rubber-banding after a
         // fling, rightly gives less: where it started says so.
         let start = number(after["visibleMinY"]) - content
-        guard start >= -1, start <= number(after["maxDistance"]) + 1 else {
-            print("SPLIT-SCROLL \(label) began past an end, at \(start)")
+        let past = number(touch(after)["caughtPast"])
+        guard start >= -1, start <= number(after["maxDistance"]) + 1, abs(past) <= 1 else {
+            print("SPLIT-SCROLL \(label) began past an end, at \(start), by \(past)")
             return
         }
         XCTAssertEqual(abs(content), abs(finger), accuracy: 24, detail)
@@ -99,9 +100,12 @@ final class SplitScrollUITests: XCTestCase {
         // the ends: a drag that lands while the list rubber-bands past one
         // rightly gives less than the finger.
         let x = app.windows.firstMatch.frame.maxX - 240
+        // As hard as the list is long: the same fling takes a shorter one,
+        // as it is with the sidebar hidden, to its end and past it.
+        let hard = min(3000, number(read(app)["maxDistance"]) * 1.2)
         func fling(back: Bool) {
             let (from, to) = back ? (0.3, 0.75) : (0.75, 0.3)
-            point(app, x, height * from).press(forDuration: 0.02, thenDragTo: point(app, x, height * to), withVelocity: 3000, thenHoldForDuration: 0)
+            point(app, x, height * from).press(forDuration: 0.02, thenDragTo: point(app, x, height * to), withVelocity: XCUIGestureVelocity(rawValue: hard), thenHoldForDuration: 0)
         }
         fling(back: true)
         assertDragFollows(app, from: height * 0.65, to: height * 0.4, "\(name) forward after a fling back 0")
