@@ -47,7 +47,7 @@ static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
 static NSTimer *frameTimer, *alarmTimer;
 static double alarmTime;
 
-enum { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Resize = 11, PointerCancel = 19, Frame = 20 };
+enum { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Resize = 11, PointerCancel = 19, Frame = 20, LocaleChanged = 21 };
 typedef NS_ENUM(uint8_t, HBPress) { NoPress, PrimaryPress, CapturedPress };
 
 @interface HBSurface : NSView <NSTextInputClient>
@@ -214,6 +214,14 @@ void hb_title(const uint8_t *text, size_t len) {
 }
 
 void hb_cursor(uint32_t kind) { cursor = kind; }
+
+uint32_t hb_language(uint8_t *out, size_t capacity) {
+    NSString *language = NSLocale.preferredLanguages.firstObject;
+    NSData *bytes = [language dataUsingEncoding:NSUTF8StringEncoding];
+    if (!out || !bytes.length || bytes.length > capacity || bytes.length > UINT32_MAX) return 0;
+    [bytes getBytes:out length:bytes.length];
+    return (uint32_t)bytes.length;
+}
 
 uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     if (!len) return 0;
@@ -453,11 +461,26 @@ static void installMenus(void) {
 @property (strong) NSWindow *window;
 @property BOOL preferencesReady;
 @property BOOL terminating;
+@property BOOL localePending;
 @end
 
 @implementation HBApplication
+- (void)localeDidChange:(NSNotification *)note {
+    // Foundation can post on any thread. Collapse a burst into a single
+    // main-queue event after the current update or draw has returned.
+    @synchronized (self) {
+        if (_localePending) return;
+        _localePending = YES;
+    }
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @synchronized (self) { self->_localePending = NO; }
+        if (!self.terminating) hb_receive(LocaleChanged, 0, 0, NULL, 0);
+    });
+}
 - (void)applicationWillFinishLaunching:(NSNotification *)note {
     markLaunch(@"willFinish");
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(localeDidChange:)
+        name:NSCurrentLocaleDidChangeNotification object:nil];
     hb_preferences_preload(^{
         markLaunch(@"preferencesReady");
         self.preferencesReady = YES;
@@ -541,6 +564,7 @@ static void installMenus(void) {
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     if (!_terminating) {
         _terminating = YES;
+        [NSNotificationCenter.defaultCenter removeObserver:self name:NSCurrentLocaleDidChangeNotification object:nil];
         [surface cancelPress];
         if (_window) hb_receive(Blur, 0, 0, NULL, 0);
         started = 0;
