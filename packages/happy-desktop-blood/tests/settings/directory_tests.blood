@@ -8,11 +8,11 @@ test "Only authorized Cloud pages enter the catalog, search and direct routes" {
         let visible = pages(store, native)
         assert visible.len() == 4
         assert visible[3] == .Members
-        assert entries(store, .General, native, true, "devices", "en").is_empty()
-        let found = entries(store, .General, native, true, "members", "en")
+        assert entries(store, .General, native, true, "devices", "en", false).is_empty()
+        let found = entries(store, .General, native, true, "members", "en", false)
         assert found.len() == 1 && found[0] == .Destination(.Members)
         for denied in ["danger", "administration", "roles", "billing", "policies", "invites", "payments", "agents", "audit", "plugins", "teams", "monitors", "mail settings", "access", "terms", "server settings", "developer"] {
-            assert entries(store, .General, native, true, denied, "en").is_empty()
+            assert entries(store, .General, native, true, denied, "en", false).is_empty()
         }
     }
     open(mut s, .Devices)
@@ -23,7 +23,7 @@ test "Only authorized Cloud pages enter the catalog, search and direct routes" {
     guard_page(mut s, store)
     assert directory_page(s)
     assert pages(store, false)[3] == .Devices
-    assert entries(store, .General, false, true, "devices", "en")[0] == .Destination(.Devices)
+    assert entries(store, .General, false, true, "devices", "en", false)[0] == .Destination(.Devices)
     search(mut s)
     assert !directory_page(s)
     store.devices.available = false
@@ -119,13 +119,13 @@ test "Teams remains absent from every route until the current scope authorizes i
     let s = new()
     store.teams.items = [happy.workspace.Team { id: "private", name: "Kitchen", member_count: 12 }]
     assert directory_count(.Teams, store) == 0
-    assert entries(store, .General, true, true, "teams", "en").is_empty()
+    assert entries(store, .General, true, true, "teams", "en", false).is_empty()
     open(mut s, .Teams)
     guard_page(mut s, store)
     assert s.page == .General
     store.teams.available = true
     assert pages(store, true)[4] == .Teams
-    assert entries(store, .General, true, true, "teams", "en")[0] == .Destination(.Teams)
+    assert entries(store, .General, true, true, "teams", "en", false)[0] == .Destination(.Teams)
     assert directory_count(.Teams, store) == 1
     assert team_count(store.teams.items[0]) == "12 members"
     assert team_count(happy.workspace.Team { member_count: 1 }) == "1 member"

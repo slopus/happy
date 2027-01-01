@@ -1,0 +1,53 @@
+namespace happy.settings
+
+test "Animated avatars is offered immediately after shimmer only on hosts with moving faces" {
+    let store = happy.workspace.new()
+    store.restored = true
+    assert entries(store, .General, true, true, "animated avatars", "en", false).is_empty()
+    assert entries(store, .General, false, true, "animated avatars", "en", false).is_empty()
+    for native in [true, false] {
+        let items = entries(store, .General, native, false, "", "en", true)
+        let found = false
+        for i in 1..items.len() {
+            if items[i] == .Avatars { found = items[i - 1] == .Preference(.TitleShimmer) }
+        }
+        assert found
+        let results = entries(store, .General, native, true, "picture battery", "en", true)
+        assert results.len() == 1 && results[0] == .Avatars
+        assert entries(store, .Account, native, false, "", "en", true)[0] != .Avatars
+    }
+    store.restored = false
+    assert entries(store, .General, true, true, "avatars", "en", true).is_empty()
+}
+
+test "One explicit host write per avatar press and no write on capability or motion changes" {
+    let s = new()
+    let e = happy.ui.Event { avatars_animated: true, now_ms: 200 }
+    assert !avatar_toggle(mut s, e)
+    assert take_avatars(mut s).is_none()
+    e.avatar_motion_available = true
+    assert take_avatars(mut s).is_none()
+    assert avatar_toggle(mut s, e)
+    assert take_avatars(mut s) == .Some(false)
+    assert take_avatars(mut s).is_none()
+    assert s.motion.effects.len() == 1
+    assert update_clock(mut s.motion, 260, false)
+    let partial = visual_fraction(s.motion, .Avatars, 1, false, false)
+    assert partial > 0.0 && partial < 1.0
+    e.now_ms = 260
+    e.avatars_animated = false
+    assert avatar_toggle(mut s, e)
+    assert take_avatars(mut s) == .Some(true)
+    assert visual_fraction(s.motion, .Avatars, 1, false, true) == partial
+    assert s.motion.effects.len() == 1
+    assert !update_clock(mut s.motion, 450, false)
+    assert take_avatars(mut s).is_none()
+    e.avatars_animated = true
+    e.reduced_motion = true
+    assert avatar_toggle(mut s, e)
+    assert take_avatars(mut s) == .Some(false)
+    assert s.motion.effects.is_empty()
+    e.avatar_motion_available = false
+    assert !avatar_toggle(mut s, e)
+    assert take_avatars(mut s).is_none()
+}

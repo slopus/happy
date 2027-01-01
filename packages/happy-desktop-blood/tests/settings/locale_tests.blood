@@ -44,12 +44,12 @@ test "The language picker reveals its existing choice and emits only a change" {
 test "Localized searches match visible labels and continue accepting English" {
     let store = happy.workspace.new()
     store.restored = true
-    let german = entries(store, .General, true, true, "sprache", "de")
+    let german = entries(store, .General, true, true, "sprache", "de", false)
     assert german.len() == 1 && german[0] == .Language
-    let french = entries(store, .General, true, true, "barres de défilement", "fr")
+    let french = entries(store, .General, true, true, "barres de défilement", "fr", false)
     assert french.len() == 1 && french[0] == .Preference(.Scrollbars)
-    let english = entries(store, .General, true, true, "scrollbars", "de")
+    let english = entries(store, .General, true, true, "scrollbars", "de", false)
     assert english.len() == 1 && english[0] == .Preference(.Scrollbars)
-    assert entries(store, .General, true, true, "sprache", "en").is_empty()
-    assert entries(store, .General, true, true, "teams", "de").is_empty()
+    assert entries(store, .General, true, true, "sprache", "en", false).is_empty()
+    assert entries(store, .General, true, true, "teams", "de", false).is_empty()
 }

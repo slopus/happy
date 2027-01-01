@@ -4,7 +4,7 @@ namespace happy.settings
 /// The finite preference catalog bounds it even during a rapid gesture burst.
 /// It deliberately carries no preference values after the last frame.
 priv struct Transition {
-    priv pref: Preference
+    priv entry: Entry
     priv index: u64
     priv ink: bool
     priv active: bool
@@ -24,13 +24,17 @@ priv fn unit(on: bool) -> f64 { if on { 1.0 } else { 0.0 } }
 /// CSS reversals shorten the return trip according to the currently eased
 /// fraction. A new press starts from the position at the press timestamp.
 priv fn transition(mut m: ControlMotion, pref: Preference, index: u64, ink: bool, active: bool, now: u64) {
-    let duration: u64 = if segmented(pref) { 120 } else { 140 }
+    visual_transition(mut m, .Preference(pref), index, ink, active, now)
+}
+
+priv fn visual_transition(mut m: ControlMotion, entry: Entry, index: u64, ink: bool, active: bool, now: u64) {
+    let duration: u64 = if entry is .Preference(pref) && segmented(pref) { 120 } else { 140 }
     let target = unit(active)
     let start = happy.controls.motion(1.0 - target)
     let slot = m.effects.len()
     for i in 0..m.effects.len() {
         let effect = m.effects[i]
-        if effect.pref != pref || effect.index != index || effect.ink != ink { continue }
+        if effect.entry != entry || effect.index != index || effect.ink != ink { continue }
         if effect.active == active { return }
         slot = i
         start = effect.motion
@@ -40,14 +44,18 @@ priv fn transition(mut m: ControlMotion, pref: Preference, index: u64, ink: bool
     let distance = if active { 1.0 - from } else { from }
     let remaining = (duration.to_f64() * distance + 0.5).to_u64()
     happy.controls.retarget(mut start, target, remaining, .Ease, now, false)
-    let effect = Transition { pref, index, ink, active, motion: start }
+    let effect = Transition { entry, index, ink, active, motion: start }
     if slot == m.effects.len() { m.effects.push(effect) }
     else { m.effects[slot] = effect }
 }
 
 priv fn fraction(m: ControlMotion, pref: Preference, index: u64, ink: bool, active: bool) -> f64 {
+    visual_fraction(m, .Preference(pref), index, ink, active)
+}
+
+priv fn visual_fraction(m: ControlMotion, entry: Entry, index: u64, ink: bool, active: bool) -> f64 {
     for effect in m.effects {
-        if effect.pref == pref && effect.index == index && effect.ink == ink {
+        if effect.entry == entry && effect.index == index && effect.ink == ink {
             // A failed optimistic write must never leave the transition
             // showing an old value over the restored state.
             if effect.active != active { return unit(active) }
@@ -115,4 +123,16 @@ pub fn control_hover(mut m: ControlMotion, store: happy.workspace.Store, next: O
     }
     m.over = next
     control_frame(mut m, e)
+}
+
+/// This is a device preference, so the platform event supplies its current
+/// value. Only the view's activation asks the host to persist a change.
+priv fn avatar_toggle(mut s: State, e: happy.ui.Event) -> bool {
+    if !e.avatar_motion_available { return false }
+    let next = !e.avatars_animated
+    s.avatar_choice = .Some(next)
+    s.motion.now = e.now_ms
+    if e.reduced_motion { s.motion.effects = [] }
+    else { visual_transition(mut s.motion, .Avatars, 1, false, next, e.now_ms) }
+    true
 }

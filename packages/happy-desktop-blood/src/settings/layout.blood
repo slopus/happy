@@ -5,6 +5,7 @@ namespace happy.settings
 priv struct Frame {
     priv rail: f64
     priv locale: str = "en"
+    priv avatars: bool = false
     priv navigation_top: f64 = 48.0
     priv sidebar: f64
     priv back: f64
@@ -25,7 +26,7 @@ priv fn frame(e: happy.ui.Event, rail: f64, sidebar: f64) -> Frame {
     let lane = std.num.max(0.0, panel - 8.0)
     let column = std.num.min(960.0, lane)
     Frame {
-        rail: rail, locale: e.locale.clone(), sidebar: sidebar,
+        rail: rail, locale: e.locale.clone(), avatars: e.avatar_motion_available, sidebar: sidebar,
         navigation_top: if e.native { 48.0 } else { 56.0 },
         back: if e.native { std.num.max(rail + 12.0, e.traffic_width + 8.0) } else { 10.0 },
         title_y: if e.native { 28.0 } else { 36.0 },
@@ -36,14 +37,14 @@ priv fn frame(e: happy.ui.Event, rail: f64, sidebar: f64) -> Frame {
 }
 
 @derive(Copy, Eq)
-priv enum Entry { Language, Preference(Preference), Identity, AuthorName, GitEmail, Status, SwitchServer, SignOut, Destination(Page) }
+priv enum Entry { Language, Avatars, Preference(Preference), Identity, AuthorName, GitEmail, Status, SwitchServer, SignOut, Destination(Page) }
 
 @derive(Copy, Eq)
 priv enum Group { Appearance, Notifications, Cloud, Profile, Status, Connection, More }
 
 priv fn group(entry: Entry) -> Group {
     match entry {
-        .Language => .Appearance,
+        .Language | .Avatars => .Appearance,
         .Preference(.UnreadDots) => .Notifications,
         .Preference(.JoinTasks) => .Connection,
         .Preference(_) => .Appearance,
@@ -68,6 +69,7 @@ priv fn group_title(group: Group, store: happy.workspace.Store) -> str {
 priv fn entry_width(entry: Entry) -> f64 {
     match entry {
         .Language => 202.0,
+        .Avatars => 28.0,
         .Preference(pref) => width(pref),
         .Identity => 44.0,
         .AuthorName | .GitEmail | .Status => 260.0,
@@ -80,6 +82,7 @@ priv fn entry_width(entry: Entry) -> f64 {
 priv fn entry_description(entry: Entry, native: bool) -> str {
     match entry {
         .Language => "Words, dates and numbers in the app",
+        .Avatars => "Avatars without a picture move. Uses more CPU, GPU, and battery.",
         .Preference(pref) => description(pref),
         .Identity => "",
         .AuthorName => "Shown on work this machine authors",
@@ -94,6 +97,7 @@ priv fn entry_description(entry: Entry, native: bool) -> str {
 priv fn entry_label(entry: Entry, store: happy.workspace.Store, native: bool) -> str {
     match entry {
         .Language => "Language",
+        .Avatars => "Animated avatars",
         .Preference(pref) => preference_label(pref),
         .Destination(page) => title(page),
         .Status => "Status",
@@ -109,6 +113,7 @@ priv fn matches(entry: Entry, words: Vec<str>, native: bool, locale: str) -> boo
     if words.is_empty() { return true }
     let text = match entry {
         .Language => "Language system locale appearance",
+        .Avatars => "Animated avatars appearance",
         .Identity => "Account profile name email",
         .AuthorName => "Account profile name",
         .GitEmail => "Account profile Git email commit author",
@@ -134,6 +139,7 @@ priv fn matches(entry: Entry, words: Vec<str>, native: bool, locale: str) -> boo
     if found || locale == "en" || locale.is_empty() { return found }
     let label = match entry {
         .Language => "Language",
+        .Avatars => "Animated avatars",
         .Identity => "Account",
         .AuthorName => "Name",
         .GitEmail => "Git email",
@@ -149,7 +155,7 @@ priv fn matches(entry: Entry, words: Vec<str>, native: bool, locale: str) -> boo
     includes_words("$corpus $page $localized $description", words)
 }
 
-priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filtering: bool, query: str, locale: str) -> Vec<Entry> {
+priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filtering: bool, query: str, locale: str, avatars: bool) -> Vec<Entry> {
     let items: Vec<Entry> = []
     let words: Vec<str> = if filtering && !query.is_empty() { std.text.lower(query).split(" ") } else { [] }
     for category in pages(store, native) {
@@ -169,6 +175,9 @@ priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filterin
         } else {
             if category == .General && matches(.Language, words, native, locale) { items.push(.Language) }
             for pref in preferences() {
+                if avatars && category == .General && pref == .HideSubtasks && matches(.Avatars, words, native, locale) {
+                    items.push(.Avatars)
+                }
                 if preference_page(pref) == category && offered(store, pref) && matches(.Preference(pref), words, native, locale) {
                     items.push(.Preference(pref))
                 }
@@ -180,7 +189,7 @@ priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filterin
 
 priv fn entry_page(entry: Entry) -> Page {
     match entry {
-        .Language => .General,
+        .Language | .Avatars => .General,
         .Preference(pref) => preference_page(pref),
         .Identity | .AuthorName | .GitEmail | .SwitchServer | .SignOut | .Status => .Account,
         .Destination(page) => page,
@@ -199,6 +208,7 @@ priv struct Row {
 
 priv struct Layout {
     priv locale: str = "en"
+    priv avatars: bool = false
     priv rows: Vec<Row> = []
     priv height: f64 = 0.0
     priv w: f64 = -1.0
