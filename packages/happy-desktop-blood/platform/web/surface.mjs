@@ -59,18 +59,29 @@ function drawing(ctx, read, invalidate) {
     ctx.fillText(read(p, n), x, y)
   }
 
+  function gradient(x1, y1, x2, y2, from, to, sweep = false) {
+    const ramp = ctx.createLinearGradient(x1, y1, x2, y2)
+    ramp.addColorStop(0, color(from))
+    if (sweep) ramp.addColorStop(0.5, color(to))
+    ramp.addColorStop(1, color(sweep ? from : to))
+    return ramp
+  }
+
+  function gradientRect(x, y, w, h, x1, y1, x2, y2, from, to, sweep = false) {
+    ctx.save()
+    ctx.fillStyle = gradient(x1, y1, x2, y2, from, to, sweep)
+    ctx.fillRect(x, y, w, h)
+    ctx.restore()
+  }
+
   function rampText(p, n, x, y, size, weight, rgba, index, center, radius, highlight, fadeStart, fadeEnd) {
     const fade = fadeEnd > fadeStart
     if (fade) layer(0, 0, 1, 1, true)
     ctx.save()
     font(size, weight, index, 0)
-    if (radius > 0) {
-      const ramp = ctx.createLinearGradient(center - radius, 0, center + radius, 0)
-      ramp.addColorStop(0, color(rgba))
-      ramp.addColorStop(0.5, color(highlight))
-      ramp.addColorStop(1, color(rgba))
-      ctx.fillStyle = ramp
-    } else ctx.fillStyle = color(rgba)
+    ctx.fillStyle = radius > 0
+      ? gradient(center - radius, 0, center + radius, 0, rgba, highlight, true)
+      : color(rgba)
     ctx.fillText(read(p, n), x, y)
     if (fade) {
       // Mask the glyphs alone, including where the fade crosses the highlight.
@@ -165,14 +176,9 @@ function drawing(ctx, read, invalidate) {
   }
 
   const imports = {
-    hb_gradient(x, y, w, h, x1, y1, x2, y2, from, to) {
-      const gradient = ctx.createLinearGradient(x1, y1, x2, y2)
-      gradient.addColorStop(0, color(from))
-      gradient.addColorStop(1, color(to))
-      ctx.save()
-      ctx.fillStyle = gradient
-      ctx.fillRect(x, y, w, h)
-      ctx.restore()
+    hb_gradient: gradientRect,
+    hb_sweep(x, y, w, h, x1, y1, x2, y2, base, peak) {
+      gradientRect(x, y, w, h, x1, y1, x2, y2, base, peak, true)
     },
     hb_rect(x, y, w, h, radius, rgba) {
       ctx.fillStyle = color(rgba)
