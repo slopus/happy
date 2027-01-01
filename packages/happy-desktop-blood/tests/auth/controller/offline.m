@@ -10,12 +10,15 @@ extern uint32_t hb_test_action(uint32_t);
 extern uint32_t hb_test_target(const uint8_t *, size_t);
 extern uint32_t hb_test_links(uint32_t);
 
-enum { Seed, Switch, Restart, CheckLogout, FirstChoice, LinkedRestart, LastChoice, LastRestart };
+enum { Seed, Switch, Restart, CheckLogout, FirstChoice, LinkedRestart, LastChoice, LastRestart,
+       QuitChooser, ResumeChooser, SelectedRestart };
 enum { SavedStudio = 5116, SavedOrbit = 5126, SignedOut = 1, Choosing = 7, Studio = 116, Orbit = 126 };
-enum { LinkedCount, DirectoryCount, RosterRevision, Adding, AddFailed, WarmGrant, LinkAt = 10 };
+enum { LinkedCount, DirectoryCount, RosterRevision, Adding, AddFailed, WarmGrant, HasWorkspace, LinkAt = 10 };
 static uint64_t slot;
 static uint32_t calls, mode, step, now = 1;
 static uint32_t issued, held, approved;
+static uint32_t pictures;
+static NSData *accountToken;
 uint64_t hb_slot(uint64_t value) { if (value) slot = value; return slot; }
 void hb_wake(uint32_t delay) {}
 void hb_invalidate(void) {}
@@ -52,13 +55,45 @@ static NSDictionary *grant(NSString *name) {
              @"refresh_token": [@"fixture-" stringByAppendingString:name], @"expires_in": @3600};
 }
 
+static NSString *pictureRevision(void) {
+    return [@"" stringByPaddingToLength:64 withString:@"a" startingAtIndex:0];
+}
+
+static NSString *pictureURL(void) {
+    return [@"https://api.happy-clusters.com/v1/servers/one/image?v=" stringByAppendingString:pictureRevision()];
+}
+
 static NSArray *directory(void) {
+    if (mode == QuitChooser) {
+        return @[@{@"id": @"one", @"name": @"studio", @"image": @{@"url": pictureURL()}},
+                 @{@"id": @"two", @"name": @"orbit"}];
+    }
     return @[@{@"id": @"one", @"name": @"studio"}, @{@"id": @"two", @"name": @"orbit"}];
 }
 
-// Cold-launch stages exercise the actual controller and profile adapter with
-// in-memory sign-in replies. All other stages fail every request immediately.
-// No socket or OS sign-in UI can be opened by either of these replacements.
+// Neither image import can reach a socket in the disconnected runner.
+uint32_t hb_avatar_prepare(const uint8_t *url, size_t n, const uint8_t *token, size_t tn) {
+    EXPECT(NO);
+    return 0;
+}
+
+static BOOL matches(const uint8_t *bytes, size_t length, NSString *expected) {
+    return [[[NSString alloc] initWithBytes:bytes length:length encoding:NSUTF8StringEncoding] isEqual:expected];
+}
+
+uint32_t hb_avatar_prepare_scoped(const uint8_t *url, size_t n, const uint8_t *token, size_t tn,
+                                  const uint8_t *account, size_t an, const uint8_t *scope, size_t sn,
+                                  const uint8_t *revision, size_t rn, uint32_t onlyLocal) {
+    EXPECT(++pictures == 1 && (mode == QuitChooser || mode == ResumeChooser));
+    EXPECT(matches(url, n, pictureURL()) && matches(revision, rn, pictureRevision()));
+    EXPECT(matches(account, an, @"fixture") && matches(scope, sn, @"3:onehttps://studio.happy-clusters.com"));
+    if (mode == ResumeChooser) EXPECT(onlyLocal == 1 && tn == 0);
+    else EXPECT(onlyLocal == 0 && tn > 0);
+    return 300000;
+}
+
+// Only the synthetic sign-in and explicit choice stages have in-memory replies.
+// Every other request fails immediately, without opening a socket or system UI.
 static uint32_t reply(uint32_t kind, uint32_t status, NSData *data) {
     static uint32_t serial = 100000;
     uint32_t request = ++serial;
@@ -69,7 +104,7 @@ static uint32_t reply(uint32_t kind, uint32_t status, NSData *data) {
 }
 
 uint32_t hb_authorize(const uint8_t *url, size_t length, const uint8_t *callback, size_t callbackLength) {
-    EXPECT((mode == FirstChoice || mode == LastChoice) && ++approved == 1);
+    EXPECT((mode == FirstChoice || mode == LastChoice || mode == QuitChooser) && ++approved == 1);
     NSString *value = [[NSString alloc] initWithBytes:url length:length encoding:NSUTF8StringEncoding];
     NSURLComponents *parts = [NSURLComponents componentsWithString:value];
     NSString *state = nil;
@@ -84,7 +119,14 @@ uint32_t hb_authorize(const uint8_t *url, size_t length, const uint8_t *callback
 uint32_t hb_request(uint32_t format, const uint8_t *method, size_t methodLen, const uint8_t *url,
                     size_t urlLen, const uint8_t *token, size_t tokenLen, const uint8_t *body, size_t bodyLen) {
     calls++;
-    if (mode != FirstChoice && mode != LastChoice) return 0;
+    if (mode == ResumeChooser) {
+        EXPECT(step == 1 && calls == 1 && ++issued == 1);
+        EXPECT(matches(method, methodLen, @"POST"));
+        EXPECT(matches(url, urlLen, @"https://api.happy-clusters.com/v1/servers/two/token"));
+        EXPECT(tokenLen && [accountToken isEqualToData:[NSData dataWithBytes:token length:tokenLen]]);
+        return reply(9, 200, json(grant(@"orbit")));
+    }
+    if (mode != FirstChoice && mode != LastChoice && mode != QuitChooser) return 0;
     NSString *value = [[NSString alloc] initWithBytes:url length:urlLen encoding:NSUTF8StringEncoding];
     NSString *path = [NSURLComponents componentsWithString:value].path;
     if ([path isEqual:@"/token"]) {
@@ -96,6 +138,7 @@ uint32_t hb_request(uint32_t format, const uint8_t *method, size_t methodLen, co
         NSDictionary *list = @{@"account": @{@"id": @"fixture"}, @"servers": directory()};
         return reply(9, 200, json(list));
     }
+    EXPECT(mode != QuitChooser);
     BOOL first = [path isEqual:@"/v1/servers/one/token"];
     EXPECT(first || [path isEqual:@"/v1/servers/two/token"]);
     if (++issued == 1) EXPECT(first == (mode == FirstChoice));
@@ -141,10 +184,25 @@ static void cold(uint32_t kind, uint32_t value) {
     }
     if (value == Choosing) {
         EXPECT(!issued && calls == 3 && approved == 1 && !hb_test_links(LinkedCount));
+        if (mode == QuitChooser) {
+            EXPECT(!hb_test_links(HasWorkspace) && pictures == 1);
+            if (!step++) {
+                // Quit as soon as the chooser appears. Use the same drain as
+                // the Mac host instead of waiting for an arbitrary delay.
+                hb_preferences_flush(^{
+                    EXPECT(hb_test_action(0) == Choosing && calls == 3 && !issued);
+                    puts("PASS quitting at the chooser drains the account save without opening a server");
+                    exit(0);
+                });
+            }
+            return;
+        }
         if (mode == LastChoice) EXPECT(key("End") == Choosing && !issued);
         EXPECT(key("Enter") == 3 && issued == 1);
         return;
     }
+    // The chooser save can finish while the first server grant is in flight.
+    if (kind == 15 && value == 3 && issued == 1 && !step) return;
     if (kind != 15) { EXPECT(value == 2 || value == 3 || value == Orbit); return; }
     if (mode == LastChoice) {
         EXPECT(value == Orbit && issued == 1);
@@ -192,11 +250,60 @@ static void cold(uint32_t kind, uint32_t value) {
     }
 }
 
+static void checkUnselectedRecord(const uint8_t *body, size_t length) {
+    NSData *data = [NSData dataWithBytes:body length:length];
+    NSDictionary *saved = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+    EXPECT([saved[@"account_id"] isEqual:@"fixture"]);
+    accountToken = [saved[@"account"][@"access_token"] dataUsingEncoding:NSUTF8StringEncoding];
+    EXPECT(accountToken.length && [saved[@"account"][@"refresh_token"] length]);
+    EXPECT([saved[@"account_expires"] unsignedLongLongValue] > hb_wall_ms());
+    EXPECT(![saved[@"server_id"] length] && ![saved[@"server_name"] length]);
+    EXPECT(![saved[@"server_expires"] unsignedLongLongValue]);
+    EXPECT(![saved[@"server"][@"access_token"] length] && ![saved[@"server"][@"refresh_token"] length]);
+    NSDictionary *local = saved[@"local"];
+    EXPECT([local[@"version"] isEqual:@1] && [local[@"account"][@"id"] isEqual:@"fixture"]);
+    EXPECT(![local[@"opened"] count] && ![local[@"target"] length]);
+    EXPECT(![local[@"origin"] length] && ![local[@"signal"] length]);
+    NSArray *members = local[@"servers"];
+    EXPECT(members.count == 2 && [members[0][@"id"] isEqual:@"one"] && [members[1][@"id"] isEqual:@"two"]);
+    puts("PASS saved account has both eligible members and no linked server, workspace or server grant");
+}
+
+static void resumeChoice(uint32_t kind, uint32_t value) {
+    if (!step) {
+        EXPECT(kind == 15 && value == Choosing && !hb_test_links(HasWorkspace));
+        for (int i = 0; i < 100; i++) tick(1, Choosing);
+        EXPECT(key("End") == Choosing && !hb_test_links(HasWorkspace));
+        EXPECT(!calls && !approved && pictures == 1);
+        puts("PASS relaunch shows only the chooser with a single local picture read and no provider or network request");
+        step = 1;
+        EXPECT(key("Enter") == 3 && issued == 1);
+        return;
+    }
+    EXPECT(calls == 1 && issued == 1 && !approved);
+    if (kind == 9) { EXPECT(value == 3); return; }
+    EXPECT(kind == 15 && value == Orbit);
+    rail(2, 0);
+    puts("PASS End then Enter uses the restored account for exactly one Orbit grant");
+    exit(0);
+}
+
 void hb_receive(uint32_t kind, uint32_t id, uint32_t status, const uint8_t *body, size_t length) {
     if (mode == Seed) { EXPECT(status == 1); exit(0); }
+    if (mode == ResumeChooser && !step) {
+        EXPECT(kind == 15 && status == 1 && length);
+        checkUnselectedRecord(body, length);
+    }
     uint32_t value = hb_test_event(kind, id, status, now, 1, body, length) % 10000;
-    if (mode == FirstChoice || mode == LastChoice) { cold(kind, value); return; }
+    if (mode == FirstChoice || mode == LastChoice || mode == QuitChooser) { cold(kind, value); return; }
+    if (mode == ResumeChooser) { resumeChoice(kind, value); return; }
     if (kind != 15) return;
+    if (mode == SelectedRestart) {
+        EXPECT(value == SavedOrbit && !calls && !approved && !pictures);
+        rail(2, 0);
+        puts("PASS a third process starts offline on Orbit with only that server linked");
+        exit(0);
+    }
     if (mode == LinkedRestart) {
         EXPECT(value == SavedStudio && !calls);
         rail(2, 1);
@@ -249,7 +356,7 @@ int main(int argc, char **argv) {
         mode = atoi(argv[1]);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ exit(3); });
         if (mode == Seed) seed();
-        else EXPECT(hb_test_event(11, 0, 0, now, 1, NULL, 0) == 0);
+        else hb_preferences_preload(^{ EXPECT(hb_test_event(11, 0, 0, now, 1, NULL, 0) == 0); });
         CFRunLoopRun();
         return 4;
     }
