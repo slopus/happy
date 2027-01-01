@@ -20,6 +20,10 @@ priv struct ShellFrame {
     priv spinner_deadline: u64 = 0
     priv playing_scenes: u64 = 0
     priv reduced_motion: bool = false
+    priv native: bool = false
+    priv locale: str = ""
+    priv avatars_animated: bool = false
+    priv avatar_motion_available: bool = false
     priv layout: str = "current"
     priv settings_visible: bool = false
     priv sidebar_visible: bool = false
@@ -143,6 +147,7 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
     let theme = match store.settings.theme { .System => "system", .Light => "light", .Dark => "dark", .Midnight => "midnight" }
     let settings = s.surface == .Settings
     let frame = ShellFrame {
+        native: s.native, locale: e.locale.clone(), avatars_animated: e.avatars_animated, avatar_motion_available: e.avatar_motion_available,
         local_draft: s.side.local_draft, draft_selected: draft_selected(s.tabs),
         draft_operation: s.side.draft_operation, draft_task: s.side.draft_task.clone(), draft_agent: s.side.draft_agent.clone(),
         draft_pending: s.side.draft_operation != 0 && s.side.draft_operation == store.task_draft.operation && store.task_draft.phase == .Pending,
