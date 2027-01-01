@@ -1,14 +1,19 @@
 namespace happy.search
 
+// Keep each contour's outside edge but skip compositing the pixels hidden
+// beneath the opaque card. The extra two points cover the rounded corners.
+priv fn shadow(f: Frame, pad: f64, down: f64, alpha: u32) needs { happy.Platform } {
+    let depth = pad + down + 2.0
+    let inset = depth / 2.0 - pad
+    happy.ui.stroke(f.x + inset, f.y + down + inset, f.width - 2.0 * inset,
+        f.height - 2.0 * inset, 14.0 - inset, depth, alpha)
+}
+
 priv fn card(f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
-    // A narrow contact shadow, then two softer bands under the raised card.
     for i in 0..8 {
-        let spread = i.to_f64() * 4.0
-        let alpha: u32 = if p.dark { 12 } else { 3 }
-        happy.ui.rect(f.x - spread, f.y + 16.0 - spread, f.width + 2.0 * spread,
-            f.height + 2.0 * spread, 14.0 + spread, alpha)
+        shadow(f, i.to_f64() * 4.0, 16.0, if p.dark { 12 } else { 3 })
     }
-    happy.ui.rect(f.x - 1.0, f.y + 1.0, f.width + 2.0, f.height + 2.0, 15.0, if p.dark { 0x00000038 } else { 0x0000000a })
+    shadow(f, 1.0, 2.0, if p.dark { 0x00000038 } else { 0x0000000a })
     happy.ui.rect(f.x, f.y, f.width, f.height, 14.0, p.surface)
     happy.ui.stroke(f.x + 0.5, f.y + 0.5, f.width - 1.0, f.height - 1.0, 13.5, 1.0, p.modal_border)
     happy.ui.rect(f.x + 1.0, f.y + 57.0, f.width - 2.0, 1.0, 0.0, p.divider)
