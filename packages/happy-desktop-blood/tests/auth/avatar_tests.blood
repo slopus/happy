@@ -33,4 +33,28 @@ test "A roster of fifty ready servers retains the final member and its picture" 
     assert roster.len() == 50
     let .Some(last) = selected(roster, "team-50") else { assert false; return }
     assert last.name == "server-50" && directory_version(last) == version
+    let entry = rail_server(last)
+    assert entry.slug == "server-50" && entry.image_version == version && entry.avatar_handle == 0
+}
+
+test "Visible directory images require the current authorized account and exact server" {
+    let url = "$ACCOUNTS/v1/servers/team/image?v=0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff"
+    let s = State { native: true, phase: .Ready }
+    s.saved.account_id = "avery"
+    s.saved.account.access_token = "fixture"
+    s.active.account_id = "avery"
+    s.roster = [Membership { id: "team", name: "studio", displayName: .Some("White Room"), image: .Some(DirectoryImage { url: url.clone() }) }]
+    let entry = rail_server(s.roster[0])
+    assert entry.name == "White Room" && entry.slug == "studio"
+    assert avatar_url(s, "team") == url && avatar_url(s, "other").is_empty()
+    s.native = false
+    assert avatar_url(s, "team").is_empty()
+    s.native = true
+    s.active.paused = true
+    assert avatar_url(s, "team").is_empty()
+    s.active.paused = false
+    s.active.account_id = "mina"
+    assert avatar_url(s, "team").is_empty()
+    forget(mut s)
+    assert avatar_url(s, "team").is_empty()
 }

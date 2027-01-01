@@ -15,7 +15,7 @@ priv fn ready(mut s: State, expires: u64) needs { happy.Platform } {
     }
     let servers: Vec<happy.session.Server> = []
     for member in s.roster {
-        servers.push(happy.session.Server { id: member.id.clone(), name: display_name(member) })
+        servers.push(rail_server(member))
     }
     let email = s.profile.email.clone() ?? ""
     let name = s.profile.name.clone() ?? email.clone()
