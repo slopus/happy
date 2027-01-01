@@ -9,6 +9,12 @@ priv struct SavedTab {
 }
 
 @derive(std.Json)
+priv struct SavedVisit {
+    priv id: str = ""
+    priv time: u64 = 0
+}
+
+@derive(std.Json)
 priv struct SavedView {
     priv version: u64 = 1
     priv scope: str = ""
@@ -17,6 +23,7 @@ priv struct SavedView {
     priv hidden: bool = false
     priv tabs: Vec<SavedTab> = []
     priv panels: Vec<SavedPanel> = []
+    priv visits: Vec<SavedVisit> = []
     priv back: Vec<str> = []
     priv forward: Vec<str> = []
     priv active: u64 = 0
@@ -97,7 +104,7 @@ priv fn bounded_record(data: str) -> bool {
         } else if c == 123 || c == 91 {
             depth += 1
             if c == 123 { objects += 1 }
-            if depth > 3 || objects > 289 { return false }
+            if depth > 3 || objects > 340 { return false }
         } else if c == 125 || c == 93 {
             if depth == 0 { return false }
             depth -= 1
@@ -111,7 +118,8 @@ priv fn decode_view(data: str, scope: str, space: str) -> SavedView {
     if !bounded_record(data) { return empty }
     let view = std.json.decode<SavedView>(data) ?? empty.clone()
     if view.scope != scope || view.space != space || view.version != 1 || view.tabs.len() > 256 || view.folded.len() > 512 { return empty }
-    if view.panels.len() > 32 { return empty }
+    if view.panels.len() > 32 || view.visits.len() > 51 { return empty }
+    for seen in view.visits { if seen.id.len() > 512 { return empty } }
     for panel in view.panels { if panel.id.len() > 256 || panel.size.len() > 16 || !(panel.side >= 0.0 && panel.side <= 4096.0) { return empty } }
     if view.scope.len() > 1024 || view.space.len() > 256 || view.anchor.len() > 512 || view.row.len() > 512 { return empty }
     if view.rail_focus.len() > 256 || view.alternate.len() > 512 || view.back.len() > 64 || view.forward.len() > 64 { return empty }
@@ -161,6 +169,12 @@ priv fn save_view(s: State) -> SavedView {
         let kind = s.side.slots[s.side.focus].kind
         if kind == .Create { saved.control = "create" }
     }
+    for item in s.tabs.visits {
+        let id = entity_key(item.kind, item.id)
+        if id.len() <= 512 && s.side.identities.contains(id) {
+            saved.visits.push(SavedVisit { id: move id, time: item.visited_at })
+        }
+    }
     for entry in s.tabs.back { saved.back.push(save_route(entry)) }
     for entry in s.tabs.forward { saved.forward.push(save_route(entry)) }
     let start = if s.tabs.active >= 256 { s.tabs.active - 255 } else { 0 }
@@ -179,6 +193,16 @@ priv fn save_view(s: State) -> SavedView {
 
 priv fn restore_tabs(mut s: State, store: happy.workspace.Store, saved: SavedView) {
     s.tabs = Tabs {}
+    let seen: Set<str> = Set.new()
+    for item in saved.visits {
+        if item.time == 0 || seen.contains(item.id) { continue }
+        let .Some(i) = s.side.identities.lookup(item.id) else { continue }
+        if i >= store.rows.len() || store.rows[i].space_id != s.side.space { continue }
+        let _ = seen.insert(item.id.clone())
+        let visit = row_tab(store.rows[i])
+        visit.visited_at = item.time
+        s.tabs.visits.push(move visit)
+    }
     load_history(mut s.tabs.back, saved.back, s.side, store)
     load_history(mut s.tabs.forward, saved.forward, s.side, store)
     for i in 0..saved.tabs.len() {
