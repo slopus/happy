@@ -73,3 +73,23 @@ test "a held split belongs to the ordered pair, owners and active login, even af
     t.trailing = held.first.clone()
     assert !matches_pair(held, t)
 }
+
+test "the layout owner can restore split panels independently across a side swap" {
+    let s = split_new()
+    assert split_panel(s, false) == 0 && split_panel(s, true) == 0
+    split_restore_panel(mut s, false, 3)
+    split_restore_panel(mut s, true, 1)
+    assert s.first_open && s.second_open && s.first_files && !s.second_files
+    pair_toggle(mut s, false)
+    let left = split_panel(s, false)
+    let right = split_panel(s, true)
+    assert left == 2 && right == 1
+    split_restore(mut s, 0.6)
+    split_restore_panel(mut s, true, left)
+    split_restore_panel(mut s, false, right)
+    assert s.first_open && !s.second_open && s.second_files
+    pair_toggle(mut s, true)
+    assert split_panel(s, true) == 3
+    split_restore_panel(mut s, true, 999)
+    assert split_panel(s, true) == 0 && split_panel(s, false) == 1
+}
