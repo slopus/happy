@@ -11,6 +11,9 @@ pub struct State {
     priv selected: u64 = 0,
     priv offset: f64 = 0.0,
     priv pressed: str = "",
+    priv keyboard: bool = false,
+    priv pointer_x: f64 = 0.0,
+    priv pointer_y: f64 = 0.0,
     priv hovered: Option<happy.workspace.SearchScope> = .None,
     priv epoch: u64 = 0,
     priv account: str = "",
@@ -149,6 +152,24 @@ priv fn edit(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, 
     rebuild(mut s, store, e, true)
 }
 
+// Hosts supply the latest pointer position with keyboard input. Keep the
+// keyboard selection until a press or a deliberate move from that position.
+priv fn pointer_intent(mut s: State, e: happy.ui.Event) -> bool {
+    if e.kind == .Key || e.kind == .Text {
+        s.keyboard = true
+        s.pointer_x = e.x
+        s.pointer_y = e.y
+        return false
+    }
+    if e.kind == .Down { s.keyboard = false }
+    if e.kind != .Move || !s.keyboard { return true }
+    let dx = e.x - s.pointer_x
+    let dy = e.y - s.pointer_y
+    if dx * dx + dy * dy < 9.0 { return false }
+    s.keyboard = false
+    true
+}
+
 priv fn pointer(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, f: Frame) -> Action needs { happy.Platform } {
     if e.kind == .Down && !happy.controls.hit(e, f.x, f.y, f.width, f.height) { return .Close }
     let dragging = s.field.dragging
@@ -204,6 +225,8 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     }
     defer { if scanning(s.index) { happy.ui.wake(1) } }
     let f = frame(e, s.results.height)
+    let intentional = pointer_intent(mut s, e)
+    if e.kind == .Move && !intentional && !s.field.dragging { return .None }
     match e.kind {
         .Key => { if s.focused { return key_press(mut s, mut store, e, f) } },
         .Text => { if s.focused { edit(mut s, mut store, e, f) } },
