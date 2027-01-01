@@ -531,3 +531,72 @@ test('legacy navigation disappears independently of a same-name task, channel an
   assert.deepEqual(studio.snapshot().sidebar.hidden, []);
   assert.ok(old.sidebar.entries.some(entry => entry.item === 'nav:pipelines'));
 });
+
+test('the tall quest separates agent activity, task reads and batch repository totals', async t => {
+  const { studio, request } = capture(t, { tall: true, avatars: true });
+  const { tasks, taskMemberships, userSettings } = studio.snapshot();
+  assert.equal(tasks.length, 18);
+  const quest = tasks[1].agent;
+  assert.deepEqual(tasks[1].about, { kind: 'quest', id: quest.id, format: 1 });
+  assert.equal(quest.subtasks[0].subtasks[0].status, 'working');
+  assert.ok(quest.subtasks[1].wait && !quest.subtasks[1].pendingQuestionId);
+  assert.ok(!quest.subtasks[2].wait && quest.subtasks[2].pendingQuestionId);
+  assert.ok(!taskMemberships[1].unread && taskMemberships[2].unread);
+  assert.equal(userSettings.find(setting => setting.key === 'ui.theme').value, 'dark');
+  const get = async () => (await request('tasks/repositories')).json().tasks;
+  const totals = (await get()).map(row => row.repositories[0].checkouts[0].changes);
+  assert.deepEqual(totals.map(c => [c.insertions, c.deletions]), [[110000, 0], [249, 88]]);
+  const gate = studio.holdNext('repositories');
+  const old = get();
+  await gate.entered;
+  const first = studio.lines(6, 250, 91);
+  gate.release();
+  assert.equal((await old)[1].repositories[0].checkouts[0].changes.insertions, 249);
+  assert.equal(first[0].payload.checkout.changes.insertions, 250);
+  assert.equal((await get())[1].repositories[0].checkouts[0].changes.deletions, 91);
+  assert.equal(studio.lines(6, null)[0].type, 'checkout.deleted');
+  studio.replay(first);
+  assert.equal((await get()).length, 1);
+  assert.deepEqual((await request('tasks/repositories', scopes.Orbit)).json(), { tasks: [] });
+});
+
+test('the tall profile can mark one grandchild without changing sibling or mention counts', async t => {
+  const { studio } = capture(t, { tall: true });
+  const original = studio.snapshot();
+  assert.deepEqual(original.config.taskContentKinds, [{ kind: 'quest', format: 1 }]);
+  assert.ok(original.config.featureFlags.includes('quests'));
+  assert.ok(original.health.capabilities.questMissions && original.health.capabilities.taskRepositories);
+  const target = source => source.tasks[1].agent.subtasks[0].subtasks[1];
+  assert.equal(target(original).title, 'Review focus order');
+  assert.equal(target(original).unread, null);
+  const event = studio.deepUnread();
+  const changed = studio.snapshot();
+  assert.equal(event[0].payload.agentId, target(original).id);
+  assert.equal(target(changed).unread.reason, 'turn_finished');
+  assert.equal(target(changed).version, event[0].payload.version);
+  assert.equal(changed.tasks[1].agent.unread, null);
+  assert.deepEqual(changed.conversationMentions, original.conversationMentions);
+  assert.deepEqual(studio.deepUnread(), []);
+  studio.deepUnread(false);
+  studio.replay(event);
+  assert.equal(target(studio.snapshot()).unread, null);
+});
+
+test('a linked rail keeps separate account, server, instance, member and avatar data', async t => {
+  const make = (key, number, extra) => ({ key, ...scopes[key === 'orbit' ? 'Orbit' : 'Studio'],
+    instanceId: `i${String(number).repeat(23)}`, name: key, slug: key, nodeAvatar: null, ...extra });
+  const studio = make('studio', 1), orbit = make('orbit', 2);
+  const cloud = make('scale05', 5, { displayName: 'Cloud Nine', serverId: '55555555-5555-4555-8555-555555555555',
+    userId: 'u05000000000000000000001', nodeAvatar: { kind: 'emoji', emoji: '☁️' } });
+  const { fixture, request } = capture(t, { tall: true, rail: { servers: [studio, orbit, cloud] } });
+  assert.equal(fixture.server('studio').snapshot().tasks.length, 18);
+  const loaded = (await request('bootstrap/desktop?view=sidebar', cloud)).json();
+  assert.equal(loaded.profile.userId, cloud.userId);
+  assert.equal(loaded.health.instanceId, cloud.instanceId);
+  assert.deepEqual(loaded.config.node.avatar, cloud.nodeAvatar);
+  assert.equal(loaded.tasks.length, 1);
+  assert.equal((await request('node/avatar', cloud)).status, 404);
+  assert.equal((await request('bootstrap/desktop?view=sidebar', { ...cloud, userId: studio.userId })).status, 401);
+  assert.equal((await request('bootstrap/desktop?view=sidebar', { ...cloud, accountId: scopes.Harbor.accountId })).status, 401);
+  assert.equal(fixture.server('Orbit').snapshot().tasks[0].name, 'Orbit launch checklist');
+});
