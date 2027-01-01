@@ -9,6 +9,10 @@ pub struct SearchFrame {
     pub count: u64 = 0,
     pub offset: f64 = 0.0,
     pub caret: u64 = 0,
+    pub query_bytes: u64 = 0,
+    pub visible_revision: u64 = 0,
+    pub focused: bool = false,
+    pub exiting: bool = false,
     pub cursor: u64 = 0,
     pub total: u64 = 0,
     pub indexed: u64 = 0,
@@ -19,6 +23,8 @@ pub fn inspect(s: State) -> SearchFrame {
     SearchFrame {
         key: if key.len() <= 128 { key.clone() } else { "" },
         selected: s.selected, count: s.results.lines.len(), offset: s.offset, caret: s.field.caret,
+        query_bytes: s.field.value.len(), visible_revision: s.visible,
+        focused: s.focused, exiting: exiting(s),
         cursor: s.index.more.cursor, total: s.index.more.total, indexed: s.index.labels.len(),
     }
 }
