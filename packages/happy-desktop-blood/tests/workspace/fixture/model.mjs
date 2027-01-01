@@ -9,7 +9,8 @@ export const scopes = {
 };
 
 // An instance is created independently of the Cloud directory entry and shared by its members.
-export function authority(server) {
+export function authority(server, tenant) {
+  if (tenant) return { instanceId: tenant.instanceId, webOrigin: `https://${tenant.slug}.happybases.com` };
   const slug = server === 'MinaStudio' ? 'studio' : server.toLowerCase();
   return { instanceId: 'i' + scopes[server].serverId[0].repeat(23), webOrigin: `https://${slug}.happybases.com` };
 }
@@ -40,11 +41,12 @@ const key = i => `a${String(i).padStart(6, '0')}`;
 
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
-  accountDevices = true, multiSpace = false, settings: seedSettings = {},
+  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant,
 } = {}) {
-  const { userId, name, email } = scopes[server];
+  const { userId } = tenant ?? scopes[server];
+  const { name, email } = tenant ? (scale.account ?? avery) : scopes[server];
   const studio = server === 'Studio';
-  const serverName = server === 'MinaStudio' ? 'Studio' : server;
+  const serverName = tenant?.name ?? (server === 'MinaStudio' ? 'Studio' : server);
   const tasks = new Map();
   const agents = new Map();
   const reads = new Map();
@@ -64,15 +66,16 @@ export function createModel(server, {
   let revision = 1;
   const id = (kind, index) => kind + userId[1] + String(index + 1).padStart(22, '0');
 
-  function addTask(title, updatedAt) {
+  function addTask(title, updatedAt, supplied) {
     const i = nextId++;
+    const agentId = supplied?.agentId ?? id('a', i);
     const agent = {
-      id: id('a', i), rootAgentId: id('a', i), parentAgentId: null, userVisible: true, unread: null,
+      id: agentId, rootAgentId: agentId, parentAgentId: null, userVisible: true, unread: null,
       title, status: studio && i === 1 ? 'running' : 'idle', version: cursor(1),
       updatedAt, lastActivityAt: updatedAt, archivedAt: null, archivingAt: null, subtasks: [],
     };
     const task = {
-      id: id('t', i), name: title, ownerUserId: userId, agent, status: 'active', version: cursor(1),
+      id: supplied?.taskId ?? id('t', i), name: title, ownerUserId: userId, agent, status: 'active', version: cursor(1),
       createdAt: updatedAt - 60000, updatedAt, archivedAt: null, archivingAt: null,
       draft: false, private: false, avatar: null, canArchive: true,
     };
@@ -82,14 +85,16 @@ export function createModel(server, {
   }
 
   function seedTasks(count) {
-    if (!Number.isInteger(count) || count < titles[server].length || count > 10000) throw new RangeError('Invalid row count');
+    if (!Number.isInteger(count) || count < (titles[server]?.length ?? 1) || count > 10000 ||
+        (tenant && count !== tenant.rows)) throw new RangeError('Invalid row count');
     tasks.clear();
     agents.clear();
     reads.clear();
     home.length = work.length = nextId = 0;
     for (let i = 0; i < count; i++) {
-      const title = titles[server][i] ?? `Workspace item ${i + 1}`;
-      const task = addTask(title, now - (minutes[i] ?? 180 + i) * 60000);
+      const supplied = tenant ? scale.task(tenant, i + 1) : undefined;
+      const title = supplied?.title ?? titles[server][i] ?? `Workspace item ${i + 1}`;
+      const task = addTask(title, now - (minutes[i] ?? 180 + i) * 60000, supplied);
       home.push(task);
       if (studio && (i === 2 || i < extraMentions)) {
         const agentId = task.agent.id;
@@ -101,7 +106,7 @@ export function createModel(server, {
       for (const title of ['Work review', 'Check deployment logs', 'Draft status post']) work.push(addTask(title, now));
     }
   }
-  seedTasks(studio ? rows : 1);
+  seedTasks(tenant?.rows ?? (studio ? rows : 1));
 
   function insertActivity(title) {
     const task = addTask(title, Date.now());
@@ -135,7 +140,7 @@ export function createModel(server, {
     }));
     return structuredClone({
       taskScope: 'sidebar', cursor: position, config: { node: { name: serverName } },
-      health: { ...authority(server), capabilities: {
+      health: { ...authority(server, tenant), capabilities: {
         accountDevices: accountDevices !== false, searchV2: true, taskDrafts: true, sidebarLayout: true, userStatus: true,
       } },
       profile: { userId, name, email, status, photo: null, saved: true, version: profileVersion, updatedAt: profileUpdatedAt },

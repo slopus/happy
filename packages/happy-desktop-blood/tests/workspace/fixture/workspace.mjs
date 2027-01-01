@@ -1,4 +1,5 @@
 import { authority, createModel, cursor, envelope, scopes } from './model.mjs';
+import { createRequire } from 'node:module';
 export { cursor, envelope, scopes };
 
 const routes = new Map([
@@ -20,7 +21,18 @@ function frame(event) {
 }
 
 function createServer(name, options, pause) {
-  const model = createModel(name, options);
+  // Build only the selected server. A clean scale model can be discarded after switching.
+  let materialized;
+  function model() {
+    if (!materialized) {
+      if (options.tenant) {
+        pause.cool?.();
+        pause.cool = () => { if (sequence === 10) materialized = undefined; };
+      }
+      materialized = createModel(name, options);
+    }
+    return materialized;
+  }
   const endpoints = {};
   const streams = new Set();
   const stamps = new WeakMap();
@@ -40,7 +52,7 @@ function createServer(name, options, pause) {
   let fetched = 0;
   let closed = false;
   const latest = () => cursor(sequence);
-  const snapshot = () => model.snapshot(latest());
+  const snapshot = () => model().snapshot(latest());
   const metrics = () => structuredClone({ cursor: latest(), endpoints, pages, streams: opened,
     activeStreams: streams.size, closedStreams: opened - streams.size, frames, fetched });
 
@@ -66,14 +78,14 @@ function createServer(name, options, pause) {
       if (event.cursor !== cursor(sequence + 1)) throw new Error('Expected consecutive workspace cursor');
       const change = structuredClone(event);
       history.set(++sequence, filtered ? null : change);
-      if (!filtered) model.apply(change);
+      if (!filtered) model().apply(change);
       if (sequence - floor > 8192) history.delete(++floor);
     }
     if (deliver && !filtered) replay(events);
   }
 
   function insertActivity(title = 'New feedback') {
-    const { taskId, revision } = model.insertActivity(title);
+    const { taskId, revision } = model().insertActivity(title);
     publish([envelope(sequence + 1, 'sidebar.updated', { revision })]);
     return taskId;
   }
@@ -236,8 +248,8 @@ function createServer(name, options, pause) {
       }
       case 'mentions':
         if (params.get('mentionsOnly') !== 'true') return invalid();
-        return send(200, { ...model.mentions(after ?? ''), cursor: latest() });
-      case 'devices': return send(200, model.devices());
+        return send(200, { ...model().mentions(after ?? ''), cursor: latest() });
+      case 'devices': return send(200, model().devices());
       case 'stream':
         if (await release(200)) stream(res, after);
         return;
@@ -260,7 +272,7 @@ function createServer(name, options, pause) {
         const { q, types, limit = 30 } = body;
         if (typeof q !== 'string' || !q.trim() || [...q].length > 256 ||
             (types !== undefined && !Array.isArray(types)) || !Number.isInteger(limit) || limit < 1 || limit > 100) return invalid();
-        return send(200, model.search(body));
+        return send(200, model().search(body));
       }
       case 'status': {
         let status = null;
@@ -270,8 +282,8 @@ function createServer(name, options, pause) {
               (!emoji && !text.trim()) || (emoji !== null && (typeof emoji !== 'string' || !/^\p{RGI_Emoji}$/v.test(emoji)))) return invalid();
           status = { emoji, text: text.trim(), updatedAt: Date.now() };
         }
-        model.setStatus(status, cursor(sequence + 1));
-        const payload = { userId: scopes[name].userId };
+        model().setStatus(status, cursor(sequence + 1));
+        const payload = { userId: (options.tenant ?? scopes[name]).userId };
         if (body?.mutationId) payload.mutationId = body.mutationId;
         publish([envelope(sequence + 1, 'profile.updated', payload)]);
         return send(200, { status });
@@ -298,7 +310,7 @@ function createServer(name, options, pause) {
   }
   const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
     delay, timings: () => structuredClone(log),
-    orderedTasks: model.orderedTasks, seedTasks: model.seedTasks, sequence: () => sequence,
+    orderedTasks: space => model().orderedTasks(space), seedTasks: count => model().seedTasks(count), sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
   function resume(from) {
     if (from < floor) disconnect();
@@ -309,8 +321,17 @@ function createServer(name, options, pause) {
 
 export function createWorkspace(options = {}) {
   const pause = { current: null };
-  const names = Object.keys(scopes).filter(name => name !== 'MinaStudio' || options.sharedStudio);
-  const servers = new Map(names.map(name => [name, createServer(name, options, pause)]));
+  const scale = options.scale;
+  const members = scale ? Object.fromEntries(scale.servers.map(item => [item.key, item])) : scopes;
+  const names = Object.keys(members).filter(name => name !== 'MinaStudio' || options.sharedStudio);
+  if (scale && !scale.task) {
+    const { task } = createRequire(import.meta.url)('../scale50/manifest.mjs');
+    options = { ...options, scale: { ...scale, task } };
+  }
+  const now = options.now ?? Date.now();
+  const servers = new Map(names.map(name => [name, createServer(name, {
+    ...options, now, tenant: scale ? members[name] : undefined,
+  }, pause)]));
   function holdAll() {
     if (pause.current) throw Error('Already holding workspace HTTP');
     const gate = pause.current = Promise.withResolvers();
@@ -323,7 +344,7 @@ export function createWorkspace(options = {}) {
     } };
   }
   async function workspace(req, res, scope) {
-    const name = names.find(key => ['accountId', 'serverId', 'userId'].every(field => scopes[key][field] === scope?.[field]));
+    const name = names.find(key => ['accountId', 'serverId', 'userId'].every(field => members[key][field] === scope?.[field]));
     if (!name) return res.writeHead(401).end();
     return servers.get(name).respond(req, res);
   }
