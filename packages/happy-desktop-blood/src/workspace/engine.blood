@@ -25,6 +25,7 @@ priv struct Stream {
 
 priv struct Engine {
     priv proof: WriteProof = WriteProof {},
+    priv principal_epoch: u64 = 0,
     priv draft: DraftRequest = DraftRequest {},
     priv link_refresh: LinkRefresh = .Unchecked,
     priv base_url: str = "",
@@ -56,7 +57,8 @@ priv struct Engine {
 }
 
 priv fn same_session(s: Store, c: happy.session.Connection) -> bool {
-    s.epoch == c.epoch && s.account_id == c.account_id && s.server_id == c.server_id &&
+    s.epoch == c.epoch && s.engine.principal_epoch == c.principal_epoch &&
+        s.account_id == c.account_id && s.server_id == c.server_id &&
         s.engine.base_url == c.base_url && (c.user_id.is_empty() || s.user_id.is_empty() || s.user_id == c.user_id)
 }
 
@@ -119,21 +121,36 @@ priv fn revoke(mut s: Store) needs { happy.Platform } {
     let server = s.server_id.clone()
     let origin = s.engine.base_url.clone()
     let epoch = s.epoch
+    let principal = s.engine.principal_epoch
     disk_revoke(mut s)
     reset(mut s)
     s.account_id = move account
     s.server_id = move server
     s.engine.base_url = move origin
     s.epoch = epoch
+    s.engine.principal_epoch = principal
     s.phase = .Failed
     s.error = "This workspace is unavailable."
     s.blocked = .Unavailable
     s.pending = .Unavailable
 }
 
+// A server switch within a login may flush its last scoped transaction. A
+// direct principal replacement must never queue work behind the account clear.
+priv fn replacing_principal(s: Store, c: happy.session.Connection) -> bool {
+    if s.account_id != c.account_id || s.engine.principal_epoch != c.principal_epoch { return true }
+    if s.server_id != c.server_id { return false }
+    s.engine.base_url != c.base_url || (!s.user_id.is_empty() && !c.user_id.is_empty() && s.user_id != c.user_id)
+}
+
+priv fn end_session(mut s: Store, c: happy.session.Connection) needs { happy.Platform } {
+    if replacing_principal(s, c) { discard(mut s) } else { reset(mut s) }
+}
+
 priv fn start_session(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
-    reset(mut s)
+    end_session(mut s, c)
     s.epoch = c.epoch
+    s.engine.principal_epoch = c.principal_epoch
     s.account_id = c.account_id.clone()
     s.user_id = c.user_id.clone()
     s.server_id = c.server_id.clone()
@@ -352,7 +369,7 @@ priv fn roster_update(mut s: Store, c: happy.session.Connection) {
 
 pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     if connection.account_id.is_empty() || connection.server_id.is_empty() {
-        reset(mut s)
+        end_session(mut s, connection)
         return
     }
     if s.phase == .Idle || !same_session(s, connection) {
