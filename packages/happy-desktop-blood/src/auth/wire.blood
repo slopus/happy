@@ -27,10 +27,16 @@ priv struct WebSession {
 }
 
 @derive(std.Json)
+priv struct DirectoryImage {
+    url: str = ""
+}
+
+@derive(std.Json)
 priv struct Membership {
     id: str
     name: str
     displayName: Option<str> = .None
+    image: Option<DirectoryImage> = .None
     onboarding_chat_open: bool = false
 }
 

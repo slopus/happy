@@ -7,4 +7,30 @@ test "Directory pictures survive decoding and eligible server selection" {
     assert servers.len() == 2 && servers[0].name == "studio" && display_name(servers[0]) == "Studio Lab"
     assert std.json.encode(servers[0]).contains("/v1/servers/a/image?v=")
     assert !std.json.encode(servers[1]).contains("/v1/servers/")
+    assert directory_version(servers[0]) == "0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff"
+    assert directory_version(servers[1]).is_empty()
+}
+
+test "Account pictures cannot target other origins, servers or altered version URLs" {
+    let version = "0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff"
+    let prefix = "$ACCOUNTS/v1/servers/a/image?v="
+    for url in ["https://elsewhere.test/v1/servers/a/image?v=$version", "$ACCOUNTS/v1/servers/b/image?v=$version", "${prefix}$version#fragment", "${prefix}$version&v=$version", "${prefix}X${version[1..64]}", "${prefix}12"] {
+        let member = Membership { id: "a", name: "studio", image: .Some(DirectoryImage { url: url.clone() }) }
+        assert directory_version(member).is_empty()
+    }
+}
+
+test "A roster of fifty ready servers retains the final member and its picture" {
+    let members: Vec<Membership> = []
+    let version = "0000111122223333444455556666777788889999aaaabbbbccccddddeeeeffff"
+    for i in 1..51 {
+        let image = DirectoryImage { url: "$ACCOUNTS/v1/servers/team-$i/image?v=$version" }
+        members.push(Membership { id: "team-$i", name: "server-$i", image: .Some(image) })
+    }
+    let body = std.json.encode(Directory { account: Account { id: "avery" }, servers: members })
+    let result = std.json.decode<Directory>(body) catch { _ => { assert false; return } }
+    let roster = eligible(result.servers)
+    assert roster.len() == 50
+    let .Some(last) = selected(roster, "team-50") else { assert false; return }
+    assert last.name == "server-50" && directory_version(last) == version
 }
