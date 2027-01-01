@@ -1,0 +1,136 @@
+namespace happy.workspace
+
+@derive(std.Json, Eq)
+pub struct Team {
+    pub id: str = "",
+    pub name: str = "",
+    pub kind: str = "",
+    pub description: str = "",
+    pub color: str = "",
+    pub image_digest: str = "",
+    pub member_count: u64 = 0,
+    pub child_ids: Vec<str> = [],
+}
+
+pub struct TeamDirectory {
+    pub available: bool = false,
+    pub phase: Phase = .Idle,
+    pub items: Vec<Team> = [],
+    pub error: str = "",
+    pub revision: u64 = 0,
+}
+
+@derive(Copy)
+priv struct TeamRead {
+    priv known: bool = false,
+    priv watching: bool = false,
+    priv pending: bool = false,
+    priv id: u32 = 0,
+    priv credential_revision: u64 = 0,
+    priv expires: u64 = 0,
+    priv fresh_until: u64 = 0,
+}
+
+// The server lists teams for every member. A verified denial removes the
+// directory for the current session. Cached summaries never imply rights.
+priv fn teams_begin(mut s: Store) {
+    s.teams.available = !s.user_id.is_empty() && !s.server_id.is_empty()
+}
+
+pub fn teams_watch(mut s: Store, visible: bool) needs { happy.Platform } {
+    if !s.teams.available || visible == s.actions.teams.watching { return }
+    s.actions.teams.watching = visible
+    if !visible {
+        happy.io.cancel(s.actions.teams.id)
+        s.actions.teams.id = 0
+        if s.teams.phase == .Loading { s.teams.phase = .Idle; s.revision += 1 }
+        return
+    }
+    if !s.actions.teams.known || s.actions.now_ms >= s.actions.teams.fresh_until {
+        s.actions.teams.pending = true
+        if !s.actions.teams.known && s.phase == .Ready {
+            s.teams.phase = .Loading
+            s.teams.error = ""
+            s.revision += 1
+        }
+        happy.ui.wake(1)
+    }
+}
+
+// Any number of membership hints during a read require only one follow-up.
+// Never apply the earlier list after a newer hint, even on a successful GET.
+priv fn teams_changed(mut s: Store) {
+    if !s.teams.available { return }
+    s.actions.teams.fresh_until = 0
+    s.actions.teams.pending = true
+}
+
+priv fn teams_failure(mut s: Store) {
+    s.actions.teams.id = 0
+    s.actions.teams.pending = false
+    s.actions.teams.fresh_until = 0
+    let phase: Phase = if s.actions.teams.known { .Ready } else { .Failed }
+    let message = "Could not load teams."
+    if s.teams.phase == phase && s.teams.error == message { return }
+    s.teams.phase = phase
+    s.teams.error = message
+    s.revision += 1
+}
+
+priv fn teams_dispatch(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if !s.teams.available || !s.actions.teams.watching { return }
+    if s.actions.teams.id != 0 {
+        if e.now_ms >= s.actions.teams.expires {
+            happy.io.cancel(s.actions.teams.id)
+            teams_failure(mut s)
+        } else if e.kind == .Tick { happy.ui.wake((s.actions.teams.expires - e.now_ms).to_u32()) }
+        return
+    }
+    if !s.actions.teams.pending { return }
+    let id = happy.io.http("GET", "${c.base_url}/v0/teams", c.token, "")
+    if id == 0 { teams_failure(mut s); return }
+    s.actions.teams.id = id
+    s.actions.teams.credential_revision = c.credential_revision
+    s.actions.teams.expires = e.now_ms + 15000
+    s.actions.teams.pending = false
+    if !s.actions.teams.known && s.teams.phase != .Loading {
+        s.teams.phase = .Loading
+        s.teams.error = ""
+        s.revision += 1
+    }
+    happy.ui.wake(15000)
+}
+
+priv fn teams_response(mut s: Store, e: happy.ui.Event, credential: u64) {
+    if e.id == 0 || e.id != s.actions.teams.id || !s.actions.teams.watching { return }
+    s.actions.teams.id = 0
+    if credential != s.actions.teams.credential_revision { teams_changed(mut s); return }
+    if e.status == 401 {
+        teams_changed(mut s)
+        unauthorized(mut s)
+        return
+    }
+    if e.status == 403 || e.status == 404 {
+        let cached = s.actions.teams.known
+        s.actions.teams = TeamRead {}
+        s.teams = TeamDirectory { revision: s.teams.revision + 1 }
+        if cached { let _ = disk_actions(mut s) }
+        s.revision += 1
+        return
+    }
+    if s.actions.teams.pending { return }
+    if e.status != 200 { teams_failure(mut s); return }
+    let .Some(items) = team_list(e.text) else { teams_failure(mut s); return }
+    let changed = !s.actions.teams.known || s.teams.items != items
+    s.actions.teams.known = true
+    s.actions.teams.fresh_until = e.now_ms + 60000
+    if !changed && s.teams.phase == .Ready && s.teams.error.is_empty() { return }
+    if changed {
+        s.teams.items = move items
+        s.teams.revision += 1
+        let _ = disk_actions(mut s)
+    }
+    s.teams.phase = .Ready
+    s.teams.error = ""
+    s.revision += 1
+}

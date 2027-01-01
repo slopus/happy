@@ -11,5 +11,6 @@ priv fn action_current(s: Store, id: u32) -> bool {
         (id == a.profile.id && rev == a.profile.credential_revision) ||
         (id == a.status.id && rev == a.status.credential_revision) ||
         (id == a.devices.id && rev == a.devices.credential_revision) ||
+        (id == a.teams.id && rev == a.teams.credential_revision) ||
         (id == a.layout.id && rev == a.layout.credential_revision)
 }

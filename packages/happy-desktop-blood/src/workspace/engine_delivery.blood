@@ -15,6 +15,7 @@ priv fn advance_cursor(mut s: Store, cursor: str) -> bool {
 
 priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } {
     if !advance_cursor(mut s, d.cursor) { return }
+    if d.teams_changed { teams_changed(mut s) }
     if d.change == .Ignore || task_outdated(s, d) { return }
     if d.change == .Task && !d.task_previous.is_empty() { task_gap_hint(mut s, d, now) }
     if d.checkout is .Some(patch) {
