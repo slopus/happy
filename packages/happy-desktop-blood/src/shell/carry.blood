@@ -19,7 +19,7 @@ priv fn carry_rect(s: State, e: happy.ui.Event) -> CarryRect {
     let left = rail_width(e) + 6.0
     if g.source.section {
         let band = s.side.bands[g.source.slot]
-        return CarryRect { x: left, y: body_top(e) + band.top + band.shift - g.source.offset + g.y - g.source.y,
+        return CarryRect { x: left, y: body_top(e) + band.top - g.source.offset + g.y - g.source.y,
             w: width, h: std.num.max(12.0, band.bottom - band.top) }
     }
     let slot = s.side.slots[g.source.slot]
@@ -72,7 +72,7 @@ priv fn paint_section_handle(s: State, x: f64, y: f64, w: f64, p: happy.controls
     }
     if index >= s.side.bands.len() || s.side.bands[index].id.is_empty() { return }
     let b = s.side.bands[index]
-    let cy = y + b.top + b.shift - 2.0
+    let cy = y + b.top - 2.0
     let cx = x + w * 0.5
     happy.ui.rect(cx - 12.0, cy - 1.5, 24.0, 3.0, 1.5, (p.secondary & 0xffffff00) | 0x66)
     if direct {

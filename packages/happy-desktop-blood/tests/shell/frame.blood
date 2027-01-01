@@ -8,6 +8,10 @@ priv struct ShellFrame {
     priv dragging: bool = false
     priv target_valid: bool = false
     priv drag_result: str = "none"
+    priv drag_widget: str = ""
+    priv drag_item: str = ""
+    priv drop_widget: str = ""
+    priv drop_after: str = ""
     priv edit_saving: bool = false
     priv pending_sync: bool = false
     priv edit_failed: bool = false
@@ -105,6 +109,8 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
     let settings = s.surface == .Settings
     let frame = ShellFrame {
         pointer_held: s.gesture.held, dragging: s.gesture.moving, target_valid: s.gesture.valid,
+        drag_widget: s.gesture.source.widget.clone(), drag_item: s.gesture.source.item.clone(),
+        drop_widget: s.gesture.destination.intent.widget.clone(), drop_after: s.gesture.destination.intent.after.clone(),
         drag_result: match s.gesture.result { .None => "none", .Canceled => "canceled", .Unchanged => "unchanged", .Accepted => "accepted" },
         edit_saving: store.sidebar_edit.saving, pending_sync: store.sidebar_edit.pending_sync, edit_failed: !store.sidebar_edit.error.is_empty(),
         running_slots: s.working.active.len(),
