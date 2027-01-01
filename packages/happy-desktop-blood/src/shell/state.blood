@@ -10,7 +10,7 @@ priv enum Surface { Workspace, Settings }
 priv enum Menu { None, Theme, Account }
 
 @derive(Copy, Eq)
-priv enum Control { None, Server, Add, Toggle, Back, Forward, Search, Create, Row, Fold, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
+priv enum Control { None, Server, Add, Toggle, Back, Forward, Search, Create, Row, Fold, Projects, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
 
 @derive(Copy, Eq)
 priv struct Target {

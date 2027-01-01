@@ -61,6 +61,7 @@ priv fn draw_tabs(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs 
     let w = std.num.max(1.0, e.width - 8.0 - panel)
     happy.ui.rect(panel, 9.0, w, height, 10.0, if p.dark { 0x00000040 } else { 0x0000000b })
     happy.ui.rect(panel, 8.0, w, height, 10.0, p.surface)
+    if s.tabs.items.is_empty() { draw_empty(panel, w, e.height, p); return }
     if !strip_visible(s.tabs) { return }
     happy.ui.clip(left, 8.0, width, 40.0)
     for i in tab_at(s.tabs, s.tabs.offset)..s.tabs.items.len() {
