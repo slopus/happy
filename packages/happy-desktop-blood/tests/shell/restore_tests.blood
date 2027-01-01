@@ -246,3 +246,25 @@ test "unoffered personal links leave current navigation without hiding same-titl
     reindex(mut cold.side, store)
     assert available_in(row_tab(store.rows[2]), cold.side)
 }
+
+
+test "recent work restores authorized typed identities and timestamps only" {
+    let store = long_store(80)
+    let s = new()
+    s.session.scope = "a"
+    s.session.space = "inbox"
+    reindex(mut s.side, store)
+    for i in 0..60 { visit(mut s.tabs, row_tab(store.rows[i]), 1000 + i) }
+    let encoded = std.json.encode(save_view(s))
+    assert !encoded.contains("Task 59") && !encoded.contains("Task 12")
+    let saved = decode_view(encoded, "a", "inbox")
+    assert saved.visits.len() == 51 && saved.visits[0].time == 1009
+    store.rows[58].archived = true
+    store.rows[57].title = "Fresh"
+    let cold = new()
+    apply_view(mut cold, store, saved, 720.0)
+    let recent = search_visits(cold.tabs, cold.side, store)
+    assert recent.len() == 50 && recent[0].active && recent[0].visited_at == 1059
+    assert recent[1].title == "Fresh" && recent[1].visited_at == 1057
+    assert decode_view(encoded, "b", "inbox").visits.is_empty()
+}
