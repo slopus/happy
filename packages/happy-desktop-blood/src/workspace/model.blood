@@ -111,6 +111,8 @@ pub struct Row {
     pub waiting: bool = false,
     pub awaiting_input: bool = false,
     pub active_subagents: u64 = 0,
+    pub insertions: u64 = 0,
+    pub deletions: u64 = 0,
     pub archived: bool = false,
     pub updated_at: u64 = 0,
     @std.Json(omit_empty)
@@ -313,6 +315,8 @@ pub struct Store {
     pub task_drafts: bool = false,
     pub email: str = "",
     pub avatar: str = "",
+    pub server_directory: Vec<happy.session.Server> = [],
+    pub roster_revision: u64 = 0,
     pub servers: Vec<happy.session.Server> = [],
     pub rows: Vec<Row> = [],
     pub directory: Vec<Hit> = [],
