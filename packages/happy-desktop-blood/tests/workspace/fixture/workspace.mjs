@@ -145,6 +145,25 @@ function createServer(name, options, pause) {
     publish(batch);
     return batch;
   }
+  function pipelineNav(present) {
+    if (!options.pipelines || name !== 'Studio' || typeof present !== 'boolean') throw Error('Expected the legacy Studio layout');
+    const { cursor: _, ...sidebar } = snapshot().sidebar;
+    const item = 'nav:pipelines';
+    const current = sidebar.entries.findIndex(entry => entry.item === item);
+    if ((current >= 0) === present) return [];
+    if (present) {
+      sidebar.hidden = sidebar.hidden.filter(entry => entry.item !== item);
+      sidebar.entries.push({ item, spaceId: 'home', widgetId: 'pin', orderKey: sidebar.entries.at(-1).orderKey + 'V' });
+    } else {
+      sidebar.entries.splice(current, 1);
+      sidebar.hidden.push({ spaceId: 'home', item });
+    }
+    savedLayout = sidebar;
+    const batch = [envelope(sequence + 1, 'sidebar.updated', { revision: ++sidebar.revision })];
+    publish(batch);
+    return batch;
+  }
+
   function taskAvatar(mode, ordinal = 6, { gap: expire = false } = {}) {
     const data = model();
     const taskId = pictureIds.get(ordinal);
@@ -593,7 +612,7 @@ function createServer(name, options, pause) {
     disconnect();
   }
   const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
-    avatar, taskAvatar, staleTaskAvatar, activity, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
+    avatar, taskAvatar, staleTaskAvatar, pipelineNav, activity, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
     orderedTasks: space => model().orderedTasks(space), seedTasks: count => { pictures.clear(); pictureIds.clear(); model().seedTasks(count); }, sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
   function resume(from) {

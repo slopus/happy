@@ -501,3 +501,33 @@ test('two of 5,000 task photos stay current across duplicate, stale and expired 
   assert.throws(() => studio.staleTaskAvatar(early));
   assert.throws(() => studio.taskAvatar('missing', 23));
 });
+
+test('legacy navigation disappears independently of a same-name task, channel and saved URL', async t => {
+  const { studio, request } = capture(t, { pipelines: true });
+  const old = studio.snapshot();
+  const task = old.tasks.find(task => task.name === 'Pipelines');
+  const channel = old.messagingChannels.find(joined => joined.channel.name === 'Pipelines').channel;
+  const link = old.sidebar.links.find(link => link.title === 'Pipelines');
+  assert.equal(link.link.type, 'web');
+  const keep = [`task:${task.id}`, `channel:${channel.id}`, `link:${link.id}`];
+  const seo = old.tasks.find(task => task.name === 'SEO');
+  assert.deepEqual(old.sidebar.entries.slice(-5).map(e => e.item), [...keep, `task:${seo.id}`, 'nav:pipelines']);
+  const stream = await request('events/stream');
+  const removal = studio.pipelineNav(false);
+  assert.equal(removal[0].type, 'sidebar.updated');
+  assert.equal(studio.metrics().frames, 1);
+  const { entries, hidden, revision } = (await request('sidebar')).json();
+  assert.equal(revision, old.sidebar.revision + 1);
+  assert.deepEqual(entries, old.sidebar.entries.slice(0, -1));
+  assert.deepEqual(hidden, [{ spaceId: 'home', item: 'nav:pipelines' }]);
+  assert.deepEqual(studio.pipelineNav(false), []);
+  assert.deepEqual((await request(`events?after=${old.cursor}`)).json().events, removal);
+  const hits = (await request('search', scopes.Studio, { q: 'pipelines' })).json();
+  assert.deepEqual(hits.results.map(hit => hit.key), keep.slice(0, 2));
+  studio.pipelineNav(true);
+  studio.replay(removal);
+  assert.equal(stream.chunks.length, 4);
+  assert.equal(studio.snapshot().sidebar.entries.at(-1).item, 'nav:pipelines');
+  assert.deepEqual(studio.snapshot().sidebar.hidden, []);
+  assert.ok(old.sidebar.entries.some(entry => entry.item === 'nav:pipelines'));
+});
