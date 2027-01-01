@@ -390,6 +390,88 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             assert.equal(restarted.observe(9), 1n);
         });
     }
+    for (const marker of ['pending', 'invalid']) {
+        test(`a ${marker} hosted return blocks local restore across interrupted verification`, () => {
+            const first = initial();
+            first.settle();
+            const { saved } = first;
+            const other = { ...profile(true), sessions: saved.sessions };
+            other.sessions.select('harbor');
+            const login = open(other);
+            login.settle();
+            login.action('begin');
+            saved.cookie = other.cookie;
+            const tab = new Map([['cloud.return', marker]]);
+            function blocked() {
+                const page = open(saved, tab);
+                assert.equal(saved.signal, '');
+                assert.deepEqual(page.calls, ['webSession']);
+                page.advance(2200);
+                assert.equal(page.observe(8), 0n);
+                assert.equal(page.binding(), 'none');
+                assert.equal(page.avatars.length, 0);
+                assert.ok(!page.history.includes('ready'));
+                assert.ok(tab.has('cloud.return'));
+                return page;
+            }
+            blocked(); // This document was replaced before its session replied.
+            const verified = blocked();
+            verified.settle();
+            verified.ready(mina);
+            assert.ok(!tab.has('cloud.return'));
+            assert.equal(verified.binding(), 'online');
+            assert.ok(!verified.calls.includes('localRead'));
+            assert.equal(JSON.parse(saved.descriptor).account.id, mina.accountId);
+            const restored = open(saved, tab);
+            assert.deepEqual(restored.calls, ['localRead']);
+            restored.deliver('localRead');
+            assert.equal(restored.binding(), 'local');
+            assert.equal(restored.observe(4, mina.accountId), 1n);
+            assert.equal(restored.observe(3), 1n);
+        });
+    }
+    for (const marker of ['', 'pending', 'invalid']) {
+        test(`a ${marker || 'missing'} return marker alone confers no access`, () => {
+            const saved = profile(true);
+            const page = open(saved, new Map(marker ? [['cloud.return', marker]] : []));
+            assert.equal(page.settle(), 'signedOut');
+            assert.deepEqual(page.calls, ['webSession']);
+            assert.equal(page.binding(), 'none');
+            assert.equal(page.avatars.length, 0);
+            assert.ok(!page.history.includes('ready'));
+            assert.equal(saved.signal, '');
+        });
+    }
+    for (const mode of ['native', 'hosted']) {
+        for (const reason of ['logout', 'member loss']) {
+            test(`${mode} ${reason} removes only the matching saved layouts`, () => {
+                const app = mode === 'native' ? signedIn() : initial();
+                app.settle();
+                const { saved } = app;
+                const first = mode === 'native' ? studio.serverId : 'https://studio.happybases.com';
+                const second = mode === 'native' ? orbit.serverId : 'https://orbit.happybases.com';
+                const prefix = (account, server) => `shell.v1.${account.length}.${account}.` +
+                    (server ? `${server.length}.${server}.` : '');
+                const current = prefix(avery.accountId, first);
+                const sibling = prefix(avery.accountId, second);
+                const distant = prefix(mina.accountId, first);
+                const similar = prefix(avery.accountId + 'x', first);
+                const group = [current + 'tabs', current + 'scroll'];
+                const other = [sibling + 'tabs', sibling + 'scroll'];
+                const preserved = [distant + 'tabs', similar + 'tabs', 'theme', 'shell.v2.shared'];
+                saved.layouts = new Set([...group, ...other, ...preserved]);
+                const before = saved.removedPrefixes.length;
+                app.action(reason === 'logout' ? 'signOut' : 'unavailable');
+                // Check synchronously, before either network or cleanup acknowledgments.
+                const scope = reason === 'logout' ? prefix(avery.accountId) : current;
+                assert.deepEqual(saved.removedPrefixes.slice(before), [scope]);
+                const expected = reason === 'logout' ? preserved : [...other, ...preserved];
+                assert.deepEqual([...saved.layouts], expected);
+                app.settle();
+                assert.deepEqual([...saved.layouts], expected);
+            });
+        }
+    }
     test('a removed native membership is purged on reconciliation and cannot be selected', () => {
         const app = signedIn();
         const { saved } = app;
