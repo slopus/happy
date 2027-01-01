@@ -71,6 +71,11 @@ priv fn row_visible(side: Sidebar, index: u64, height: f64) -> bool {
 
 pub fn visible_revision(s: State) -> u64 { s.visible_version }
 
+pub fn visible_hits(s: State, e: happy.ui.Event) -> Vec<happy.workspace.Hit> {
+    if !s.searching { return [] }
+    happy.search.visible_hits(s.search, e)
+}
+
 pub fn visible_rows(s: State, e: happy.ui.Event) -> Vec<u64> {
     let rows: Vec<u64> = []
     if s.hidden || s.surface == .Settings { return rows }

@@ -50,12 +50,16 @@ priv fn recent_destination(visit: Tab, side: Sidebar, store: happy.workspace.Sto
     if side.identities.lookup(entity_key(visit.kind, visit.id)) is .Some(index) {
         if index < store.rows.len() {
             let row = store.rows[index]
-            let hit = visit.destination.clone() ?? happy.workspace.Hit { id: row.id.clone(), kind: row.kind }
-            hit.owner_name = row.owner_name.clone()
-            hit.owner_id = row.owner_id.clone()
-            hit.avatar = row.avatar.clone()
-            hit.agent_id = row.agent_id.clone()
-            if row.kind == .Channel { hit.channel_id = row.id.clone() }
+            let hit = happy.workspace.sidebar_hit(row)
+            // Keep precise search subtargets, but never stale entity art or
+            // ownership. The current visible index supplies those fields.
+            if visit.destination is .Some(target) {
+                hit.message_id = target.message_id.clone()
+                hit.path = target.path.clone()
+                hit.vault_id = target.vault_id.clone()
+                hit.artifact_id = target.artifact_id.clone()
+                if !target.channel_id.is_empty() { hit.channel_id = target.channel_id.clone() }
+            }
             return .Some(hit)
         }
     }
