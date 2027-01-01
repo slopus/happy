@@ -1,0 +1,20 @@
+namespace happy.workspace
+
+test "the full server picker and linked rail follow a monotonic roster within one identity" {
+    let s = Store {}
+    let c = happy.session.Connection { roster_revision: 1,
+        servers: [happy.session.Server { id: "a" }],
+        server_directory: [happy.session.Server { id: "a" }, happy.session.Server { id: "b" }] }
+    roster_update(mut s, c)
+    assert s.servers.len() == 1 && s.server_directory.len() == 2 && s.revision == 1
+    c.servers.clear()
+    for _ in 0..300 { roster_update(mut s, c) }
+    assert s.servers.len() == 1 && s.revision == 1
+    c.roster_revision = 2
+    roster_update(mut s, c)
+    assert s.servers.is_empty() && s.revision == 2 && s.rows_revision == 0
+    c.roster_revision = 1
+    c.server_directory.clear()
+    roster_update(mut s, c)
+    assert s.server_directory.len() == 2 && s.revision == 2
+}
