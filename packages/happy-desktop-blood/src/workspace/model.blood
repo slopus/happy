@@ -3,7 +3,7 @@ namespace happy.workspace
 @derive(Copy, Eq)
 pub enum Phase { Idle, Loading, Ready, Reconnecting, Failed }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, std.Json)
 pub enum Kind {
     Task, Agent, Bot, Automaton, Channel, Folder, Document, Quest, Link,
     Split, Space, User, Message, Artifact, Page, Vault, VaultFile, VaultFolder,
@@ -27,7 +27,7 @@ pub struct SidebarEdit {
 }
 
 /// Metadata for a live card placed in a sidebar section. Render is inert JSON.
-@derive(Eq)
+@derive(Eq, std.Json)
 pub struct SidebarCard {
     pub id: str = "",
     pub name: str = "",
@@ -38,7 +38,7 @@ pub struct SidebarCard {
 }
 
 /// An ordered sidebar section. An empty section still has a position and ID.
-@derive(Eq)
+@derive(Eq, std.Json)
 pub struct Widget {
     pub id: str = "",
     pub kind: str = "",
@@ -46,7 +46,7 @@ pub struct Widget {
     pub row_end: u64 = 0,
 }
 
-@derive(Eq)
+@derive(Eq, std.Json)
 pub struct Space {
     pub id: str = "",
     pub name: str = "",
@@ -57,30 +57,49 @@ pub struct Space {
     pub widgets: Vec<Widget> = [],
 }
 
-@derive(Eq)
+@derive(Eq, std.Json)
 pub struct Row {
+    @std.Json(omit_empty)
     pub id: str = "",
+    @std.Json(omit_empty)
     pub item: str = "",
     pub kind: Kind = .Other,
+    @std.Json(omit_empty)
     pub title: str = "",
+    @std.Json(omit_empty)
     pub subtitle: str = "",
+    @std.Json(omit_empty)
     pub owner_name: str = "",
+    @std.Json(omit_empty)
     pub owner_id: str = "",
+    @std.Json(omit_empty)
     pub emoji: str = "",
+    @std.Json(omit_empty)
     pub icon: str = "",
+    @std.Json(omit_empty)
     pub avatar: str = "",
+    @std.Json(omit_empty)
     pub avatar_kind: str = "",
+    @std.Json(omit_empty)
     pub avatar_source: str = "",
+    @std.Json(omit_empty)
     pub avatar_user_id: str = "",
+    @std.Json(omit_empty)
     pub avatar_color: str = "",
+    @std.Json(omit_empty)
     pub space_id: str = "",
+    @std.Json(omit_empty)
     pub section: str = "",
+    @std.Json(omit_empty)
     pub widget_kind: str = "",
+    @std.Json(omit_empty)
     pub group_id: str = "",
     pub draft: bool = false,
+    @std.Json(omit_empty)
     pub parent_id: str = "",
     pub parent_kind: Kind = .Other,
     pub depth: u64 = 0,
+    @std.Json(omit_empty)
     pub agent_id: str = "",
     pub pinned: bool = false,
     pub unread: u64 = 0,
@@ -91,22 +110,36 @@ pub struct Row {
     pub updated_at: u64 = 0,
 }
 
-@derive(Eq)
+@derive(Eq, std.Json)
 pub struct Hit {
+    @std.Json(omit_empty)
     pub key: str = "",
+    @std.Json(omit_empty)
     pub id: str = "",
     pub kind: Kind = .Other,
+    @std.Json(omit_empty)
     pub title: str = "",
+    @std.Json(omit_empty)
     pub snippet: str = "",
+    @std.Json(omit_empty)
     pub agent_id: str = "",
+    @std.Json(omit_empty)
     pub channel_id: str = "",
+    @std.Json(omit_empty)
     pub message_id: str = "",
+    @std.Json(omit_empty)
     pub avatar: str = "",
+    @std.Json(omit_empty)
     pub role: str = "",
+    @std.Json(omit_empty)
     pub owner_id: str = "",
+    @std.Json(omit_empty)
     pub owner_name: str = "",
+    @std.Json(omit_empty)
     pub path: str = "",
+    @std.Json(omit_empty)
     pub vault_id: str = "",
+    @std.Json(omit_empty)
     pub artifact_id: str = "",
     pub archived: bool = false,
 }

@@ -1,0 +1,14 @@
+namespace happy.workspace
+
+test "compact saved rows preserve the read state and skip empty hints" {
+    let row = Row { kind: .Agent, item: "agent:review", mentions: 7, unread_marker: true }
+    let raw = std.json.encode(row)
+    assert !raw.contains("avatar_source") && !raw.contains("subtitle")
+    let restored: Row = std.json.decode(raw)?
+    assert restored == row
+    let hit = Hit { kind: .Task, id: "review", owner_id: "user" }
+    let text = std.json.encode(hit)
+    assert !text.contains("snippet")
+    let result: Hit = std.json.decode(text)?
+    assert result == hit
+}
