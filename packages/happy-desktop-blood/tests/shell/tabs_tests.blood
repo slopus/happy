@@ -27,6 +27,28 @@ test "new tabs remain distinct and old visits are bounded" {
     assert recent.len() == 50 && recent[0].id == "task-68" && recent[49].id == "task-19"
 }
 
+test "search visits retain live subtargets without saving titles, owners or snippets" {
+    let store = long_store(4)
+    store.rows[0].owner_name = "Name in memory"
+    let s = new()
+    reindex(mut s.side, store)
+    let hit = happy.workspace.Hit { id: "match", kind: .Message, title: "Remote title", channel_id: "channel-one", message_id: "line-12", snippet: "private contents" }
+    open_tab(mut s.tabs, hit_tab(hit), 1)
+    hit.message_id = "line-18"
+    open_tab(mut s.tabs, hit_tab(hit), 2)
+    open_tab(mut s.tabs, row_tab(store.rows[0]), 3)
+    open_tab(mut s.tabs, row_tab(store.rows[1]), 4)
+    let recent = search_visits(s.tabs, s.side, store)
+    assert recent.len() == 2
+    let owner = recent[0].hit.clone() ?? happy.workspace.Hit {}
+    let message = recent[1].hit.clone() ?? happy.workspace.Hit {}
+    assert owner.owner_name == "Name in memory"
+    assert message.message_id == "line-18" && message.channel_id == "channel-one" && message.snippet.is_empty()
+    let saved = std.json.encode(save_view(s))
+    assert !saved.contains("Name in memory") && !saved.contains("Remote title")
+    assert !saved.contains("private contents") && !saved.contains("line-18")
+}
+
 test "the active tab remains fully visible through narrow resize, cycle, close and restore" {
     let store = long_store(18)
     let s = new()

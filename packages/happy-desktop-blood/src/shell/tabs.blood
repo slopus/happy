@@ -5,6 +5,9 @@ priv struct Tab {
     priv title: str
     priv kind: happy.workspace.Kind = .Other
     priv agent_id: str = ""
+    // Optional subtarget for live search visits. SavedTab contains identities
+    // only, so neither snippets nor paths enter the layout preferences.
+    priv destination: Option<happy.workspace.Hit> = .None
     priv natural: f64 = 0.0
     priv left: f64 = 0.0
     priv width: f64 = 0.0
@@ -34,6 +37,27 @@ priv fn current_title(tab: Tab, side: Sidebar, store: happy.workspace.Store) -> 
     tab.title.clone()
 }
 
+priv fn hit_tab(hit: happy.workspace.Hit) -> Tab {
+    let target = hit.clone()
+    target.snippet = ""
+    Tab { id: hit.id.clone(), title: hit.title.clone(), kind: hit.kind, agent_id: hit.agent_id.clone(), destination: .Some(target) }
+}
+
+priv fn recent_destination(visit: Tab, side: Sidebar, store: happy.workspace.Store) -> Option<happy.workspace.Hit> {
+    if side.identities.lookup(entity_key(visit.kind, visit.id)) is .Some(index) {
+        if index < store.rows.len() {
+            let row = store.rows[index]
+            let hit = visit.destination.clone() ?? happy.workspace.Hit { id: row.id.clone(), kind: row.kind }
+            hit.owner_name = row.owner_name.clone()
+            hit.avatar = row.avatar.clone()
+            hit.agent_id = row.agent_id.clone()
+            if row.kind == .Channel { hit.channel_id = row.id.clone() }
+            return .Some(hit)
+        }
+    }
+    visit.destination.clone()
+}
+
 priv fn search_visits(tabs: Tabs, side: Sidebar, store: happy.workspace.Store) -> Vec<happy.search.Recent> {
     let result: Vec<happy.search.Recent> = []
     let n = tabs.visits.len()
@@ -43,7 +67,7 @@ priv fn search_visits(tabs: Tabs, side: Sidebar, store: happy.workspace.Store) -
         if selected(tabs, visit.id, visit.kind) { continue }
         result.push(happy.search.Recent {
             id: visit.id.clone(), kind: visit.kind, title: current_title(visit, side, store),
-            agent_id: visit.agent_id.clone(), visited_at: visit.visited_at,
+            agent_id: visit.agent_id.clone(), visited_at: visit.visited_at, hit: recent_destination(visit, side, store),
         })
     }
     result
@@ -68,6 +92,7 @@ priv fn select_tab(mut tabs: Tabs, index: u64, now: u64) {
 priv fn open_tab(mut tabs: Tabs, move item: Tab, now: u64) {
     for i in 0..tabs.items.len() {
         if same(tabs.items[i], item.id, item.kind) {
+            if item.destination is .Some(hit) { tabs.items[i].destination = .Some(hit.clone()) }
             select_tab(mut tabs, i, now)
             return
         }
