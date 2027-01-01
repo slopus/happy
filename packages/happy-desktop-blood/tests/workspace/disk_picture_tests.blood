@@ -1,0 +1,37 @@
+namespace happy.workspace
+
+test "task picture replacement and clearing at one stable row survive compact replay" {
+    let s = with_test_rows()
+    let r = DiskRead { header: .Some(disk_header(s)) }
+    let base = with_test_rows()
+    std.mem.swap(mut base.rows, mut r.pages.rows)
+    assert offline_bind(mut r.pages, offline_scope(s))
+    let position: u64 = 6
+    r.pages.rows[position].avatar = "first"
+    r.pages.rows[position].avatar_kind = "image"
+    s.rows[position].avatar = "replacement"
+    s.rows[position].avatar_kind = "image"
+    s.rows[position].avatar_source = "user"
+    s.rows[position].avatar_color = "blue"
+    s.rows[position].avatar_dark_color = "violet"
+    disk_row(mut s, position)
+    let first = disk_updates(s, 0)
+    assert disk_merge_updates(mut r, 0, first)
+    assert r.pages.rows == s.rows
+    let previous: DiskUpdates = std.json.decode(first)?
+    previous.rows[0].picture = .None
+    previous.batch = 1
+    assert disk_merge_updates(mut r, 1, std.json.encode(previous))
+    assert r.pages.rows == s.rows
+    s.rows[position].avatar = ""
+    s.rows[position].avatar_kind = ""
+    s.rows[position].avatar_source = ""
+    s.rows[position].avatar_color = ""
+    s.rows[position].avatar_dark_color = ""
+    assert disk_merge_updates(mut r, 2, disk_updates(s, 2))
+    assert r.pages.rows == s.rows
+    s.rows[position].avatar_user_id = "teammate"
+    s.rows[position].channel_visibility = "private"
+    assert disk_merge_updates(mut r, 3, disk_updates(s, 3))
+    assert r.pages.rows == s.rows
+}

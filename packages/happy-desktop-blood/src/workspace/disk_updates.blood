@@ -10,12 +10,31 @@ priv struct DiskActivity {
     priv delegated: u64,
 }
 
+// An explicit empty object clears the old artwork. A record saved before
+// these fields were tracked keeps the picture metadata from its base page.
+@derive(std.Json)
+priv struct DiskPicture {
+    @std.Json(omit_empty)
+    priv kind: str = "",
+    @std.Json(omit_empty)
+    priv source: str = "",
+    @std.Json(omit_empty)
+    priv user: str = "",
+    @std.Json(omit_empty)
+    priv color: str = "",
+    @std.Json(omit_empty)
+    priv dark: str = "",
+    @std.Json(omit_empty)
+    priv visibility: str = "",
+}
+
 @derive(std.Json)
 priv struct DiskRowUpdate {
     priv position: u64,
     priv id: str,
     priv title: str,
     priv owner: Option<str> = .None,
+    priv picture: Option<DiskPicture> = .None,
     @std.Json(omit_empty)
     priv subtitle: str = "",
     @std.Json(omit_empty)
@@ -58,6 +77,11 @@ priv fn disk_updates(s: Store, batch: u64) -> str {
         updates.rows.push(DiskRowUpdate {
             position, activity, id: row.id.clone(), title: row.title.clone(), subtitle: row.subtitle.clone(),
             owner: .Some(row.owner_name.clone()),
+            picture: .Some(DiskPicture {
+                kind: row.avatar_kind.clone(), source: row.avatar_source.clone(),
+                user: row.avatar_user_id.clone(), color: row.avatar_color.clone(),
+                dark: row.avatar_dark_color.clone(), visibility: row.channel_visibility.clone(),
+            }),
             avatar: row.avatar.clone(), emoji: row.emoji.clone(), icon: row.icon.clone(),
             time: row.updated_at, unread: row.unread, mentions: row.mentions,
             fence: row.mention_cursor.clone(), marker: row.unread_marker, running: row.running,
@@ -90,6 +114,14 @@ priv fn disk_apply_row(mut row: Row, item: DiskRowUpdate) {
     if item.owner is .Some(name) { row.owner_name = name.clone() }
     row.subtitle = item.subtitle.clone()
     row.avatar = item.avatar.clone()
+    if item.picture is .Some(picture) {
+        row.avatar_kind = picture.kind.clone()
+        row.avatar_source = picture.source.clone()
+        row.avatar_user_id = picture.user.clone()
+        row.avatar_color = picture.color.clone()
+        row.avatar_dark_color = picture.dark.clone()
+        row.channel_visibility = picture.visibility.clone()
+    }
     row.emoji = item.emoji.clone()
     row.icon = item.icon.clone()
     row.updated_at = item.time
