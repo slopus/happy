@@ -27,18 +27,18 @@ priv fn line_center(f: Frame, cy: f64, size: f64) -> f64 {
     if f.native { cy + 4.0 - size * 0.35 } else { cy }
 }
 
-priv fn header(s: State, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn header(s: State, f: Frame, locale: str, p: happy.controls.Palette) needs { happy.Platform } {
     happy.controls.icon("search", f.x + 31.0, f.y + 29.0, 18.0, p.secondary)
-    happy.controls.field_draw(s.field, "Search work, documents, todos, and artifacts…",
+    happy.controls.field_draw(s.field, happy.controls.tr(locale, "Search work, documents, todos, and artifacts…"),
         f.x + 53.0, f.y + 29.0, f.width - 74.0, 40.0, 16.0, 400, s.focused, p)
     let x = f.x + 9.0
     for i in 0..5 {
         let scope = scope_at(i)
-        let w = scope_width(scope)
+        let w = scope_width(scope, locale)
         let active = s.scope == scope
         if active { happy.ui.rect(x, f.y + 66.0, w, 28.0, 6.0, p.selected) }
         let color = if active || s.hovered == .Some(scope) { p.text } else { p.secondary }
-        happy.ui.text(scope_label(scope), x + 12.0, line_center(f, f.y + 80.0, 13.0), 13.0, 500, color, 0)
+        happy.ui.text(happy.controls.tr(locale, scope_label(scope)), x + 12.0, line_center(f, f.y + 80.0, 13.0), 13.0, 500, color, 0)
         x += w + 2.0
     }
 }
@@ -53,20 +53,20 @@ priv fn hint(label: str, x: f64, cy: f64, p: happy.controls.Palette) -> f64 need
     x + 22.0 + happy.ui.measure(label, 12.0, 400, 0)
 }
 
-priv fn footer(f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn footer(f: Frame, locale: str, p: happy.controls.Palette) needs { happy.Platform } {
     let cy = f.body_y + f.viewport + 19.0
     let x = f.x + 21.0
     let baseline = line_center(f, cy, 12.0)
     key_icon("arrow-up", x, cy, p)
     key_icon("arrow-down", x + 20.0, cy, p)
-    x = hint("Navigate", x + 38.0, baseline, p)
+    x = hint(happy.controls.tr(locale, "Navigate"), x + 38.0, baseline, p)
     let w = happy.controls.keycap_width("TAB")
     happy.controls.keycap("TAB", x + w / 2.0, cy, p)
-    x = hint("Switch", x + w, baseline, p)
+    x = hint(happy.controls.tr(locale, "Switch"), x + w, baseline, p)
     key_icon("ion:return-down-back", x, cy, p)
-    x = hint("Open", x + 18.0, baseline, p)
+    x = hint(happy.controls.tr(locale, "Open"), x + 18.0, baseline, p)
     happy.controls.keycap("ESC", x + w / 2.0, cy, p)
-    let _ = hint("Close", x + w, baseline, p)
+    let _ = hint(happy.controls.tr(locale, "Close"), x + w, baseline, p)
 }
 
 priv fn visit_label(now: u64, at: u64) -> str {
@@ -87,7 +87,20 @@ priv fn words(f: Frame, title: str, detail: str, x: f64, cy: f64, end: f64, noti
     }
 }
 
-priv fn draw_row(controls: happy.settings.ControlMotion, pictures: Map<str, u32>, row: Choice, store: happy.workspace.Store, f: Frame, cy: f64, height: f64, active: bool, amount: f64, p: happy.controls.Palette) needs { happy.Platform } {
+// Translate application chrome only. A task named Settings and a snippet
+// matching a built-in command still belong to the workspace.
+priv fn row_title(row: Choice, locale: str) -> str {
+    if row.action is .Open(_) | .Page(_) { return row.title.clone() }
+    happy.controls.tr(locale, row.title)
+}
+
+priv fn row_detail(row: Choice, locale: str) -> str {
+    if row.action is .Page(_) { return row.detail.clone() }
+    if row.action is .Open(hit) && !hit.snippet.is_empty() { return row.detail.clone() }
+    happy.controls.tr(locale, row.detail)
+}
+
+priv fn draw_row(controls: happy.settings.ControlMotion, pictures: Map<str, u32>, row: Choice, store: happy.workspace.Store, locale: str, f: Frame, cy: f64, height: f64, active: bool, amount: f64, p: happy.controls.Palette) needs { happy.Platform } {
     if amount > 0.0 {
         happy.ui.rect(f.x + 9.0, cy - height / 2.0, f.width - 26.0, height, 6.0, happy.controls.mix_color(0, p.selected, amount))
     }
@@ -105,8 +118,8 @@ priv fn draw_row(controls: happy.settings.ControlMotion, pictures: Map<str, u32>
         let width = std.num.max(0.0, f.width - 162.0)
         happy.settings.draw_animated_control(controls, store, pref, f.x + 133.0, cy, width, false, p)
         let space = end - std.num.min(width, happy.settings.width(pref)) - 12.0 - (f.x + 53.0)
-        happy.controls.label(row.title, f.x + 53.0, line_center(f, cy - 10.0, 13.0), space, 13.0, 600, p.text)
-        happy.controls.label(row.detail, f.x + 53.0, line_center(f, cy + 12.0, 12.0), space, 12.0, 400, p.secondary)
+        happy.controls.label(row_title(row, locale), f.x + 53.0, line_center(f, cy - 10.0, 13.0), space, 13.0, 600, p.text)
+        happy.controls.label(row_detail(row, locale), f.x + 53.0, line_center(f, cy + 12.0, 12.0), space, 12.0, 400, p.secondary)
         return
     }
     if !row.shortcut.is_empty() {
@@ -120,10 +133,10 @@ priv fn draw_row(controls: happy.settings.ControlMotion, pictures: Map<str, u32>
         happy.ui.text(time, end, line_center(f, cy, 12.0), 12.0, 400, p.secondary, 0)
         end -= 12.0
     }
-    words(f, row.title, row.detail, f.x + 53.0, cy, end, false, p)
+    words(f, row_title(row, locale), row_detail(row, locale), f.x + 53.0, cy, end, false, p)
 }
 
-priv fn body(s: State, pictures: Map<str, u32>, store: happy.workspace.Store, f: Frame, now: u64, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn body(s: State, pictures: Map<str, u32>, store: happy.workspace.Store, f: Frame, now: u64, locale: str, p: happy.controls.Palette) needs { happy.Platform } {
     let top = f.body_y - s.offset
     happy.ui.clip(f.x + 1.0, f.body_y, f.width - 2.0, f.viewport)
     let first = first_line(s.results.lines, s.offset)
@@ -134,20 +147,21 @@ priv fn body(s: State, pictures: Map<str, u32>, store: happy.workspace.Store, f:
         visited += 1
         if y - 28.0 >= s.offset + f.viewport { break }
         if !s.results.lines[i].heading.is_empty() && y > s.offset {
-            happy.ui.text(s.results.lines[i].heading, f.x + 21.0, line_center(f, top + y - 14.0, 12.0), 12.0, 500, p.secondary, 0)
+            happy.ui.text(happy.controls.tr(locale, s.results.lines[i].heading), f.x + 21.0, line_center(f, top + y - 14.0, 12.0), 12.0, 500, p.secondary, 0)
         }
         if y >= s.offset + f.viewport { break }
         let choice = s.results.lines[i].choice
         let amount = tint(s.highlight, choice.key, s.selected == i, now)
         let height = s.results.lines[i].height
-        draw_row(s.controls, pictures, choice, store, f, top + y + height / 2.0, height, s.selected == i, amount, p)
+        draw_row(s.controls, pictures, choice, store, locale, f, top + y + height / 2.0, height, s.selected == i, amount, p)
         drawn += 1
     }
     if !s.results.notice.is_empty() && s.results.height - 48.0 < s.offset + f.viewport {
         let cy = top + s.results.height - 28.0
         let failed = s.results.failed
         happy.controls.icon(if failed { "alert-circle" } else { "search" }, f.x + 31.0, cy, 16.0, if failed { p.danger } else { p.secondary })
-        words(f, s.results.notice, s.results.detail, f.x + 53.0, cy, f.x + f.width - 29.0, true, p)
+        let notice = if failed { s.results.notice.clone() } else { happy.controls.tr(locale, s.results.notice) }
+        words(f, notice, happy.controls.tr(locale, s.results.detail), f.x + 53.0, cy, f.x + f.width - 29.0, true, p)
     }
     happy.ui.restore()
     happy.ui.work(visited, drawn, 0)
@@ -173,9 +187,9 @@ pub fn draw_pictures(s: State, store: happy.workspace.Store, e: happy.ui.Event, 
     if layer { happy.ui.layer(f.x + f.width / 2.0, f.y, scale, alpha) }
     card(f, p)
     happy.ui.clip(f.x + 1.0, f.y + 1.0, f.width - 2.0, f.height - 2.0)
-    header(s, f, p)
-    body(s, pictures, store, f, e.now_ms, p)
-    footer(f, p)
+    header(s, f, e.locale, p)
+    body(s, pictures, store, f, e.now_ms, e.locale, p)
+    footer(f, e.locale, p)
     happy.ui.restore()
     if layer { happy.ui.restore() }
     if exiting(s) { return }

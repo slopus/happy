@@ -65,7 +65,7 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
     } else { s.index.more = Scan {} }
     s.visible += 1
     refresh_visits(mut s, store)
-    s.results = project_context(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope, s.panel)
+    s.results = project_context(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope, s.panel, e.locale)
     s.search_revision = store.search.revision
     s.directory_revision = store.directory_revision
     s.devices = store.devices.available
@@ -297,7 +297,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         }
         schedule(s, e.now_ms)
     }
-    if needs_results(mut s, store) {
+    if needs_results(mut s, store) || e.kind == .Locale {
         let revoked = revoked_key(s, store, e)
         rebuild(mut s, store, e, false)
         happy.ui.invalidate()

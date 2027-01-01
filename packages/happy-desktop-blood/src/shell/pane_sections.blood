@@ -42,7 +42,7 @@ priv fn section_hit(f: Frame, e: happy.ui.Event) -> Control needs { happy.Platfo
     if f.main < 1.0 || e.y < 48.0 || e.y >= 272.0 || e.x < f.x || e.x >= f.x + f.main { return .None }
     let slot = Slot { x: f.x + 2.0, y: 48.0, width: 0.0 }
     for i in 0..7 {
-        slot = next_slot(slot, f, happy.ui.measure(section_name(i), 13.0, 500, 0) + 20.0)
+        slot = next_slot(slot, f, happy.ui.measure(happy.controls.tr(e.locale, section_name(i)), 13.0, 500, 0) + 20.0)
         if slot.y > e.y { return .None }
         if happy.controls.hit(e, slot.x, slot.y, slot.width, 28.0) { return .Section(i) }
     }
@@ -57,7 +57,7 @@ priv fn sections(s: State, f: Frame, e: happy.ui.Event, p: happy.controls.Palett
     happy.ui.clip(f.x, 48.0, f.main, std.num.max(0.0, e.height - 56.0))
     let slot = Slot { x: f.x + 2.0, y: 48.0, width: 0.0 }
     for i in 0..7 {
-        let name = section_name(i)
+        let name = happy.controls.tr(e.locale, section_name(i))
         slot = next_slot(slot, f, happy.ui.measure(name, 13.0, 500, 0) + 20.0)
         let current = s.section == i
         let over = s.hover == .Section(i)

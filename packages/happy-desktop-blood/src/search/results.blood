@@ -127,8 +127,12 @@ priv struct Ranked {
     order: u64,
 }
 
-priv fn offer(mut items: Vec<Ranked>, q: Query, move choice: Choice, keywords: str) {
+priv fn offer(mut items: Vec<Ranked>, q: Query, locale: str, move choice: Choice, keywords: str) {
     let score = rank(std.text.lower(choice.title), std.text.lower(keywords), q)
+    if locale != "en" && !locale.is_empty() && score != 0 {
+        let local = happy.controls.tr(locale, choice.title)
+        score = std.num.min(score, rank(std.text.lower(local), "", q))
+    }
     if score < 6 {
         let order = items.len()
         items.push(Ranked { choice: move choice, score, order })
@@ -149,24 +153,24 @@ priv fn sorted(mut items: Vec<Ranked>) {
     }
 }
 
-priv fn action_rows(q: Query, hidden: bool, panel: Option<(str, bool)>) -> Vec<Ranked> {
+priv fn action_rows(q: Query, hidden: bool, panel: Option<(str, bool)>, locale: str) -> Vec<Ranked> {
     let rows: Vec<Ranked> = []
-    offer(mut rows, q, Choice {
+    offer(mut rows, q, locale, Choice {
         key: "new", title: "New Tab", icon: "tasks", shortcut: "⌘N", action: .NewTask,
     }, "create start work task thread tab channel message dm")
-    offer(mut rows, q, Choice {
+    offer(mut rows, q, locale, Choice {
         key: "sidebar", title: if hidden { "Show sidebar" } else { "Hide sidebar" },
         icon: if hidden { "sidebar-expand" } else { "sidebar-collapse" },
         shortcut: "⌘S", action: .SidebarToggle,
     }, "fold unfold collapse expand toggle navigation left")
     if panel is .Some((id, shown)) && !id.is_empty() {
-        offer(mut rows, q, Choice {
+        offer(mut rows, q, locale, Choice {
             key: "panel:$id", title: if shown { "Hide secondary pane" } else { "Show secondary pane" },
             icon: if shown { "panel-collapse" } else { "panel-expand" },
             shortcut: "⌘J", action: .PanelToggle(id.clone()),
         }, "fold unfold collapse expand toggle side panel right files terminal changes")
     }
-    offer(mut rows, q, Choice {
+    offer(mut rows, q, locale, Choice {
         key: "settings", title: "Open settings", icon: "settings", shortcut: "⌘,",
         action: .Settings(.General),
     }, "preferences")
@@ -174,7 +178,7 @@ priv fn action_rows(q: Query, hidden: bool, panel: Option<(str, bool)>) -> Vec<R
     rows
 }
 
-priv fn setting_rows(store: happy.workspace.Store, native: bool, q: Query) -> Vec<Ranked> {
+priv fn setting_rows(store: happy.workspace.Store, native: bool, q: Query, locale: str) -> Vec<Ranked> {
     let rows: Vec<Ranked> = []
     for pref in happy.settings.preferences() {
         // These two inline rows are shared by Desktop and this host. Additional
@@ -183,7 +187,7 @@ priv fn setting_rows(store: happy.workspace.Store, native: bool, q: Query) -> Ve
         let title = happy.settings.preference_label(pref)
         let words = if pref == .Theme { "appearance theme system dark light midnight" }
             else { "appearance automatic always visible scrolling" }
-        offer(mut rows, q, Choice {
+        offer(mut rows, q, locale, Choice {
             key: "preference:$title", title: title.clone(),
             icon: if pref == .Theme { "sun" } else { "settings" },
             detail: if pref == .Theme { "Applies to this window immediately" }
@@ -193,7 +197,7 @@ priv fn setting_rows(store: happy.workspace.Store, native: bool, q: Query) -> Ve
     }
     for page in happy.settings.pages(store, native) {
         let title = happy.settings.title(page)
-        offer(mut rows, q, Choice {
+        offer(mut rows, q, locale, Choice {
             key: "settings:$title", title: title.clone(), icon: happy.settings.icon(page),
             detail: "Settings", action: .Settings(page),
         }, happy.settings.keywords(page))
@@ -238,5 +242,5 @@ priv fn suggestions(mut out: Results, recent: Vec<Recent>, hidden: bool, panel: 
         let caption = next_heading(out, 0, "Recent")
         append(mut out, caption, true, choice_for(hit, r.visited_at))
     }
-    if out.lines.is_empty() { section(mut out, "Actions", action_rows(query(""), hidden, panel), 6, false) }
+    if out.lines.is_empty() { section(mut out, "Actions", action_rows(query(""), hidden, panel, "en"), 6, false) }
 }

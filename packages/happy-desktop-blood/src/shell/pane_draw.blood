@@ -21,7 +21,7 @@ priv fn strip(s: State, f: Frame, phase: happy.workspace.SidebarActivity, p: hap
     let color = tab(s, .Agent, f.side, f.agent, p)
     let cy = if e.native { 27.45 } else { 28.0 }
     let glyph = if e.native { 27.0 } else { 28.0 }
-    happy.controls.label("Agent", f.side + 10.0, cy, f.agent - 14.0, 13.0, 500, color)
+    happy.controls.label(happy.controls.tr(e.locale, "Agent"), f.side + 10.0, cy, f.agent - 14.0, 13.0, 500, color)
     if f.agent >= 68.0 {
         let x = f.side + f.agent - 16.0
         if phase == .AwaitingInput { happy.controls.icon("question", x, glyph, 14.0, p.danger) }
@@ -34,26 +34,26 @@ priv fn strip(s: State, f: Frame, phase: happy.workspace.SidebarActivity, p: hap
     let x = f.side + f.agent
     let ink = tab(s, .Activity, x, f.activity, p)
     happy.controls.icon("feed", x + 18.0, glyph, 16.0, ink)
-    happy.controls.label("Activity", x + 32.0, cy, f.activity - 60.0, 13.0, 500, ink)
+    happy.controls.label(happy.controls.tr(e.locale, "Activity"), x + 32.0, cy, f.activity - 60.0, 13.0, 500, ink)
     if f.activity > 70.0 { happy.controls.icon("pushpin", x + f.activity - 16.0, glyph, 14.0, ink) }
     if s.start {
         let left = x + f.activity
         let text_color = tab(s, .Start, left, f.add - left, p)
-        happy.controls.label("New Tab", left + 8.0, cy, f.add - left - 32.0, 13.0, 500, text_color)
+        happy.controls.label(happy.controls.tr(e.locale, "New Tab"), left + 8.0, cy, f.add - left - 32.0, 13.0, 500, text_color)
         button(s, .Close, f.add - 12.0, "close", p, e.native)
     }
     button(s, .Add, f.add + 15.0, "plus", p, e.native)
     happy.ui.restore()
 }
 
-priv fn share_menu(s: State, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn share_menu(s: State, f: Frame, locale: str, p: happy.controls.Palette) needs { happy.Platform } {
     let x = f.toggle - 166.0
     happy.ui.shadow(x, 44.0, 176.0, 40.0, 10.0, 0.0, 6.0, 16.0, 0x00000030)
     happy.ui.rect(x, 44.0, 176.0, 40.0, 10.0, p.surface)
     happy.ui.stroke(x, 44.0, 176.0, 40.0, 10.0, 1.0, p.modal_border)
     if s.hover == .CopyLink || s.keyboard { happy.ui.rect(x + 4.0, 48.0, 168.0, 32.0, 6.0, p.hover) }
     happy.controls.icon("link", x + 21.0, 64.0, 15.0, p.secondary)
-    happy.ui.text("Copy link to quest", x + 38.0, 64.0, 13.0, 500, p.text, 0)
+    happy.ui.text(happy.controls.tr(locale, "Copy link to quest"), x + 38.0, 64.0, 13.0, 500, p.text, 0)
 }
 
 pub fn draw(s: State, store: happy.workspace.Store, t: Target, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
@@ -88,5 +88,5 @@ pub fn draw(s: State, store: happy.workspace.Store, t: Target, e: happy.ui.Event
     if f.split && (s.hover == .Divider || s.held == .Divider || (s.focus == .Divider && s.keyboard)) {
         happy.ui.rect(f.side - 5.0, 10.0, 2.0, h - 4.0, 1.0, p.focus)
     }
-    if s.sharing && f.share && s.gesture is .Some(g) && valid(g, store, t) { share_menu(s, f, p) }
+    if s.sharing && f.share && s.gesture is .Some(g) && valid(g, store, t) { share_menu(s, f, e.locale, p) }
 }
