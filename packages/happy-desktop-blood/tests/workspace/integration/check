@@ -1,0 +1,25 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+source "$(dirname "$0")/../../../scripts/env"
+HERE=$ROOT/tests/workspace/integration
+export WORKSPACE_TEST_BUILD=$TMPDIR/build
+mkdir -p "$WORKSPACE_TEST_BUILD" "$TMPDIR/pkg/src" "$TMPDIR/home"
+cp package.blood "$TMPDIR/pkg/"
+cp -R src/{platform.blood,io,session,ui,workspace} tests/workspace/load/probe.blood "$HERE/entry.blood" "$TMPDIR/pkg/src/"
+(
+    cd "$TMPDIR/pkg"
+    export BLOOD_DB="$TMPDIR/db"
+    blood check
+    blood lint src/entry.blood
+    blood build happy --emit staticlib --emit-header "$WORKSPACE_TEST_BUILD/store.h" --release --opt 2 -o "$WORKSPACE_TEST_BUILD/store.a"
+    sed -i '' '/symbols: /a\
+        common: Link { ld_flags: ["--allow-undefined"] }\
+' package.blood
+    blood build happy --target wasm32-unknown-unknown --emit cdylib --release --opt 2 -o "$WORKSPACE_TEST_BUILD/store.wasm"
+)
+"$BLOOD_CC" -fobjc-arc -DHB_QA=1 -O2 -I "$WORKSPACE_TEST_BUILD" "$HERE/native.m" platform/mac/IO.m \
+    "$WORKSPACE_TEST_BUILD/store.a" -framework Foundation -framework AppKit -framework AuthenticationServices \
+    -framework Security -o "$WORKSPACE_TEST_BUILD/store"
+export HOME="$TMPDIR/home"
+if (($#)); then node "$@"; else node "$HERE/scenarios.mjs"; fi
