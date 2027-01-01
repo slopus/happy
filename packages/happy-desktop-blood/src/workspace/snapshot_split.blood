@@ -1,0 +1,18 @@
+namespace happy.workspace
+
+/// A title computed from the two current halves stays correct on a rename
+/// without another invalidation or a scan through the rest of the layout.
+pub fn sidebar_split_title(rows: Vec<Row>, index: u64) -> str {
+    if index >= rows.len() { return "" }
+    if rows[index].kind != .Split { return rows[index].title.clone() }
+    let title = ""
+    for offset in 1..=2 {
+        if index + offset >= rows.len() { break }
+        let child = rows[index + offset]
+        if child.parent_kind != .Split || child.parent_id != rows[index].id { break }
+        if !title.is_empty() { title.push(", ") }
+        title.push(child.title)
+    }
+    if title.is_empty() { return rows[index].title.clone() }
+    return title
+}

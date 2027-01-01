@@ -1,0 +1,216 @@
+namespace happy.workspace
+
+// One read lane. Ordinary events update rows directly while layout changes
+// coalesce behind a single snapshot and its optional mention pages.
+@derive(Copy, Eq)
+priv enum Fetch { None, Bootstrap, Mentions, Catchup }
+
+priv struct Read {
+    priv kind: Fetch = .None,
+    priv id: u32 = 0,
+    priv credential: u64 = 0,
+    priv expires: u64 = 0,
+    priv pages: u64 = 0,
+    priv until: str = "",
+}
+
+@derive(Copy)
+priv struct Stream {
+    priv id: u32 = 0,
+    priv credential: u64 = 0,
+    priv expires: u64 = 0,
+    priv hello: bool = false,
+    priv connected_at: u64 = 0,
+}
+
+priv struct Engine {
+    priv base_url: str = "",
+    priv credential: u64 = 0,
+    priv read: Read = Read { kind: .Bootstrap },
+    priv stream: Stream = Stream {},
+    priv retry_at: u64 = 0,
+    priv delay: u64 = 500,
+    priv wake_at: u64 = 0,
+    priv layout_due: u64 = 0,
+    priv layout_cursor: str = "",
+    priv refresh: Refresh = Refresh {},
+}
+
+priv fn same_session(s: Store, c: happy.session.Connection) -> bool {
+    s.epoch == c.epoch && s.account_id == c.account_id && s.server_id == c.server_id &&
+        s.engine.base_url == c.base_url && (c.user_id.is_empty() || s.user_id.is_empty() || s.user_id == c.user_id)
+}
+
+pub fn reset(mut s: Store) needs { happy.Platform } {
+    if s.phase == .Idle { return }
+    happy.io.cancel(s.engine.read.id)
+    happy.io.cancel(s.engine.stream.id)
+    actions_reset(mut s)
+    let revision = s.revision + 1
+    let rows_revision = s.rows_revision + 1
+    let directory_revision = s.directory_revision + 1
+    s = Store { revision, rows_revision, directory_revision }
+}
+
+// Remember only the blocked scope until the auth owner switches away. Late
+// input for that same scope must neither revive its data nor redispatch a read.
+priv fn revoke(mut s: Store) needs { happy.Platform } {
+    let account = s.account_id.clone()
+    let server = s.server_id.clone()
+    let origin = s.engine.base_url.clone()
+    let epoch = s.epoch
+    reset(mut s)
+    s.account_id = move account
+    s.server_id = move server
+    s.engine.base_url = move origin
+    s.epoch = epoch
+    s.phase = .Failed
+    s.error = "This workspace is unavailable."
+    s.blocked = .Unavailable
+    s.pending = .Unavailable
+}
+
+priv fn start_session(mut s: Store, c: happy.session.Connection) needs { happy.Platform } {
+    reset(mut s)
+    s.epoch = c.epoch
+    s.account_id = c.account_id.clone()
+    s.user_id = c.user_id.clone()
+    s.server_id = c.server_id.clone()
+    s.account_name = c.account_name.clone()
+    s.server_name = c.server_name.clone()
+    s.email = c.email.clone()
+    s.servers = c.servers.clone()
+    s.engine.base_url = c.base_url.clone()
+    s.engine.credential = c.credential_revision
+    s.phase = .Loading
+    s.revision += 1
+}
+
+priv fn sync_phase(mut s: Store, phase: Phase) {
+    if s.phase == phase { return }
+    s.phase = phase
+    s.error = if phase == .Failed { "Unable to load this workspace. Retrying…" } else { "" }
+    s.revision += 1
+}
+
+// A successful HTTP response or a hello followed by EOF is not a stable
+// connection. Only a sustained stream resets the retry delay.
+priv fn backoff(mut s: Store, now: u64) {
+    s.engine.retry_at = now + s.engine.delay
+    s.engine.delay = std.num.min(s.engine.delay * 2, 30000)
+    if s.event_cursor.is_empty() { sync_phase(mut s, .Failed) }
+    else { sync_phase(mut s, .Reconnecting) }
+}
+
+priv fn recover(mut s: Store, kind: Fetch, now: u64) needs { happy.Platform } {
+    happy.io.cancel(s.engine.stream.id)
+    happy.io.cancel(s.engine.read.id)
+    s.engine.stream = Stream {}
+    s.engine.refresh = Refresh {}
+    s.engine.read = Read { kind }
+    if kind == .Bootstrap {
+        s.engine.layout_due = 0
+        s.engine.layout_cursor = ""
+    }
+    backoff(mut s, now)
+}
+
+priv fn request_url(s: Store) -> str {
+    let root = s.engine.base_url
+    match s.engine.read.kind {
+        .None => "${root}/v0/events/stream?after=${s.event_cursor}&toolData=summary&toolView=labels",
+        .Bootstrap => "${root}/v0/bootstrap/desktop?view=sidebar",
+        .Mentions => "${root}/v0/conversation-reads?mentionsOnly=true&after=${s.engine.refresh.after}",
+        .Catchup => {
+            let url = "${root}/v0/events?after=${s.event_cursor}&limit=100&toolData=summary&toolView=labels"
+            if !s.engine.read.until.is_empty() { url.push("&until=${s.engine.read.until}") }
+            url
+        },
+    }
+}
+
+priv fn dispatch(mut s: Store, c: happy.session.Connection, now: u64) needs { happy.Platform } {
+    if s.engine.read.id != 0 || s.engine.retry_at > now { return }
+    s.engine.retry_at = 0
+    if s.engine.read.kind == .None {
+        if s.engine.layout_due != 0 && s.engine.layout_due <= now {
+            s.engine.read = Read { kind: .Bootstrap }
+            s.engine.refresh = Refresh { floor: s.engine.layout_cursor.clone() }
+        } else {
+            if s.engine.stream.id != 0 { return }
+            let id = happy.io.stream(request_url(s), c.token)
+            if id == 0 { recover(mut s, .Catchup, now) }
+            else { s.engine.stream = Stream { id, credential: c.credential_revision, expires: now + 45000 } }
+            return
+        }
+    }
+    let url = request_url(s)
+    let id = if s.engine.read.kind == .Mentions {
+        happy.io.http("GET", url, c.token, "")
+    } else {
+        happy.io.get_refs(url, c.token)
+    }
+    if id == 0 { backoff(mut s, now) }
+    else {
+        s.engine.read.id = id
+        s.engine.read.credential = c.credential_revision
+        s.engine.read.expires = now + 30000
+    }
+}
+
+priv fn sooner(a: u64, b: u64) -> u64 {
+    if a == 0 || (b != 0 && b < a) { b } else { a }
+}
+
+priv fn next_wake(s: Store, suspended: bool) -> u64 {
+    let due = sooner(s.dirty.due, s.engine.stream.expires)
+    if s.engine.read.id != 0 { return sooner(due, s.engine.read.expires) }
+    if suspended { return due }
+    if s.engine.retry_at != 0 { return sooner(due, s.engine.retry_at) }
+    sooner(due, s.engine.layout_due)
+}
+
+priv fn pump(mut s: Store, c: happy.session.Connection, now: u64) needs { happy.Platform } {
+    if s.engine.stream.id != 0 && s.engine.stream.expires <= now {
+        stream_lost(mut s, now)
+    }
+    if s.engine.read.id != 0 && s.engine.read.expires <= now {
+        happy.io.cancel(s.engine.read.id)
+        s.engine.read.id = 0
+        backoff(mut s, now)
+    }
+    publish_rows(mut s, now)
+    let suspended = c.paused || s.blocked != .Allowed
+    if !suspended { dispatch(mut s, c, now) }
+    let next = next_wake(s, suspended)
+    if next != 0 && (s.engine.wake_at <= now || next < s.engine.wake_at) {
+        let delay = if next > now { next - now } else { 1 }
+        happy.ui.wake(std.num.min(delay, 45000).to_u32())
+        s.engine.wake_at = next
+    }
+}
+
+pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if connection.account_id.is_empty() || connection.server_id.is_empty() {
+        reset(mut s)
+        return
+    }
+    if s.phase == .Idle || !same_session(s, connection) {
+        start_session(mut s, connection)
+    } else if connection.credential_revision > s.engine.credential {
+        s.engine.credential = connection.credential_revision
+        if s.blocked == .Unauthorized {
+            s.blocked = .Allowed
+            s.pending = .Allowed
+        }
+    }
+    if s.blocked == .Unavailable { return }
+    if s.user_id.is_empty() && !connection.user_id.is_empty() { s.user_id = connection.user_id.clone() }
+    if e.kind == .Http && e.id != 0 && e.id == s.engine.read.id {
+        read_result(mut s, connection, e)
+    } else if e.kind == .Stream && e.id != 0 && e.id == s.engine.stream.id {
+        stream_result(mut s, e)
+    }
+    if s.restored { actions_update(mut s, connection, e) }
+    pump(mut s, connection, e.now_ms)
+}

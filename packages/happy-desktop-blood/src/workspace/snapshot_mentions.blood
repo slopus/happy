@@ -1,0 +1,56 @@
+namespace happy.workspace
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarMention {
+    priv agent_id: str,
+    priv user_id: str,
+    priv mentions: u64,
+}
+
+@derive(std.Json)
+priv struct SidebarMentionPage {
+    priv cursor: str,
+    priv reads: Vec<SidebarMention>,
+    priv complete: bool,
+}
+
+/// The next page uses the last ID directly as an exclusive query parameter.
+priv fn sidebar_agent_id(id: str) -> bool {
+    if id.len() < 2 || id.len() > 96 { return false }
+    for i in 0..id.len() {
+        let b = id.byte(i)
+        if b >= 'a' && b <= 'z' { continue }
+        if i == 0 || b < '0' || b > '9' { return false }
+    }
+    return true
+}
+
+/// Check the whole page before touching live rows. An unplaced agent can still
+/// be the continuation key, including on a page with no visible hits.
+priv fn sidebar_mentions(mut rows: Vec<Row>, agents: Map<str, Vec<u64>>, reads: Vec<SidebarMention>, complete: bool, user_id: str, after: str) -> Option<str> {
+    if reads.len() > 1000 || (!complete && reads.is_empty()) { return .None }
+    let last = after.clone()
+    for read in reads {
+        if !sidebar_agent_id(read.agent_id) || read.agent_id <= last { return .None }
+        if user_id.is_empty() || user_id != read.user_id { return .None }
+        last = read.agent_id.clone()
+    }
+    for read in reads {
+        if agents.get_view(read.agent_id) is .Some(indices) {
+            for index in indices {
+                rows[index].mentions = read.mentions
+                rows[index].unread = if rows[index].unread_marker && read.mentions == 0 { 1 } else { read.mentions }
+            }
+        }
+    }
+    if complete { return .Some("") }
+    return .Some(move last)
+}
+
+priv fn mentions_apply(mut rows: Vec<Row>, agents: Map<str, Vec<u64>>, text: str, user_id: str, after: str) -> Option<str> {
+    if text.len() > 2 * 1024 * 1024 { return .None }
+    let page: SidebarMentionPage = std.json.decode(text) catch { std.json.Bad { .. } => return .None }
+    if page.cursor.is_empty() { return .None }
+    return sidebar_mentions(mut rows, agents, page.reads, page.complete, user_id, after)
+}

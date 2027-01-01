@@ -1,0 +1,43 @@
+namespace happy.workspace
+
+test "sidebar mentions apply to every placement and page past unseen agents" {
+    let rows: Vec<Row> = [Row { agent_id: "aa" }, Row { agent_id: "bb" }, Row { agent_id: "aa" }]
+    let index: Map<str, Vec<u64>> = Map.new()
+    index.insert("aa", [0, 2])
+    let text = """
+        {"cursor":"01a2ce8b-d40a-7000-8000-00000a000000", "complete":false, "reads":[
+          {"userId":"alice","agentId":"aa","mentions":3},
+          {"userId":"alice","agentId":"cc","mentions":2}
+        ]}
+        """
+    assert mentions_apply(mut rows, index, text, "alice", "") == .Some("cc")
+    assert rows[0].mentions == 3
+    assert rows[0].unread == 3
+    assert rows[1].unread == 0
+    assert rows[2].unread == 3
+    let end = """
+        {"cursor":"01a2ce8b-d40a-7000-8000-00000a000001", "complete":true, "reads":[]}
+        """
+    assert mentions_apply(mut rows, index, end, "alice", "cc") == .Some("")
+}
+
+test "invalid mentions pages leave every badge alone" {
+    let rows: Vec<Row> = [Row { agent_id: "aa", unread: 1 }]
+    let index: Map<str, Vec<u64>> = Map.new()
+    index.insert("aa", [0])
+    let text = """
+        {"cursor":"01a2ce8b-d40a-7000-8000-00000a000000", "complete":false, "reads":[
+          {"userId":"alice","agentId":"aa","mentions":3},
+          {"userId":"alice","agentId":"bb&after=xx","mentions":2}
+        ]}
+        """
+    assert mentions_apply(mut rows, index, text, "alice", "").is_none()
+    assert mentions_apply(mut rows, index, text.replace("bb&after=xx", "aa"), "alice", "").is_none()
+    assert mentions_apply(mut rows, index, "{}", "alice", "").is_none()
+    assert mentions_apply(mut rows, index, "{\"cursor\":\"x\",\"complete\":false,\"reads\":[]}", "alice", "").is_none()
+    let valid = text.replace("bb&after=xx", "bb")
+    assert mentions_apply(mut rows, index, valid, "bob", "").is_none()
+    assert mentions_apply(mut rows, index, valid, "alice", "aa").is_none()
+    assert rows[0].mentions == 0
+    assert rows[0].unread == 1
+}

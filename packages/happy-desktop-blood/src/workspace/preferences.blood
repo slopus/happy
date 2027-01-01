@@ -1,0 +1,106 @@
+namespace happy.workspace
+
+priv struct Actions {
+    priv now_ms: u64 = 0,
+    priv native: bool = false,
+    priv search: SearchRequest = SearchRequest {},
+    priv preferences: Preferences = Preferences {},
+    priv local: DevicePreferences = DevicePreferences {},
+    priv storage_key: str = "",
+}
+
+priv fn actions_begin(mut s: Store, native: bool) needs { happy.Platform } {
+    s.actions.native = native
+    s.actions.storage_key = preference_storage_key(s)
+    if !s.actions.storage_key.is_empty() {
+        let data = happy.io.get(s.actions.storage_key)
+        if !data.is_empty() {
+            if device_preferences(data) is .Some(saved) {
+                s.actions.local = saved
+            } else {
+                s.actions.preferences.error = "Could not read settings on this device."
+            }
+        }
+    }
+    preferences_publish(mut s)
+}
+
+priv fn actions_reset(mut s: Store) needs { happy.Platform } {
+    happy.io.cancel(s.actions.search.id)
+    happy.io.cancel(s.actions.preferences.write.id)
+    s.actions = Actions {}
+}
+
+priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    s.actions.now_ms = e.now_ms
+    if e.kind == .Http && e.id != 0 {
+        if e.id == s.actions.search.id {
+            search_response(mut s, e, connection.credential_revision)
+        } else if e.id == s.actions.preferences.write.id {
+            preference_response(mut s, e, connection.credential_revision)
+        }
+    }
+    if connection.paused || s.blocked != .Allowed { return }
+    if s.search.phase == .Loading { search_dispatch(mut s, connection, e) }
+    if s.settings.saving { preference_dispatch(mut s, connection, e) }
+}
+
+priv fn actions_snapshot(mut s: Store, text: str) needs { happy.Platform } {
+    if preference_snapshot(mut s.actions.preferences, text) { preferences_publish(mut s) }
+}
+
+priv fn actions_event(mut s: Store, text: str) needs { happy.Platform } {
+    let .Some(value) = preference_event(text) else { return }
+    if preference_accept(mut s.actions.preferences, value) { preferences_publish(mut s) }
+}
+
+priv fn preferences_publish(mut s: Store) {
+    let p = s.actions.preferences
+    let local = s.actions.local
+    let choice = theme_resolution(p, s.actions.native, local.device)
+    let next = Settings {
+        theme: if choice.theme == .Dark && local.midnight { .Midnight } else { choice.theme },
+        theme_device_only: choice.level == .Device,
+        theme_device_available: !s.actions.storage_key.is_empty(),
+        hide_subtasks: preference_bool(p, .HideSubtasks),
+        auto_join_tasks: preference_bool(p, .JoinTasks),
+        auto_join_surfaces: preference_bool(p, .JoinSurfaces),
+        send_receipts: preference_bool(p, .Receipts),
+        subtask_unread: local.subtask_unread,
+        status_bar_theme: local.status_bar_theme,
+        scrollbars_always: local.scrollbars_always,
+        saving: !p.edits.is_empty(),
+        error: p.error.clone(),
+    }
+    if s.settings == next { return }
+    s.settings = move next
+    s.revision += 1
+}
+
+priv fn preference_changed(mut s: Store) needs { happy.Platform } {
+    s.actions.preferences.error = ""
+    preferences_publish(mut s)
+    if s.settings.saving && s.actions.preferences.write.id == 0 { happy.ui.wake(1) }
+}
+
+priv fn preference_toggle(mut s: Store, key: PreferenceKey, value: bool) needs { happy.Platform } {
+    if preference_bool(s.actions.preferences, key) == value { return }
+    preference_queue(mut s.actions.preferences, key, .Bool(value))
+    preference_changed(mut s)
+}
+
+pub fn hide_subtasks_update(mut s: Store, value: bool) needs { happy.Platform } {
+    preference_toggle(mut s, .HideSubtasks, value)
+}
+
+pub fn auto_join_tasks_update(mut s: Store, value: bool) needs { happy.Platform } {
+    preference_toggle(mut s, .JoinTasks, value)
+}
+
+pub fn auto_join_surfaces_update(mut s: Store, value: bool) needs { happy.Platform } {
+    preference_toggle(mut s, .JoinSurfaces, value)
+}
+
+pub fn send_receipts_update(mut s: Store, value: bool) needs { happy.Platform } {
+    preference_toggle(mut s, .Receipts, value)
+}

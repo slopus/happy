@@ -1,0 +1,150 @@
+namespace happy.workspace
+
+priv struct SidebarSection {
+    priv space: str,
+    priv widget: str = "",
+    priv kind: str = "",
+}
+
+priv fn sidebar_layout(mut result: Snapshot, mut items: SidebarItems, layout: SidebarLayout) -> bool {
+    for folder in layout.folders {
+        let key = "folder:${folder.id}"
+        if folder.items.len() > 96 || folder.id.is_empty() || items.rows.contains(key) { return false }
+        let row = Row { id: folder.id.clone(), kind: .Folder, title: folder.name.clone() }
+        sidebar_picture(mut row, folder.avatar)
+        for child in folder.items {
+            if child.starts_with("folder:") || child.starts_with("split:") { return false }
+        }
+        items.rows.insert(key.clone(), move row)
+        items.children.insert(move key, folder.items.clone())
+    }
+    for link in layout.links {
+        let key = "link:${link.id}"
+        if link.id.is_empty() || items.rows.contains(key) { return false }
+        items.rows.insert(move key, Row { id: link.id.clone(), kind: .Link, title: link.title.clone(), icon: "link" })
+    }
+    for split in layout.splits {
+        let key = "split:${split.id}"
+        if split.id.is_empty() || items.rows.contains(key) || split.items.len() != 2 || split.items[0] == split.items[1] { return false }
+        for child in split.items {
+            if child.starts_with("folder:") || child.starts_with("split:") { return false }
+        }
+        items.rows.insert(key.clone(), Row { id: split.id.clone(), kind: .Split, title: "Split", space_id: split.space_id.clone() })
+        items.children.insert(move key, split.items.clone())
+    }
+    // Each bucket keeps the server's order. A widget may be empty and a
+    // space may have no widgets at all. Loose entries follow the last widget.
+    let hidden: Set<str> = Set.new()
+    for entry in layout.hidden { let _ = hidden.insert("${entry.space_id}:${entry.item}") }
+    let entries: Map<str, Vec<u64>> = Map.new()
+    for i in 0..layout.entries.len() {
+        let entry = layout.entries[i]
+        let section = entry.widget_id ?? ""
+        entries.push_entry("${entry.space_id}:$section", i)
+    }
+    let spaces: Set<str> = Set.new()
+    for space in layout.spaces {
+        if space.id.is_empty() || !spaces.insert(space.id.clone()) || space.widgets.len() > 16 { return false }
+        let start = result.rows.len()
+        let section = SidebarSection { space: space.id.clone() }
+        for widget in space.widgets {
+            if widget.id.is_empty() { return false }
+            section.widget = widget.id.clone()
+            section.kind = widget.kind.clone()
+            if !sidebar_section(mut result, items, layout, entries, hidden, section) { return false }
+        }
+        section.widget = ""
+        section.kind = ""
+        if !sidebar_section(mut result, items, layout, entries, hidden, section) { return false }
+        result.spaces.push(Space {
+            id: space.id.clone(), name: space.name.clone(), row_start: start, row_end: result.rows.len(),
+        })
+    }
+    return true
+}
+
+priv fn sidebar_section(mut result: Snapshot, items: SidebarItems, layout: SidebarLayout, entries: Map<str, Vec<u64>>, hidden: Set<str>, section: SidebarSection) -> bool {
+    let .Some(indices) = entries.get_view("${section.space}:${section.widget}") else { return true }
+    for index in indices {
+        if !sidebar_place(mut result, items, hidden, section, layout.entries[index].item, "", .Other, 0) { return false }
+    }
+    return true
+}
+
+priv fn sidebar_place(mut result: Snapshot, items: SidebarItems, hidden: Set<str>, section: SidebarSection, key: str, parent_id: str, parent_kind: Kind, depth: u64) -> bool {
+    if hidden.contains("${section.space}:$key") { return true }
+    if depth > 34 || result.rows.len() >= 100000 { return false }
+    let row = if items.rows.lookup(key) is .Some(template) {
+        template
+    } else {
+        let .Some(extra) = sidebar_extra(key) else { return true }
+        extra
+    }
+    if row.kind == .Split && row.space_id != section.space { return false }
+    row.space_id = section.space.clone()
+    row.widget_kind = section.kind.clone()
+    row.section = section.widget.clone()
+    row.pinned = !section.widget.is_empty()
+    row.parent_id = parent_id.clone()
+    row.parent_kind = parent_kind
+    row.depth = depth
+    let index = result.rows.len()
+    if key.starts_with("task:") { result.tasks.push_entry(row.id.clone(), index) }
+    if row.kind == .Channel { result.channels.push_entry(row.id.clone(), index) }
+    if !row.agent_id.is_empty() { result.agents.push_entry(row.agent_id.clone(), index) }
+    if key == "nav:activity" {
+        row.unread = result.feed_unread
+        result.feed_rows.push(index)
+    }
+    if key == "nav:inbox" {
+        row.unread = result.inbox_unread
+        result.inbox_rows.push(index)
+    }
+    let id = row.id.clone()
+    let kind = row.kind
+    result.rows.push(move row)
+    // A split displays only the two halves. In particular the leading task
+    // cannot insert its subtask tree between those independently live rows.
+    if parent_kind == .Split { return true }
+    if items.children.get_view(key) is .Some(children) {
+        for child in children {
+            if !sidebar_place(mut result, items, hidden, section, child, id, kind, depth + 1) { return false }
+        }
+    }
+    return true
+}
+
+/// Pages and catalog shortcuts with no entity body in the compact bootstrap.
+/// A missing task, bot, channel or link may have lost access. Never recreate it.
+priv fn sidebar_extra(key: str) -> Option<Row> {
+    let parts = key.split(":")
+    if parts.len() != 2 || parts[1].is_empty() { return .None }
+    let id = parts[1].clone()
+    if parts[0] == "nav" {
+        let title = match id {
+            "activity" => "Activity",
+            "artifacts" => "Artifacts",
+            "automations" => "Automations",
+            "files" => "Files",
+            "handbook" => "Handbook",
+            "inbox" => "Inbox",
+            "memory" => "Memory",
+            "pipelines" => "Pipelines",
+            "plugins" => "Plugins",
+            "quests" => "Quests",
+            "spaces" => "Spaces",
+            "widgets" => "Widgets",
+            _ => return .None,
+        }
+        return .Some(Row { id: key.clone(), kind: .Link, title: move title, icon: move id })
+    }
+    return match parts[0] {
+        "automaton" => .Some(Row { id: move id, kind: .Automaton, title: "Automaton" }),
+        "space" => .Some(Row { id: move id, kind: .Space, title: "Space" }),
+        "widget" => .Some(Row { id: move id, kind: .Tool, title: "Widget" }),
+        "artifact" => .Some(Row { id: move id, kind: .Artifact, title: "Artifact" }),
+        "vault" => .Some(Row { id: move id, kind: .Vault, title: "Vault" }),
+        "surface" => .Some(Row { id: move id, kind: .Other, title: "Surface" }),
+        _ => .None,
+    }
+}

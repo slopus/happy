@@ -1,0 +1,110 @@
+namespace happy.workspace
+
+test "Scoped device choices cannot collide across accounts, members or servers" {
+    let first = preference_storage_key(Store { account_id: "avery", server_id: "studio", user_id: "u" })
+    assert first != preference_storage_key(Store { account_id: "mina", server_id: "studio", user_id: "u" })
+    assert first != preference_storage_key(Store { account_id: "avery", server_id: "orbit", user_id: "u" })
+    assert first != preference_storage_key(Store { account_id: "avery", server_id: "studio", user_id: "other" })
+    assert preference_storage_key(Store { account_id: "a.b", server_id: "c", user_id: "u" }) != preference_storage_key(Store { account_id: "a", server_id: "b.c", user_id: "u" })
+    assert preference_storage_key(Store { account_id: "avery" }).is_empty()
+    let local = DevicePreferences { midnight: true, subtask_unread: true, scrollbars_always: true }
+    let data = std.json.encode(local)
+    assert (device_preferences(data) ?? DevicePreferences {}) == local
+    assert device_preferences("invalid").is_none()
+    assert !data.contains("avery")
+}
+
+test "Bootstrap settings apply defaults, ignore unrelated keys and reject old server echoes" {
+    let s = Store {}
+    let body = """
+        {"userSettings":[
+            {"key":"sidebar.hideSubtasks","value":true,"updatedAt":5,"version":"v5"},
+            {"key":"tasks.autoJoin","value":false,"updatedAt":7,"version":"v7"},
+            {"key":"surfaces.autoJoin","value":null,"updatedAt":8,"version":"v8"},
+            {"key":"receipts.send","value":false,"updatedAt":9,"version":"v9"},
+            {"key":"other","value":"ignored","updatedAt":10,"version":"v10"}
+        ]}
+        """
+    assert preference_snapshot(mut s.actions.preferences, body)
+    preferences_publish(mut s)
+    assert s.settings.hide_subtasks && !s.settings.auto_join_tasks
+    assert s.settings.auto_join_surfaces && !s.settings.send_receipts
+    assert s.settings.theme == .System && !s.settings.subtask_unread
+    assert s.settings.status_bar_theme && !s.settings.scrollbars_always
+    assert !preference_snapshot(mut s.actions.preferences, body)
+    assert s.actions.preferences.saved.len() == 4
+    let old = PreferenceValue { key: .JoinTasks, value: .Bool(true), version: "v1", updated_at: 1 }
+    assert !preference_accept(mut s.actions.preferences, old)
+    preferences_publish(mut s)
+    assert s.revision == 1
+    assert preference_event("{}").is_none()
+}
+
+test "Rapid settings edits coalesce and a late acknowledgement preserves the latest pick" {
+    let s = Store {}
+    preference_queue(mut s.actions.preferences, .HideSubtasks, .Bool(false))
+    assert s.actions.preferences.edits.is_empty()
+    preference_queue(mut s.actions.preferences, .HideSubtasks, .Bool(true))
+    preference_queue(mut s.actions.preferences, .HideSubtasks, .Bool(true))
+    assert s.actions.preferences.edits.len() == 1
+    preference_queue(mut s.actions.preferences, .HideSubtasks, .Bool(false))
+    assert s.actions.preferences.edits.is_empty()
+    preference_queue(mut s.actions.preferences, .HideSubtasks, .Bool(true))
+    s.actions.preferences.write = PreferenceWrite { mutation: "first", value: .Bool(true) }
+    preference_queue(mut s.actions.preferences, .HideSubtasks, .Bool(false))
+    let echo = """
+        {"type":"user_settings.updated","payload":{"setting":{"key":"sidebar.hideSubtasks","value":true,"version":"new","updatedAt":200}}}
+        """
+    assert preference_accept(mut s.actions.preferences, preference_event(echo) ?? PreferenceValue { key: .Theme, value: .Null })
+    preferences_publish(mut s)
+    assert s.settings.saving && !s.settings.hide_subtasks
+    let before = s.revision
+    assert !preference_accept(mut s.actions.preferences, preference_event(echo) ?? PreferenceValue { key: .Theme, value: .Null })
+    preference_finish(mut s, false)
+    assert s.settings.saving && !s.settings.hide_subtasks && s.revision == before
+    assert s.actions.preferences.edits.len() == 1
+    s.actions.preferences.write = PreferenceWrite { mutation: "second", value: .Bool(false) }
+    preference_finish(mut s, true)
+    assert !s.settings.saving && s.settings.hide_subtasks && !s.settings.error.is_empty()
+}
+
+test "Device then platform then default determines the theme and Midnight remains local" {
+    let s = Store {}
+    let body = """
+        {"userSettings":[
+            {"key":"ui.theme","value":"light","updatedAt":1,"version":"one"},
+            {"key":"ui.theme.overrides","value":{"version":1,"platforms":{"desktop":"dark","web":"system"},"devices":{"i-one":"light","i-two":"dark"},"unknown":true},"updatedAt":2,"version":"two"}
+        ]}
+        """
+    assert preference_snapshot(mut s.actions.preferences, body)
+    assert theme_resolution(s.actions.preferences, true, "").theme == .Dark
+    assert theme_resolution(s.actions.preferences, false, "").theme == .System
+    assert theme_resolution(s.actions.preferences, false, "i-one").theme == .Light
+    s.actions.local.device = "i-two"
+    s.actions.local.midnight = true
+    preferences_publish(mut s)
+    assert s.settings.theme_device_only && s.settings.theme == .Midnight
+    assert theme_value(.Midnight) == .Str("dark")
+    theme_choose(mut s.actions.preferences, .Device, "i-two", .Null)
+    let value = preference_value(s.actions.preferences, .Overrides)
+    assert value.get("devices")?.get("i-one")? == .Str("light")
+    assert (value.get("devices")?.get("i-two") ?? .Null).is_null()
+    assert value.get("platforms")?.get("web")? == .Str("system")
+    assert value.get("unknown")? == .Bool(true)
+    preferences_publish(mut s)
+    assert s.settings.theme == .System && !s.settings.theme_device_only
+}
+
+test "Preference retries reuse the original intent and contain no transient state" {
+    let write = PreferenceWrite { mutation: "attempt", value: .Bool(true), updated_at: 42 }
+    let body = preference_body(write)
+    write.id = 12
+    write.retries = 2
+    write.credential_revision = 4
+    write.deadline = 100
+    assert preference_body(write) == body
+    let json = std.json.Cursor.new(body)
+    assert json.field("mutationId")?.as_str()? == "attempt"
+    assert json.field("value")?.as_bool()?
+    assert json.field("updatedAt")?.as_u64()? == 42
+}

@@ -1,0 +1,129 @@
+namespace happy.workspace
+
+@derive(Copy, Eq)
+priv enum PreferenceKey { HideSubtasks, JoinTasks, JoinSurfaces, Receipts, Theme, Overrides }
+
+priv fn preference_name(key: PreferenceKey) -> str {
+    match key {
+        .HideSubtasks => "sidebar.hideSubtasks",
+        .JoinTasks => "tasks.autoJoin",
+        .JoinSurfaces => "surfaces.autoJoin",
+        .Receipts => "receipts.send",
+        .Theme => "ui.theme",
+        .Overrides => "ui.theme.overrides",
+    }
+}
+
+priv fn preference_key(name: str) -> Option<PreferenceKey> {
+    match name {
+        "sidebar.hideSubtasks" => .Some(.HideSubtasks),
+        "tasks.autoJoin" => .Some(.JoinTasks),
+        "surfaces.autoJoin" => .Some(.JoinSurfaces),
+        "receipts.send" => .Some(.Receipts),
+        "ui.theme" => .Some(.Theme),
+        "ui.theme.overrides" => .Some(.Overrides),
+        _ => .None,
+    }
+}
+
+priv struct PreferenceValue {
+    priv key: PreferenceKey,
+    priv value: std.json.Value,
+    priv updated_at: u64 = 0,
+    priv version: str = "",
+}
+
+// At most one confirmed value and one pending edit per supported key. The
+// first edit can change while its original write is waiting for a reply.
+priv struct Preferences {
+    priv saved: Vec<PreferenceValue> = [],
+    priv edits: Vec<PreferenceValue> = [],
+    priv write: PreferenceWrite = PreferenceWrite {},
+    priv error: str = "",
+}
+
+priv fn preference_saved(p: Preferences, key: PreferenceKey) -> std.json.Value {
+    for item in p.saved {
+        if item.key == key { return item.value.clone() }
+    }
+    match key {
+        .Theme => .Str("system"),
+        .Overrides => .Null,
+        _ => .Bool(key != .HideSubtasks),
+    }
+}
+
+priv fn preference_value(p: Preferences, key: PreferenceKey) -> std.json.Value {
+    for item in p.edits {
+        if item.key == key { return item.value.clone() }
+    }
+    preference_saved(p, key)
+}
+
+priv fn preference_bool(p: Preferences, key: PreferenceKey) -> bool {
+    preference_value(p, key).as_bool() ?? (key != .HideSubtasks)
+}
+
+priv fn preference_queue(mut p: Preferences, key: PreferenceKey, value: std.json.Value) {
+    if preference_value(p, key) == value { return }
+    let unchanged = preference_saved(p, key) == value
+    for i in 0..p.edits.len() {
+        if p.edits[i].key != key { continue }
+        if unchanged && (i != 0 || p.write.mutation.is_empty()) {
+            let _ = p.edits.try_remove(i)
+        } else {
+            p.edits[i].value = value.clone()
+        }
+        return
+    }
+    if !unchanged { p.edits.push(PreferenceValue { key: key, value: value.clone() }) }
+}
+
+priv fn preference_accept(mut p: Preferences, item: PreferenceValue) -> bool {
+    for old in mut p.saved {
+        if old.key != item.key { continue }
+        if old.version == item.version || old.updated_at > item.updated_at { return false }
+        if old.updated_at == item.updated_at && old.version > item.version { return false }
+        let changed = old.value != item.value
+        old.value = item.value.clone()
+        old.updated_at = item.updated_at
+        old.version = item.version.clone()
+        return changed
+    }
+    p.saved.push(item.clone())
+    true
+}
+
+priv fn preference_read(entry: std.json.Cursor) -> Option<PreferenceValue> fails { std.json.Bad } {
+    let .Some(key) = preference_key(entry.field("key")?.as_str()?) else { return .None }
+    let version = entry.field("version")?.as_str()?
+    let updated = entry.field("updatedAt")?.as_u64()?
+    let wire = entry.field("value")?
+    if version.is_empty() || version.len() > 128 || wire.raw()?.len() > 65536 { return .None }
+    let value: std.json.Value = match key {
+        .Theme => .Str(entry.str_or("value", "system")?),
+        .Overrides => {
+            if wire.kind()? != .Null && wire.kind()? != .Object { return .None }
+            wire.decode()?
+        },
+        _ => .Bool(entry.bool_or("value", key != .HideSubtasks)?),
+    }
+    .Some(PreferenceValue { key: key, value: move value, updated_at: updated, version: move version })
+}
+
+priv fn preference_snapshot(mut p: Preferences, text: str) -> bool {
+    let list = std.json.Cursor.new(text).field("userSettings") ?? return false
+    let changed = false
+    while (list.next_elem() ?? .None) is .Some(entry) {
+        let .Some(item) = preference_read(entry) ?? .None else { continue }
+        if preference_accept(mut p, item) { changed = true }
+    }
+    changed
+}
+
+priv fn preference_event(text: str) -> Option<PreferenceValue> {
+    let root = std.json.Cursor.new(text)
+    let payload = root.field("payload") ?? return .None
+    let setting = payload.field("setting") ?? return .None
+    preference_read(setting) ?? .None
+}

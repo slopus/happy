@@ -1,0 +1,52 @@
+namespace happy.workspace
+
+priv fn indexed_store() -> Store {
+    let s = new()
+    s.rows.push(Row { id: "t", kind: .Task, title: "Review", owner_name: "Avery" })
+    s.rows.push(Row { id: "other", kind: .Task, title: "Next" })
+    s.rows.push(Row { id: "t", kind: .Task, title: "Review", space_id: "more" })
+    s.index.tasks.insert("t", [0, 2])
+    s.index.agents.insert("a", [0, 2])
+    s
+}
+
+test "a burst updates every indexed appearance in place and publishes once" {
+    let s = indexed_store()
+    project_delta(mut s, Delta { cursor: "a", change: .Task, id: "t", title: .Some("Updated") }, 1)
+    project_delta(mut s, Delta { cursor: "b", change: .Agent, id: "a", title: .Some("Chat"), running: .Some(true) }, 5)
+    publish_rows(mut s, 16)
+    assert s.revision == 0
+    publish_rows(mut s, 17)
+    assert s.rows[0].running && s.rows[2].running && !s.rows[1].running
+    assert s.rows[0].title == "Updated" && s.rows[2].title == "Updated" && s.rows[1].title == "Next"
+    assert task_owner_name(s, "t") == "Avery"
+    assert s.changed_rows == [0, 2] && s.changed_rows_revision == 1
+    assert s.revision == 1 && s.rows_revision == 0
+    project_delta(mut s, Delta { cursor: "c", change: .Task, id: "t", title: .Some("Updated") }, 30)
+    project_delta(mut s, Delta { cursor: "d", change: .Agent, id: "outside", running: .Some(true) }, 30)
+    publish_rows(mut s, 100)
+    assert s.revision == 1
+}
+
+test "membership and mentions combine without losing the other read signal" {
+    let s = indexed_store()
+    project_delta(mut s, Delta { cursor: "a", change: .Membership, id: "t", marker: .Some(true) }, 1)
+    project_delta(mut s, Delta { cursor: "b", change: .Mentions, id: "a", count: 3 }, 2)
+    assert s.rows[0].unread == 3
+    project_delta(mut s, Delta { cursor: "c", change: .Mentions, id: "a", count: 0 }, 3)
+    assert s.rows[0].unread == 1
+    project_delta(mut s, Delta { cursor: "d", change: .Membership, id: "t", marker: .Some(false) }, 4)
+    assert s.rows[0].unread == 0
+}
+
+test "global changes and large bursts disable row-only repaint suppression" {
+    let s = indexed_store()
+    project_delta(mut s, Delta { cursor: "a", change: .Task, id: "t", title: .Some("new") }, 1)
+    project_delta(mut s, Delta { cursor: "b", change: .Feed, count: 2 }, 2)
+    publish_rows(mut s, 20)
+    assert s.changed_rows.is_empty() && s.revision == 1 && s.feed_unread == 2
+    for i in 0..10000 { mark_row(mut s.dirty, i, 30) }
+    assert s.dirty.positions.len() == 128
+    publish_rows(mut s, 50)
+    assert s.revision == 2 && s.changed_rows.is_empty()
+}

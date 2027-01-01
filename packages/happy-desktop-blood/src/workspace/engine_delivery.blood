@@ -1,0 +1,125 @@
+namespace happy.workspace
+
+priv fn stream_lost(mut s: Store, now: u64) needs { happy.Platform } {
+    happy.io.cancel(s.engine.stream.id)
+    s.engine.stream = Stream {}
+    if s.engine.read.kind == .None { s.engine.read = Read { kind: .Catchup } }
+    backoff(mut s, now)
+}
+
+priv fn advance_cursor(mut s: Store, cursor: str) -> bool {
+    if cursor <= s.event_cursor { return false }
+    s.event_cursor = cursor.clone()
+    true
+}
+
+priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } {
+    if !advance_cursor(mut s, d.cursor) { return }
+    if d.change == .Ignore { return }
+    if d.change == .MemberRemoved && d.id == s.account_id {
+        revoke(mut s)
+        return
+    }
+    if d.change == .Layout || d.change == .MemberRemoved {
+        s.engine.layout_cursor = d.cursor.clone()
+        if s.engine.layout_due == 0 { s.engine.layout_due = now + 250 }
+        return
+    }
+    if d.change == .Settings { actions_event(mut s, d.settings) }
+    else { project_delta(mut s, d, now) }
+    if s.engine.read.kind == .Bootstrap || s.engine.read.kind == .Mentions {
+        if !record_overlay(mut s.engine.refresh, d) { recover(mut s, .Bootstrap, now) }
+    }
+}
+
+priv fn stream_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
+    let now = e.now_ms
+    if e.status == 401 {
+        if s.engine.stream.credential == s.engine.credential { unauthorized(mut s) }
+        s.engine.stream = Stream {}
+        if s.engine.read.kind == .None { s.engine.read = Read { kind: .Catchup } }
+        return
+    }
+    if e.status != 1 && e.status != 2 && e.status != 200 {
+        stream_lost(mut s, now)
+        return
+    }
+    s.engine.stream.expires = now + 45000
+    if s.engine.stream.hello && now >= s.engine.stream.connected_at + 30000 { s.engine.delay = 500 }
+    if e.status != 1 { return }
+    let frame = stream_frame(e.text)
+    if frame.name == "hello" {
+        if s.engine.stream.hello || !(resumed_hello(frame.data, s.event_cursor) ?? false) {
+            recover(mut s, .Bootstrap, now)
+            return
+        }
+        s.engine.stream.hello = true
+        s.engine.stream.connected_at = now
+        sync_phase(mut s, .Ready)
+        return
+    }
+    // Unnumbered live controls (presence, typing, etc.) are not log entries.
+    if frame.id.is_empty() { return }
+    if !s.engine.stream.hello || !valid_cursor(frame.id) {
+        stream_lost(mut s, now)
+        return
+    }
+    if frame.id <= s.event_cursor { return }
+    let input = std.json.Cursor.new(frame.data)
+    let parsed = try { decode_delta(event_doc(mut input)?, s.user_id, frame.id, frame.name)? }
+    if parsed is .Ok(d) { accept_delta(mut s, d, now) }
+    else { stream_lost(mut s, now) }
+}
+
+priv fn catchup_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
+    let .Ok(page) = try catchup_page(e.text, s, s.engine.read.until) else {
+        recover(mut s, .Bootstrap, e.now_ms)
+        return
+    }
+    for delta in page.deltas {
+        accept_delta(mut s, delta, e.now_ms)
+        if s.blocked == .Unavailable { return }
+    }
+    s.event_cursor = page.cursor.clone()
+    s.engine.read.pages += 1
+    if page.cursor == page.until {
+        s.engine.read = Read {}
+    } else if s.engine.read.pages >= 128 {
+        recover(mut s, .Bootstrap, e.now_ms)
+    } else {
+        s.engine.read.until = page.until.clone()
+    }
+}
+
+priv fn read_result(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    s.engine.read.id = 0
+    s.engine.read.expires = 0
+    let kind = s.engine.read.kind
+    if e.status == 401 {
+        if s.engine.read.credential == s.engine.credential { unauthorized(mut s) }
+        return
+    }
+    if e.status == 403 && kind == .Bootstrap {
+        let code = std.json.Cursor.new(e.text).str_or("code", "") ?? ""
+        if code == "server_banned" || code == "server_waitlisted" {
+            if s.engine.read.credential == s.engine.credential {
+                revoke(mut s)
+            }
+            return
+        }
+    }
+    if e.status == 409 && kind == .Catchup {
+        recover(mut s, .Bootstrap, e.now_ms)
+        return
+    }
+    if e.status != 200 {
+        backoff(mut s, e.now_ms)
+        return
+    }
+    match kind {
+        .Bootstrap => bootstrap_result(mut s, c, e),
+        .Mentions => mentions_result(mut s, c, e),
+        .Catchup => catchup_result(mut s, e),
+        .None => (),
+    }
+}
