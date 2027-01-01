@@ -15,10 +15,10 @@ test "Theme hit testing follows centered segments and excludes the rest of the r
 
 test "A switch reads the current setting, including updates from another surface" {
     let store = happy.workspace.new()
-    store.restored = true
     let event = happy.ui.Event { x: 399.0, y: 200.0 }
     assert control_hit(store, .HideSubtasks, 100.0, 200.0, 300.0, event) == .None
-    store.phase = .Ready
+    store.restored = true
+    store.phase = .Reconnecting
     assert control_hit(store, .HideSubtasks, 100.0, 200.0, 300.0, event) == .Some(1)
     store.settings.hide_subtasks = true
     assert control_hit(store, .HideSubtasks, 100.0, 200.0, 300.0, event) == .Some(0)

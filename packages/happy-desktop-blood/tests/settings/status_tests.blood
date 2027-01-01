@@ -40,6 +40,7 @@ test "A failed save keeps the draft and a confirmed clear resets it" {
     store.status.text = "On a call"
     reconcile_status(mut s, store)
     assert s.draft.text.value == "In the office" && s.draft.text.anchor == 3
+    s.draft.submitted = true
     store.status.saving = true
     reconcile_status(mut s, store)
     assert !status_enabled(s.draft, store, .Save) && !status_enabled(s.draft, store, .Clear)
@@ -48,6 +49,7 @@ test "A failed save keeps the draft and a confirmed clear resets it" {
     reconcile_status(mut s, store)
     assert s.draft.text.value == "In the office" && s.draft.text.anchor == 3
     assert status_enabled(s.draft, store, .Save)
+    s.draft.submitted = true
     store.status.saving = true
     reconcile_status(mut s, store)
     store.status.saving = false
@@ -68,4 +70,30 @@ test "The status picker follows the field above the viewport edge" {
     s.draft.index = 11
     choose_emoji(mut s)
     assert s.draft.emoji == "🌙" && s.focus == .Item(.Status)
+}
+
+test "Replacing a durable offline status and reconnecting preserve a later draft" {
+    let store = happy.workspace.new()
+    store.restored = true
+    store.phase = .Reconnecting
+    store.status.available = true
+    store.status.text = "Offline edit"
+    store.status.saving = true
+    store.status.pending_sync = true
+    let s = new()
+    reconcile_status(mut s, store)
+    assert s.draft.text.value == "Offline edit"
+    assert !s.draft.saving && status_enabled(s.draft, store, .Clear)
+    s.focus = .Item(.Status)
+    s.draft.text = happy.controls.field("A later edit")
+    s.draft.text.anchor = 2
+    assert status_enabled(s.draft, store, .Save)
+    store.phase = .Ready
+    reconcile_status(mut s, store)
+    assert s.draft.saving && !status_enabled(s.draft, store, .Clear)
+    store.status.pending_sync = false
+    store.status.saving = false
+    reconcile_status(mut s, store)
+    assert s.draft.text.value == "A later edit" && s.draft.text.anchor == 2
+    assert s.focus == .Item(.Status) && status_enabled(s.draft, store, .Save)
 }

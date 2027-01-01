@@ -23,7 +23,7 @@ test "Only changed, valid preference choices request a write" {
     assert !can_select(store, .Theme, 3)
 }
 
-test "Server preferences wait for a connection, scoped device controls keep working" {
+test "Verified offline scopes can edit server and local choices" {
     let store = happy.workspace.new()
     store.restored = true
     assert !available(store, .Scrollbars)
@@ -33,8 +33,14 @@ test "Server preferences wait for a connection, scoped device controls keep work
     assert available(store, .Scrollbars)
     assert available(store, .ThemeSwitch)
     assert available(store, .UnreadDots)
-    assert !available(store, .HideSubtasks)
-    assert !available(store, .JoinTasks)
+    assert available(store, .HideSubtasks)
+    assert available(store, .JoinTasks)
+    store.settings.saving = true
+    store.settings.pending_sync = true
+    assert can_select(store, .Theme, 1)
+    store.restored = false
+    for pref in preferences() { assert !available(store, pref) }
+    store.restored = true
     store.phase = .Ready
     assert available(store, .JoinTasks)
     assert preference_page(.JoinTasks) == .Sharing

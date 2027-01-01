@@ -101,7 +101,11 @@ priv fn draw_status(s: State, store: happy.workspace.Store, g: StatusGeometry, p
             else { happy.controls.center(s.draft.emoji, left + w / 2.0, y, 18.0, 400, ink) }
         } else { happy.controls.center(label, left + w / 2.0, y, 12.0, 600, ink) }
     }
-    if !store.status.error.is_empty() {
-        happy.controls.label(store.status.error, g.x, g.buttons + if g.narrow { 66.0 } else { 32.0 }, g.right - g.x, 12.0, 400, p.danger)
+    let message = if !store.status.error.is_empty() { store.status.error.clone() }
+        else if store.status.pending_sync && store.phase != .Ready { "Saved locally. Waiting to sync." }
+        else { "" }
+    if !message.is_empty() {
+        let color = if !store.status.error.is_empty() { p.danger } else { p.secondary }
+        happy.controls.label(message, g.x, g.buttons + if g.narrow { 66.0 } else { 32.0 }, g.right - g.x, 12.0, 400, color)
     }
 }

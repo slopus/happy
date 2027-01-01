@@ -57,28 +57,38 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
 
 priv fn notice(store: happy.workspace.Store) -> str {
     if !store.settings.error.is_empty() { return store.settings.error.clone() }
+    if store.restored && store.settings.pending_sync && store.phase != .Ready { return "Saved locally. Waiting to sync." }
+    if store.settings.saving { return "Saving…" }
     match store.phase {
-        .Ready => if store.settings.saving { "Saving…" } else { "" },
-        .Loading | .Idle => "Loading preferences…",
+        .Ready => "",
+        .Loading | .Idle => if store.restored { "Syncing…" } else { "Loading preferences…" },
         .Reconnecting => "Reconnecting…",
-        .Failed => "Server preferences unavailable",
+        .Failed => if store.restored { "Offline" } else { "Server preferences unavailable" },
     }
 }
 
 priv fn draw_heading(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
     let name = if s.filtering { "Search" } else { title(s.page) }
-    let status = notice(store)
-    let detail = if !status.is_empty() { status.clone() } else if s.filtering { "" } else { subtitle(s.page) }
+    let detail = if s.filtering { "" } else { subtitle(s.page) }
     let name_w = 28.0 + happy.ui.measure(name, 15.0, 600, 0)
     let detail_w = if detail.is_empty() { 0.0 } else { 8.0 + happy.ui.measure(detail, 13.0, 400, 0) }
-    let shown = detail_w > 0.0 && (detail_w + name_w <= f.w || !status.is_empty())
-    let total = if shown { std.num.min(f.w, name_w + detail_w) } else { name_w }
+    let shown = detail_w > 0.0 && detail_w + name_w <= f.w
+    let total = if shown { name_w + detail_w } else { name_w }
     let start = f.x + (f.w - total) / 2.0
     tile(s.page, s.filtering, start + 10.0, 28.0, p.dark)
     happy.ui.text(name, start + 28.0, 28.0, 15.0, 600, p.text, 0)
-    if shown {
-        let color = if !store.settings.error.is_empty() || store.phase == .Failed { p.danger } else { p.secondary }
-        happy.controls.label(detail, start + name_w + 8.0, 29.0, f.w - name_w - 8.0, 13.0, 400, color)
+    // Keep the page title stationary through local persistence and sync acks.
+    let status = notice(store)
+    if status.is_empty() {
+        if shown { happy.ui.text(detail, start + name_w + 8.0, 29.0, 13.0, 400, p.secondary, 0) }
+        return
+    }
+    let color = if !store.settings.error.is_empty() { p.danger } else { p.secondary }
+    let left = start + name_w + 8.0
+    if happy.ui.measure(status, 12.0, 400, 0) <= f.x + f.w - left {
+        happy.ui.text(status, left, 29.0, 12.0, 400, color, 0)
+    } else {
+        happy.controls.label(status, f.x, 45.0, f.w, 11.0, 400, color)
     }
 }
 
