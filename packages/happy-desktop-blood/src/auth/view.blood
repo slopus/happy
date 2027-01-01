@@ -77,6 +77,8 @@ priv fn view_sync(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
 /// Also used while an authenticated workspace is loading its initial settings.
 /// That frame has no sign-in actions, input focus or running animation.
 pub fn launch_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    // The rail owns both dragging and paint while another server loads.
+    if switching(s) { return }
     if e.native && !e.secondary && e.kind is .Down && e.x >= e.traffic_width && e.y >= 0.0 && e.y < e.titlebar_height {
         happy.ui.drag()
     }
@@ -107,33 +109,37 @@ pub fn view_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     let count = view_count(s.phase)
     if count == 0 { return }
     if e.secondary && (e.kind is .Down || e.kind is .Up) { return }
+    let hover = s.view.hover
+    let ring = if s.view.keyboard { s.view.focus } else { 0 }
     let action: u64 = 0
     if e.kind is .Move || e.kind is .Down || e.kind is .Up || e.kind is .Resize {
         let hit = view_hit(s.phase, e)
-        if hit != s.view.hover {
-            s.view.hover = hit
-            happy.ui.invalidate()
-        }
+        s.view.hover = hit
         if e.kind is .Down {
             s.view.pressed = hit
             if hit != 0 { s.view.focus = hit }
             s.view.keyboard = false
-            happy.ui.invalidate()
         } else if e.kind is .Up && s.view.pressed != 0 {
             if hit == s.view.pressed { action = hit }
             s.view.pressed = 0
-            happy.ui.invalidate()
         }
     } else if e.kind is .Blur || e.kind is .Cancel {
         s.view.pressed = 0
         s.view.hover = 0
-        happy.ui.invalidate()
     } else if e.kind is .Key && !e.cmd && !e.ctrl && !e.alt {
-        let focus = s.view.focus
-        let keyboard = s.view.keyboard
         action = view_key(mut s.view, count, e.text, e.shift)
-        if focus != s.view.focus || keyboard != s.view.keyboard { happy.ui.invalidate() }
         if e.text == "Escape" && (s.phase is .Authorizing || s.phase is .Connecting) { action = 1 }
+    }
+    let next_ring = if s.view.keyboard { s.view.focus } else { 0 }
+    if e.reduced_motion && (hover != s.view.hover || ring != next_ring) {
+        // During motion the pending frame also paints the surrounding artwork.
+        // At rest only the fill and ring change. Include the outer stroke.
+        for index in 0..count {
+            let row = index + 1
+            if (hover == row) != (s.view.hover == row) || (ring == row) != (next_ring == row) {
+                happy.ui.damage(e.width * 0.5 - 145.0, view_top(e.height, count) + index.to_f64() * 56.0 - 5.0, 290.0, 54.0)
+            }
+        }
     }
     if action != 0 {
         view_activate(mut s, action)
@@ -218,7 +224,13 @@ priv fn draw_panel(s: State, phase: Phase, alpha: f64, copy_y: f64, ink: u32, e:
     let count = view_count(phase)
     if alpha <= 0.0 || count == 0 { return }
     let center = e.width * 0.5
-    if alpha < 1.0 { happy.ui.layer(center, copy_y, 1.0, alpha) }
+    if alpha < 1.0 {
+        // Restrict the temporary transparency layer to the changing content.
+        let width = if phase == .Failed { e.width } else { std.num.min(440.0, e.width) }
+        let top = std.num.max(0.0, std.num.min(copy_y - 20.0, view_top(e.height, count) - 6.0))
+        happy.ui.clip(center - width * 0.5, top, width, e.height - top)
+        happy.ui.layer(center, copy_y, 1.0, alpha)
+    }
     view_copy(s, phase, center, copy_y, ink)
     if phase is .Connecting || phase is .Authorizing {
         draw_waiting(s.view, center, copy_y + 32.0, ink, e)
@@ -227,7 +239,10 @@ priv fn draw_panel(s: State, phase: Phase, alpha: f64, copy_y: f64, ink: u32, e:
     for index in 0..count {
         view_button(s, phase, center - 140.0, top + index.to_f64() * 56.0, index + 1, ink, e)
     }
-    if alpha < 1.0 { happy.ui.restore() }
+    if alpha < 1.0 {
+        happy.ui.restore()
+        happy.ui.restore()
+    }
 }
 
 priv fn view_title_y(height: f64) -> f64 {
@@ -237,7 +252,10 @@ priv fn view_title_y(height: f64) -> f64 {
 
 priv fn launch_clock(s: State, e: happy.ui.Event) -> LaunchClock {
     let clock = s.view.clock
-    if s.phase is .Ready || e.reduced_motion { clock.settled = true }
+    // The first workspace load bypasses splash_update. Reflect a preferences
+    // change here too, without scheduling another frame on the cover.
+    clock.reduced = e.reduced_motion
+    if s.phase is .Ready || clock.reduced { clock.settled = true }
     clock
 }
 

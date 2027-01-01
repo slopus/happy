@@ -74,6 +74,21 @@ test "launch holds a neutral cover until a delayed workspace can be displayed" {
     assert view_hit(s.phase, e) == 1
 }
 
+test "a delayed workspace respects motion changes without advancing the cover" {
+    let s = new()
+    s.phase = .Ready
+    s.view.clock.elapsed_ms = 2675
+    let e = happy.ui.Event { now_ms: 4000, reduced_motion: true }
+    let still = launch_clock(s, e)
+    assert still.reduced && still.settled
+    assert still.elapsed_ms == 2675
+    e.reduced_motion = false
+    e.now_ms = 100000
+    let resumed = launch_clock(s, e)
+    assert !resumed.reduced && resumed.settled
+    assert resumed.elapsed_ms == 2675
+}
+
 test "the sky retains source detail across display changes" {
     assert sky_texture(false, 1.0) == "auth/sky-light.webp"
     assert sky_texture(true, 1.0) == "auth/sky-dark.webp"
