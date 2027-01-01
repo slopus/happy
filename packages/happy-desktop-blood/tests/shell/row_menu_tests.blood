@@ -28,3 +28,28 @@ test "explicit mark as read is available only for a live unread task and never w
     store.rows[3].unread = 0
     assert !mark_available(store, p)
 }
+
+test "a split menu addresses both original faces and rejects a replaced opposite side" {
+    let store = two_faces()
+    let side = Sidebar {}
+    reindex(mut side, store)
+    let pos = side.positions.lookup(2) ?? 9999
+    assert pos < side.slots.len()
+    let target = Target { control: .Row, index: pos, trailing: true }
+    let source = inspect_pickup(side, store, target, pointer(280.0, 170.0)) ?? Pickup {}
+    let menu = RowMenu { source, pair: menu_pair(side.slots[pos], store) }
+    let edit = menu_pair_edit(menu, side, store, .Swap) ?? happy.workspace.SplitEdit {}
+    assert edit.kind == .Swap && edit.id == "task-1" && edit.revision == 22
+    assert edit.leading == "task:task-2" && edit.trailing == "task:task-3"
+    assert row_command(.CloseSide, menu.source).item == "task:task-3"
+    let separate = menu_pair_edit(menu, side, store, .Separate) ?? happy.workspace.SplitEdit {}
+    assert separate.kind == .Separate && separate.space == "inbox"
+    store.rows[2].item = "task:replacement"
+    assert menu_pair_edit(menu, side, store, .Swap).is_none()
+    store.rows[2].item = "task:task-2"
+    store.sidebar_revision += 1
+    assert menu_pair_edit(menu, side, store, .Separate).is_none()
+    store.sidebar_revision = 22
+    store.sidebar_edit.saving = true
+    assert menu_pair_edit(menu, side, store, .Swap).is_none()
+}
