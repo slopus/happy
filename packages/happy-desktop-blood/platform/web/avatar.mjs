@@ -1,27 +1,39 @@
-const limit = 1024 * 1024;
+const MiB = 1024 * 1024;
 const rowPath = /^\/v0\/(?:node|(?:tasks|bots|sidebar\/folders|messaging\/channels)\/[a-z][a-z0-9]{1,95})\/avatar\?size=64&theme=(?:light|dark)$/;
 const memberPath = /^\/v0\/users\/(?:[a-z][a-z0-9]{1,95}|ext_[a-z0-9]{1,64})\/photo$/;
 
-export async function downloadAvatar(path, signal) {
+export function isServerPicture(path, name) {
+    return !!name && name[2] === path && rowPath.test(path) && path.startsWith('/v0/node/');
+}
+
+export async function downloadAvatar(path, signal, name) {
     if (typeof path !== 'string' || !(rowPath.test(path) || memberPath.test(path))) throw Error();
+    const server = isServerPicture(path, name);
+    const limit = server ? 8 * MiB : MiB;
     const response = await fetch(path, {
         method: 'GET', signal, mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-        headers: {Accept: 'image/png,image/jpeg,image/webp'}, referrerPolicy: 'no-referrer',
+        headers: {Accept: server ? 'image/png,image/jpeg,image/webp,image/gif' : 'image/png,image/jpeg,image/webp'}, referrerPolicy: 'no-referrer',
     });
     const mime = response.headers.get('content-type')?.split(';')[0].trim().toLowerCase();
-    if (response.status !== 200 || response.redirected || Number(response.headers.get('content-length')) > limit ||
-        !['image/png', 'image/jpeg', 'image/webp'].includes(mime)) throw Error();
+    const length = Number(response.headers.get('content-length'));
+    if (response.status !== 200 || response.redirected || length > limit ||
+        !(['image/png', 'image/jpeg', 'image/webp'].includes(mime) || server && mime === 'image/gif')) throw Error();
     const reader = response.body.getReader();
-    const data = new Uint8Array(limit);
+    let data = new Uint8Array(Math.min(length > 0 ? length : 16384, 65536));
     let count = 0;
     for (;;) {
         const {value, done} = await reader.read();
         if (done) break;
         if (count + value.length > limit) { await reader.cancel(); throw Error(); }
+        if (count + value.length > data.length) {
+            const larger = new Uint8Array(Math.min(limit, Math.max(count + value.length, data.length * 2)));
+            larger.set(data);
+            data = larger;
+        }
         data.set(value, count);
         count += value.length;
     }
-    return {bytes:data.slice(0, count), mime};
+    return {bytes:data.subarray(0, count), mime};
 }
 
 // Validate the complete coefficient stream before scheduling a preview.
@@ -174,7 +186,7 @@ export function createAvatars({context, invalidate, capture, current}, read) {
                         if (data?.step === 'download') {
                             if (entry.onlyLocal || entry.control) { finish(); return; }
                             entry.control = new AbortController();
-                            const fresh = await downloadAvatar(entry.path, entry.control.signal);
+                            const fresh = await downloadAvatar(entry.path, entry.control.signal, entry.name);
                             if (valid()) worker.postMessage(fresh, [fresh.bytes.buffer]);
                         } else if (data?.step === 'store') {
                             if (!entry.control || entry.onlyLocal) { finish(); return; }

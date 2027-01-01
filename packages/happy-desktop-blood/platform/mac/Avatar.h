@@ -16,6 +16,53 @@ static BOOL avatarEndpoint(NSString *input) {
     return [allowed firstMatchInString:input options:0 range:NSMakeRange(0, input.length)] != nil;
 }
 
+// Names are installed only after prepareAvatar validates the complete URL.
+static BOOL serverPicture(NSArray *name) {
+    NSString *url = name[2];
+    return [url hasPrefix:@"https://api.happy-clusters.com/v1/servers/"] || [url containsString:@"/v0/node/avatar?"];
+}
+
+static NSUInteger avatarLimit(NSArray *name) { return serverPicture(name) ? 8 * MiB : MiB; }
+
+static NSString *avatarSignature(NSData *data) {
+    if (data.length < 12) return nil;
+    const uint8_t *p = data.bytes;
+    if (!memcmp(p, "\211PNG\r\n\032\n", 8)) return @"image/png";
+    if (p[0] == 0xff && p[1] == 0xd8 && p[2] == 0xff) return @"image/jpeg";
+    if (!memcmp(p, "RIFF", 4) && !memcmp(p + 8, "WEBP", 4)) return @"image/webp";
+    if (!memcmp(p, "GIF87a", 6) || !memcmp(p, "GIF89a", 6)) return @"image/gif";
+    return nil;
+}
+
+// Check both the logical screen and the first image descriptor. Later frames
+// are never requested. Skip extension data in length-prefixed sub-blocks.
+static BOOL avatarGIFBounds(NSData *data) {
+    const uint8_t *p = data.bytes;
+    if (data.length < 13) return NO;
+    unsigned width = p[6] + (p[7] << 8), height = p[8] + (p[9] << 8);
+    if (!width || !height || width > 4096 || height > 4096 || width * height > 4 * MiB) return NO;
+    NSUInteger i = 13 + ((p[10] & 128) ? 6u << (p[10] & 7) : 0);
+    while (i + 2 <= data.length && p[i] == 0x21) {
+        i += 2;
+        while (i < data.length && p[i]) i += 1 + p[i];
+        i++;
+    }
+    if (i + 10 > data.length || p[i] != 0x2c) return NO;
+    unsigned x = p[i+1] + (p[i+2] << 8), y = p[i+3] + (p[i+4] << 8);
+    unsigned w = p[i+5] + (p[i+6] << 8), h = p[i+7] + (p[i+8] << 8);
+    return w && h && w + x <= width && h + y <= height;
+}
+
+static NSData *avatarPNG(CGImageRef image) {
+    NSMutableData *data = [NSMutableData data];
+    CGImageDestinationRef dest = CGImageDestinationCreateWithData((__bridge CFMutableDataRef)data, CFSTR("public.png"), 1, NULL);
+    if (!dest) return nil;
+    CGImageDestinationAddImage(dest, image, NULL);
+    BOOL ok = CGImageDestinationFinalize(dest);
+    CFRelease(dest);
+    return ok && data.length <= MiB ? data : nil;
+}
+
 // Generate both rail sizes on the decode queue. Choose the next larger
 // power-of-two reduction from the original for each target, then sample the
 // centers with bilinear interpolation in premultiplied sRGB. The 1x pixels
@@ -65,22 +112,22 @@ static CGImageRef avatarRaster(uint8_t *pixels, unsigned *edge, unsigned size, C
 
 static CGImageRef avatarDecode(NSData *data, NSArray *name, id *compact) CF_RETURNS_RETAINED {
     *compact = nil;
-    if (!data.length || data.length > MiB) return NULL;
+    if (!data.length || data.length > avatarLimit(name)) return NULL;
+    NSString *mime = avatarSignature(data);
+    if (!mime || ([mime isEqual:@"image/gif"] && (!serverPicture(name) || !avatarGIFBounds(data)))) return NULL;
     NSDictionary *options = @{(__bridge id)kCGImageSourceShouldCache:@NO};
     CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, (__bridge CFDictionaryRef)options);
     if (!source) return NULL;
     NSString *type = (__bridge NSString *)CGImageSourceGetType(source);
     CGImageRef thumbnail = NULL;
     unsigned original = 0;
-    if (type && [@[@"public.png", @"public.jpeg", @"org.webmproject.webp"] containsObject:type] &&
+    if (type && [@[@"public.png", @"public.jpeg", @"org.webmproject.webp", @"com.compuserve.gif"] containsObject:type] &&
         CGImageSourceGetStatus(source) == kCGImageStatusComplete) {
         NSDictionary *meta = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
         NSUInteger w = [meta[(__bridge id)kCGImagePropertyPixelWidth] unsignedIntegerValue];
         NSUInteger h = [meta[(__bridge id)kCGImagePropertyPixelHeight] unsignedIntegerValue];
         if (w && h && w <= 4096 && h <= 4096 && w * h <= 4 * MiB) {
-            NSString *url = name[2]; // Only names from prepareAvatar's validated, scoped endpoints.
-            if (w == h && w >= 36 && w <= 160 &&
-                ([url hasPrefix:@"https://api.happy-clusters.com/v1/servers/"] || [url containsString:@"/v0/node/avatar?"])) {
+            if (w == h && w >= 36 && w <= 160 && serverPicture(name)) {
                 original = (unsigned)w;
             }
             size_t edge = original ?: MIN(MAX(w, h), (NSUInteger)ceil(108.0 * MAX(w, h) / MIN(w, h)));
@@ -203,6 +250,7 @@ static id thumbImage(NSData *bytes, HBThumbShape shape) {
 @property (atomic, strong) NSURLSessionDataTask *task;
 @property (atomic) BOOL canceled;
 @property (nonatomic, strong) NSMutableData *data;
+@property (nonatomic, copy) NSString *mime;
 @property (nonatomic, strong) id bitmap;
 @property (nonatomic, strong) id compact;
 @property (nonatomic, copy) NSArray *name;
@@ -285,15 +333,19 @@ static void startAvatars(void) {
 
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task
     didReceiveResponse:(NSURLResponse *)response completionHandler:(void (^)(NSURLSessionResponseDisposition))reply {
-    if (!self.canceled && [(NSHTTPURLResponse *)response statusCode] == 200 && response.expectedContentLength <= MiB &&
-        [@[@"image/png", @"image/jpeg", @"image/webp"] containsObject:response.MIMEType.lowercaseString]) {
+    NSString *mime = response.MIMEType.lowercaseString;
+    if (!self.canceled && [(NSHTTPURLResponse *)response statusCode] == 200 &&
+        response.expectedContentLength <= (int64_t)avatarLimit(_name) &&
+        ([@[@"image/png", @"image/jpeg", @"image/webp"] containsObject:mime] ||
+         ([mime isEqual:@"image/gif"] && serverPicture(_name)))) {
+        _mime = mime;
         _data = [NSMutableData data];
         reply(NSURLSessionResponseAllow);
     } else reply(NSURLSessionResponseCancel);
 }
 
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)task didReceiveData:(NSData *)data {
-    if (self.canceled || data.length > MiB - _data.length) {
+    if (self.canceled || !_data || data.length > avatarLimit(_name) - _data.length) {
         _data = nil;
         [task cancel];
     } else [_data appendData:data];
@@ -302,9 +354,16 @@ static void startAvatars(void) {
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
     self.task = nil;
     id compact = nil;
-    id image = !error && !self.canceled ? CFBridgingRelease(avatarDecode(_data, self.name, &compact)) : nil;
-    NSData *bytes = _data;
+    id image = !error && !self.canceled && [_mime isEqual:avatarSignature(_data)]
+        ? CFBridgingRelease(avatarDecode(_data, self.name, &compact)) : nil;
+    BOOL normalize = image && (_data.length > MiB || [_mime isEqual:@"image/gif"]);
+    NSData *bytes = normalize ? avatarPNG((__bridge CGImageRef)image) : _data;
     _data = nil;
+    if (normalize && bytes && !self.canceled) {
+        // Use the same small source for the first paint and a later offline
+        // restart. The large input has already been discarded on this queue.
+        image = CFBridgingRelease(avatarDecode(bytes, self.name, &compact));
+    }
     if (!image || !self.name || self.epoch < 0) { avatarComplete(self, image, compact); return; }
     dispatch_async(localQueue, ^{ @autoreleasepool {
         if (!self.canceled) localImageStore(self.name, self.epoch, bytes);
@@ -328,7 +387,8 @@ static uint32_t prepareAvatar(NSString *input, const uint8_t *tp, size_t tn, NSA
         request = [NSMutableURLRequest requestWithURL:url];
         request.HTTPMethod = @"GET";
         [request setValue:[@"Bearer " stringByAppendingString:string(tp, tn, 65536)] forHTTPHeaderField:@"Authorization"];
-        [request setValue:@"image/png,image/jpeg,image/webp" forHTTPHeaderField:@"Accept"];
+        [request setValue:serverPicture(name) ? @"image/png,image/jpeg,image/webp,image/gif" : @"image/png,image/jpeg,image/webp"
+            forHTTPHeaderField:@"Accept"];
         [request setValue:@"identity" forHTTPHeaderField:@"Accept-Encoding"];
     }
     if (!avatars) {
