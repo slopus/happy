@@ -5,6 +5,7 @@
 
 static CGContextRef canvas;
 static unsigned clipDepth;
+static NSMutableIndexSet *transparencyLayers;
 
 static NSColor *rgba(uint32_t c) {
     return [NSColor colorWithSRGBRed:(c >> 24) / 255.0 green:((c >> 16) & 255) / 255.0
@@ -53,8 +54,44 @@ void hb_clip(double x, double y, double w, double h) {
     CGContextClipToRect(canvas, CGRectMake(x, y, MAX(w, 0), MAX(h, 0)));
 }
 
+void hb_round_clip(double x, double y, double w, double h, double radius) {
+    if (w <= 0 || h <= 0 || radius <= 0) {
+        hb_clip(x, y, w, h);
+        return;
+    }
+    CGContextSaveGState(canvas);
+    clipDepth++;
+    shape(x, y, w, h, radius);
+    CGContextClip(canvas);
+}
+
+void hb_layer(double x, double y, double scale, double alpha) {
+    CGContextSaveGState(canvas);
+    clipDepth++;
+    if (!isfinite(scale) || !isfinite(alpha) || scale <= 0 || alpha <= 0) {
+        CGContextClipToRect(canvas, CGRectZero);
+        return;
+    }
+    if (scale != 1) {
+        CGContextTranslateCTM(canvas, x, y);
+        CGContextScaleCTM(canvas, scale, scale);
+        CGContextTranslateCTM(canvas, -x, -y);
+    }
+    if (alpha < 1) {
+        // Fade the group once, including overlaps between opaque children.
+        if (!transparencyLayers) transparencyLayers = [NSMutableIndexSet indexSet];
+        [transparencyLayers addIndex:clipDepth];
+        CGContextSetAlpha(canvas, alpha);
+        CGContextBeginTransparencyLayer(canvas, NULL);
+    }
+}
+
 void hb_restore(void) {
     if (clipDepth) {
+        if (transparencyLayers.lastIndex == clipDepth) {
+            CGContextEndTransparencyLayer(canvas);
+            [transparencyLayers removeIndex:clipDepth];
+        }
         CGContextRestoreGState(canvas);
         clipDepth--;
     }
