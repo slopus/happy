@@ -47,6 +47,7 @@ priv struct SidebarProfile {
     priv name: str,
     priv email: Option<str> = .None,
     priv status: Option<SidebarProfileStatus> = .None,
+    priv updated_at: u64 = 0,
     priv photo: Option<SidebarPicture> = .None,
 }
 
