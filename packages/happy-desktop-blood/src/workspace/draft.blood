@@ -21,6 +21,8 @@ priv struct DraftRequest {
     priv credential: u64 = 0,
     priv expires: u64 = 0,
     priv previous: u64 = 0,
+    priv published_task: str = "",
+    priv published_agent: str = "",
 }
 
 @derive(std.Json, Eq)
@@ -98,7 +100,13 @@ priv fn draft_retire(mut s: Store) needs { happy.Platform } {
 /// Closing a tab discards only the local request. A task already accepted by
 /// Cloud remains in the member's normal history and receives no other write.
 pub fn task_draft_close(mut s: Store, operation: u64) needs { happy.Platform } {
-    if operation == 0 || operation != s.task_draft.operation { return }
+    if operation == 0 { return }
+    if operation == s.engine.draft.previous {
+        s.engine.draft.published_task = ""
+        s.engine.draft.published_agent = ""
+        return
+    }
+    if operation != s.task_draft.operation { return }
     draft_retire(mut s)
     s.engine.draft = DraftRequest { previous: operation }
     s.task_draft = TaskDraft {}
@@ -109,7 +117,12 @@ pub fn task_draft_close(mut s: Store, operation: u64) needs { happy.Platform } {
 // of continued eligibility. A publication keeps its normal conversation.
 priv fn draft_published(mut s: Store) {
     if s.task_draft.phase != .Confirmed { return }
-    s.engine.draft = DraftRequest { previous: s.task_draft.operation }
+    let retired = DraftRequest { previous: s.task_draft.operation }
+    if task_draft_row(s, s.task_draft.operation).is_some() {
+        retired.published_task = s.task_draft.task_id.clone()
+        retired.published_agent = s.task_draft.agent_id.clone()
+    }
+    s.engine.draft = move retired
     s.task_draft = TaskDraft {}
     let _ = disk_actions(mut s)
     s.revision += 1
