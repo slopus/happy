@@ -27,8 +27,15 @@ function color(value) {
 
 function drawing(ctx, read, invalidate) {
   const images = new Map()
+  const used = new Set()
+  const clips = []
   const cursors = ['default', 'pointer', 'text', 'col-resize']
   let cursor = 'default'
+
+  function viewport(width, height) {
+    clips.length = 1
+    clips[0] = { left: 0, top: 0, right: width, bottom: height }
+  }
 
   function font(size, weight, index) {
     const fallback = index === 3 ? 'monospace' : 'system-ui'
@@ -44,9 +51,11 @@ function drawing(ctx, read, invalidate) {
     if (ctx.canvas.style.cursor !== cursor) ctx.canvas.style.cursor = cursor
     cursor = 'default'
     for (const [path, entry] of images) {
-      if (!entry.used) images.delete(path)
-      entry.used = false
+      if (used.has(path)) continue
+      if (!entry.ready) entry.image.removeAttribute('src')
+      images.delete(path)
     }
+    used.clear()
   }
 
   const imports = {
@@ -80,14 +89,18 @@ function drawing(ctx, read, invalidate) {
       return ctx.measureText(read(p, n)).width
     },
     hb_image(p, n, x, y, w, h, alpha) {
+      const bounds = clips.at(-1)
+      // A transparent call may explicitly preload a sprite for a later frame.
+      if (alpha > 0 && (Math.max(x, bounds.left) >= Math.min(x + w, bounds.right) ||
+                        Math.max(y, bounds.top) >= Math.min(y + h, bounds.bottom))) return
       const path = read(p, n)
+      if (used.size >= 64 && !used.has(path)) return
       let entry = images.get(path)
       if (!entry) {
         // Only bundled images. No absolute, escaped, or parent paths from Wasm.
         if (!/^(?:[\w-]+\/)*[\w.-]+\.png$/i.test(path)) return
-        if (images.size >= 16) return
         const image = new Image()
-        entry = { image, ready: false, used: true }
+        entry = { image, ready: false }
         images.set(path, entry)
         image.decoding = 'async'
         image.src = new URL(path, assets)
@@ -95,25 +108,32 @@ function drawing(ctx, read, invalidate) {
           entry.ready = true
           if (images.get(path) === entry) invalidate()
         }, () => {})
-        return
       }
-      entry.used = true
+      used.add(path)
       if (!entry.ready || alpha <= 0) return
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
       ctx.drawImage(entry.image, x, y, w, h)
       ctx.globalAlpha = 1
     },
     hb_clip(x, y, w, h) {
+      const parent = clips.at(-1)
+      clips.push({
+        left: Math.max(parent.left, x), right: Math.min(parent.right, x + w),
+        top: Math.max(parent.top, y), bottom: Math.min(parent.bottom, y + h),
+      })
       ctx.save()
       ctx.beginPath()
       ctx.rect(x, y, w, h)
       ctx.clip()
     },
-    hb_restore() { ctx.restore() },
+    hb_restore() {
+      if (clips.length > 1) clips.pop()
+      ctx.restore()
+    },
     hb_cursor(kind) { cursor = cursors[kind] ?? 'default' },
     hb_invalidate: invalidate,
   }
-  return { imports, finish }
+  return { imports, viewport, finish }
 }
 
 // A fixed-size sample window, enabled only by the browser QA harness before boot.
@@ -251,6 +271,7 @@ async function boot() {
     if (canvas.height !== h) canvas.height = h
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.textBaseline = 'middle'
+    surface.viewport(width, height)
     send(11)
     invalidate()
   }
