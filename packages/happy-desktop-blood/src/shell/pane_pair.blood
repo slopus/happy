@@ -1,0 +1,227 @@
+namespace happy.pane
+
+// Two independent workspace entries. The shell owns their identities, the
+// active side and the durable sidebar edit. A preview never leaves this view.
+pub struct SplitTarget {
+    pub leading: happy.workspace.Hit
+    pub trailing: happy.workspace.Hit
+    pub selected_trailing: bool = false
+    pub focused: bool = false
+    pub epoch: u64 = 0
+    pub x: f64 = 0.0
+    pub width: f64 = 0.0
+    pub sidebar_width: f64 = 0.0
+    pub leading_picture: u32 = 0
+    pub trailing_picture: u32 = 0
+}
+
+@derive(Copy, Eq)
+pub enum SplitAction { None, Handled, Focus(bool) }
+
+@derive(Copy, Eq)
+priv enum PairPart { None, Body(bool), Toggle(bool), Divider }
+
+priv struct PairPress {
+    part: PairPart
+    epoch: u64
+    first: happy.workspace.Hit
+    second: happy.workspace.Hit
+}
+
+pub struct SplitState {
+    priv ratio: f64 = 0.5
+    priv preview: f64 = 0.5
+    priv grab: f64 = 0.0
+    priv last_down: u64 = 0
+    priv last_x: f64 = 0.0
+    priv last_y: f64 = 0.0
+    priv hover: PairPart = .None
+    priv focus: PairPart = .None
+    priv keyboard: bool = false
+    priv pressed: Option<PairPress> = .None
+    priv first_open: bool = false
+    priv second_open: bool = false
+}
+
+pub fn split_new() -> SplitState { SplitState {} }
+pub fn split_width(s: SplitState) -> f64 { s.ratio }
+
+priv fn stored_share(value: f64) -> f64 {
+    if !(value > 0.0) { return 0.5 }
+    pixels(std.num.clamp(value, 0.2, 0.8) * 1000.0) / 1000.0
+}
+
+pub fn split_restore(mut s: SplitState, width: f64) {
+    // The shell releases any pointer capture with Cancel before a replacement.
+    s = SplitState { ratio: stored_share(width) }
+}
+
+priv fn same_face(a: happy.workspace.Hit, b: happy.workspace.Hit) -> bool {
+    a.kind == b.kind && a.id == b.id && a.key == b.key && a.owner_id == b.owner_id &&
+        a.owner_left == b.owner_left && a.agent_id == b.agent_id
+}
+
+priv fn matches_pair(press: PairPress, t: SplitTarget) -> bool {
+    press.epoch == t.epoch && same_face(press.first, t.leading) && same_face(press.second, t.trailing)
+}
+
+priv fn dragging_pair(s: SplitState) -> bool {
+    s.pressed is .Some(press) && press.part == .Divider
+}
+
+priv fn divider_x(s: SplitState, t: SplitTarget) -> f64 {
+    let ratio = if dragging_pair(s) { s.preview } else { s.ratio }
+    t.x + pixels(std.num.max(t.width - 8.0, 0.0) * ratio)
+}
+
+priv fn pointer_share(t: SplitTarget, grab: f64, x: f64) -> f64 {
+    let ratio = std.num.clamp((x - t.x - grab) / std.num.max(1.0, t.width - 8.0), 0.2, 0.8)
+    if distance(ratio, 0.5) <= 0.012 { 0.5 } else { ratio }
+}
+
+priv fn pair_key_ratio(ratio: f64, key: str) -> Option<f64> {
+    match key {
+        "ArrowLeft" => .Some(stored_share(ratio - 0.02)),
+        "ArrowRight" => .Some(stored_share(ratio + 0.02)),
+        "Home" => .Some(0.2), "End" => .Some(0.8), _ => .None,
+    }
+}
+
+priv fn panel_allowed(hit: happy.workspace.Hit) -> bool {
+    !hit.archived && !hit.id.is_empty() && hit.kind is .Task | .Agent | .Quest | .Document
+}
+
+priv fn has_toggle(t: SplitTarget, right: bool) -> bool {
+    if right { panel_allowed(t.trailing) } else { panel_allowed(t.leading) }
+}
+
+priv fn pair_part(s: SplitState, t: SplitTarget, e: happy.ui.Event) -> PairPart {
+    if t.width <= 8.0 || !happy.controls.hit(e, t.x, 8.0, t.width, e.height - 16.0) { return .None }
+    let boundary = divider_x(s, t)
+    if e.x >= boundary && e.x < boundary + 8.0 { return .Divider }
+    let right = e.x >= boundary + 8.0
+    let edge = if right { t.x + t.width } else { boundary }
+    if has_toggle(t, right) && happy.controls.hit(e, edge - 34.0, 14.0, 28.0, 28.0) { return .Toggle(right) }
+    .Body(right)
+}
+
+priv fn pair_toggle(mut s: SplitState, right: bool) {
+    if right { s.second_open = !s.second_open } else { s.first_open = !s.first_open }
+}
+
+priv fn pair_tab(mut s: SplitState, t: SplitTarget, reverse: bool) -> SplitAction {
+    let stops: Vec<PairPart> = []
+    if has_toggle(t, false) { stops.push(.Toggle(false)) }
+    stops.push(.Divider)
+    if has_toggle(t, true) { stops.push(.Toggle(true)) }
+    let next = if reverse { stops.len() - 1 } else { 0 }
+    for i in 0..stops.len() {
+        if stops[i] != s.focus { continue }
+        if (reverse && i == 0) || (!reverse && i + 1 == stops.len()) {
+            s.focus = .None
+            return .None
+        }
+        next = if reverse { i - 1 } else { i + 1 }
+        break
+    }
+    s.focus = stops[next]
+    s.keyboard = true
+    if s.focus is .Toggle(right) { return .Focus(right) }
+    .Handled
+}
+
+priv fn pair_key(mut s: SplitState, t: SplitTarget, e: happy.ui.Event) -> SplitAction {
+    if (e.cmd || e.ctrl) && !e.shift && !e.alt && e.text == "j" && has_toggle(t, t.selected_trailing) {
+        pair_toggle(mut s, t.selected_trailing)
+        return .Handled
+    }
+    if !t.focused || e.cmd || e.ctrl || e.alt { return .None }
+    if e.text == "Tab" { return pair_tab(mut s, t, e.shift) }
+    if s.focus == .Divider && pair_key_ratio(s.ratio, e.text) is .Some(next) {
+        s.ratio = next
+        s.keyboard = true
+        return .Handled
+    }
+    if s.focus is .Toggle(right) && right == t.selected_trailing && has_toggle(t, right) && e.text is "Enter" | " " {
+        pair_toggle(mut s, right)
+        return .Handled
+    }
+    .None
+}
+
+priv fn pair_cancel(mut s: SplitState) needs { happy.Platform } {
+    if dragging_pair(s) { let _ = happy.ui.capture(false) }
+    if s.hover != .None { happy.ui.cursor(0) }
+    s.pressed = .None
+    s.hover = .None
+    s.focus = .None
+    s.keyboard = false
+    s.last_down = 0
+    s.preview = s.ratio
+}
+
+pub fn split_update(mut s: SplitState, t: SplitTarget, e: happy.ui.Event) -> SplitAction needs { happy.Platform } {
+    let stale = s.pressed is .Some(press) && !matches_pair(press, t)
+    if stale || e.kind is .Cancel | .Blur | .Resize || (s.pressed.is_some() && e.kind == .Key && e.text == "Escape") {
+        let held = s.pressed.is_some()
+        pair_cancel(mut s)
+        if held { happy.ui.invalidate(); return .Handled }
+        return .None
+    }
+    if e.kind == .Key {
+        if s.pressed.is_some() { return .Handled }
+        return pair_key(mut s, t, e)
+    }
+    if !(e.kind is .Down | .Move | .Up) { return .None }
+    if dragging_pair(s) {
+        if e.kind == .Move {
+            let next = pointer_share(t, s.grab, e.x)
+            if s.preview != next { s.preview = next; s.last_down = 0; happy.ui.invalidate() }
+        } else if e.kind == .Up {
+            let _ = happy.ui.capture(false)
+            s.ratio = stored_share(s.preview)
+            s.pressed = .None
+            s.hover = pair_part(s, t, e)
+            if s.hover != .Divider { happy.ui.cursor(0) }
+        }
+        return .Handled
+    }
+    let part = pair_part(s, t, e)
+    if s.hover != part {
+        if part == .Divider { happy.ui.cursor(3) }
+        else if part is .Toggle(_) { happy.ui.cursor(1) }
+        else if s.hover is .Divider | .Toggle(_) { happy.ui.cursor(0) }
+        s.hover = part
+        happy.ui.invalidate()
+    }
+    if e.kind == .Move { return if part == .None && !s.pressed.is_some() { .None } else { .Handled } }
+    if e.kind == .Up {
+        let .Some(held) = s.pressed else { return .None }
+        if held.part == part && part is .Toggle(right) && !e.secondary { pair_toggle(mut s, right) }
+        s.pressed = .None
+        return .Handled
+    }
+    if e.secondary || part == .None { return .None }
+    s.keyboard = false
+    s.focus = part
+    if part == .Divider {
+        if s.last_down != 0 && e.now_ms >= s.last_down && e.now_ms - s.last_down <= 400 &&
+            distance(e.x, s.last_x) < 4.0 && distance(e.y, s.last_y) < 4.0 {
+            s.ratio = 0.5
+            s.last_down = 0
+            return .Handled
+        }
+        s.last_down = e.now_ms
+        s.last_x = e.x
+        s.last_y = e.y
+        s.grab = e.x - divider_x(s, t)
+        s.preview = s.ratio
+        let _ = happy.ui.capture(true)
+    } else { s.last_down = 0 }
+    if !(part is .Body(_)) {
+        s.pressed = .Some(PairPress { part, epoch: t.epoch, first: t.leading.clone(), second: t.trailing.clone() })
+    }
+    if part is .Body(side) { return .Focus(side) }
+    if part is .Toggle(side) { return .Focus(side) }
+    .Handled
+}

@@ -1,0 +1,42 @@
+namespace happy.pane
+
+priv fn pair_content(s: SplitState, t: SplitTarget, right: bool, x: f64, w: f64, h: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    if w <= 0.0 { return }
+    if right == t.selected_trailing {
+        // Desktop uses a one-pixel external outline, even when the keyboard
+        // has since moved to a control outside the selected card.
+        happy.ui.stroke(x - 0.5, 7.5, w + 1.0, h + 1.0, 10.5, 1.0, (p.text & 0xffffff00) | 0x38)
+    }
+    if !has_toggle(t, right) { return }
+    happy.controls.pane_clip(x, w, h)
+    let cx = x + w - 20.0
+    let open = if right { s.second_open } else { s.first_open }
+    let part = PairPart.Toggle(right)
+    let over = s.hover == part
+    if over {
+        let down = s.pressed is .Some(press) && press.part == part
+        happy.ui.rect(cx - 14.0, 14.0, 28.0, 28.0, 6.0, if down { p.selected } else { p.hover })
+    }
+    if s.focus == part && s.keyboard && t.focused {
+        happy.ui.stroke(cx - 14.0, 14.0, 28.0, 28.0, 6.0, 2.0, p.focus)
+    }
+    happy.controls.icon(if open { "panel-collapse" } else { "panel-expand" }, cx, 28.0, 16.0, if over { p.text } else { p.secondary })
+    happy.ui.restore()
+}
+
+pub fn split_draw(s: SplitState, t: SplitTarget, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    if t.width <= 8.0 || e.height <= 16.0 { return }
+    let divider = divider_x(s, t)
+    let left = divider - t.x
+    let right = t.width - left - 8.0
+    let height = e.height - 16.0
+    happy.controls.pane_shadow(t.x, left, height, p)
+    happy.controls.pane_shadow(divider + 8.0, right, height, p)
+    happy.controls.pane_face(t.x, left, height, p)
+    happy.controls.pane_face(divider + 8.0, right, height, p)
+    pair_content(s, t, false, t.x, left, height, p)
+    pair_content(s, t, true, divider + 8.0, right, height, p)
+    if s.hover == .Divider || dragging_pair(s) || (s.focus == .Divider && s.keyboard && t.focused) {
+        happy.ui.rect(divider + 3.0, 18.0, 2.0, height - 20.0, 0.0, p.selected)
+    }
+}
