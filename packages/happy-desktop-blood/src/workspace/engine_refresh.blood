@@ -65,6 +65,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     index_directory(mut fresh)
     std.mem.swap(mut fresh.index.widget_rows, mut snap.widget_rows)
     std.mem.swap(mut fresh.index.tasks, mut snap.tasks)
+    std.mem.swap(mut fresh.index.bots, mut snap.bots)
     std.mem.swap(mut fresh.index.agents, mut snap.agents)
     std.mem.swap(mut fresh.index.channels, mut snap.channels)
     std.mem.swap(mut fresh.index.feed_rows, mut snap.feed_rows)

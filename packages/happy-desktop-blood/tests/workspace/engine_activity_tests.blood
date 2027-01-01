@@ -1,0 +1,100 @@
+namespace happy.workspace
+
+priv fn activity_fixture() -> Store {
+    let s = Store { restored: true }
+    for _ in 0..2 {
+        let at = s.rows.len()
+        s.rows.push(Row { id: "work", item: "task:work", kind: .Task, agent_id: "root", pinned: at == 0 })
+        s.rows.push(Row { id: "a", kind: .Agent, parent_id: "work", parent_kind: .Task, depth: 1, agent_id: "a" })
+        s.rows.push(Row { id: "b", kind: .Agent, parent_id: "a", parent_kind: .Agent, depth: 2, agent_id: "b" })
+        s.index.tasks.push_entry("work", at)
+        s.index.agents.push_entry("root", at)
+        s.index.agents.push_entry("a", at + 1)
+        s.index.agents.push_entry("b", at + 2)
+    }
+    s.rows.push(Row { kind: .Task, id: "other" })
+    s
+}
+
+test "live agent stages reach pins and folded ancestors without invalidating unrelated rows" {
+    let s = activity_fixture()
+    for stage in ["thinking", "generating_tools", "running_tools", "working"] { assert agent_running(stage) }
+    for stage in ["idle", "interrupted", "paused", "stopped"] { assert !agent_running(stage) }
+    let start = example_delta("agent.updated", r#"{"agentId":"b","changes":{"status":"thinking"}}"#)?
+    project_delta(mut s, start, 10)
+    publish_rows(mut s, 26)
+    assert s.rows_revision == 0 && s.revision == 1 && s.changed_rows.len() == 6
+    for i in 0..6 { assert s.changed_rows.contains(i) }
+    assert sidebar_activity(s.rows, 0) == .Running && sidebar_activity(s.rows, 3) == .Running
+    // A new stage that maps to the same visible state requires no redraw.
+    project_delta(mut s, example_delta("agent.updated", r#"{"agentId":"b","changes":{"status":"working"}}"#)?, 30)
+    publish_rows(mut s, 50)
+    assert s.revision == 1 && s.dirty.due == 0
+    let done = example_delta("agent.updated", r#"{"agentId":"b","changes":{"status":"idle"}}"#)?
+    project_delta(mut s, done, 60)
+    publish_rows(mut s, 76)
+    assert s.revision == 2 && sidebar_activity(s.rows, 0) == .Idle && sidebar_activity(s.rows, 3) == .Idle
+}
+
+test "waiting and pending questions clear only on authoritative patches" {
+    let s = activity_fixture()
+    let wait = example_delta("agent.updated", r#"{"agentId":"b","changes":{"status":"working","wait":{"until":124}}}"#)?
+    project_delta(mut s, wait, 10)
+    assert sidebar_activity(s.rows, 0) == .Waiting
+    let ask = example_delta("agent.updated", r#"{"agentId":"b","changes":{"pendingQuestionId":"question"}}"#)?
+    project_delta(mut s, ask, 11)
+    assert s.rows[2].waiting && s.rows[5].awaiting_input && sidebar_activity(s.rows, 3) == .AwaitingInput
+    let clear = example_delta("agent.updated", r#"{"agentId":"b","changes":{"pendingQuestionId":null,"wait":null}}"#)?
+    project_delta(mut s, clear, 12)
+    assert !s.rows[2].waiting && !s.rows[5].awaiting_input && sidebar_activity(s.rows, 3) == .Running
+    let finish = example_delta("agent.updated", r#"{"agentId":"b","changes":{"status":"idle"}}"#)?
+    project_delta(mut s, finish, 13)
+    assert sidebar_activity(s.rows, 0) == .Idle
+    project_delta(mut s, example_delta("agent.updated", r#"{"agentId":"root","changes":{"subagents":{"total":2,"running":1}}}"#)?, 14)
+    assert s.rows[3].active_subagents == 1 && sidebar_activity(s.rows, 0) == .Running
+    project_delta(mut s, example_delta("agent.updated", r#"{"agentId":"root","changes":{"subagents":{"total":2,"running":0}}}"#)?, 15)
+    assert sidebar_activity(s.rows, 0) == .Idle
+}
+
+test "a bot child invalidates its bot without colliding with a task of the same ID" {
+    let s = Store { rows: [
+        Row { id: "same", item: "task:same", kind: .Task },
+        Row { id: "same", item: "bot:same", kind: .Bot, agent_id: "bot" },
+        Row { id: "child", kind: .Agent, agent_id: "child", depth: 1, parent_id: "same", parent_kind: .Bot },
+    ] }
+    s.index.tasks.push_entry("same", 0)
+    s.index.bots.push_entry("same", 1)
+    s.index.agents.push_entry("child", 2)
+    project_delta(mut s, example_delta("agent.updated", r#"{"agentId":"child","changes":{"status":"working"}}"#)?, 1)
+    publish_rows(mut s, 17)
+    assert s.changed_rows == [2,1] && sidebar_activity(s.rows, 1) == .Running
+    assert sidebar_activity(s.rows, 0) == .Idle && search_row_index(s, .Bot, "same") == .Some(1)
+}
+
+test "restored working state is silent until the current stream is verified" {
+    let s = activity_fixture()
+    s.rows[0].running = true
+    s.phase = .Ready
+    activity_refresh(mut s)
+    assert !activity_current(s) && s.revision == 0
+    s.engine.stream = Stream { id: 17 }
+    activity_refresh(mut s)
+    assert !activity_current(s)
+    s.engine.stream.hello = true
+    for _ in 0..5 { activity_refresh(mut s) }
+    assert activity_current(s) && s.revision == 1
+    pause_reads(mut s.engine)
+    activity_refresh(mut s)
+    assert !activity_current(s) && s.revision == 2 && s.rows[0].running
+    s.engine.paused = false
+    s.engine.stream = Stream { id: 19, hello: true }
+    s.phase = .Reconnecting
+    activity_refresh(mut s)
+    assert !activity_current(s)
+    s.phase = .Ready
+    activity_refresh(mut s)
+    assert activity_current(s)
+    s.blocked = .Unauthorized
+    activity_refresh(mut s)
+    assert !activity_current(s)
+}

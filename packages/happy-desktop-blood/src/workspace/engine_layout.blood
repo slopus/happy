@@ -32,6 +32,7 @@ priv fn install_layout(mut s: Store, move snap: Snapshot) {
     std.mem.swap(mut s.spaces, mut snap.spaces)
     std.mem.swap(mut s.index.widget_rows, mut snap.widget_rows)
     std.mem.swap(mut s.index.tasks, mut snap.tasks)
+    std.mem.swap(mut s.index.bots, mut snap.bots)
     std.mem.swap(mut s.index.agents, mut snap.agents)
     std.mem.swap(mut s.index.channels, mut snap.channels)
     std.mem.swap(mut s.index.feed_rows, mut snap.feed_rows)
