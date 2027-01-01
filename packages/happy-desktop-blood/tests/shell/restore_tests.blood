@@ -70,8 +70,15 @@ test "length-prefixed identity scopes do not alias" {
     assert scope_key(store).is_empty()
     store.account_id = "alpha.tenant"
     store.user_id = "member"
+    store.instance_id = "first-instance"
     store.server_id = "b"
     let scope = scope_key(store)
+    assert scope.starts_with(saved_prefix("alpha.tenant", "b"))
+    assert scope.starts_with(saved_prefix("alpha.tenant", ""))
+    assert !scope.starts_with(saved_prefix("alpha", "")) && saved_prefix("", "b").is_empty()
+    store.instance_id = "second-instance"
+    assert scope_key(store) != scope && scope_key(store).starts_with(saved_prefix("alpha.tenant", "b"))
+    store.instance_id = "first-instance"
     store.account_id = "alpha"
     store.server_id = "tenant.b"
     assert scope_key(store) != scope
@@ -79,6 +86,31 @@ test "length-prefixed identity scopes do not alias" {
     store.server_id = "b"
     store.user_id = "other"
     assert scope_key(store) != scope
+}
+
+test "offline history round trips current task, draft, forward route and keyboard target" {
+    let store = long_store(80)
+    let s = new()
+    s.session.space = "inbox"
+    s.session.scope = "local"
+    reindex(mut s.side, store)
+    visit(mut s.tabs, row_tab(store.rows[9]), 1)
+    visit(mut s.tabs, Tab { id: "", title: "New Tab" }, 2)
+    visit(mut s.tabs, row_tab(store.rows[72]), 3)
+    assert history_step(mut s.tabs, false, 4)
+    s.keyboard = true
+    s.focus = .Sidebar
+    focus_row(mut s.side, store, 2)
+    let data = std.json.encode(save_view(s))
+    let ready = new()
+    apply_view(mut ready, store, decode_view(data, "local", "inbox"), 720.0)
+    assert draft_selected(ready.tabs) && ready.keyboard && ready.side.focus == 2
+    assert history_step(mut ready.tabs, true, 5) && selected(ready.tabs, "task-72", .Task)
+    assert history_step(mut ready.tabs, false, 6) && draft_selected(ready.tabs)
+    assert history_step(mut ready.tabs, false, 7) && selected(ready.tabs, "task-9", .Task)
+    store.rows[9].archived = true
+    apply_view(mut ready, store, decode_view(data, "local", "inbox"), 720.0)
+    assert history_step(mut ready.tabs, false, 8) && ready.tabs.items.is_empty()
 }
 
 test "removing the first painted row keeps the next survivor at its old y" {

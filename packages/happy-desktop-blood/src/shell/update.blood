@@ -17,6 +17,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     // The event completing bootstrap may be a click or key for the preceding
     // screen. Restore first, without routing it to a control not yet painted.
     if !store.restored { return }
+    if s.session.loaded && s.session.instance != store.instance_id { s = new() }
     if !s.session.loaded {
         restore_session(mut s, store, e)
         happy.ui.invalidate()
