@@ -397,6 +397,7 @@ priv enum Access { Allowed, Unauthorized, Unavailable }
 
 priv fn unauthorized(mut s: Store) {
     if s.blocked != .Allowed { return }
+    forget_links(mut s)
     s.blocked = .Unauthorized
     s.pending = .Unauthorized
 }

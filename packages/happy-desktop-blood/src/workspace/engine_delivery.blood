@@ -99,6 +99,7 @@ priv fn stream_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } 
         optional_resume(mut s.engine.profile, now)
         optional_resume(mut s.engine.task_repair, now)
         optional_resume(mut s.engine.cards, now)
+        links_schedule(mut s, now)
         checkout_schedule(mut s, now)
         sync_phase(mut s, .Ready)
         return

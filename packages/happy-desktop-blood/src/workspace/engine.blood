@@ -25,6 +25,7 @@ priv struct Stream {
 
 priv struct Engine {
     priv proof: WriteProof = WriteProof {},
+    priv link_refresh: LinkRefresh = .Unchecked,
     priv base_url: str = "",
     priv instance_id: str = "",
     priv credential: u64 = 0,
@@ -150,6 +151,7 @@ priv fn start_session(mut s: Store, c: happy.session.Connection, e: happy.ui.Eve
 // The disk owner has verified and installed a complete locally authorized
 // generation. Start the background resume without requiring a bootstrap.
 priv fn disk_resumed(mut s: Store, now: u64) {
+    index_links(mut s)
     unread_rebuild(mut s)
     s.engine.instance_id = s.instance_id.clone()
     if !s.engine.task_gaps.is_empty() { s.engine.task_repair.due = std.num.max(1, now) }
@@ -404,6 +406,7 @@ priv fn access_lost(s: Store, e: happy.ui.Event) -> bool {
 priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     if connection.paused {
         if !s.engine.paused {
+            forget_links(mut s)
             proof_pause(mut s)
             cancel_reads(s.engine)
             pause_reads(mut s.engine)

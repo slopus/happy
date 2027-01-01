@@ -3,6 +3,7 @@ namespace happy.workspace
 // A target may appear in multiple widgets or spaces. The snapshot provides the
 // complete lists of affected positions, so delivery never scans the sidebar.
 priv struct RowIndex {
+    priv links: Map<str, Vec<u64>> = Map.new(),
     priv tasks: Map<str, Vec<u64>> = Map.new(),
     priv bots: Map<str, Vec<u64>> = Map.new(),
     priv agents: Map<str, Vec<u64>> = Map.new(),
@@ -42,6 +43,7 @@ pub fn search_row_index(s: Store, kind: Kind, id: str) -> Option<u64> {
         .Bot => matching_row(s.rows, s.index.bots, kind, id),
         .Channel => matching_row(s.rows, s.index.channels, kind, id),
         .Widget => matching_row(s.rows, s.index.widget_rows, kind, id),
+        .Link => matching_row(s.rows, s.index.links, kind, id),
         _ => .None,
     }
 }
