@@ -53,10 +53,7 @@ priv fn focused_control(s: State, store: happy.workspace.Store) -> Target {
 priv fn move_focus(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     let prev = e.text == "ArrowUp" || e.text == "ArrowLeft" || e.text == "PageUp"
     if s.focus == .Rail {
-        let count = store.servers.len() + 1
-        s.rail_index = if prev { (s.rail_index + count - 1) % count } else { (s.rail_index + 1) % count }
-        let top = s.rail_index.to_f64() * 44.0
-        s.rail_offset = happy.controls.reveal(s.rail_offset, top, top + 40.0, e.height - rail_top(e) - 40.0)
+        rail_move(mut s, store, e, prev)
     } else if s.focus == .Footer {
         let step: u64 = if prev { 2 } else { 1 }
         s.footer_index = (s.footer_index + step) % 3
@@ -101,6 +98,7 @@ priv fn workspace_key(mut s: State, mut store: happy.workspace.Store, e: happy.u
     if e.text == "Escape" { s.focus = .Content; s.keyboard = false; return }
     if e.text == "Tab" {
         s.focus = next_focus(s, e.shift)
+        if s.focus == .Rail { let i = s.rail_index; reveal_rail_index(mut s, e, i) }
         if s.focus == .Sidebar { let i = s.side.focus; reveal_slot(mut s.side, i, viewport(e)) }
         return
     }
