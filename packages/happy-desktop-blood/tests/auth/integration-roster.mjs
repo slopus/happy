@@ -34,19 +34,29 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
             assert.equal(app.observe(16, server.serverId), BigInt(rank), `Wrong rank for ${server.key}`);
         }
     }
-    function open(app, server, active) {
+    function open(app, server, active, timings) {
         const before = app.observe(1);
         const id = server.serverId;
+        const calls = app.calls.length;
+        const started = performance.now();
         app.action('switch', id);
-        app.ready(avery, active);
         assert.equal(app.observe(17, id), 1n);
+        const pendingMs = performance.now() - started;
+        app.ready(avery, active);
+        assert.deepEqual(app.calls.slice(calls), ['grant']);
         assert.equal(app.observe(1), before);
         assert.equal(app.observe(16, id), 0n);
         app.advance(150);
+        app.ready(avery, active);
+        assert.equal(app.observe(17, id), 1n);
+        const received = performance.now();
         app.deliver('grant');
         app.settle();
         app.ready(avery, server);
+        const completedMs = performance.now() - received;
+        assert.equal(app.calls.slice(calls).filter(op => op === 'grant').length, 1);
         app.verifyGrant(server);
+        if (timings) timings.push({ server: server.key, pendingMs, completedMs });
     }
     function pictures(app, local) {
         const before = app.avatars.length;
@@ -64,13 +74,55 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
         }
         assert.equal(app.avatars.length - before, 3);
     }
-    test('a 17-server directory opens one membership at a time, persists order and scopes pictures', () => {
+    function originalDirectory(app, list = rail.servers.slice(0, 17)) {
+        assert.equal(app.observe(9), BigInt(list.length));
+        const { local } = JSON.parse([...app.saved.secrets.values()][0]);
+        assert.deepEqual(local.servers.map(item => item.id), list.map(item => item.serverId));
+    }
+    function openSeven(timings) {
         const app = firstVisit();
         const linked = rail.servers.slice(0, 7);
         for (let index = 1; index < linked.length; index++) {
-            open(app, linked[index], linked[index - 1]);
-            ordered(app, linked.slice(0, index + 1));
+            open(app, linked[index], linked[index - 1], timings);
+            // The chooser stays in directory order. Desktop sorts these linked
+            // servers by their handles, placing Studio after all scale rows.
+            ordered(app, [...linked.slice(1, index + 1), studio]);
+            originalDirectory(app);
         }
+        app.ready(avery, beacon);
+        return app;
+    }
+    test('the seven Desktop links restore in handle order with Beacon active and unchanged picker order', t => {
+        const timings = [];
+        const app = openSeven(timings);
+        assert.equal(timings.length, 6);
+        // Record only the in-memory controller and host work. The simulated
+        // response delay is separate from CPU time and native presentation.
+        for (const { server, pendingMs, completedMs } of timings) {
+            t.diagnostic(`${server} pending ${pendingMs.toFixed(3)} ms, held 150 ms simulated, completion ${completedMs.toFixed(3)} ms, one grant`);
+        }
+        const order = [orbit, atlas, art, emoji, blank, beacon, studio];
+        const reload = controller({ saved: app.saved });
+        reload.settle();
+        reload.advance(120000);
+        assert.deepEqual(reload.calls, ['load']);
+        assert.equal(reload.observe(3), 1n);
+        assert.equal(reload.observe(5, beacon.serverId), 1n);
+        assert.equal(reload.observe(6), 1n);
+        ordered(reload, order);
+        originalDirectory(reload);
+        reload.action('reconcile');
+        ordered(reload, order);
+        originalDirectory(reload);
+        reload.settle();
+        reload.ready(avery, beacon);
+        ordered(reload, order);
+        originalDirectory(reload);
+        assert.equal(reload.calls.filter(op => op === 'servers').length, 1);
+        assert.ok(!reload.calls.includes('grant'));
+    });
+    test('a 17-server directory opens one membership at a time, persists order and scopes pictures', () => {
+        const app = openSeven();
         assert.equal(app.calls.filter(c => c === 'grant').length, 7);
         assert.equal(app.calls.filter(c => c === 'servers').length, 1);
         assert.equal(app.avatars.length, 3);
@@ -79,8 +131,9 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
         const revision = app.observe(19);
         app.reorder(beacon.serverId, studio.serverId);
         app.settle();
-        const order = [studio, beacon, orbit, atlas, art, emoji, blank];
+        const order = [orbit, atlas, art, emoji, blank, studio, beacon];
         ordered(app, order);
+        originalDirectory(app);
         assert.ok(app.observe(19) > revision);
         const reload = controller({ saved: app.saved });
         reload.settle();
@@ -102,6 +155,42 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
         reload.advance(300000);
         assert.equal(reload.calls.length, calls);
     });
+    test('a drag pins the existing links while later additions sort by handle and removed entries disappear', () => {
+        const app = openSeven();
+        const before = app.calls.length;
+        app.reorder(studio.serverId, orbit.serverId);
+        app.settle();
+        const fixed = [orbit, studio, atlas, art, emoji, blank, beacon];
+        ordered(app, fixed);
+        originalDirectory(app);
+        assert.deepEqual(app.calls.slice(before), ['save']);
+        const [eight, nine] = rail.servers.slice(7, 9);
+        open(app, nine, beacon);
+        ordered(app, [...fixed, nine]);
+        open(app, eight, nine);
+        ordered(app, [...fixed, eight, nine]);
+        originalDirectory(app);
+        const reload = controller({ saved: app.saved });
+        reload.settle();
+        ordered(reload, [...fixed, eight, nine]);
+        originalDirectory(reload);
+        assert.deepEqual(reload.calls, ['load']);
+        assert.equal(reload.observe(5, eight.serverId), 1n);
+        app.saved.sessions.roster('removed');
+        reload.action('reconcile');
+        reload.settle();
+        reload.ready(avery, eight);
+        ordered(reload, [...fixed.slice(1), eight, nine]);
+        originalDirectory(reload, rail.servers.slice(0, 17).filter(item => item !== orbit));
+        assert.ok(!reload.calls.includes('grant'));
+        assert.ok(app.saved.purges.some(p => p.scope.includes(orbit.serverId)));
+        const final = controller({ saved: app.saved });
+        final.settle();
+        ordered(final, [...fixed.slice(1), eight, nine]);
+        assert.equal(final.observe(5, eight.serverId), 1n);
+        originalDirectory(final, rail.servers.slice(0, 17).filter(item => item !== orbit));
+        assert.deepEqual(final.calls, ['load']);
+    });
     test('changed directory removes a linked workspace and leaves added and onboarding entries unlinked', () => {
         const app = firstVisit();
         open(app, orbit, studio);
@@ -109,18 +198,18 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
         app.saved.sessions.roster('changed');
         const reload = controller({ saved: app.saved });
         reload.settle();
-        ordered(reload, [studio, orbit, atlas]);
+        ordered(reload, [orbit, atlas, studio]);
         reload.action('reconcile');
         reload.settle();
         reload.ready(avery, atlas);
         assert.equal(reload.observe(9), 17n);
-        ordered(reload, [studio, atlas]);
+        ordered(reload, [atlas, studio]);
         assert.ok(app.saved.purges.some(p => p.scope.includes(orbit.serverId)));
         const before = reload.calls.length;
         for (const server of [orbit, rail.servers[17]]) reload.action('switch', server.serverId);
         assert.equal(reload.calls.length, before);
         open(reload, rail.servers[18], atlas);
-        ordered(reload, [studio, atlas, rail.servers[18]]);
+        ordered(reload, [atlas, rail.servers[18], studio]);
     });
     test('retargeting a pending addition keeps one active grant and opens only the final destination', () => {
         const app = firstVisit();
@@ -135,7 +224,7 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
         app.ready(avery, beacon);
         assert.ok(app.revocations.includes(orbit.serverId));
         assert.equal(app.calls.filter(c => c === 'grant').length, 3);
-        ordered(app, [studio, beacon]);
+        ordered(app, [beacon, studio]);
     });
     test('only a deliberate directory opening after one minute rechecks the current account', () => {
         const app = firstVisit();
@@ -186,7 +275,7 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
             app.settle();
             if (operation === 'switch') {
                 app.ready();
-                ordered(app, [studio, orbit]);
+                ordered(app, [orbit, studio]);
             } else {
                 assert.equal(app.snapshot(), 'signedOut');
                 assert.equal(app.saved.secrets.size, 0);
@@ -223,7 +312,7 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
             app.action('switch', orbit.serverId);
             app.ready();
             open(app, rail.servers[18], studio);
-            ordered(app, [studio, rail.servers[18]]);
+            ordered(app, [rail.servers[18], studio]);
         });
     }
     for (const goal of ['cancel', 'current', 'retarget']) {
@@ -269,7 +358,7 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
             app.settle();
             app.ready(avery, beacon);
             app.verifyGrant(beacon);
-            ordered(app, [studio, beacon]);
+            ordered(app, [beacon, studio]);
             assert.equal(count('refresh'), 1);
             assert.equal(count('grant'), 3);
         });
