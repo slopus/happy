@@ -98,3 +98,13 @@ pub fn gradient(x: f64, y: f64, w: f64, h: f64, x1: f64, y1: f64, x2: f64, y2: f
 pub fn sweep(x: f64, y: f64, w: f64, h: f64, x1: f64, y1: f64, x2: f64, y2: f64, base_color: u32, peak_color: u32) needs { happy.Platform } {
     happy.Platform.sweep(x, y, w, h, x1, y1, x2, y2, base_color, peak_color)
 }
+
+// Hosts use the source preset for a visible tile. A cache miss or unsupported
+// display falls back to the matching bundled still at the same coordinates.
+pub fn generated(index: u32, x: f64, y: f64, side: f64) -> bool needs { happy.Platform } {
+    index < 200 && side > 0.0 && happy.Platform.generated(index, x, y, side) != 0
+}
+
+pub fn generated_enabled(enabled: bool) needs { happy.Platform } {
+    happy.Platform.generated_enabled(if enabled { 1 } else { 0 })
+}

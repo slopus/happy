@@ -21,6 +21,9 @@ priv fn prepare_window(mut e: happy.ui.Event, previous: happy.ui.Event, started:
         if e.kind != .Locale { return }
     } else {
         e.language_preference = happy.controls.language_read()
+        // Both hosts accept the original preset table and retain the matching
+        // still when the GPU or motion policy prevents animated rendering.
+        e.avatar_motion_available = true
         e.avatars_animated = happy.controls.avatars_animated_read()
     }
     resolve_language(mut e, happy.io.system_language())

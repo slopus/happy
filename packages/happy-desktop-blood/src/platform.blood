@@ -3,6 +3,8 @@ namespace happy
 /// The complete platform authority of the app. The same calls lower to C symbols
 /// on Apple silicon and env imports on freestanding wasm32.
 pub extern service Platform {
+    fn generated(index: u32, x: f64, y: f64, side: f64) -> u32 = "hb_generated"
+    fn generated_enabled(enabled: u32) = "hb_generated_enabled"
     fn work(visited: u64, drawn: u64, reindexed: u64) = "hb_work"
     fn projection(value: [u8]) = "hb_projection"
     fn frame_enabled() -> u32 = "hb_frame_enabled"

@@ -45,7 +45,7 @@ chunks = [record(key, (icons / f'icon-{size}.png').read_bytes()) for key, size i
 Path(sys.argv[1]).write_bytes(record('icns', b''.join(chunks)))
 PYICON
 "$BLOOD_CC" -O2 -fobjc-arc -Wall -Werror -arch arm64 -mmacosx-version-min=15.0 -DHB_QA="$qa" \
-    -framework AppKit -framework CoreText -framework CoreGraphics -framework ImageIO -framework Metal \
+    -framework AppKit -framework CoreText -framework CoreGraphics -framework ImageIO -framework Metal -framework IOKit \
     -framework Security -framework AuthenticationServices -lsqlite3 -Wl,-dead_strip \
     platform/mac/Surface.m platform/mac/IO.m "$TMPDIR/native/happy.a" -o "$exe"
 if [[ $qa == 1 ]]; then

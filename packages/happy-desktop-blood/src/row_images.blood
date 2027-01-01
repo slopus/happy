@@ -84,7 +84,7 @@ priv fn row_images(mut images: RowImages, mut shell: happy.shell.State, store: h
     let destinations: Vec<str> = []
     let links: Vec<u64> = []
     let routes: Vec<str> = []
-    let hits = happy.shell.visible_hits(shell, e)
+    let hits = happy.shell.visible_hits(shell, store, e)
     for pos in 0..(visible.len() + hits.len()) {
         let path = ""
         let item = ""

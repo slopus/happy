@@ -233,6 +233,7 @@ pub fn draw() needs { Platform } {
     std.hot.with_box_mut<Application, ()>(slot) { mut app =>
         // Keep platform OS flags intact for all later workspace updates.
         let system_dark = app.event.dark
+        happy.ui.generated_enabled(app.event.avatar_motion_available && app.event.avatars_animated)
         if app.screen == .Launch || app.screen == .Retrying { app.event.dark = launch_dark(app.appearance.hint, system_dark) }
         match app.screen {
             .Workspace => happy.shell.draw(app.shell, app.store, app.event),
