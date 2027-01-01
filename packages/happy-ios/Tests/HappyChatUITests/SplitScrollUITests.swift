@@ -52,7 +52,7 @@ final class SplitScrollUITests: XCTestCase {
 
     /// A drag held still at its end, so nothing glides: the list must have
     /// gone the finger's way and distance.
-    private func assertDragFollows(_ app: XCUIApplication, from: CGFloat, to: CGFloat, _ label: String) {
+    private func assertDragFollows(_ app: XCUIApplication, from: CGFloat, to: CGFloat, _ label: String, gliding: Bool = false) {
         let before = index(read(app))
         let window = app.windows.firstMatch.frame
         let x = window.maxX - 240
@@ -74,17 +74,18 @@ final class SplitScrollUITests: XCTestCase {
         let caught = number(touch(after)["catchTravel"])
         print("SPLIT-SCROLL \(label): caught after \(caught), from landing \(number(touch(after)["offsetTravelFromLanding"]))")
         XCTAssertLessThanOrEqual(abs(caught), 40, "\(label): the glide ran on under the finger, \(caught)")
+        if gliding { XCTAssertGreaterThan(abs(caught), 0.5, "\(label): the fling was over before the finger came down") }
         if (touch(after)["restingSamples"] as? NSNumber)?.intValue ?? 0 > 1 {
             XCTAssertLessThanOrEqual(number(touch(after)["restingDrift"]), 0.5, "\(label): the caught list moved under a resting finger")
         }
         // The content moves by as much as the finger, less the touch's
-        // slop before the pan began, from where the finger caught it. A
-        // drag that caught the list past an end, rubber-banding after a
-        // fling, rightly gives less: where it started says so.
+        // slop before the pan began, from where the finger caught it. One
+        // caught past an end, rubber-banding, rightly gives less, so it
+        // measures nothing: the flings here are to keep off the ends.
         let start = number(after["visibleMinY"]) - content
         let past = number(touch(after)["caughtPast"])
         guard start >= -1, start <= number(after["maxDistance"]) + 1, abs(past) <= 1 else {
-            print("SPLIT-SCROLL \(label) began past an end, at \(start), by \(past)")
+            XCTFail("\(label): caught past an end, at \(start), by \(past), so the drag wasn't measured")
             return
         }
         XCTAssertEqual(abs(content), abs(finger), accuracy: 24, detail)
@@ -102,17 +103,17 @@ final class SplitScrollUITests: XCTestCase {
         let x = app.windows.firstMatch.frame.maxX - 240
         // As hard as the list is long: the same fling takes a shorter one,
         // as it is with the sidebar hidden, to its end and past it.
-        let hard = min(3000, number(read(app)["maxDistance"]) * 1.2)
+        let hard = min(3000, number(read(app)["maxDistance"]) * 0.8)
         func fling(back: Bool) {
             let (from, to) = back ? (0.3, 0.75) : (0.75, 0.3)
             point(app, x, height * from).press(forDuration: 0.02, thenDragTo: point(app, x, height * to), withVelocity: XCUIGestureVelocity(rawValue: hard), thenHoldForDuration: 0)
         }
         fling(back: true)
-        assertDragFollows(app, from: height * 0.65, to: height * 0.4, "\(name) forward after a fling back 0")
+        assertDragFollows(app, from: height * 0.65, to: height * 0.4, "\(name) forward after a fling back 0", gliding: true)
         fling(back: true)
-        assertDragFollows(app, from: height * 0.65, to: height * 0.4, "\(name) forward after a fling back 1")
+        assertDragFollows(app, from: height * 0.65, to: height * 0.4, "\(name) forward after a fling back 1", gliding: true)
         fling(back: false)
-        assertDragFollows(app, from: height * 0.4, to: height * 0.65, "\(name) back after a fling forward")
+        assertDragFollows(app, from: height * 0.4, to: height * 0.65, "\(name) back after a fling forward", gliding: true)
     }
 
     func testDragsFollowTheFingerBesideTheSidebar() throws {

@@ -13,16 +13,20 @@ final class CallBarOverSheetUITests: XCTestCase {
         add(shot)
     }
 
-    /// The sheet's card: the topmost element inset from the screen's sides as a card is.
+    /// The sheet's card: the topmost element inset from the screen's sides
+    /// as a card is; an iPad's stands in the screen's middle.
     @MainActor
     private func cardFrame(_ app: XCUIApplication) throws -> CGRect {
         var found = CGRect.null
+        let pad = UIDevice.current.userInterfaceIdiom == .pad, middle = app.screen.frame.midX
         func walk(_ element: XCUIElementSnapshot) {
             let frame = element.frame
-            if frame.minX > 4, frame.minX < 20, frame.width > 300, frame.minY > 1, frame.minY < found.minY || found.isNull { found = frame }
+            let inset = pad ? abs(frame.midX - middle) < 1 && frame.minX > 4 : frame.minX > 4 && frame.minX < 20
+            if inset, frame.width > 300, frame.minY > 1, found.isNull || frame.minY < found.minY { found = frame }
             element.children.forEach(walk)
         }
         walk(try app.snapshot())
+        XCTAssertFalse(found.isNull, "no card found")
         return found
     }
 
@@ -80,12 +84,7 @@ final class CallBarOverSheetUITests: XCTestCase {
         let restored = app.navigationBars.allElementsBoundByIndex.map { $0.frame.minY }.max() ?? 0
         let grown = try cardFrame(app)
         print("[call-sheet] after card \(grown) sheetNavTop \(restored)")
-        // An iPad's stands in the screen's middle, clear of the bar throughout.
-        if UIDevice.current.userInterfaceIdiom == .pad {
-            XCTAssertEqual(restored, sheetTop, accuracy: 1, "the sheet moved with the bar")
-        } else {
-            XCTAssertLessThan(restored, sheetTop, "the sheet grows back once the bar is gone")
-        }
+        XCTAssertLessThan(restored, sheetTop, "the sheet grows back once the bar is gone")
         XCTAssertFalse(app.buttons["End call"].exists)
     }
 }
