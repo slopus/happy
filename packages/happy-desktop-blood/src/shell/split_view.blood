@@ -1,5 +1,10 @@
 namespace happy.shell
 
+priv struct SidePanel {
+    priv item: str
+    priv flags: u64
+}
+
 /// The active tab names one face. Both faces and their width come from the
 /// authorized layout, including its durable pending overlay. No private titles
 /// or duplicate positions are written to the local navigation record.
@@ -17,6 +22,42 @@ priv struct PairView {
     priv revision: u64 = 0
     priv route: u64 = 0
     priv version: u64 = 0
+    priv panels: Vec<SidePanel> = []
+}
+
+// Keep the two flags with the typed item while navigating this workspace.
+// Only inspect these entries on route, pair or committed width changes.
+priv fn remember_side(mut view: PairView, item: str, flags: u64) {
+    if item.is_empty() || item.len() > 512 { return }
+    for i in 0..view.panels.len() {
+        if view.panels[i].item != item { continue }
+        let _ = view.panels.remove(i) catch { std.NotFound { .. } => { return } }
+        break
+    }
+    if flags == 0 { return }
+    if view.panels.len() >= 64 { let _ = view.panels.remove(0) catch { std.NotFound { .. } => { return } } }
+    view.panels.push(SidePanel { item: item.clone(), flags })
+}
+
+priv fn remember_pair(mut view: PairView) {
+    if !view.live { return }
+    let a = view.leading.clone()
+    let b = view.trailing.clone()
+    let left = happy.pane.split_panel(view.state, false)
+    let right = happy.pane.split_panel(view.state, true)
+    remember_side(mut view, a, left)
+    remember_side(mut view, b, right)
+}
+
+priv fn load_pair(mut view: PairView, leading: str, trailing: str, ratio: f64) {
+    remember_pair(mut view)
+    happy.pane.split_restore(mut view.state, ratio)
+    view.leading = leading.clone()
+    view.trailing = trailing.clone()
+    for panel in view.panels {
+        if panel.item == leading { happy.pane.split_restore_panel(mut view.state, false, panel.flags) }
+        if panel.item == trailing { happy.pane.split_restore_panel(mut view.state, true, panel.flags) }
+    }
 }
 
 priv fn selected_pair(s: State, store: happy.workspace.Store) -> Option<Slot> {
@@ -59,7 +100,7 @@ priv fn reconcile_pair(mut s: State, store: happy.workspace.Store) needs { happy
     s.pair.epoch = store.epoch
     s.pair.layout = store.sidebar_revision
     let .Some(slot) = selected_pair(s, store) else {
-        if s.pair.live { cancel_pair(mut s); s.pair.live = false; s.pair.state = happy.pane.split_new() }
+        if s.pair.live { cancel_pair(mut s); remember_pair(mut s.pair); s.pair.live = false; s.pair.state = happy.pane.split_new() }
         return
     }
     let a = store.rows[slot.first_face]
@@ -70,9 +111,7 @@ priv fn reconcile_pair(mut s: State, store: happy.workspace.Store) needs { happy
     if !s.pair.live || s.pair.leading != a.item || s.pair.trailing != b.item || s.pair.parent != parent ||
        happy.pane.split_width(s.pair.state) != ratio {
         cancel_pair(mut s)
-        happy.pane.split_restore(mut s.pair.state, ratio)
-        s.pair.leading = a.item.clone()
-        s.pair.trailing = b.item.clone()
+        load_pair(mut s.pair, a.item, b.item, ratio)
         s.pair.parent = parent
     }
     s.pair.slot = slot
@@ -105,7 +144,7 @@ priv fn pair_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.E
         s.project_visible || !s.commands.items.is_empty() || !s.rail_press.id.is_empty() { return false }
     if !(e.kind is .Down | .Up | .Move | .Key | .Cancel | .Blur | .Resize) { return false }
     if e.kind == .Down && (e.x < pane_x(s, e) + 2.0 && (!s.hidden || e.y < 48.0)) { cancel_pair(mut s); return false }
-    if e.kind == .Key && s.focus != .Content && !s.pair.pressed { return false }
+    if e.kind == .Key && s.focus != .Content && !s.pair.pressed && !((e.cmd || e.ctrl) && e.text == "j") { return false }
     if e.kind == .Up && !s.pair.pressed { return false }
     let before = happy.pane.split_width(s.pair.state)
     let target = pair_target(s, store, e)
@@ -122,7 +161,11 @@ priv fn pair_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.E
     if before != after {
         let accepted = false
         if split_edit(s, store, after) is .Some(edit) { accepted = happy.workspace.split_update(mut store, edit) }
-        if !accepted { happy.pane.split_restore(mut s.pair.state, before) }
+        if !accepted {
+            let a = s.pair.leading.clone()
+            let b = s.pair.trailing.clone()
+            load_pair(mut s.pair, a, b, before)
+        }
     }
     true
 }

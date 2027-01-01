@@ -230,6 +230,7 @@ priv fn restore_tabs(mut s: State, store: happy.workspace.Store, saved: SavedVie
 }
 
 priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView, height: f64) {
+    s.pair = PairView {}
     s.preferred = saved.preferred
     s.hidden = saved.hidden
     s.keyboard = saved.keyboard
