@@ -23,7 +23,7 @@ final class GenUIFormsUITests: XCTestCase {
     }
 
     private func shoot(_ name: String) {
-        let shot = XCUIScreen.main.screenshot()
+        let shot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -57,10 +57,10 @@ final class GenUIFormsUITests: XCTestCase {
             // Under the bar or the composer still counts as hittable: drag
             // gently toward the open middle of the screen.
             let frame = element.frame
-            let below = element.isHittable ? frame.midY > app.screen.frame.height / 2 : !up
+            let below = frame.height > 0 ? frame.midY > app.screen.frame.height / 2 : !up
             // Drag on the chat margin. Date fields and multiline editors
             // in the middle of the card can consume the gesture themselves.
-            let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
+            let start = app.point(app.clearSides.maxX - 8, app.screen.frame.midY)
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: below ? -220 : 220)),
                         withVelocity: .slow, thenHoldForDuration: 0.1)
             sleep(1)
@@ -71,9 +71,9 @@ final class GenUIFormsUITests: XCTestCase {
 
     /// Hittable and clear of the bar above and the composer below.
     private func inView(_ element: XCUIElement) -> Bool {
-        guard element.isHittable else { return false }
+        // By its place first: XCTest fails, not answers, for one off the screen.
         let frame = element.frame, bar = app.navigationBars.firstMatch.frame
-        return frame.minY > bar.maxY && frame.maxY < app.textViews["composer"].firstMatch.frame.minY - 12
+        return frame.minY > bar.maxY && frame.maxY < app.textViews["composer"].firstMatch.frame.minY - 12 && element.isHittable
     }
 
     /// Opens the start date's calendar, picks a day in it, and closes it

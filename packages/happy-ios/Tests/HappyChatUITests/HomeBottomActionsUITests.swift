@@ -70,12 +70,17 @@ final class HomeBottomActionsUITests: XCTestCase {
 
         let compose = app.buttons["compose"]
         let last = app.buttons["Conversation 119"]
+        // Over compose, or beside it where it stands in an open Duo's side bar.
+        func clears() -> Bool {
+            last.exists && last.frame.maxY <= app.screen.frame.maxY
+                && (last.frame.maxY <= compose.frame.minY - 4 || last.frame.maxX <= compose.frame.minX)
+        }
         for _ in 0..<24 {
-            if last.exists, last.frame.maxY <= compose.frame.minY - 4 { break }
+            if clears() { break }
             app.screen.swipeUp(velocity: .fast)
         }
         XCTAssertTrue(last.exists)
-        XCTAssertLessThanOrEqual(last.frame.maxY, compose.frame.minY - 4, "the entire last row must clear the floating buttons")
+        XCTAssertTrue(clears(), "the entire last row must clear the floating buttons: \(last.frame), compose \(compose.frame)")
         capture("home-last-row-clearance")
     }
 
@@ -111,7 +116,7 @@ final class HomeBottomActionsUITests: XCTestCase {
     }
 
     private func capture(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways

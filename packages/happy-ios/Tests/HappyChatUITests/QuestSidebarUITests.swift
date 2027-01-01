@@ -15,7 +15,7 @@ final class QuestSidebarUITests: XCTestCase {
     }
 
     private func shot(_ name: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
@@ -48,7 +48,7 @@ final class QuestSidebarUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'What is left before Tuesday?'")).firstMatch.waitForExistence(timeout: 10))
         sleep(1)
         shot("10-quest-chat")
-        back(app)
+        app.leaveContentChat()
         XCTAssertTrue(element(app, "quest").waitForExistence(timeout: 10), "Back is the quest")
     }
 
@@ -71,7 +71,7 @@ final class QuestSidebarUITests: XCTestCase {
         XCTAssertTrue(element(app, "chat-about-0").waitForExistence(timeout: 40), "the quest's conversation")
         app.typeText(" more")
         XCTAssertEqual(field.value as? String, "Half a thought more", "still typing")
-        back(app)
+        app.leaveContentChat()
         shows(app, "Offsite", owner: "Owned by Steve")
         back(app)
         XCTAssertTrue(element(app, "compose").waitForExistence(timeout: 10), "home, with no conversation between")

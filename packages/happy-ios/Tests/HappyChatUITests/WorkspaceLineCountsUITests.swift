@@ -22,7 +22,7 @@ final class WorkspaceLineCountsUITests: XCTestCase {
             XCTAssertTrue((child.value as? String)?.contains("≈ +12345 −1234") == true)
             let clean = app.descendants(matching: .any)["row:space:Quarterly report"]
             XCTAssertFalse((clean.value as? String)?.contains("+0") == true)
-            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            let attachment = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
             attachment.name = "iphone12-line-counts-\(appearance)-fixture"
             attachment.lifetime = .keepAlways
             add(attachment)

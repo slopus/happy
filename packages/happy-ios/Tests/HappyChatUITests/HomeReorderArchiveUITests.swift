@@ -10,7 +10,7 @@ import XCTest
 @MainActor
 final class HomeReorderArchiveUITests: XCTestCase {
     private func shot(_ name: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)

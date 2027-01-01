@@ -10,7 +10,7 @@ import XCTest
 @MainActor
 final class SidebarLayoutUITests: XCTestCase {
     private func shot(_ name: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
@@ -194,13 +194,16 @@ final class SidebarLayoutUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.5)
         func point(_ element: XCUIElement, _ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: element.frame.minX + element.frame.width * x, y: element.frame.minY + element.frame.height * y) }
         let width = app.screen.frame.width
+        // The forms' places are at the rows' right end, an iPhone's 45 from
+        // its edge; an open Duo's rows end well before its.
+        let right = app.liesOnItsSide ? crash.frame.maxX - 29 : width - 45
 
         // Along the line, over each form and back: a normal row.
         var line = point(crash, 0.3, 0.05)
         try Finger.play(from: point(landing, 0.3, 0.5), holds: 0.8, legs: [
             .init(to: line, takes: 1.2), .init(to: line, takes: 0.5),
-            .init(to: CGPoint(x: width - 45, y: line.y), takes: 1.4), .init(to: CGPoint(x: width - 45, y: line.y), takes: 0.5),
-            .init(to: CGPoint(x: width - 45, y: line.y + 48), takes: 0.8), .init(to: CGPoint(x: width - 45, y: line.y), takes: 0.8),
+            .init(to: CGPoint(x: right, y: line.y), takes: 1.4), .init(to: CGPoint(x: right, y: line.y), takes: 0.5),
+            .init(to: CGPoint(x: right, y: line.y + 48), takes: 0.8), .init(to: CGPoint(x: right, y: line.y), takes: 0.8),
             .init(to: line, takes: 1.0), .init(to: line, takes: 0.5),
         ])
         XCTAssertTrue(wait { landing.exists && landing.frame.minY < crash.frame.minY }, "it wasn't pinned at the line")
@@ -210,7 +213,7 @@ final class SidebarLayoutUITests: XCTestCase {
         // The "+", at the far right: small icons of its own.
         line = point(crash, 0.3, 0.95)
         try Finger.play(from: point(landing, 0.3, 0.5), holds: 0.8, legs: [
-            .init(to: line, takes: 0.8), .init(to: line, takes: 0.4), .init(to: CGPoint(x: width - 45, y: line.y), takes: 1.0), .init(to: CGPoint(x: width - 45, y: line.y), takes: 0.6),
+            .init(to: line, takes: 0.8), .init(to: line, takes: 0.4), .init(to: CGPoint(x: right, y: line.y), takes: 1.0), .init(to: CGPoint(x: right, y: line.y), takes: 0.6),
         ])
         let tile = any(app, "tile:Landing page copy"), report = any(app, "tile:Quarterly report")
         XCTAssertTrue(wait { tile.exists }, "it didn't become an icon")
@@ -229,14 +232,15 @@ final class SidebarLayoutUITests: XCTestCase {
         // A whole section to the top by its handle.
         let handles = app.descendants(matching: .any).matching(identifier: "home-widget-handle")
         let top = any(app, "tile:Happy").frame.minY
-        let from = CGPoint(x: width / 2, y: tile.frame.minY - 5)
+        let from = CGPoint(x: crash.frame.midX, y: tile.frame.minY - 5)
         try Finger.play(from: from, holds: 0.5, legs: [.init(to: CGPoint(x: from.x, y: top - 24), takes: 1.4), .init(to: CGPoint(x: from.x, y: top - 24), takes: 0.5)])
         XCTAssertTrue(wait { tile.frame.minY < self.any(app, "tile:Happy").frame.minY }, "the section didn't move (\(handles.count) handles)")
         Thread.sleep(forTimeInterval: 1.5)
         shot("line-4-section-first")
 
         // Down into the list: unpinned, with no target for it.
-        let low = CGPoint(x: width * 0.35, y: app.screen.frame.height * 0.8)
+        // Under every section: on a short window (an open Duo's) they reach further down it.
+        let low = CGPoint(x: width * 0.35, y: max(app.screen.frame.height * 0.8, report.frame.maxY + 50))
         try Finger.play(from: point(tile, 0.5, 0.5), holds: 0.8, legs: [.init(to: low, takes: 1.6), .init(to: low, takes: 0.5)])
         XCTAssertTrue(wait { landing.exists && !tile.exists }, "it wasn't unpinned")
         let settled = landing.frame.minY

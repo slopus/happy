@@ -136,7 +136,10 @@ final class SplitScrollUITests: XCTestCase {
     /// finger each time. Short, so a short page never reaches its end.
     private func assertRowsFollow(_ app: XCUIApplication, x: CGFloat, column: ClosedRange<CGFloat>, _ name: String) throws {
         let height = app.windows.firstMatch.frame.height
-        for (round, (from, to)) in [(0.6, 0.54), (0.54, 0.6), (0.6, 0.54), (0.54, 0.6)].enumerated() {
+        // Short, but no shorter than an iPad's: the system's own scroll view
+        // too glides on from a held drag of 40 points, and not from one of 72.
+        let near = 0.6 - max(0.06, 72 / height)
+        for (round, (from, to)) in [(0.6, near), (near, 0.6), (0.6, near), (near, 0.6)].enumerated() {
             // Found again by its label after the drag: one bound by its
             // index can be another element by then.
             let label = try row(app, near: column).label
@@ -180,11 +183,11 @@ final class SplitScrollUITests: XCTestCase {
         let reach = min(height * 0.25, room * 0.8)
         for round in 0..<3 {
             for (from, to) in [(height * 0.7, height * 0.7 - reach), (height * 0.7 - reach, height * 0.7)] {
-                let before = number(page(app)["offsetY"])
+                let before = number(page(app)["contentY"])
                 point(app, x, from).press(forDuration: 0.05, thenDragTo: point(app, x, to), withVelocity: 300, thenHoldForDuration: 0.3)
                 sleep(1)
                 let after = page(app)
-                let moved = number(after["offsetY"]) - before
+                let moved = number(after["contentY"]) - before
                 print("SPLIT-SCROLL settings \(round): finger \(to - from), page \(-moved), \(after)")
                 XCTAssertEqual(-moved, to - from, accuracy: 24, "settings \(round): \(after)")
             }
@@ -210,6 +213,7 @@ final class SplitScrollUITests: XCTestCase {
         XCTAssertTrue(window.waitForExistence(timeout: 20))
         if window.frame.width < 768 { throw XCTSkip("an iPad's split view") }
         sleep(4)
-        try assertRowsFollow(app, x: 170, column: 0...330, "sidebar list")
+        // A wide iPad has it in its sidebar, an open Duo across the screen.
+        try assertRowsFollow(app, x: 170, column: 0...(app.hasDrawer ? window.frame.maxX : 330), "sidebar list")
     }
 }

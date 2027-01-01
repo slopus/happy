@@ -86,7 +86,10 @@ final class NewTabViewController: UIViewController, ComposeStep {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         scroll.frame = view.bounds
-        let layout = NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets),
+        // In the screen's middle beside an open Duo's side bar too, as the
+        // conversation a row opens is.
+        let sides = ChatScreenLayout.sides(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets))
+        let layout = NewTabLayout(width: view.bounds.width, sides: sides,
                                   rowHeight: NewTabRow.height(at: TextEnvironment(traitCollection).scale), count: rows.count)
         for (row, frame) in zip(rows, layout.rows) { row.setLayoutFrame(frame) }
         // The rows keep clear of the safe area's sides themselves.

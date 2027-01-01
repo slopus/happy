@@ -37,7 +37,7 @@ final class GenUIActionsUITests: XCTestCase {
     /// The screen, kept in the result as `name`, and with `GENUI_SHOTS`
     /// (`TEST_RUNNER_GENUI_SHOTS`) there as `name`.png.
     private func shoot(_ name: String) {
-        let shot = XCUIScreen.main.screenshot()
+        let shot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -54,7 +54,7 @@ final class GenUIActionsUITests: XCTestCase {
     /// button may already be visible.
     private func reach(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 20), "\(element) never drawn")
-        for _ in 0..<6 where !element.isHittable { app.screen.swipeDown() }
+        app.bringIntoReach(element, dy: element.frame.height / 2)
         XCTAssertTrue(element.isHittable)
         sleep(2)
     }

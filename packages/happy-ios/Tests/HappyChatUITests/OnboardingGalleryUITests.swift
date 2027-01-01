@@ -106,7 +106,7 @@ final class OnboardingGalleryUITests: XCTestCase {
                     for _ in 0..<3 { app.screen.swipeUp(velocity: .fast) }
                     Thread.sleep(forTimeInterval: 1.5)
                 }
-                try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: path + ".png"))
+                try XCUIScreen.lit.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: path + ".png"))
                 FileManager.default.createFile(atPath: path + ".tsv.go", contents: nil)
                 let end = Date().addingTimeInterval(10)
                 while !FileManager.default.fileExists(atPath: path + ".tsv"), Date() < end { Thread.sleep(forTimeInterval: 0.05) }

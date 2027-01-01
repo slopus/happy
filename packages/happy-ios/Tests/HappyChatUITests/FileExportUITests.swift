@@ -7,7 +7,7 @@ final class FileExportUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways

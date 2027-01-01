@@ -61,7 +61,7 @@ final class LiveDriverUITests: XCTestCase {
             }
             if let seconds = step["sleep"] as? Double { Thread.sleep(forTimeInterval: seconds) }
             if let name = step["shot"] as? String {
-                try XCUIScreen.main.screenshot().pngRepresentation.write(to: out.appendingPathComponent("\(name).png"))
+                try XCUIScreen.lit.screenshot().pngRepresentation.write(to: out.appendingPathComponent("\(name).png"))
             }
             if let direction = step["swipe"] as? String {
                 switch direction {

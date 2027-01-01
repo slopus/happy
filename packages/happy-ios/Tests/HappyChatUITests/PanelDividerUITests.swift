@@ -28,7 +28,7 @@ final class PanelDividerUITests: XCTestCase {
 
     /// The app's own window: a Duo's main screen is the one folded away.
     private func shot(_ app: XCUIApplication, _ name: String) {
-        let shot = XCTAttachment(screenshot: pad ? XCUIScreen.main.screenshot() : app.screenshot())
+        let shot = XCTAttachment(screenshot: pad ? XCUIScreen.lit.screenshot() : app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)

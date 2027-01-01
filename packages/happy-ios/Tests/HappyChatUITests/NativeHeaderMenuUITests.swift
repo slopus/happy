@@ -63,7 +63,7 @@ final class NativeHeaderMenuUITests: XCTestCase {
     }
 
     private func keep(_ name: String) {
-        let image = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let image = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         image.name = name
         image.lifetime = .keepAlways
         add(image)
@@ -84,7 +84,8 @@ final class NativeHeaderMenuUITests: XCTestCase {
                 app.launch()
                 let editor = app.textViews.firstMatch
                 XCTAssertTrue(editor.waitForExistence(timeout: 15))
-                XCTAssertEqual(app.screen.frame.width > app.screen.frame.height, orientation.isLandscape, "unexpected \(name) geometry: \(app.screen.frame)")
+                // An open Duo is on its side, and doesn't turn for XCTest.
+                XCTAssertEqual(app.screen.frame.width > app.screen.frame.height, orientation.isLandscape || app.liesOnItsSide, "unexpected \(name) geometry: \(app.screen.frame)")
                 if keyboardUp {
                     editor.tap()
                     XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))

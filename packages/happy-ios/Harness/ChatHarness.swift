@@ -517,7 +517,7 @@ final class ChatScrollProbe: NSObject {
         element.read = { [weak self] in self?.currentReport() ?? "{}" }
         window.addSubview(element)
         if ProcessInfo.processInfo.arguments.contains("-hideKeyboardButton") {
-            endEditing.frame = CGRect(x: window.bounds.width - 44, y: window.safeAreaInsets.top + 52, width: 44, height: 44)
+            endEditing.frame = CGRect(x: window.bounds.width - window.safeAreaInsets.right - 44, y: window.safeAreaInsets.top + 52, width: 44, height: 44)
             endEditing.alpha = 0.02
             endEditing.backgroundColor = .black
             endEditing.accessibilityIdentifier = "harness-end-editing"

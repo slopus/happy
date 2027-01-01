@@ -29,7 +29,9 @@ final class NewWorkUITests: XCTestCase {
         self.home = home
         switch home {
         case .grouped: app.launchArguments = ["-screen", "groupedHome"]
-        case .legacy(let machines): app.launchArguments = ["-screen", "home", "-freshSettings"] + (machines > 1 ? ["-secondMachine"] : [])
+        // No keyboard seen before (`KeyboardReserve`): the panel keeps the
+        // tallest one's room, which another test's may have been.
+        case .legacy(let machines): app.launchArguments = ["-screen", "home", "-freshSettings", "-compose-keyboard-reserve", "{}"] + (machines > 1 ? ["-secondMachine"] : [])
         }
         app.launchEnvironment["HAPPY_COMPOSE_TRACE"] = "1"
         app.launch()
@@ -112,7 +114,10 @@ final class NewWorkUITests: XCTestCase {
     /// of at rest there.
     private func swipeBack(to fraction: CGFloat, hold: TimeInterval) {
         let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
-        let end = app.screen.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.45))
+        // Let go short of half way it is cancelled by its points, not its
+        // share: a third of an open Duo's window takes the system all the way.
+        let share = fraction < 0.5 ? min(fraction, 120 / app.screen.frame.width) : fraction
+        let end = app.screen.coordinate(withNormalizedOffset: CGVector(dx: share, dy: 0.45))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: hold)
     }
 
@@ -233,8 +238,7 @@ final class NewWorkUITests: XCTestCase {
         XCTAssertEqual(folder.value as? String, "~/happy")
         capture("legacy-new-work-one-machine")
         let fields = traced()
-        XCTAssertEqual(Double(fields["panelOffset"] ?? "") ?? .nan, 0, accuracy: 0.5, "off centre: \(fields)")
-        assertCentredOnScreen()
+        assertLegacyPanelPlaced(fields)
     }
 
     /// Two computers: the computer is asked for, and the folder follows it.
@@ -248,8 +252,7 @@ final class NewWorkUITests: XCTestCase {
         XCTAssertTrue(folder.exists)
         capture("legacy-new-work-two-machines")
         let fields = traced()
-        XCTAssertEqual(Double(fields["panelOffset"] ?? "") ?? .nan, 0, accuracy: 0.5, "off centre: \(fields)")
-        assertCentredOnScreen()
+        assertLegacyPanelPlaced(fields)
         machine.tap()
         let studio = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Studio Mac'")).firstMatch
         XCTAssertTrue(studio.waitForExistence(timeout: 5), "the computers weren't offered")
@@ -316,6 +319,25 @@ final class NewWorkUITests: XCTestCase {
         assertCentredOnScreen()
     }
 
+    /// Centred in its room where it fits. Short of room (an open Duo with
+    /// its keyboard up) the block keeps all it has and stands 12 over the
+    /// composer, up under the bar (`NewWorkLayout(givingWay:)`).
+    private func assertLegacyPanelPlaced(_ fields: [String: String], line: UInt = #line) {
+        let offset = Double(fields["panelOffset"] ?? "") ?? .nan
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'new-work-' AND identifier != 'new-work-mode'")).allElementsBoundByIndex.map(\.frame)
+        let foot = rows.map(\.maxY).max() ?? .nan, bar = Double(fields["barBottom"] ?? "") ?? .nan, composer = Double(fields["composerTop"] ?? "") ?? .nan
+        if app.liesOnItsSide, offset < -0.5 {
+            // It is taller than the room less its margins: what its shift says.
+            let half = composer - 12 - ((bar + composer) / 2 + offset)
+            XCTAssertGreaterThan(half * 2, composer - bar - 24, "it had room to be centred: \(fields)", line: line)
+            XCTAssertEqual(foot, composer - 12, accuracy: 1.5, "not just over the composer: \(fields)", line: line)
+            XCTAssertGreaterThanOrEqual(rows.map(\.minY).min() ?? 0, bar - 0.5, "its first control is under the bar: \(fields)", line: line)
+        } else {
+            XCTAssertEqual(offset, 0, accuracy: 0.5, "off centre: \(fields)", line: line)
+            assertCentredOnScreen(line: line)
+        }
+    }
+
     /// The panel's middle against the bar's foot and the composer's top,
     /// as the screen shows them.
     private func assertCentredOnScreen(line: UInt = #line) {
@@ -338,7 +360,7 @@ final class NewWorkUITests: XCTestCase {
     }
 
     private func capture(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways

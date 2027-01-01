@@ -7,7 +7,7 @@ import XCTest
 final class CallBarOverSheetUITests: XCTestCase {
     @MainActor
     private func keep(_ name: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
@@ -48,6 +48,8 @@ final class CallBarOverSheetUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(button.frame.width, 44, name)
             XCTAssertGreaterThanOrEqual(button.frame.height, 44, name)
         }
+        // Beside an open Duo's side bar, it stands short of the bar's end.
+        let end = app.buttons["call-end"].frame
         // The sheet is up: UIKit no longer reads the bar's window, so the
         // sheet carries its echo, one element at the bar's place.
         let echo = app.descendants(matching: .any)["call-bar-echo"]
@@ -65,7 +67,7 @@ final class CallBarOverSheetUITests: XCTestCase {
         print("[call-sheet] bar \(bar) card \(card) sheetNavTop \(sheetTop)")
         // A tap on End (in the row under the status bar, whose touches are
         // the system's) reaches the bar above the sheet.
-        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: bar.maxX - 22, dy: bar.maxY - 22)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: end.midX, dy: bar.maxY - 22)).tap()
         XCTAssertTrue(echo.waitForNonExistence(timeout: 5))
         sleep(1)
         keep("sheet-after-hang-up")

@@ -8,7 +8,7 @@ final class AutomationUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -83,7 +83,9 @@ final class AutomationUITests: XCTestCase {
         sleep(1)
         XCTAssertLessThan(ship.frame.minY, before.minY - 40, "a finger pans")
         let width = ship.frame.width
-        canvas.pinch(withScale: 0.6, velocity: -1)
+        // On its card: over the whole canvas XCTest puts a finger down at its
+        // edge, which is the bar's on an iPad or an open Duo.
+        ship.pinch(withScale: 0.6, velocity: -1)
         sleep(1)
         XCTAssertLessThan(ship.frame.width, width * 0.9, "two fingers zoom")
         app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.9)).doubleTap()
@@ -95,7 +97,7 @@ final class AutomationUITests: XCTestCase {
         element(app, "automaton-recenter").tap()
         sleep(2)
         keep("ios-automation-canvas-card")
-        XCTAssertEqual(element(app, "automaton-card").frame.midX, app.screen.frame.midX, accuracy: 4)
+        XCTAssertEqual(element(app, "automaton-card").frame.midX, app.clearSides.midX, accuracy: 4)
         toggle.tap()
         sleep(1)
         XCTAssertFalse(canvas.isHittable)
@@ -121,6 +123,13 @@ final class AutomationUITests: XCTestCase {
 
     // MARK: How it looks
 
+    /// A page back through the chat, dragged at its side, clear of what its
+    /// bubbles take and of an open Duo's side bar.
+    private func readBack(_ app: XCUIApplication, from: CGFloat = 0.3, to: CGFloat = 0.72) {
+        let x = app.clearSides.maxX - 12, height = app.screen.frame.height
+        app.point(x, height * from).press(forDuration: 0.05, thenDragTo: app.point(x, height * to), withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+
     /// Every kind of reply (`-looks`), from the newest back to the first:
     /// each run's first reply is signed, the ones after it are not.
     private func looks(_ name: String, _ extra: [String] = []) -> XCUIApplication {
@@ -128,11 +137,12 @@ final class AutomationUITests: XCTestCase {
         XCTAssertTrue(element(app, "automaton-toggle").waitForExistence(timeout: 20))
         sleep(2)
         var said: Set<String> = []
-        for page in 0..<7 {
+        // Back to the first reply: a short window (an open Duo's) takes more pages.
+        for page in 0..<14 where page < 7 || !said.contains(where: { $0.contains("On it.") }) {
             assertReduced(app)
             keep("ios-look-\(name)-\(page)")
             for message in app.descendants(matching: .any).matching(identifier: "message").allElementsBoundByIndex { said.insert(message.label) }
-            app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.72)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            readBack(app)
             sleep(1)
         }
         func signed(_ words: String, _ expected: Bool, line: UInt = #line) {
@@ -171,7 +181,7 @@ final class AutomationUITests: XCTestCase {
         XCTAssertFalse(element(app, "automaton-toggle").exists)
         for page in 0..<6 {
             keep("ios-look-ordinary-\(page)")
-            app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.72)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            readBack(app)
             sleep(1)
         }
         app.terminate()
@@ -214,7 +224,7 @@ final class AutomationUITests: XCTestCase {
         let button = app.buttons[label].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 10), "no \(label)", line: line)
         for _ in 0..<8 where button.frame.minY < 130 || button.frame.maxY > app.screen.frame.height * 0.85 {
-            let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
+            let start = app.point(app.clearSides.maxX - 8, app.screen.frame.midY)
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: button.frame.minY < 130 ? 180 : -180)), withVelocity: .slow, thenHoldForDuration: 0.1)
             sleep(1)
         }
@@ -239,7 +249,7 @@ final class AutomationUITests: XCTestCase {
         assertReduced(app)
         XCTAssertTrue(app.staticTexts["Answered"].firstMatch.exists, "the form doesn't say so")
         XCTAssertFalse(app.staticTexts["Not answered yet"].firstMatch.exists)
-        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.4)).press(forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.7)), withVelocity: .slow, thenHoldForDuration: 0.2)
+        readBack(app, from: 0.4, to: 0.7)
         sleep(1)
         keep("ios-look-form-answered-card")
         app.terminate()
@@ -296,6 +306,7 @@ final class AutomationUITests: XCTestCase {
         sleep(2)
         let reply = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label CONTAINS 'Where should Android go?'")).firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        app.bringIntoReach(reply, dy: 45)
         reply.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 110, dy: 45)).press(forDuration: 1.2)
         XCTAssertTrue(app.descendants(matching: .any)["Copy"].firstMatch.waitForExistence(timeout: 5))
         sleep(1)

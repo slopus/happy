@@ -177,7 +177,7 @@ final class ComposeListUITests: XCTestCase {
         XCTAssertEqual(resting.midX, app.windows.firstMatch.frame.midX, accuracy: 1, "the rows aren't in the middle")
         capture("list-sideways")
         // In the empty room beside the rows: ending on a row is a tap of it.
-        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.6)).press(forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.6)))
+        app.point(app.clearSides.maxX - 8, app.screen.frame.height * 0.6).press(forDuration: 0.05, thenDragTo: app.point(app.clearSides.maxX - 108, app.screen.frame.height * 0.6))
         sleep(1)
         XCTAssertEqual(element("new-tab-thread").frame.minX, resting.minX, accuracy: 0.5, "the list moved sideways")
         let last = element("new-tab-go-files")
@@ -275,7 +275,7 @@ final class ComposeListUITests: XCTestCase {
     }
 
     private func capture(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways

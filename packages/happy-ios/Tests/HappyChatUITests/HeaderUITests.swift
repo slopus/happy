@@ -7,7 +7,7 @@ final class HeaderUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -53,7 +53,7 @@ final class HeaderUITests: XCTestCase {
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 20))
         // `TabletBreakpoint`: a narrow window has no shell to test.
-        try XCTSkipUnless(window.frame.width >= 768, "a phone-wide window has no sidebar")
+        try XCTSkipUnless(window.frame.width >= 768 && !app.hasDrawer, "only a wide iPad has the sidebar, not an open Duo")
         let style = ProcessInfo.processInfo.environment["HAPPY_STYLE"] ?? "light"
         let switcher = app.buttons["account-switcher"]
         XCTAssertTrue(switcher.waitForExistence(timeout: 20))

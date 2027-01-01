@@ -47,13 +47,86 @@ extension XCUIApplication {
         return abs(own.width - shown.height) < 1 && abs(own.height - shown.width) < 1 && own.width != own.height
     }
 
+    /// The screen beside an open Duo's side bar, which takes the touches
+    /// over it; the whole screen everywhere else.
+    var clearSides: CGRect {
+        let window = screen.frame
+        guard liesOnItsSide else { return window }
+        // Each is in the middle of the 84 points the bar takes, 48 from the window's side.
+        guard let middle = toolbars.buttons.allElementsBoundByIndex.map(\.frame).first(where: { $0.width > 0 && $0.width < 100 })?.midX else { return window }
+        return middle > window.midX
+            ? CGRect(x: window.minX, y: window.minY, width: middle - 36 - window.minX, height: window.height)
+            : CGRect(x: middle + 36, y: window.minY, width: window.maxX - middle - 36, height: window.height)
+    }
+
+    /// A place on the screen by its own points.
+    func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+    }
+
+    /// Scrolls the open chat until the place `dy` under `element`'s top is
+    /// clear of the bar and the composer: on a short window (an open Duo's) a
+    /// tall message's head may start out above the screen, where no finger is.
+    func bringIntoReach(_ element: XCUIElement, dy: CGFloat = 0, line: UInt = #line) {
+        let clear = clearSides
+        let top = navigationBars.firstMatch.exists ? max(110, navigationBars.firstMatch.frame.maxY + 24) : 110
+        let composer = textViews["composer"].firstMatch
+        let foot = (composer.exists ? composer.frame.minY : clear.maxY) - 30
+        for _ in 0..<20 {
+            let y = element.frame.minY + dy
+            if y > top, y < foot { return }
+            // Never past it: as far as it has to go, up to half the room.
+            let room = (foot - top) * 0.5
+            let move = y <= top ? min(room, top + 40 - y) : -min(room, y - foot + 40)
+            let start = point(clear.maxX - 12, (top + foot) / 2 - move / 2)
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: move)), withVelocity: .slow, thenHoldForDuration: 0.2)
+            Thread.sleep(forTimeInterval: 0.6)
+        }
+        XCTFail("\(element) at \(element.frame) couldn't be scrolled between \(top) and \(foot)", line: line)
+    }
+
+    /// A document's, a list's or a quest's conversation beside its content,
+    /// where there is room for both (a wide iPad, an open Duo): both are in
+    /// reach, and the same icon closes it.
+    var chatIsBeside: Bool { descendants(matching: .any)["server-document-sidebar-panel"].firstMatch.exists }
+
+    /// From that conversation to its content: Back where it is a screen of
+    /// its own, its icon where it stands beside it.
+    func leaveContentChat() {
+        if chatIsBeside {
+            descendants(matching: .any)["server-document-sidebar"].firstMatch.tap()
+            XCTAssertTrue(descendants(matching: .any)["server-document-sidebar-panel"].firstMatch.waitForNonExistence(timeout: 5), "closed by the same icon")
+        } else {
+            barButton.tap()
+        }
+    }
+
+    /// What closes a web page opened in the app's browser: on an open Duo its
+    /// ✕ has no "Close" of its own.
+    var browserClose: XCUIElement {
+        buttons.matching(NSPredicate(format: "label == 'Close' OR identifier == 'CancelBarItemButton'")).firstMatch
+    }
+
+    /// Back alone, by its name: an open Duo's is at the window's side, where
+    /// it has an identifier and no word.
+    var backButton: XCUIElement {
+        buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch
+    }
+
     /// The bar's first button: Back, where something is pushed. An open Duo
     /// keeps its bar's buttons at the window's side, in a toolbar outside
     /// the navigation bar.
     var barButton: XCUIElement {
         let bar = navigationBars.buttons.firstMatch, side = toolbars.buttons
-        if side["BackButton"].firstMatch.exists, side["BackButton"].firstMatch.isHittable { return side["BackButton"].firstMatch }
-        return bar.exists || !side.firstMatch.exists ? bar : side.firstMatch
+        guard liesOnItsSide else { return bar.exists || !side.firstMatch.exists ? bar : side.firstMatch }
+        // A page that is still coming in has neither yet.
+        for _ in 0..<15 {
+            let back = side["BackButton"].firstMatch
+            // By its place first: XCTest fails, not answers, for one not laid out yet.
+            for button in [back, bar] where button.exists && button.frame.minX.isFinite && button.frame.width > 0 && button.isHittable { return button }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return side.firstMatch
     }
 
     /// The buttons a conversation's bar has beside Back and the name, the
@@ -62,6 +135,18 @@ extension XCUIApplication {
         let frame = back.frame
         return (bar.buttons.allElementsBoundByIndex + toolbars.buttons.allElementsBoundByIndex)
             .filter { ![back.identifier, "BackButton", "chat-title"].contains($0.identifier) && $0.frame != frame }.map(\.identifier)
+    }
+}
+
+extension XCUIScreen {
+    /// The screen the app is on: an iPhone Duo has two, and the main one,
+    /// outside, is black while it is open.
+    static var lit: XCUIScreen {
+        guard screens.count > 1 else { return main }
+        let window = XCUIApplication().windows.firstMatch
+        guard window.exists else { return main }
+        let size = window.frame.size
+        return screens.first { abs($0.screenshot().image.size.width - size.width) < 2 && abs($0.screenshot().image.size.height - size.height) < 2 } ?? main
     }
 }
 
@@ -85,6 +170,7 @@ extension XCUIElement {
 /// private API, replaced where it is found and left alone where it isn't
 /// (the tests are only slower then).
 let skipsQuiescence: Bool = {
+    _ = ZZFailureShots.on // TEMPORARY
     guard let process = NSClassFromString("XCUIApplicationProcess") else { return false }
     var replaced = false
     let one: @convention(block) (AnyObject, Bool) -> Void = { _, _ in }

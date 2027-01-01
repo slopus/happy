@@ -16,7 +16,7 @@ final class HomeRendererUITests: XCTestCase {
     }
 
     private func screenshot(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
 
@@ -223,7 +223,7 @@ final class HomeRendererUITests: XCTestCase {
         XCTAssertTrue(chat.waitForExistence(timeout: 15))
         screenshot("Home-UltraList")
         chat.tap()
-        XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.backButton.waitForExistence(timeout: 15))
         XCTAssertFalse(app.buttons["account-switcher"].exists)
     }
 
@@ -256,7 +256,7 @@ final class HomeRendererUITests: XCTestCase {
         XCTAssertTrue(chat.exists); XCTAssertTrue(chat.isHittable)
         screenshot("Home-UltraList-grouped-before-selection")
         chat.tap()
-        XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.backButton.waitForExistence(timeout: 15))
         screenshot("Home-UltraList-grouped-selected-chat")
     }
 }
