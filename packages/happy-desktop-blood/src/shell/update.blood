@@ -27,6 +27,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     if !store.restored { cancel_pair(mut s); cancel_quest(mut s, store); rail_cancel(mut s); cancel_gesture(mut s); return }
     if s.session.loaded && !owns_view(s.session, store) { cancel_pair(mut s); cancel_quest(mut s, store); rail_cancel(mut s); cancel_gesture(mut s); s = new() }
     s.scale = std.num.max(1.0, e.scale)
+    s.native = e.native
     if !s.session.loaded {
         restore_session(mut s, store, e)
         reconcile_pair(mut s, store)

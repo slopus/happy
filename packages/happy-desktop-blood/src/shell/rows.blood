@@ -95,7 +95,7 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
     let left = cx + 18.0
     let weight: u32 = if unread { 700 } else if active { 600 } else { 500 }
     right = privacy_end(row, left, right, cy, weight, p)
-    row_label(row.title, left, cy, right, weight, color, p.surface, s.working, mark, store.settings.title_shimmer)
+    row_label(row.title, left, cy, right, weight, color, p.surface, s.native, s.working, mark, store.settings.title_shimmer)
 }
 
 priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y: f64, w: f64, now: u64, p: happy.controls.Palette) needs { happy.Platform } {
