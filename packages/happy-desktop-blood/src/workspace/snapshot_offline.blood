@@ -161,7 +161,15 @@ priv fn offline_read_rows(mut p: OfflinePages, page: u64, text: str) -> bool {
             p.progress.failed = true
             return false
         }
-        p.rows.push(row.clone())
+        let restored = row.clone()
+        // Old pages stored a chain icon for every personal link and no URL
+        // type. Desktop uses the globe for an unknown target. A fresh layout
+        // can supply the computer subtype without guessing from its label.
+        if restored.kind == .Link {
+            if restored.item.starts_with("link:") && restored.icon == "link" { restored.icon = "globe" }
+            if restored.item == "nav:quests" && restored.icon == "quests" { restored.icon = "folder" }
+        }
+        p.rows.push(move restored)
     }
     return true
 }
