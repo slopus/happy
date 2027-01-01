@@ -63,7 +63,8 @@ priv fn draft_step(mut s: Store, c: happy.session.Connection, e: happy.ui.Event)
             draft_failed(mut s)
             return
         }
-        draft_changed(mut s)
+        draft_reconcile(mut s, false)
+        if s.task_draft.phase == .Confirmed { draft_changed(mut s) }
         return
     }
     if !draft_demand(s) || !proof_ready(s) || s.phase != .Ready || !s.engine.stream.hello ||

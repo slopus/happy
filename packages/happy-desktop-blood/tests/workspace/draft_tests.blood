@@ -80,3 +80,47 @@ test "draft request asks Cloud for owner reuse and cannot start a task" {
     let body = std.json.encode(DraftCreate { draft: true, mutation_id: draft_example() })
     assert body == "{\"draft\":true,\"mutationId\":\"0123456789abcdef0011223344556677\"}"
 }
+
+priv fn confirmed_draft() -> Store {
+    let s = draft_fixture()
+    let _ = draft_begin(mut s, draft_example())
+    s.task_draft.phase = .Confirmed
+    s.task_draft.task_id = "task1"
+    s.task_draft.agent_id = "agent1"
+    s.rows.push(Row { id: "task1", kind: .Task, owner_id: "user1", agent_id: "agent1", draft: true })
+    s.index.tasks.insert("task1", [0])
+    s
+}
+
+test "publishing keeps a conversation in place and retires its confirmed draft binding once" {
+    let s = confirmed_draft()
+    let expected = s.rows_revision
+    let delta = Delta { cursor: "c1", id: "task1", change: .Task, task_draft: .Some(false) }
+    project_delta(mut s, delta, 100)
+    assert s.rows.len() == 1 && s.rows[0].id == "task1" && s.rows[0].agent_id == "agent1"
+    assert !s.rows[0].draft && s.rows_revision == expected
+    assert s.task_draft.phase == .Idle && s.task_draft.operation == 0
+    assert s.disk.dirty.actions && !s.disk.dirty.keys.is_empty()
+    let serial = s.disk.serial
+    project_delta(mut s, delta, 101)
+    assert s.disk.serial == serial
+}
+
+test "a matching draft remains until its agent or owner changes or the authoritative snapshot removes it" {
+    let s = confirmed_draft()
+    draft_reconcile(mut s, true)
+    assert s.task_draft.phase == .Confirmed
+    s.rows[0].owner_id = "user2"
+    draft_reconcile(mut s, false)
+    assert s.task_draft.phase == .Idle
+    s = confirmed_draft()
+    s.rows[0].agent_id = "agent2"
+    draft_reconcile(mut s, false)
+    assert s.task_draft.phase == .Idle
+    s = confirmed_draft()
+    s.index.tasks.clear()
+    draft_reconcile(mut s, false)
+    assert s.task_draft.phase == .Confirmed
+    draft_reconcile(mut s, true)
+    assert s.task_draft.phase == .Idle
+}

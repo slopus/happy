@@ -104,3 +104,24 @@ pub fn task_draft_close(mut s: Store, operation: u64) needs { happy.Platform } {
     s.task_draft = TaskDraft {}
     draft_changed(mut s)
 }
+
+// Confirmation is an acknowledgement of the original command, never proof
+// of continued eligibility. A publication keeps its normal conversation.
+priv fn draft_published(mut s: Store) {
+    if s.task_draft.phase != .Confirmed { return }
+    s.engine.draft = DraftRequest { previous: s.task_draft.operation }
+    s.task_draft = TaskDraft {}
+    let _ = disk_actions(mut s)
+    s.revision += 1
+}
+
+priv fn draft_reconcile(mut s: Store, complete: bool) {
+    if s.task_draft.phase != .Confirmed { return }
+    let id = s.task_draft.task_id.clone()
+    if s.index.tasks.get_view(id) is .Some(positions) && !positions.is_empty() {
+        let row = s.rows[positions[0]]
+        if row.kind == .Task && row.draft && !row.archived && row.owner_id == s.user_id &&
+            row.agent_id == s.task_draft.agent_id && !row.owner_left { return }
+    } else if !complete { return }
+    draft_published(mut s)
+}

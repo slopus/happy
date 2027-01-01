@@ -61,6 +61,7 @@ priv fn task_copy(text: str, id: str, cursor: str) -> Delta fails { std.json.Bad
     if !valid_cursor(version) || body.field("id")?.as_str()? != id { fail event_error() }
     let d = Delta { change: .Task, id: id.clone(), task_version: version.clone(),
         task_complete: true, cursor: cursor.clone(), title: body.opt_str("name")?, updated_at: body.opt_u64("updatedAt")? }
+    if body.get_field("draft")? is .Some(flag) { d.task_draft = .Some(flag.as_bool()?) }
     decode_appearance(mut d.appearance, body)?
     privacy_decode(mut d, body)?
     d
