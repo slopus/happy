@@ -1,0 +1,35 @@
+namespace happy.auth
+
+test "Only the first local frame of the current restored workspace can start confirmation" {
+    let s = State { phase: .Ready, local_wait: true, epoch: 7 }
+    s.active = happy.session.Connection { account_id: "saved", server_id: "one", epoch: 7, paused: true }
+    assert can_reconcile(s, 7)
+    assert !can_reconcile(s, 6)
+    assert s.active.paused && s.active.token.is_empty()
+    s.operation = .Directory
+    assert !can_reconcile(s, 7)
+    s.operation = .Idle
+    s.local_wait = false
+    assert !can_reconcile(s, 7)
+    forget(mut s)
+    assert !can_reconcile(s, 7) && s.active.account_id.is_empty()
+}
+
+test "An unavailable network keeps an authorized local workspace paused, but peer uncertainty has a finite limit" {
+    let s = State { phase: .Ready, attempts: 4, reconciling: true }
+    s.active.paused = true
+    assert retry_delay(s, .Directory) == 60000 && retry_delay(s, .WebSession) == 60000
+    assert !renewal_due(s) && next_deadline(s) == 0
+    s.reconciling = false
+    s.checking_account = true
+    assert retry_delay(s, .WebSession) == 0
+}
+
+test "A browser profile reply never crosses a sign-out or replacement epoch" {
+    let s = State { operation: .LocalProfile, request: 2, epoch: 5, request_epoch: 5 }
+    let result = happy.ui.Event { kind: .Local, id: 2, status: 1 }
+    assert response_matches(s, result)
+    assert !response_matches(s, happy.ui.Event { kind: .Http, id: 2, status: 1 })
+    forget(mut s)
+    assert !response_matches(s, result)
+}
