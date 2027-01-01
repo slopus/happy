@@ -10,6 +10,7 @@ priv struct Actions {
     priv profile: ProfileAction = ProfileAction {},
     priv status: StatusAction = StatusAction {},
     priv layout: SidebarWrite = SidebarWrite {},
+    priv attention: Attention = Attention {},
     priv preferences: Preferences = Preferences {},
     priv local: DevicePreferences = DevicePreferences {},
     priv storage_key: str = "",
@@ -103,12 +104,16 @@ priv fn actions_snapshot(mut s: Store, items: Vec<PreferenceValue>, account_devi
 }
 
 priv fn preferences_install(mut s: Store, items: Vec<PreferenceValue>) {
-    for item in items { let _ = preference_accept(mut s.actions.preferences, item) }
+    for item in items {
+        if item.attention is .Some(bot) { let _ = attention_accept(mut s.actions.attention, bot) }
+        else { let _ = preference_accept(mut s.actions.preferences, item) }
+    }
     preferences_publish(mut s)
 }
 
 priv fn actions_event(mut s: Store, text: str) needs { happy.Platform } {
     let .Some(value) = preference_event(text) else { return }
+    if value.attention is .Some(bot) { attention_event(mut s, bot); return }
     if preference_accept(mut s.actions.preferences, value) {
         let _ = disk_actions(mut s)
         preferences_publish(mut s)
