@@ -16,6 +16,7 @@ const routes = new Map([
   ['GET /v0/events/stream', 'stream'],
   ['GET /v0/events', 'events'],
   ['GET /v0/me/devices', 'devices'],
+  ['GET /v0/tasks/repositories', 'repositories'],
   ['GET /v0/profile', 'profile'],
   ['PATCH /v0/profile', 'profileWrite'],
   ['PUT /v0/profile/status', 'status'],
@@ -91,16 +92,17 @@ function createServer(name, options, pause) {
   let fetched = 0;
   let closed = false;
   const latest = () => cursor(sequence);
-  const original = name === 'Orbit' ? 'orbit' : ['Studio', 'MinaStudio'].includes(name) ? 'studio' : null;
+  const original = options.railEntry ? options.railEntry.nodePicture : name === 'Orbit' ? 'orbit' : ['Studio', 'MinaStudio'].includes(name) ? 'studio' : null;
   let image = options.avatars && original ? imageAsset(original) : null;
+  let nodeAvatar = options.railEntry ? options.railEntry.nodeAvatar : image?.meta ?? null;
   let broken = false;
   let savedLayout;
   function config() {
-    return { node: { name: options.tenant?.name ?? (name === 'MinaStudio' ? 'Studio' : name), avatar: image?.meta ?? null } };
+    return { ...(options.tallProfile ? { featureFlags: ['quests'], taskContentKinds: [{ kind: 'quest', format: 1 }] } : {}), node: { name: options.railEntry?.name ?? options.tenant?.name ?? (name === 'MinaStudio' ? 'Studio' : name), avatar: nodeAvatar } };
   }
   function snapshot() {
     const result = model().snapshot(latest());
-    if (options.avatars) result.config = structuredClone(config());
+    if (options.avatars || options.tallProfile) result.config = structuredClone(config());
     if (savedLayout) result.sidebar = { ...structuredClone(savedLayout), cursor: latest() };
     return result;
   }
@@ -142,6 +144,31 @@ function createServer(name, options, pause) {
       const running = parent.subtasks.filter(a => (a.id === row.id ? status : a.status) !== 'idle').length;
       update(parent, { subagents: { running, total: parent.subtasks.length } });
     }
+    publish(batch);
+    return batch;
+  }
+  let repoState;
+  function repositories() {
+    if (!options.tallProfile) return { tasks: [] };
+    repoState ??= options.tallProfile.checkouts(snapshot().tasks, options.now, sequence);
+    return repoState.snapshot();
+  }
+  function lines(ordinal, insertions, deletions) {
+    repositories();
+    if (!repoState) throw Error('Select the tall Studio profile');
+    const [type, payload] = repoState.set(ordinal, insertions, deletions, cursor(sequence + 1));
+    const batch = [envelope(sequence + 1, type, payload)];
+    publish(batch);
+    return batch;
+  }
+  function deepUnread(value = true) {
+    if (!options.tallProfile || typeof value !== 'boolean') throw Error('Expected the tall Studio profile');
+    const row = snapshot().tasks[1].agent.subtasks[0].subtasks[1];
+    if (!!row.unread === value) return [];
+    const updatedAt = options.now + sequence + 1;
+    const unread = value ? { reason: 'turn_finished', since: updatedAt } : null;
+    const batch = [envelope(sequence + 1, 'agent.updated', { agentId: row.id,
+      previousVersion: row.version, version: cursor(sequence + 1), changes: { unread, updatedAt } })];
     publish(batch);
     return batch;
   }
@@ -200,6 +227,7 @@ function createServer(name, options, pause) {
     }
     broken = mode === 'error';
     image = mode === 'missing' ? null : imageAsset(mode === 'replacement' ? 'replacement' : original);
+    nodeAvatar = options.railEntry && mode === 'original' ? options.railEntry.nodeAvatar : image?.meta ?? null;
     publish([envelope(sequence + 1, 'config.updated', {})]);
   }
   const metrics = () => structuredClone({ cursor: latest(), endpoints, operations, pages, streams: opened,
@@ -532,6 +560,7 @@ function createServer(name, options, pause) {
       case 'mentions':
         if (params.get('mentionsOnly') !== 'true') return invalid();
         return send(200, { ...model().mentions(after ?? ''), cursor: latest() });
+      case 'repositories': return send(200, repositories());
       case 'devices': return send(200, model().devices());
       case 'stream':
         if (await release(200)) stream(res, after);
@@ -612,7 +641,7 @@ function createServer(name, options, pause) {
     disconnect();
   }
   const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
-    avatar, taskAvatar, staleTaskAvatar, pipelineNav, activity, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
+    avatar, taskAvatar, staleTaskAvatar, pipelineNav, activity, repositories, lines, deepUnread, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
     orderedTasks: space => model().orderedTasks(space), seedTasks: count => { pictures.clear(); pictureIds.clear(); model().seedTasks(count); }, sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
   function resume(from) {
@@ -624,8 +653,20 @@ function createServer(name, options, pause) {
 
 export function createWorkspace(options = {}) {
   const pause = { current: null };
+  const tall = options.tall ? createRequire(import.meta.url)('./tall.mjs') : null;
   const scale = options.scale;
-  const members = scale ? Object.fromEntries(scale.servers.map(item => [item.key, item])) : scopes;
+  const rail = options.rail;
+  if (rail && scale) throw Error('Choose one roster');
+  const keyFor = name => name === 'studio' ? 'Studio' : name === 'orbit' ? 'Orbit' : name;
+  const members = rail ? Object.fromEntries(rail.servers.map(item => [keyFor(item.key), item]))
+    : scale ? Object.fromEntries(scale.servers.map(item => [item.key, item])) : scopes;
+  if (rail) {
+    for (const name of ['Studio', 'Orbit']) {
+      if (['accountId', 'serverId', 'userId'].some(key => members[name]?.[key] !== scopes[name][key])) {
+        throw Error('The rail must retain Studio and Orbit scopes');
+      }
+    }
+  }
   const names = Object.keys(members).filter(name => name !== 'MinaStudio' || options.sharedStudio);
   if (scale && !scale.task) {
     const { task } = createRequire(import.meta.url)('../scale50/manifest.mjs');
@@ -634,6 +675,10 @@ export function createWorkspace(options = {}) {
   const now = options.now ?? Date.now();
   const servers = new Map(names.map(name => [name, createServer(name, {
     ...options, now, tenant: scale ? members[name] : undefined,
+    ...(rail ? { railEntry: members[name], avatars: true,
+      tenant: scopes[name] ? undefined : { ...members[name], rows: 1 } } : {}),
+    ...(tall && name === 'Studio' ? { multiOwner: true, rows: 18, tallProfile: tall,
+      settings: { 'ui.theme': 'dark', ...options.settings }, taskPictures: { Studio: [6, 8, 12] } } : {}),
   }, pause)]));
   function holdAll() {
     if (pause.current) throw Error('Already holding workspace HTTP');
@@ -651,6 +696,6 @@ export function createWorkspace(options = {}) {
     if (!name) return res.writeHead(401).end();
     return servers.get(name).respond(req, res);
   }
-  return { workspace, holdAll, server: name => servers.get(name).controls,
+  return { workspace, holdAll, server: name => servers.get(rail ? keyFor(name) : name).controls,
     close: () => { pause.current?.resolve(); for (const server of servers.values()) server.close(); } };
 }

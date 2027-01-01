@@ -67,10 +67,10 @@ function populate(sidebar, tasks, userId, nested) {
 
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
-  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture, pipelines = false,
+  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture, pipelines = false, tallProfile,
 } = {}) {
   const { userId } = tenant ?? scopes[server];
-  let { name, email } = tenant ? (scale.account ?? avery) : scopes[server];
+  let { name, email } = tenant ? (scale?.account ?? avery) : scopes[server];
   const studio = server === 'Studio';
   const rich = populated && (studio || tenant);
   const owners = multiOwner && studio;
@@ -148,7 +148,7 @@ export function createModel(server, {
     reads.clear();
     home.length = work.length = nextId = 0;
     for (let i = 0; i < count; i++) {
-      const supplied = tenant ? scale.task(tenant, i + 1) : undefined;
+      const supplied = tenant ? (scale?.task(tenant, i + 1) ?? { title: `${tenant.displayName} review` }) : undefined;
       const title = supplied?.title ?? (legacy ? ['Pipelines', 'SEO'][i - 3] : null) ?? titles[server][i] ?? (rich || owners ? sectionTasks[i - 5] : null) ?? `Workspace item ${i + 1}`;
       const task = addTask(title, now - (minutes[i] ?? 180 + i) * 60000, supplied);
       if (rich && i < groups.length && i % 3 !== 1) {
@@ -174,6 +174,7 @@ export function createModel(server, {
           readMessageId: null, readAt: null, seenAt: null, firstMentionId: id('m', i) });
       }
     }
+    tallProfile?.setupTall(home, agents, now);
     if (studio && multiSpace) {
       for (const title of ['Work review', 'Check deployment logs', 'Draft status post']) work.push(addTask(title, now));
     }
@@ -256,6 +257,7 @@ export function createModel(server, {
       }),
       conversationMentions: page.reads, conversationMentionsComplete: page.complete,
     });
+    tallProfile?.tallLayout(result);
     if (rich) populate(result.sidebar, result.tasks, userId, studio);
     if (legacy) {
       // A built-in page from a pre-migration list is distinct from the member's
@@ -365,7 +367,7 @@ export function createModel(server, {
     return { devices: [{
       id: `i-${id('d', 0)}`, current: true, name: 'Test notebook', kind: 'desktop', platform: 'macos',
       model: 'Notebook', osVersion: '15.1', appVersion: '1.0', account: true,
-      servers: [{ id: scopes[server].serverId, name: serverName }],
+      servers: [{ id: (tenant ?? scopes[server]).serverId, name: serverName }],
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
