@@ -61,13 +61,12 @@ priv fn draw_tabs(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs 
     let w = std.num.max(1.0, e.width - 8.0 - panel)
     happy.ui.rect(panel, 9.0, w, height, 10.0, if p.dark { 0x00000040 } else { 0x0000000b })
     happy.ui.rect(panel, 8.0, w, height, 10.0, p.surface)
-    let x = left - s.tabs.offset
     happy.ui.clip(left, 8.0, width, 40.0)
-    for i in 0..s.tabs.items.len() {
-        if x >= left + width { break }
+    for i in tab_at(s.tabs, s.tabs.offset)..s.tabs.items.len() {
         let item = s.tabs.items[i]
+        let x = left + item.left - s.tabs.offset
+        if x >= left + width { break }
         let right = x + item.width
-        if right <= left { x = right; continue }
         let active = s.tabs.active == i
         let close = s.hover.control == .Close && s.hover.index == i
         let hot = close || (s.hover.control == .Tab && s.hover.index == i)
@@ -81,7 +80,6 @@ priv fn draw_tabs(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs 
             happy.ui.rect(x, 46.0, item.width, 2.0, 0.0, p.text)
             if s.keyboard && s.focus == .Tabs && !s.searching { happy.ui.stroke(x + 2.0, 10.0, item.width - 4.0, 34.0, 6.0, 1.5, p.focus) }
         }
-        x = right
     }
     happy.ui.restore()
 }
