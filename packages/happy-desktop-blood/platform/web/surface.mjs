@@ -176,6 +176,7 @@ async function boot() {
   let visited = 0, drawn = 0, reindexed = 0, projection
   let wasm, slot = 0n, frame = null, timer, deadline = Infinity
   let width = 0, height = 0, scale = 1, x = -1, y = -1
+  let contextLost = false
 
   function read(p, n) {
     return decoder.decode(new Uint8Array(wasm.memory.buffer, p >>> 0, n >>> 0))
@@ -203,7 +204,7 @@ async function boot() {
   }
 
   function invalidate() {
-    if (frame !== null || document.hidden) return
+    if (frame !== null || document.hidden || contextLost) return
     frame = requestAnimationFrame(() => {
       if (scale !== window.devicePixelRatio) resize()
       send(0)
@@ -331,11 +332,25 @@ async function boot() {
     env.hb_flush_preferences?.()
   }
 
+  function cancelDraw() {
+    cancelAnimationFrame(frame)
+    frame = null
+  }
+
+  contextLost = ctx.isContextLost?.() ?? false
+  canvas.addEventListener('contextlost', () => {
+    contextLost = true
+    cancelDraw()
+  })
+  canvas.addEventListener('contextrestored', () => {
+    // The restored context starts with a blank surface and default text and scale.
+    contextLost = false
+    resize()
+  })
   window.addEventListener('resize', resize)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      cancelAnimationFrame(frame)
-      frame = null
+      cancelDraw()
       suspend()
     } else invalidate()
   })
