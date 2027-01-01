@@ -112,6 +112,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
             happy.ui.rect(pane_x(s, e) - 5.0, 18.0, 2.0, std.num.max(1.0, e.height - 36.0), 1.0, p.focus)
         }
     }
+    if s.gesture.moving { paint_carry(s, store, e, p) }
     if s.menu != .None { menu_draw(s, store, e, p) }
     if s.searching || happy.search.exiting(s.search) { happy.search.draw(s.search, store, e) }
     if s.project_visible { happy.controls.clone_draw(s.project, e, p) }

@@ -1,0 +1,270 @@
+namespace happy.shell
+
+/// Keep press identity and projection revision separate from the current hover.
+/// A recycled index must never inherit a previous pointer's release.
+priv struct Pickup {
+    priv down: Target = Target {}
+    priv slot: u64 = 0
+    priv row: u64 = 0
+    priv section: bool = false
+    priv subtask: bool = false
+    priv radial: bool = false
+    priv item: str = ""
+    priv parent: str = ""
+    priv key: str = ""
+    priv widget: str = ""
+    priv account: str = ""
+    priv server: str = ""
+    priv member: str = ""
+    priv space: str = ""
+    priv epoch: u64 = 0
+    priv revision: u64 = 0
+    priv rows: u64 = 0
+    priv x: f64 = 0.0
+    priv y: f64 = 0.0
+    priv offset: f64 = 0.0
+}
+
+priv fn pick_row(slot: Slot, trailing: bool) -> u64 {
+    if !slot.split { return slot.row }
+    if trailing { slot.second_face } else { slot.first_face }
+}
+
+priv fn inspect_pickup(side: Sidebar, store: happy.workspace.Store, target: Target, e: happy.ui.Event) -> Option<Pickup> {
+    if !store.restored || store.sidebar_edit.saving { return .None }
+    let p = Pickup { down: target, slot: target.index, x: e.x, y: e.y, offset: side.offset,
+        space: store.space_id.clone(), account: store.account_id.clone(), server: store.server_id.clone(),
+        member: store.user_id.clone(), epoch: store.epoch, revision: store.sidebar_revision, rows: store.rows_revision }
+    if target.control == .Section {
+        if target.index >= side.bands.len() || side.bands[target.index].id.is_empty() { return .None }
+        p.section = true
+        p.widget = side.bands[target.index].id.clone()
+        return .Some(p)
+    }
+    if target.control != .Row || target.index >= side.slots.len() { return .None }
+    let slot = side.slots[target.index]
+    if slot.kind != .Row || slot.band >= side.bands.len() { return .None }
+    let i = pick_row(slot, target.trailing)
+    if i >= store.rows.len() { return .None }
+    let row = store.rows[i]
+    if row.archived || row.space_id != store.space_id { return .None }
+    p.subtask = row.kind == .Agent && (row.parent_kind == .Task || row.parent_kind == .Agent || row.parent_kind == .Bot)
+    p.item = if p.subtask { row.agent_id.clone() } else { row.item.clone() }
+    if p.item.is_empty() || (p.subtask && row.parent_id.is_empty()) { return .None }
+    p.key = row_key(row)
+    p.row = i
+    p.parent = row.parent_id.clone()
+    p.widget = side.bands[slot.band].id.clone()
+    p.radial = slot.tile != .None || slot.split
+    .Some(p)
+}
+
+priv fn same_pickup(p: Pickup, side: Sidebar, store: happy.workspace.Store) -> bool {
+    if !store.restored || store.sidebar_edit.saving || p.epoch != store.epoch || p.space != store.space_id ||
+       p.revision != store.sidebar_revision || p.rows != store.rows_revision || p.account != store.account_id ||
+       p.server != store.server_id || p.member != store.user_id { return false }
+    if p.section { return p.slot < side.bands.len() && side.bands[p.slot].id == p.widget }
+    if p.slot >= side.slots.len() || p.row >= store.rows.len() || pick_row(side.slots[p.slot], p.down.trailing) != p.row { return false }
+    let row = store.rows[p.row]
+    !row.archived && row.parent_id == p.parent && p.key == row_key(row) &&
+        (if p.subtask { row.agent_id == p.item } else { row.item == p.item })
+}
+
+priv fn drag_threshold(p: Pickup, x: f64, y: f64, offset: f64) -> bool {
+    let dy = y - p.y + offset - p.offset
+    let dx = if p.radial { x - p.x } else { 0.0 }
+    dx * dx + dy * dy >= 16.0
+}
+
+@derive(Copy, Eq)
+priv enum Marker { None, Line, Cell, Folder, Left, Right, Section }
+
+priv struct Landing {
+    priv mark: Marker = .None
+    priv x: f64 = 0.0
+    priv y: f64 = 0.0
+    priv w: f64 = 0.0
+    priv h: f64 = 0.0
+    priv slot: u64 = 0
+    priv intent: happy.workspace.SidebarDrop = happy.workspace.SidebarDrop {}
+}
+
+priv fn drop_for(p: Pickup) -> happy.workspace.SidebarDrop {
+    happy.workspace.SidebarDrop { item: p.item.clone(), space: p.space.clone(), revision: p.revision }
+}
+
+/// Use the last placed root, skipping the moving block and excluding UI rows.
+priv fn preceding_item(side: Sidebar, store: happy.workspace.Store, first: u64, before: u64, excluded: str) -> str {
+    let i = std.num.min(before, side.slots.len())
+    while i > first {
+        i -= 1
+        let slot = side.slots[i]
+        if slot.kind != .Row || slot.depth != 0 || slot.row >= store.rows.len() { continue }
+        let item = store.rows[slot.row].item
+        if !item.is_empty() && item != excluded { return item.clone() }
+    }
+    ""
+}
+
+priv fn band_before(side: Sidebar, index: u64, excluded: str) -> str {
+    let i = index
+    while i > 0 {
+        i -= 1
+        if side.bands[i].id != excluded && !side.bands[i].id.is_empty() { return side.bands[i].id.clone() }
+    }
+    ""
+}
+
+priv fn grid_landing(side: Sidebar, store: happy.workspace.Store, p: Pickup, band: Band, x: f64, y: f64, width: f64) -> Landing {
+    let closest = band.first
+    let best = 1e18
+    // Grid membership is capped at 96 entries. All tiles, including the final
+    // stretched line, share the exact same geometry as hit testing and paint.
+    for i in band.first..band.end {
+        let slot = side.slots[i]
+        let dx = x - tile_start(slot, width) - tile_width(width, slot.columns) * 0.5
+        let dy = y - slot_top(side, slot) - slot.height * 0.5
+        let d = dx * dx + dy * dy
+        if d < best { closest = i; best = d }
+    }
+    let slot = side.slots[closest]
+    let left = tile_start(slot, width)
+    let w = tile_width(width, slot.columns)
+    let after = if p.widget == band.id { closest > p.slot } else { x >= left + w * 0.5 }
+    let before = if after { closest + 1 } else { closest }
+    let intent = drop_for(p)
+    intent.widget = band.id.clone()
+    intent.after = preceding_item(side, store, band.first, before, p.item)
+    Landing { mark: .Cell, x: left, y: slot_top(side, slot), w: w, h: slot.height, slot: closest, intent: move intent }
+}
+
+/// Identify a section by its server widget key, even when empty. The handle
+/// occupies the ten-point strip above it, at the same offset as the bar.
+priv fn section_at(side: Sidebar, y: f64) -> Option<u64> {
+    if side.bands.len() < 3 { return .None }
+    for i in 0..side.bands.len() {
+        let b = side.bands[i]
+        if b.id.is_empty() { break }
+        let top = b.top + b.shift
+        if y >= top - 7.0 && y < top + 3.0 { return .Some(i) }
+    }
+    .None
+}
+
+priv fn section_place(side: Sidebar, p: Pickup, y: f64, w: f64) -> Landing {
+    let before: u64 = 0
+    let edge = 52.0
+    for band in side.bands {
+        if band.id.is_empty() { break }
+        let middle = (band.top + band.bottom) * 0.5 + band.shift
+        if y < middle { edge = band.top + band.shift; break }
+        before += 1
+        edge = band.bottom + band.shift
+    }
+    let intent = drop_for(p)
+    intent.kind = .Reorder
+    intent.widget = p.widget.clone()
+    intent.item = ""
+    intent.after = band_before(side, before, p.widget)
+    Landing { mark: .Section, y: edge, w: w, slot: before, intent: move intent }
+}
+
+/// Binary search in one list. Grids have shared vertical ranges, so their
+/// nearest two-dimensional destination is resolved separately.
+priv fn list_at(side: Sidebar, band: Band, y: f64) -> u64 {
+    let lo = band.first
+    let hi = band.end
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        let slot = side.slots[mid]
+        if slot_top(side, slot) + slot.height + 1.0 <= y { lo = mid + 1 } else { hi = mid }
+    }
+    std.num.min(lo, band.end - 1)
+}
+
+priv fn sibling_landing(side: Sidebar, store: happy.workspace.Store, p: Pickup, band: Band, pos: u64, after: bool, width: f64) -> Landing {
+    let slot = side.slots[pos]
+    let row = store.rows[slot.row]
+    if slot.depth == 0 || row.parent_id != p.parent { return Landing {} }
+    if p.subtask && (row.kind != .Agent || row.parent_kind != store.rows[p.row].parent_kind) { return Landing {} }
+    if !p.subtask && (row.parent_kind != .Folder || store.rows[p.row].parent_kind != .Folder) { return Landing {} }
+    let intent = drop_for(p)
+    intent.kind = if p.subtask { .Subtask } else { .Folder }
+    intent.target = p.parent.clone()
+    let at = if after { pos + 1 } else { pos }
+    while at > band.first {
+        at -= 1
+        let previous = side.slots[at]
+        if previous.depth < slot.depth { break }
+        if previous.depth > slot.depth || previous.row == p.row { continue }
+        let peer = store.rows[previous.row]
+        if peer.parent_id != p.parent || peer.parent_kind != row.parent_kind { break }
+        intent.after = if p.subtask { peer.agent_id.clone() } else { peer.item.clone() }
+        break
+    }
+    let top = slot_top(side, slot) + (if after { slot.height + 1.0 } else { -1.0 })
+    let pad = slot.depth.to_f64() * 16.0
+    Landing { mark: .Line, x: pad, w: width - pad, y: top, slot: pos, intent: move intent }
+}
+
+priv fn list_landing(side: Sidebar, store: happy.workspace.Store, p: Pickup, band: Band, x: f64, y: f64, width: f64, join: bool) -> Landing {
+    let pos = list_at(side, band, y)
+    let slot = side.slots[pos]
+    let row = store.rows[slot.row]
+    let top = slot_top(side, slot)
+    let after = y >= top + slot.height * 0.5
+    if p.subtask || (slot.depth > 0 && row.parent_kind == .Folder && row.parent_id == p.parent && !p.parent.is_empty()) {
+        return sibling_landing(side, store, p, band, pos, after, width)
+    }
+    if join && slot.depth == 0 && pos != p.slot && !slot.split && y >= top + slot.height * 0.3 && y < top + slot.height * 0.7 {
+        let intent = drop_for(p)
+        if row.kind == .Folder {
+            intent.kind = .Folder
+            intent.target = row.id.clone()
+            return Landing { mark: .Folder, y: top, w: width, h: slot.height, slot: pos, intent: move intent }
+        }
+        if !row.item.is_empty() && row.kind != .Widget && !row.item.starts_with("link:") {
+            let left = x < width * 0.5
+            intent.kind = if left { .SplitLeading } else { .SplitTrailing }
+            intent.target = row.item.clone()
+            return Landing { mark: if left { .Left } else { .Right }, x: if left { 0.0 } else { width * 0.5 },
+                y: top, w: width * 0.5, h: slot.height, slot: pos, intent: move intent }
+        }
+    }
+    // Dropping over a child never puts an unrelated row between its siblings.
+    let root = pos
+    while root > band.first && side.slots[root].depth > 0 { root -= 1 }
+    if side.slots[root].split && root == p.slot { return Landing {} }
+    let before = if after || pos != root { root + 1 } else { root }
+    while before < band.end && side.slots[before].depth > 0 { before += 1 }
+    let edge = if before == band.end { band.bottom + band.shift + 1.0 } else { slot_top(side, side.slots[before]) - 1.0 }
+    let intent = drop_for(p)
+    intent.widget = band.id.clone()
+    intent.after = preceding_item(side, store, band.first, before, p.item)
+    Landing { mark: .Line, y: edge, w: width, slot: before, intent: move intent }
+}
+
+priv fn destination(side: Sidebar, store: happy.workspace.Store, p: Pickup, x: f64, y: f64, width: f64, join: bool) -> Landing {
+    if p.section { return section_place(side, p, y, width) }
+    if !p.subtask {
+        for band in side.bands {
+            if band.first != band.end || band.id == p.widget { continue }
+            let top = band.top + band.shift
+            if y >= top - 2.0 && y < top + 10.0 {
+                let intent = drop_for(p)
+                intent.widget = band.id.clone()
+                return Landing { mark: .Line, y: top + 5.0, w: width, slot: band.first, intent: move intent }
+            }
+        }
+    }
+    for band in side.bands {
+        if band.first == band.end { continue }
+        let start = band.top + band.shift
+        let end = band.bottom + band.shift
+        if y < start - 3.0 || y >= end + 3.0 { continue }
+        if band.tile == .None { return list_landing(side, store, p, band, x, y, width, join) }
+        if p.subtask { return Landing {} }
+        return grid_landing(side, store, p, band, x, y, width)
+    }
+    Landing {}
+}
