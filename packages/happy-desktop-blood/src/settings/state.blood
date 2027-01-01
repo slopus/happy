@@ -14,6 +14,8 @@ priv struct Hit {
 
 pub struct State {
     priv page: Page = .General
+    priv directory: Directory = Directory {}
+    priv watching_devices: bool = false
     priv filtering: bool = false
     priv query: happy.controls.Field = happy.controls.field("")
     priv focus: Target = .Category(.General)
@@ -34,14 +36,16 @@ pub struct State {
 pub fn new() -> State { State {} }
 
 pub fn open(mut s: State, page: Page) {
-    s = State { page: page, focus: .Category(page) }
+    let watching = s.watching_devices
+    s = State { page: page, focus: .Category(page), watching_devices: watching }
 }
 
 /// Shell calls this on every transition, including exits through the rail.
 pub fn visibility(mut s: State, mut store: happy.workspace.Store, shown: bool, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) needs { happy.Platform } {
     if shown && store.restored {
-        prepare(mut s, store, frame(e, rail_width, sidebar_width), e.native)
+        prepare(mut s, mut store, frame(e, rail_width, sidebar_width), e.native)
     } else {
+        if s.watching_devices { happy.workspace.devices_watch(mut store, false) }
         s = new()
     }
 }
@@ -55,7 +59,7 @@ priv fn search(mut s: State) {
 }
 
 priv fn stale(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> bool {
-    s.form.w != f.w || s.form.native != native ||
+    s.form.w != f.w || s.form.native != native || s.form.devices != store.devices.available ||
         s.form.device != store.settings.theme_device_available || s.form.switcher != (store.servers.len() > 1)
 }
 
@@ -64,10 +68,23 @@ priv fn page_layout(s: State, store: happy.workspace.Store, f: Frame, native: bo
     layout(items, store, f.w, native)
 }
 
-priv fn prepare(mut s: State, store: happy.workspace.Store, f: Frame, native: bool) needs { happy.Platform } {
+priv fn guard_page(mut s: State, store: happy.workspace.Store) {
+    if s.page == .Devices && !store.devices.available { open(mut s, .General) }
+    if !store.devices.available && (s.focus is .Category(.Devices) | .Item(.Destination(.Devices))) {
+        s.focus = if s.filtering { .Search } else { .Category(s.page) }
+    }
+}
+
+priv fn prepare(mut s: State, mut store: happy.workspace.Store, f: Frame, native: bool) needs { happy.Platform } {
+    guard_page(mut s, store)
+    let watching = s.page == .Devices && !s.filtering
+    if s.watching_devices != watching {
+        s.watching_devices = watching
+        happy.workspace.devices_watch(mut store, watching)
+    }
     if stale(s, store, f, native) {
         s.form = page_layout(s, store, f, native)
-        s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h)
+        if !directory_page(s) { s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h) }
         if s.focus is .Item(entry) {
             let found = false
             for row in s.form.rows { if row.entry == entry { found = true } }
@@ -75,6 +92,7 @@ priv fn prepare(mut s: State, store: happy.workspace.Store, f: Frame, native: bo
         }
         if !s.form.switcher { s.menu = false }
     }
+    if directory_page(s) { prepare_directory(mut s, store, f) }
 }
 
 priv fn step(index: u64, size: u64, backwards: bool) -> u64 {
@@ -134,7 +152,7 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit) -> Ac
             s.query = happy.controls.field("")
             search(mut s)
         },
-        .Category(page) => {
+        .Category(page) | .Item(.Destination(page)) => {
             let keyboard = s.keyboard
             open(mut s, page)
             s.keyboard = keyboard
