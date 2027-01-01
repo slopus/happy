@@ -11,11 +11,14 @@ const now=Date.now();
 const snapshot=createModel('Studio',{rows:Number(process.argv[3]??5), now}).snapshot(cursor(10));
 const origin='https://studio.happybases.com';
 const utf8=new TextDecoder();
-function start({holdImages=false, stalled=false, preferred, language="en-US", refuseSave=false}={}) {
+function start({holdImages=false, stalled=false, preferred, language="en-US", refuseSave=false, animated}={}) {
     let wasm,slot=0n,dirty=false,labels=[],seq=0,t=0;
     const calls=[],queue=[],prefs=new Map();
     const languages=[];
     if(preferred) prefs.set('0happy.language.v1',preferred);
+    if(animated!==undefined) prefs.set('0happy.avatars-animated.v1',String(animated));
+    const faceFrames=[];
+    let faceReads=0;
     let localeReads=0;
     const paths=new Set();
     let awaitingImages=holdImages;
@@ -35,7 +38,23 @@ function start({holdImages=false, stalled=false, preferred, language="en-US", re
         hb_frame_enabled:()=>preferred?1:0,
         hb_frame(p,n){languages.push(JSON.parse(text(p,n)).language);},
         hb_origin(p,n) {bytes(p,n).set(Buffer.from(origin));return origin.length;},
-        hb_load(mode,k,n,out,cap){ const b=Buffer.from(prefs.get(mode+text(k,n))??'');if(b.length<=cap)bytes(out,b.length).set(b);return b.length; },
+        hb_load(mode,k,n,out,cap){
+            const key=mode+text(k,n);
+            if(key==='0happy.avatars-animated.v1')faceReads++;
+            const b=Buffer.from(prefs.get(key)??'');
+            if(b.length<=cap)bytes(out,b.length).set(b);
+            return b.length;
+        },
+        hb_generated_enabled(enabled){faceFrames.push({enabled,faces:[],stills:[]});},
+        hb_generated(index,x,y,side){
+            assert.ok(index>=0 && index<200 && side>0);
+            faceFrames.at(-1).faces.push([index,x,y,side]);
+            return 0; // The render worker has no completed frame yet.
+        },
+        hb_image(p,n,x,y,w,h){
+            const match=/^avatars\/(\d+)\.png$/.exec(text(p,n));
+            if(match && faceFrames.length && w===h)faceFrames.at(-1).stills.push([Number(match[1])-1,x,y,w]);
+        },
         hb_store(mode,k,n,v,l){prefs.set(mode+text(k,n),text(v,l));return 1;},
         hb_remove(mode,k,n){prefs.delete(mode+text(k,n));return 1;},
         hb_random(p,n){bytes(p,n).fill(18);return 1;},
@@ -113,7 +132,7 @@ function start({holdImages=false, stalled=false, preferred, language="en-US", re
     }
     const shown=paint();
     assert.ok(shown.includes('Design review'),JSON.stringify({calls,shown:shown.slice(0,15)}));
-    return {event,paint,calls,dirty:()=>dirty,languages,localeReads:()=>localeReads,locale(tag){language=tag;event(21);}};
+    return {event,paint,calls,dirty:()=>dirty,languages,localeReads:()=>localeReads,locale(tag){language=tag;event(21);},faceFrames,faceReads:()=>faceReads};
 }
 start({refuseSave:true});
 const cases=[['gear',[2,262,780]],['shortcut',[5,0,0,',',8]],['palette',[5,0,0,'k',8]],['task',[2,140,140]],['first key',[6,0,0,'x']]];
@@ -135,6 +154,22 @@ if(WebAssembly.Module.imports(module).some(item=>item.name==='hb_preload_pending
     start({holdImages:true,stalled:true});
     console.log('First paint waits only for bounded local images. Completion and timeout both revealed the workspace.');
 }
+
+// These are the first real calls from the packaged module on each cold open.
+// An unavailable renderer must still show the exact same seed at the same bounds.
+for(const animated of [undefined,false,true]) {
+    const run=start({animated});
+    const first=run.faceFrames.at(-1);
+    assert.ok(first.faces.length,'expected a generated picture in the visible workspace');
+    for(const face of first.faces)assert.ok(first.stills.some(still=>still.every((v,i)=>v===face[i])),'wrong still fallback');
+    const calls=run.calls.length;
+    run.event(1,280,410);
+    run.paint();
+    assert.ok(run.faceFrames.every(frame=>frame.enabled===Number(animated!==false)));
+    assert.equal(run.faceReads(),1);
+    assert.equal(run.calls.length,calls);
+}
+console.log('Saved motion policy applied on the first draw. Every pending generated picture used its matching still.');
 
 // Exercise the actual shared window entry. An unavailable tag resolves to
 // English, and a manual selection remains stable across host language events.
