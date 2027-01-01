@@ -122,6 +122,7 @@ priv fn sidebar_submit(mut s: Store, move cmd: SidebarCommand) needs { happy.Pla
         .Unchanged => {},
         .Refused(reason) => sidebar_finish(mut s, reason),
         .Send(command) => {
+            if command.op != .MarkRead { s.rows_revision += 1 }
             s.actions.layout.command = move command
             s.sidebar_edit = SidebarEdit { saving: true }
             placement_stage(mut s)
