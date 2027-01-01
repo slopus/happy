@@ -17,18 +17,24 @@ priv struct Application {
     session: happy.auth.State = happy.auth.new()
 }
 
-priv fn clear_workspace(mut app: Application) needs { Platform } {
+priv fn clear_workspace(mut app: Application, save: bool) needs { Platform } {
     if app.store.phase == .Idle { return }
     release_rows(mut app.pictures)
     app.reconciled_epoch = 0
-    happy.shell.flush(mut app.shell)
-    happy.workspace.reset(mut app.store)
+    if save {
+        happy.shell.flush(mut app.shell)
+        happy.workspace.reset(mut app.store)
+    } else {
+        // Authorization already retired this scope. Never recreate a deleted
+        // checkpoint or saved layout after an explicit logout or revocation.
+        happy.workspace.discard(mut app.store)
+    }
     app.shell = happy.shell.new()
     app.workspace_drawn = false
 }
 
 priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64) needs { Platform } {
-    if !same_workspace(app.session.active, app.store) { clear_workspace(mut app) }
+    if !same_workspace(app.session.active, app.store) { clear_workspace(mut app, false) }
     happy.workspace.update(mut app.store, app.session.active, e)
     // A peer changed the browser cookie. The paused store has already canceled
     // pending requests. No controls, stale access errors or untrusted input may
@@ -143,7 +149,7 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
         happy.auth.update(mut app.session, e)
         if !app.transition.target.is_empty() { transition_input(mut app, e) }
         if app.session.phase == .Ready { update_workspace(mut app, e, revision) }
-        if app.session.phase != .Ready || !same_workspace(app.session.active, app.store) { clear_workspace(mut app) }
+        if app.session.phase != .Ready || !same_workspace(app.session.active, app.store) { clear_workspace(mut app, false) }
         let screen = route(app.session, app.store, app.store.restored)
         appearance_update(mut app.appearance, screen, app.session, app.store)
         if !app.transition.target.is_empty() && (screen == .Workspace || !transition_allowed(app.transition, app.session)) {

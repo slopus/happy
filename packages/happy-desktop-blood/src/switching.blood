@@ -26,7 +26,7 @@ priv fn begin_change(mut app: Application, target: str, e: happy.ui.Event) needs
     }
     app.transition.theme = saved_appearance(app.transition.account, target, app.appearance.hint)
     app.transition.target = target.clone()
-    clear_workspace(mut app)
+    clear_workspace(mut app, true)
     // A cached grant has no pending HTTP completion. Begin the new workspace
     // immediately, without replaying the click or waiting for a second input.
     if app.session.phase == .Ready {

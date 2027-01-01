@@ -184,19 +184,19 @@ pub struct Hit {
     @std.Json(omit_empty)
     pub content_kind: str = "",
     pub owner_left: bool = false,
-    priv joined: bool = false,
-    priv bot_tree: bool = false,
+    pub joined: bool = false,
+    pub bot_tree: bool = false,
     @std.Json(omit_empty)
-    priv notify: str = "",
-    priv channel_hidden: bool = false,
-    priv unread: u64 = 0,
-    priv mentions: u64 = 0,
-    priv marked_unread: bool = false,
+    pub notify: str = "",
+    pub channel_hidden: bool = false,
+    pub unread: u64 = 0,
+    pub mentions: u64 = 0,
+    pub marked_unread: bool = false,
     @std.Json(omit_empty)
-    priv mention_cursor: str = "",
-    priv unread_marker: bool = false,
+    pub mention_cursor: str = "",
+    pub unread_marker: bool = false,
     @std.Json(omit_empty)
-    priv group_id: str = "",
+    pub group_id: str = "",
 }
 
 @derive(Eq)
