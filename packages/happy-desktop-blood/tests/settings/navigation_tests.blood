@@ -65,11 +65,11 @@ test "Origin-bound Settings keeps its back control in the web header band" {
     let store = happy.workspace.new()
     store.restored = true
     let state = new()
-    let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 26.0, y: 7.0, native: false }
+    let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 24.0, y: 28.0, native: false }
     let f = frame(e, 0.0, 288.0)
-    assert f.back == 12.0
+    assert f.back == 10.0
     assert pick(state, store, f, e).target == .Back
-    e.y = 36.0
+    e.y = 7.0
     assert pick(state, store, f, e).target == .None
 }
 
@@ -217,22 +217,25 @@ test "A local write is only marked saved while its committed edit is pending" {
 test "Origin-bound web settings begin at the left edge and Mac keeps the rail" {
     let e = happy.ui.Event { width: 1280.0, height: 800.0 }
     let web = frame(e, 0.0, 288.0)
-    assert web.back == 12.0 && web.left == 288.0
+    assert web.back == 10.0 && web.left == 288.0
     e.native = true
     e.traffic_width = 84.0
     let mac = frame(e, 56.0, 288.0)
     assert mac.back == 92.0 && mac.left == 344.0
     assert mac.x == 360.0 && mac.w == 888.0
-    assert web.h == mac.h + 8.0
-    assert web.top == 40.0 && mac.top == 48.0
+    assert web.h == mac.h - 16.0
+    assert web.top == 64.0 && mac.top == 48.0
+    assert web.title_y == 36.0 && mac.title_y == 28.0
+    assert web.navigation_top == 56.0 && mac.navigation_top == 48.0
+    assert web.x == 312.0 && web.w == 928.0
     e.native = false
     e.x = 6.0
-    e.y = 46.0
+    e.y = 82.0
     let store = happy.workspace.new()
     store.restored = true
     let state = new()
     assert pick(state, store, web, e).target == .Search
-    e.y = 92.0
+    e.y = 124.0
     assert pick(state, store, web, e).target == .Category(.General)
 }
 
@@ -258,4 +261,26 @@ test "Saving and locally committed notices do not promise server delivery after 
     store.restored = false
     assert author_message(author, store).is_empty()
     assert pending_notice(store, true).is_empty()
+}
+
+test "Opening Account or filtering does not focus the destructive action" {
+    let store = happy.workspace.new()
+    store.restored = true
+    let s = new()
+    open(mut s, .Account)
+    let sign = Row { entry: .SignOut, top: 20.0, height: 64.0, cy: 52.0, lines: [], stacked: false }
+    s.form = Layout { rows: [sign.clone()], height: 140.0 }
+    first_match(mut s, store, 400.0)
+    assert s.focus == .Category(.Account)
+    focus_step(mut s, store, true, 400.0)
+    assert s.focus != .Item(.SignOut)
+    s.focus = .Search
+    first_match(mut s, store, 400.0)
+    assert s.focus == .Search
+    let picker = Row { entry: .SwitchServer, top: 82.0, height: 64.0, cy: 114.0, lines: [], stacked: false }
+    s.form.rows = [sign, picker]
+    first_match(mut s, store, 400.0)
+    assert s.focus == .Item(.SwitchServer)
+    focus_step(mut s, store, true, 400.0)
+    assert s.focus == .Item(.SignOut)
 }

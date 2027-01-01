@@ -23,28 +23,28 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
     let x = f.rail + 6.0
     let w = f.sidebar - 12.0
     let hover = s.hover.target
-    let cy = f.top - 20.0
+    let cy = f.back_y
     if hover == .Back { happy.ui.rect(f.back, cy - 14.0, 28.0, 28.0, 6.0, p.hover) }
     if focus(s, .Back) { happy.ui.stroke(f.back, cy - 14.0, 28.0, 28.0, 6.0, 2.0, p.focus) }
     happy.controls.icon("chevron-left", f.back + 14.0, cy, 16.0, p.secondary)
     happy.ui.text(happy.controls.tr(e.locale, "Settings"), f.back + 34.0, cy + 0.5, 15.0, 700, p.secondary, 0)
     if s.filtering || hover == .Search {
-        happy.ui.rect(x, f.top + 6.0, w, 40.0, 6.0, if s.filtering { p.selected } else { p.hover })
+        happy.ui.rect(x, f.navigation_top + 6.0, w, 40.0, 6.0, if s.filtering { p.selected } else { p.hover })
     }
-    happy.controls.icon("search", f.rail + 22.0, f.top + 26.0, 16.0, p.secondary)
+    happy.controls.icon("search", f.rail + 22.0, f.navigation_top + 26.0, 16.0, p.secondary)
     if s.filtering {
-        if s.focus == .Search { happy.ui.stroke(x + 0.5, f.top + 6.5, w - 1.0, 39.0, 5.5, 1.0, p.divider) }
+        if s.focus == .Search { happy.ui.stroke(x + 0.5, f.navigation_top + 6.5, w - 1.0, 39.0, 5.5, 1.0, p.divider) }
         let field_ink = p.clone()
         field_ink.tertiary = p.secondary
-        happy.controls.field_draw(s.query, happy.controls.tr(e.locale, "Search settings"), f.rail + 40.0, f.top + 26.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, field_ink)
+        happy.controls.field_draw(s.query, happy.controls.tr(e.locale, "Search settings"), f.rail + 40.0, f.navigation_top + 26.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, field_ink)
     } else {
-        happy.ui.text(happy.controls.tr(e.locale, "Search settings"), f.rail + 40.0, f.top + 26.0, 14.0, 400, p.secondary, 0)
+        happy.ui.text(happy.controls.tr(e.locale, "Search settings"), f.rail + 40.0, f.navigation_top + 26.0, 14.0, 400, p.secondary, 0)
     }
     let list = pages(store, e.native)
     for i in 0..list.len() {
         let page = list[i]
         let y = category_top(page, i, f)
-        if page == .Members { happy.ui.text(std.text.upper(happy.controls.tr(f.locale, "Server")), x + 10.0, y - 14.0, 10.0, 700, p.secondary, 0) }
+        if page == .Members { happy.ui.tracked_text(std.text.upper(happy.controls.tr(f.locale, "Server")), x + 10.0, y - 14.0, 11.0, 700, p.secondary, 3, 0.88) }
         let active = !s.filtering && s.page == page
         if active || hover == .Category(page) {
             happy.ui.rect(x, y, w, 32.0, 6.0, if active { p.selected } else { p.hover })
@@ -82,18 +82,18 @@ priv fn draw_heading(s: State, store: happy.workspace.Store, f: Frame, p: happy.
     let shown = detail_w > 0.0 && detail_w + name_w <= f.w
     let total = if shown { name_w + detail_w } else { name_w }
     let start = f.x + (f.w - total) / 2.0
-    tile(s.page, s.filtering, start + 10.0, f.top - 20.0, p.dark)
-    happy.ui.text(name, start + 28.0, f.top - 20.0, 15.0, 600, p.text, 0)
+    tile(s.page, s.filtering, start + 10.0, f.title_y, p.dark)
+    happy.ui.text(name, start + 28.0, f.title_y, 15.0, 600, p.text, 0)
     // Keep the page title stationary through local persistence and sync acks.
     let status = notice(store)
     if status.is_empty() {
-        if shown { happy.ui.text(detail, start + name_w + 8.0, f.top - 19.0, 13.0, 400, p.secondary, 0) }
+        if shown { happy.ui.text(detail, start + name_w + 8.0, f.title_y + 1.0, 13.0, 400, p.secondary, 0) }
         return
     }
     let color = if !store.settings.error.is_empty() { p.danger } else { p.secondary }
     let left = start + name_w + 8.0
     if happy.ui.measure(status, 12.0, 400, 0) <= f.x + f.w - left {
-        happy.ui.text(status, left, f.top - 19.0, 12.0, 400, color, 0)
+        happy.ui.text(status, left, f.title_y + 1.0, 12.0, 400, color, 0)
     } else {
         happy.controls.label(status, f.x, f.top - 3.0, f.w, 11.0, 400, color)
     }
@@ -104,7 +104,7 @@ priv fn draw_row(s: State, e: happy.ui.Event, store: happy.workspace.Store, form
     let room = f.w - 32.0
     let cy = row.cy + offset
     let top = row.top + offset
-    let label_y = if row.stacked || !row.lines.is_empty() || row.entry == .Identity { top + 22.0 } else { cy }
+    let label_y = if row.stacked || !row.lines.is_empty() || row.entry == .Identity { top + 21.0 } else { cy - 1.0 }
     let control = entry_width(row.entry)
     let raw = entry_label(row.entry, store, form.native)
     let label = if row.entry is .Identity | .SwitchServer || (row.entry == .SignOut && form.native) { raw } else { happy.controls.tr(f.locale, raw) }
@@ -115,7 +115,7 @@ priv fn draw_row(s: State, e: happy.ui.Event, store: happy.workspace.Store, form
         happy.controls.label(label, x, label_y, text_room, 13.0, 600, p.text)
     }
     for i in 0..row.lines.len() {
-        happy.ui.text(row.lines[i], x, top + 44.0 + i.to_f64() * 16.0, 12.0, 400, p.secondary, 0)
+        happy.ui.text(row.lines[i], x, top + 43.0 + i.to_f64() * 16.0, 12.0, 400, p.secondary, 0)
     }
     let focused = focus(s, .Item(row.entry))
     match row.entry {
@@ -175,7 +175,7 @@ priv fn draw_form(s: State, e: happy.ui.Event, store: happy.workspace.Store, for
         if bottom + actions >= f.top && top - 26.0 <= f.top + f.h {
             let heading = if section == .Connection { group_title(section, store) } else { happy.controls.tr(f.locale, group_title(section, store)) }
             let ink = if p.dark { p.secondary } else { p.tertiary }
-            if !heading.is_empty() { happy.controls.label(heading, f.x + 16.0, top - 17.0, f.w - 32.0, 13.0, 600, ink) }
+            if !heading.is_empty() { happy.controls.label(heading, f.x + 16.0, top - 18.0, f.w - 32.0, 13.0, 600, ink) }
             happy.ui.rect(f.x, top, f.w, bottom - top, 10.0, p.inset)
             for i in index..end {
                 let y = form.rows[i].top + offset
@@ -202,8 +202,8 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
     let f = frame(e, rail_width, sidebar_width)
     let p = happy.controls.palette(store.settings.theme, e.dark)
     happy.ui.rect(f.rail, 0.0, e.width - f.rail, e.height, 0.0, p.ground)
-    let y = f.top - 40.0
-    let height = f.h + 40.0
+    let y: f64 = 8.0
+    let height = f.h + f.top - y
     let shade: u32 = if p.dark { 0x0000004d } else { 0x00000012 }
     happy.ui.shadow(f.left, y, f.panel, height, 10.0, 0.0, 8.0, 24.0, shade)
     happy.ui.shadow(f.left, y, f.panel, height, 10.0, 0.0, 1.0, 2.0, shade)
