@@ -145,7 +145,10 @@ priv fn on_deadline(mut s: State) needs { happy.Platform } {
     s.operation = .Idle
     s.request = 0
     s.deadline = 0
-    if stale_web_reply(mut s, op) { return }
+    // A sibling tab can finish renewing the cookie while this tab is
+    // waiting to retry. Recheck that original request before rotating again.
+    let pending = if op == .Backoff { s.previous } else { op }
+    if stale_web_reply(mut s, pending) { return }
     if op == .AdoptProfile { show_error(mut s, STORAGE_FAILURE); return }
     if op == .Backoff {
         match s.previous {

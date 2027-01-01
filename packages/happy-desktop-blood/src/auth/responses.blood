@@ -189,7 +189,9 @@ priv fn web_received(mut s: State, text: str) needs { happy.Platform } {
     let .Some(profile) = session.account else { show_error(mut s, BAD_RESPONSE); return }
     if profile.id.is_empty() { show_error(mut s, BAD_RESPONSE); return }
     let expires = session.expiresAt ?? 0
-    if expires > 9999999999 { show_error(mut s, BAD_RESPONSE); return }
+    // A signed-in answer without a lifetime cannot authorize a stored
+    // workspace. It also provides no evidence of a revoked session.
+    if expires == 0 || expires > 9999999999 { show_error(mut s, BAD_RESPONSE); return }
     if s.recovery && s.reconciling && expires * 1000 <= happy.io.wall_ms() {
         let denied = if s.saved.account_id == profile.id { refused_epoch(s) } else { 0 }
         lost_web_access(mut s, denied)
