@@ -88,6 +88,14 @@ priv fn offline_section(mut index: RowIndex, rows: Vec<Row>, space: str, widget:
         if row.kind == .Channel { index.channels.push_entry(row.id.clone(), i) }
         if row.kind == .Widget { index.widget_rows.push_entry(row.id.clone(), i) }
         if !row.agent_id.is_empty() { index.agents.push_entry(row.agent_id.clone(), i) }
+        // A mention response may be ahead of the resumed event stream.
+        // Rebuild the newest watermark even for repeated placements.
+        if !row.mention_cursor.is_empty() {
+            if row.agent_id.is_empty() || !valid_cursor(row.mention_cursor) { return false }
+            if (index.mention_cursors.lookup(row.agent_id) ?? "") < row.mention_cursor {
+                index.mention_cursors.insert(row.agent_id.clone(), row.mention_cursor.clone())
+            }
+        }
         if row.item == "nav:inbox" { index.inbox_rows.push(i) }
         if row.item == "nav:activity" { index.feed_rows.push(i) }
     }
