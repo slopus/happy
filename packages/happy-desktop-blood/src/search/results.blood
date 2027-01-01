@@ -11,7 +11,7 @@ pub struct Recent {
 
 pub enum Action {
     None, Close, Open(happy.workspace.Hit), Page(str), Settings(happy.settings.Page),
-    Space(str), SidebarToggle, NewTask,
+    SidebarToggle, NewTask,
 }
 
 priv struct Choice {
@@ -116,7 +116,6 @@ priv fn identity(hit: happy.workspace.Hit) -> str {
 
 priv fn destination(hit: happy.workspace.Hit) -> Action {
     match hit.kind {
-        .Space => .Space(hit.id.clone()),
         .Page => .Page(hit.id.clone()),
         _ => .Open(hit.clone()),
     }
