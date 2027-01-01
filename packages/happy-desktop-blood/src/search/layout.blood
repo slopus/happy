@@ -16,8 +16,8 @@ priv fn frame(e: happy.ui.Event, content: f64) -> Frame {
     }
 }
 
-priv fn scope_width(scope: happy.workspace.SearchScope) -> f64 needs { happy.Platform } {
-    happy.ui.measure(scope_label(scope), 13.0, 500, 0) + 24.0
+priv fn scope_width(scope: happy.workspace.SearchScope, locale: str) -> f64 needs { happy.Platform } {
+    happy.ui.measure(happy.controls.tr(locale, scope_label(scope)), 13.0, 500, 0) + 24.0
 }
 
 priv fn scope_hit(f: Frame, e: happy.ui.Event) -> Option<happy.workspace.SearchScope> needs { happy.Platform } {
@@ -25,7 +25,7 @@ priv fn scope_hit(f: Frame, e: happy.ui.Event) -> Option<happy.workspace.SearchS
     let x = f.x + 9.0
     for i in 0..5 {
         let scope = scope_at(i)
-        let w = scope_width(scope)
+        let w = scope_width(scope, e.locale)
         if e.x >= x && e.x < x + w { return .Some(scope) }
         x += w + 2.0
     }

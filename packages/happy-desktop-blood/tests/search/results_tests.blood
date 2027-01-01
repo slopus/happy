@@ -26,7 +26,24 @@ priv fn studio() -> happy.workspace.Store {
 }
 
 priv fn project(store: happy.workspace.Store, index: Index, recent: Vec<Recent>, hidden: bool, native: bool, text: str, scope: happy.workspace.SearchScope) -> Results {
-    project_context(store, index, recent, hidden, native, text, scope, .None)
+    project_context(store, index, recent, hidden, native, text, scope, .None, "en")
+}
+
+test "translated commands use the existing action and leave workspace text intact" {
+    let store = studio()
+    let french = project_context(store, index_for(store), [], false, true, "nouvel onglet", .Everything, .None, "fr")
+    assert !french.lines.is_empty() && french.lines[0].choice.action is .NewTask
+    assert row_title(french.lines[0].choice, "fr") == "Nouvel onglet"
+    assert row_title(french.lines[0].choice, "en") == "New Tab"
+    let english = project_context(store, index_for(store), [], false, true, "new tab", .Everything, .None, "fr")
+    assert english.lines[0].choice.action is .NewTask
+    for kind in [happy.workspace.Kind.Task, happy.workspace.Kind.Page] {
+        let row = choice_for(happy.workspace.Hit { kind, id: "activity", title: "Settings", snippet: "Overview" }, 0)
+        assert row_title(row, "de") == "Settings" && row_detail(row, "de") == "Overview"
+    }
+    let task = choice_for(happy.workspace.Hit { kind: .Task, id: "settings", title: "New Tab" }, 0)
+    assert row_title(task, "de") == "New Tab"
+    assert row_detail(task, "de") == happy.controls.tr("de", "Task")
 }
 
 test "secondary pane commands require an active target and retain its identity" {
