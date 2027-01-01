@@ -103,7 +103,7 @@ final class SplitScrollUITests: XCTestCase {
         let x = app.windows.firstMatch.frame.maxX - 240
         // As hard as the list is long: the same fling takes a shorter one,
         // as it is with the sidebar hidden, to its end and past it.
-        let hard = min(3000, number(read(app)["maxDistance"]) * 0.8)
+        let hard = min(3000, number(read(app)["maxDistance"]) * 0.6)
         func fling(back: Bool) {
             let (from, to) = back ? (0.3, 0.75) : (0.75, 0.3)
             point(app, x, height * from).press(forDuration: 0.02, thenDragTo: point(app, x, height * to), withVelocity: XCUIGestureVelocity(rawValue: hard), thenHoldForDuration: 0)
