@@ -87,12 +87,18 @@ test "a cached link cannot transfer Enter or a numbered shortcut to another resu
     append(mut s.results, "Recent", true, choice_for(row_hit(store.rows[2]), 5))
     append(mut s.results, "", true, choice_for(row_hit(store.rows[0]), 3))
     assert active_key(s) == "link:external"
+    let enter = happy.ui.Event { kind: .Key, text: "Enter" }
+    let first = happy.ui.Event { kind: .Key, cmd: true, text: "1" }
+    let next = happy.ui.Event { kind: .Key, ctrl: true, text: "2" }
+    let previous = activation_key(s, enter)
+    assert previous == activation_key(s, first) && previous != activation_key(s, next)
     for enabled in [false, true] {
         store.links_offered = enabled
-        assert revoked_key(s, store, happy.ui.Event { kind: .Key, text: "Enter" })
-        assert revoked_key(s, store, happy.ui.Event { kind: .Key, cmd: true, text: "1" })
-        assert !revoked_key(s, store, happy.ui.Event { kind: .Key, cmd: true, text: "2" })
+        assert !available(store, row_hit(store.rows[2]))
     }
+    s.results = Results {}
+    append(mut s.results, "Recent", true, choice_for(row_hit(store.rows[0]), 3))
+    assert previous != activation_key(s, enter) && previous != activation_key(s, first)
 }
 
 test "existing built-in navigation retains its canonical key" {
