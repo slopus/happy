@@ -46,6 +46,7 @@ pub struct State {
     priv state: str = ""
     priv pick: Pick = Pick {}
     priv chooser: Chooser = Chooser {}
+    priv chooser_images: Vec<ChoiceImage> = []
     priv verifier: str = ""
     priv origin: str = ""
     priv profile: Account = Account {}

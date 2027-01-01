@@ -1,0 +1,92 @@
+namespace happy.auth
+
+// CloudConnectAccounts uses one 36 pt image column and aligns the profile
+// and server labels with the same inset. The two labels occupy 20 + 18 pt.
+priv fn choice_initial(label: str) -> str {
+    if label.is_empty() { return "" }
+    let b = label.byte(0)
+    if b >= 97 && b <= 122 {
+        let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        let pos = b.to_u64() - 97
+        return alphabet[pos..pos+1].clone()
+    }
+    let end: u64 = 1
+    while end < label.len() && !label.is_char_boundary(end) { end += 1 }
+    label[0..end].clone()
+}
+
+priv fn choice_header(s: State, left: f64, width: f64, top: f64, ink: u32) needs { happy.Platform } {
+    let rgb = ink & 0xffffff00
+    let email = s.profile.email.clone() ?? ""
+    let name = s.profile.name.clone() ?? ""
+    let label = if !name.trim().is_empty() { name.trim().clone() } else { email.clone() }
+    let cy = top - 23.0
+    happy.ui.rect(left + 17.0, cy - 14.0, 28.0, 28.0, 14.0, rgb | 0x1f)
+    view_center(choice_initial(label), left + 31.0, cy, 10.0, 600, ink)
+    happy.ui.clip(left + 61.0, cy - 14.0, std.num.max(0.0, width - 141.0), 28.0)
+    happy.ui.text(label, left + 61.0, cy, 14.0, 600, ink, 0)
+    if !email.is_empty() && email != label {
+        let x = left + 69.0 + happy.ui.measure(label, 14.0, 600, 0)
+        happy.ui.text(email, x, cy, 13.0, 400, rgb | 0xc7, 0)
+    }
+    happy.ui.restore()
+    let logout = s.roster.len() + 1
+    let right = left + width
+    if s.chooser.hover == logout { happy.ui.rect(right - 72.0, cy - 16.0, 72.0, 32.0, 16.0, rgb | 0x14) }
+    if s.chooser.keyboard && s.chooser.focus == logout { happy.ui.stroke(right - 72.0, cy - 16.0, 72.0, 32.0, 16.0, 2.0, ink) }
+    view_center("Sign out", right - 36.0, cy, 12.0, 500, rgb | 0xcc)
+}
+
+priv fn choice_row(s: State, index: u64, left: f64, width: f64, top: f64, ink: u32) needs { happy.Platform } {
+    let member = s.roster[index]
+    let rgb = ink & 0xffffff00
+    let cy = top + CHOICE_HEIGHT * 0.5
+    if s.chooser.hover == index + 1 { happy.ui.rect(left + 1.0, top, width - 2.0, CHOICE_HEIGHT, 0.0, rgb | 0x14) }
+    if s.chooser.keyboard && s.chooser.focus == index + 1 {
+        happy.ui.stroke(left + 3.0, top + 2.0, width - 6.0, CHOICE_HEIGHT - 4.0, 16.0, 2.0, ink)
+    }
+    let handle = choice_handle(s.chooser_images, member.id)
+    if handle == 0 || !happy.ui.avatar(handle, left + 13.0, cy - 18.0, 36.0, 10.0) {
+        happy.ui.image(happy.controls.tile_path(member.name), left + 13.0, cy - 18.0, 36.0, 36.0, 1.0)
+    }
+    happy.ui.clip(left + 61.0, top, std.num.max(0.0, width - 132.0), CHOICE_HEIGHT)
+    happy.ui.text(display_name(member), left + 61.0, cy - 9.0, 15.0, 600, ink, 0)
+    happy.ui.text("@${member.name}", left + 61.0, cy + 10.0, 13.0, 400, rgb | 0xb8, 0)
+    happy.ui.restore()
+    let action = if s.opened.contains(member.id) || !s.native { "Open" } else { "Join" }
+    let right = left + width
+    happy.ui.text(action, right - 27.0 - happy.ui.measure(action, 13.0, 600, 0), cy, 13.0, 600, ink, 0)
+    // Desktop ioniconsGlyphs.ts, chevron-forward (0xf23b).
+    happy.ui.text("", right - 23.0, cy, 14.0, 400, ink, 1)
+}
+
+priv fn chooser_draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
+    let ink: u32 = if e.dark { 0xffffffff } else { 0x14112eff }
+    let rgb = ink & 0xffffff00
+    draw_sky(e)
+    let width = chooser_width(e.width)
+    if width < 100.0 { return }
+    let left = (e.width - width) * 0.5
+    let top = chooser_top(e.height)
+    let title = if s.native { "Your servers" } else { "Switch server" }
+    let x = (e.width - happy.ui.tracked_measure(title, 32.0, 700, 0, -0.96)) * 0.5
+    let y = std.num.min(top - 76.0, std.num.min(132.0, e.height * 0.165))
+    happy.ui.tracked_text(title, x, y, 32.0, 700, ink, 0, -0.96)
+    choice_header(s, left, width, top, ink)
+    let count = s.roster.len()
+    let rows = std.num.min(count, chooser_capacity(e.height))
+    let first = std.num.min(count - rows, s.chooser.first)
+    let height = rows.to_f64() * CHOICE_HEIGHT
+    let fill: u32 = if e.dark { 0x14112e8f } else { 0xffffff8f }
+    happy.ui.rect(left, top - 1.0, width, height + 2.0, 20.0, fill)
+    happy.ui.stroke(left + 0.5, top - 0.5, width - 1.0, height + 1.0, 19.5, 1.0, rgb | 0x24)
+    happy.ui.round_clip(left + 1.0, top, width - 2.0, height, 19.0)
+    for i in 0..rows {
+        let row = top + CHOICE_HEIGHT * i.to_f64()
+        if i > 0 { happy.ui.rect(left + 61.0, row, width - 62.0, 1.0, 0.0, rgb | 0x1f) }
+        choice_row(s, first + i, left, width, row, ink)
+    }
+    happy.ui.restore()
+    if count > rows { view_center("${first + 1}–${first + rows} of $count", e.width * 0.5, top + height + 21.0, 13.0, 400, rgb | 0xb8) }
+    happy.ui.cursor(if s.chooser.hover == 0 { 0 } else { 1 })
+}

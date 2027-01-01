@@ -122,6 +122,7 @@ pub fn can_sign_out(s: State) -> bool {
 }
 
 pub fn sign_out(mut s: State) needs { happy.Platform } {
+    release_choice_images(mut s)
     if s.operation == .Erase || s.operation == .WebLogout { return }
     if displaced(mut s) { return }
     happy.io.cancel(s.request)
