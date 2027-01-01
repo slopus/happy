@@ -82,6 +82,17 @@ pub fn authorize(url: str, callback: str) -> u32 needs { happy.Platform } { happ
 pub fn digest(value: str) -> u32 needs { happy.Platform } { happy.Platform.digest(value) }
 pub fn clipboard_write(value: str) -> bool needs { happy.Platform } { happy.Platform.clipboard(value) != 0 }
 
+// One monotonically increasing sequence for the window, including across
+// session changes. Zero means that no more requests can be allocated.
+pub fn clipboard_id() -> u32 needs { happy.Platform } { happy.Platform.clipboard_id() }
+
+// Call from a user action. Only the matching ClipboardResult confirms a copy.
+// Settings uses ids in 0x40000000..0x7fffffff. Empty writes must leave the
+// user's clipboard untouched on both hosts.
+pub fn clipboard_request(value: str, id: u32) -> bool needs { happy.Platform } {
+    id != 0 && !value.is_empty() && happy.Platform.clipboard_request(value, id) != 0
+}
+
 // The primary BCP 47 language tag, sampled only at startup and on a locale event.
 pub fn system_language() -> str needs { happy.Platform } {
     let buf: [u8; 128] = [0u8; 128]

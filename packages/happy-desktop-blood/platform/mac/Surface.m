@@ -233,6 +233,13 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     return [board setString:utf8(text, len) forType:NSPasteboardTypeString];
 }
 
+// Requests are allocated on the main thread. This counter outlives any
+// individual view, including a new Settings instance after an account switch.
+uint32_t hb_clipboard_id(void) {
+    static uint32_t next = 0x40000000;
+    return next < 0x80000000 ? next++ : 0;
+}
+
 uint32_t hb_clipboard_request(const uint8_t *text, size_t length, uint32_t identifier) {
     if (!started || !identifier || !text || !length) return 0;
     // The FFI buffer belongs to this call. Validate and retain an immutable

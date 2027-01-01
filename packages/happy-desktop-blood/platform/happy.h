@@ -69,6 +69,9 @@ uint64_t hb_slot(uint64_t value);
 void hb_wake(uint32_t delay_ms);
 
 uint32_t hb_clipboard(const uint8_t *text, size_t len);
+uint32_t hb_clipboard_id(void);
+// A nonzero return schedules exactly one ClipboardResult (22) with this id.
+uint32_t hb_clipboard_request(const uint8_t *text, size_t len, uint32_t id);
 uint32_t hb_origin(uint8_t *out, size_t capacity);
 uint32_t hb_language(uint8_t *out, size_t capacity);
 uint32_t hb_bind_signal(const uint8_t *value, size_t len);

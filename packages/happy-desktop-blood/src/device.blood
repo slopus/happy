@@ -47,6 +47,12 @@ priv fn consume_window_choices(mut e: happy.ui.Event, mut shell: happy.shell.Sta
     }
 }
 
+test "a clipboard completion has its own route independent of language and timers" {
+    assert happy.ui.kind(22) == .ClipboardResult
+    assert happy.ui.kind(21) == .Locale
+    assert happy.ui.kind(0) == .Tick
+}
+
 test "a locale event follows the device only in System mode" {
     let current = happy.ui.Event { kind: happy.ui.kind(21) }
     assert current.kind == .Locale

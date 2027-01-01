@@ -46,6 +46,8 @@ pub extern service Platform {
     fn restore() = "hb_restore"
     fn cursor(kind: u32) = "hb_cursor"
     fn clipboard(value: [u8]) -> u32 = "hb_clipboard"
+    fn clipboard_id() -> u32 = "hb_clipboard_id"
+    fn clipboard_request(value: [u8], id: u32) -> u32 = "hb_clipboard_request"
     fn request(mode: u32, method: [u8], url: [u8], token: [u8], body: [u8]) -> u32 = "hb_request"
     fn cancel(id: u32) = "hb_cancel"
     fn load(secret: u32, key: [u8], mut out: [u8]) -> u32 = "hb_load"

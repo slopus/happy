@@ -1,7 +1,7 @@
 namespace happy.ui
 
 @derive(Copy, Eq, Show)
-pub enum Kind { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Http, Socket, Resize, Auth, Stream, Digest, Secret, Storage, Resume, Local, Cancel, Frame, Locale }
+pub enum Kind { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Http, Socket, Resize, Auth, Stream, Digest, Secret, Storage, Resume, Local, Cancel, Frame, Locale, ClipboardResult }
 
 pub struct Event {
     pub kind: Kind = .Tick
@@ -57,6 +57,7 @@ pub fn kind(raw: u32) -> Kind {
         19 => .Cancel,
         20 => .Frame,
         21 => .Locale,
+        22 => .ClipboardResult,
         _ => .Tick,
     }
 }

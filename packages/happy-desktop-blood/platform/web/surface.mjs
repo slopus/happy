@@ -350,6 +350,7 @@ async function boot() {
   let framesDropped = 0
   let visited = 0, drawn = 0, reindexed = 0, projection
   let wasm, slot = 0n, frame = null, timer, deadline = Infinity
+  let nextClipboardId = 0x40000000
   let width = 0, height = 0, scale = 1, x = -1, y = -1
   let contextLost = false
   let localInput = false, inputQueued = false
@@ -510,6 +511,7 @@ async function boot() {
       framesDropped++
     },
     hb_clipboard: copyText,
+    hb_clipboard_id: () => nextClipboardId < 0x80000000 ? nextClipboardId++ : 0,
     hb_clipboard_request(p, n, id) {
       return id ? copyText(p, n, id >>> 0) : 0
     },
