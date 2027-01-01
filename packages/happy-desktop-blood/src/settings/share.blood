@@ -1,0 +1,129 @@
+namespace happy.settings
+
+/// Desktop Settings links name the reader's own page. Even a Cloud session
+/// must not append its account, workspace or member to the copied link.
+priv fn page_link(page: Page) -> str {
+    match page {
+        .General => "happy://settings/general",
+        .Account => "happy://settings/account",
+        .Sharing => "happy://settings/sharing",
+        .Devices => "happy://settings/devices",
+        .Members => "happy://settings/members",
+        .Teams => "happy://settings/teams",
+    }
+}
+
+priv struct Share {
+    priv visible: bool = false
+    priv over: bool = false
+    priv pressed: bool = false
+    priv until: u64 = 0
+    priv feedback: str = ""
+}
+
+priv fn page_shareable(s: State, store: happy.workspace.Store) -> bool {
+    if !store.restored || s.filtering { return false }
+    match s.page {
+        .Devices => store.devices.available,
+        .Teams => store.teams.available,
+        _ => true,
+    }
+}
+
+priv fn share_hit(f: Frame, e: happy.ui.Event) -> bool {
+    happy.controls.hit(e, f.x + f.w - 28.0, f.title_y - 14.0, 28.0, 28.0)
+}
+
+priv fn share_open(mut s: State, store: happy.workspace.Store) {
+    if !page_shareable(s, store) { return }
+    s.share = Share { visible: true }
+    s.focus = .Share
+    s.pressed = Hit {}
+}
+
+priv fn share_geometry(f: Frame) -> (f64, f64, f64) {
+    let width = std.num.min(212.0, f.w)
+    (f.x + f.w - width, f.title_y + 18.0, width)
+}
+
+/// A command on the menu, never a press on the toolbar alone, can copy.
+priv fn share_gesture(mut item: Share, e: happy.ui.Event, over: bool) -> bool {
+    if !item.visible { return false }
+    if e.kind == .Key {
+        if e.text == "Escape" || e.text == "Tab" { item.visible = false }
+        return !e.cmd && !e.ctrl && !e.alt && (e.text == "Enter" || e.text == " ")
+    }
+    if e.kind == .Down {
+        item.pressed = over
+        if !over { item.visible = false }
+    }
+    if e.kind == .Up {
+        let allowed = over && item.pressed
+        item.pressed = false
+        return allowed
+    }
+    if e.kind == .Scroll { item.visible = false }
+    false
+}
+
+priv fn copy_feedback(ok: bool, native: bool) -> str {
+    if !ok { return "Couldn’t copy link" }
+    // Web exposes only initiation until the asynchronous result arrives.
+    if native { "Copied" } else { "" }
+}
+
+priv fn share_input(mut s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event) needs { happy.Platform } {
+    let (x, y, w) = share_geometry(f)
+    let over = happy.controls.hit(e, x + 4.0, y + 4.0, w - 8.0, 32.0)
+    if e.kind == .Move && s.share.over != over {
+        s.share.over = over
+        happy.ui.invalidate()
+    }
+    if e.kind == .Key { s.keyboard = true }
+    if e.kind == .Down { s.keyboard = false }
+    if share_gesture(mut s.share, e, over) && page_shareable(s, store) {
+        let copied = happy.io.clipboard_write(page_link(s.page))
+        s.share = Share { feedback: copy_feedback(copied, e.native) }
+        if !s.share.feedback.is_empty() {
+            s.share.until = e.now_ms + 1600
+            happy.ui.wake(1600)
+        }
+    }
+    if !s.share.visible {
+        s.hover = Hit {}
+        s.pressed = Hit {}
+        happy.ui.invalidate()
+    }
+}
+
+priv fn share_tick(mut s: State, now: u64) needs { happy.Platform } {
+    if s.share.until == 0 { return }
+    if s.share.until > now { happy.ui.wake((s.share.until - now).to_u32()); return }
+    s.share = Share {}
+    happy.ui.invalidate()
+}
+
+priv fn share_button(s: State, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    let cx = f.x + f.w - 14.0
+    if s.hover.target == .Share || s.share.visible {
+        happy.ui.rect(cx - 14.0, f.title_y - 14.0, 28.0, 28.0, 6.0, p.hover)
+    }
+    if focus(s, .Share) && !s.share.visible { happy.ui.stroke(cx - 14.0, f.title_y - 14.0, 28.0, 28.0, 6.0, 2.0, p.focus) }
+    happy.controls.icon("share", cx, f.title_y, 14.0, p.secondary)
+}
+
+priv fn draw_share(s: State, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    if !s.share.visible && s.share.feedback.is_empty() { return }
+    let (x, y, w) = share_geometry(f)
+    happy.ui.shadow(x, y, w, 40.0, 10.0, 0.0, 8.0, 24.0, p.shadow_elevated)
+    happy.ui.rect(x, y, w, 40.0, 10.0, p.raised)
+    happy.ui.stroke(x + 0.5, y + 0.5, w - 1.0, 39.0, 9.5, 1.0, p.divider)
+    if s.share.visible {
+        if s.keyboard || s.share.over { happy.ui.rect(x + 4.0, y + 4.0, w - 8.0, 32.0, 6.0, p.selected) }
+        happy.controls.icon("copy", x + 20.0, y + 20.0, 16.0, p.secondary)
+        happy.controls.label(happy.controls.tr(f.locale, "Copy link"), x + 36.0, y + 20.0, w - 46.0, 13.0, 500, p.text)
+        if s.share.over { happy.ui.cursor(1) }
+    } else {
+        happy.controls.label(happy.controls.tr(f.locale, s.share.feedback), x + 12.0, y + 20.0, w - 24.0, 13.0, 500, p.text)
+    }
+}

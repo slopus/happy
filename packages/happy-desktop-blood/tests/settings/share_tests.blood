@@ -1,0 +1,75 @@
+namespace happy.settings
+
+test "Settings links use Desktop page identifiers and no account attributes" {
+    assert page_link(.General) == "happy://settings/general"
+    assert page_link(.Sharing) == "happy://settings/sharing"
+    assert page_link(.Account) == "happy://settings/account"
+    assert page_link(.Members) == "happy://settings/members"
+    assert page_link(.Teams) == "happy://settings/teams"
+    assert page_link(.Devices) == "happy://settings/devices"
+}
+
+test "Copy link requires an explicit page and resets on search, access loss and navigation" {
+    let s = new()
+    let store = happy.workspace.new()
+    assert !page_shareable(s, store)
+    store.restored = true
+    open_search(mut s)
+    share_open(mut s, store)
+    assert !s.share.visible
+    open(mut s, .General)
+    share_open(mut s, store)
+    assert s.share.visible && s.focus == .Share
+    search(mut s)
+    assert !s.share.visible && s.focus == .Search
+    open(mut s, .Devices)
+    assert !page_shareable(s, store)
+    store.devices.available = true
+    share_open(mut s, store)
+    assert s.share.visible
+    store.devices.available = false
+    assert !page_shareable(s, store)
+    guard_page(mut s, store)
+    assert s.page == .General && !s.share.visible
+    open(mut s, .Teams)
+    assert !page_shareable(s, store)
+    store.teams.available = true
+    share_open(mut s, store)
+    open(mut s, .Account)
+    assert !s.share.visible && s.focus == .Category(.Account)
+}
+
+test "Copy is only requested by an intentional keyboard or pointer activation" {
+    let menu = Share { visible: true }
+    let down = happy.ui.Event { kind: .Down }
+    let up = happy.ui.Event { kind: .Up }
+    assert !share_gesture(mut menu, up, true)
+    assert !share_gesture(mut menu, down, true)
+    assert !share_gesture(mut menu, up, false)
+    assert !share_gesture(mut menu, down, true)
+    assert share_gesture(mut menu, up, true)
+    assert !share_gesture(mut menu, up, true)
+    assert !share_gesture(mut menu, happy.ui.Event { kind: .Key, text: "Enter", cmd: true }, false)
+    assert share_gesture(mut menu, happy.ui.Event { kind: .Key, text: "Enter" }, false)
+    assert !share_gesture(mut menu, happy.ui.Event { kind: .Key, text: "Escape" }, false)
+    assert !menu.visible
+    assert !share_gesture(mut menu, happy.ui.Event { kind: .Key, text: "Enter" }, false)
+    assert copy_feedback(true, true) == "Copied"
+    assert copy_feedback(true, false).is_empty()
+    assert copy_feedback(false, true) != "Copied"
+    assert copy_feedback(false, false) != "Copied"
+}
+
+test "Page share hit boxes follow the hosted and Mac header centers" {
+    let store = happy.workspace.new()
+    store.restored = true
+    let s = new()
+    let e = happy.ui.Event { native: true, width: 1280.0, height: 800.0, x: 1234.0, y: 28.0 }
+    assert pick(s, store, frame(e, 56.0, 288.0), e).target == .Share
+    e.native = false
+    e.x = 1226.0
+    e.y = 36.0
+    assert pick(s, store, frame(e, 0.0, 288.0), e).target == .Share
+    open_search(mut s)
+    assert pick(s, store, frame(e, 0.0, 288.0), e).target == .None
+}

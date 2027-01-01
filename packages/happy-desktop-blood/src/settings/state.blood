@@ -4,7 +4,7 @@ namespace happy.settings
 pub enum Action { None, Close, SignOut, ServerPicker }
 
 @derive(Copy, Eq)
-priv enum Target { None, Back, Search, Category(Page), Item(Entry), Scrollbar, Status(StatusControl), Author(AuthorPart) }
+priv enum Target { None, Back, Search, Share, Category(Page), Item(Entry), Scrollbar, Status(StatusControl), Author(AuthorPart) }
 
 @derive(Copy, Eq)
 priv struct Hit {
@@ -16,6 +16,7 @@ pub struct State {
     priv bound: Option<Owner> = .None
     priv page: Page = .General
     priv language: LanguageMenu = LanguageMenu {}
+    priv share: Share = Share {}
     priv avatar_choice: Option<bool> = .None
     priv motion: ControlMotion = ControlMotion {}
     priv directory: Directory = Directory {}
@@ -67,6 +68,7 @@ priv fn search(mut s: State) {
         s.scroll = 0.0
     }
     s.filtering = true
+    s.share = Share {}
     s.focus = .Search
     s.form.w = -1.0
     s.hover = Hit {}
@@ -139,6 +141,7 @@ priv fn category_next(current: Page, list: Vec<Page>, backwards: bool) -> Page {
 priv fn focus_step(mut s: State, store: happy.workspace.Store, backwards: bool, h: f64) {
     let order: Vec<Target> = [.Back, .Search]
     for page in pages(store, s.form.native) { order.push(.Category(page)) }
+    if page_shareable(s, store) { order.push(.Share) }
     for row in s.form.rows {
         if row.entry == .Identity { continue }
         if row.entry is .Preference(pref) && !available(store, pref) { continue }
@@ -213,6 +216,7 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit, e: ha
             open(mut s, page)
             s.keyboard = keyboard
         },
+        .Share => share_open(mut s, store),
         .Item(.Language) => language_open(mut s, e.language_preference),
         .Item(.Avatars) => {
             if avatar_toggle(mut s, e) { control_frame(mut s.motion, e) }

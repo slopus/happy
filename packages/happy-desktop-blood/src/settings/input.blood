@@ -29,6 +29,7 @@ priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event
         }
         return Hit {}
     }
+    if page_shareable(s, store) && share_hit(f, e) { return Hit { target: .Share } }
     if e.y < f.top || e.y >= f.top + f.h { return Hit {} }
     if f.h < s.form.height && happy.controls.hit(e, f.left + f.panel - 8.0, f.top, 8.0, f.h) {
         return Hit { target: .Scrollbar }
@@ -157,6 +158,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
     let f = frame(e, rail_width, sidebar_width)
     prepare(mut s, mut store, f, e.native)
     if e.kind == .Tick {
+        share_tick(mut s, e.now_ms)
         if s.scroll_until > 0 {
             if s.scroll_until > e.now_ms { happy.ui.wake((s.scroll_until - e.now_ms).to_u32()) }
             else {
@@ -167,6 +169,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         return .None
     }
     if e.kind == .Blur || e.kind == .Cancel || e.kind == .Resize {
+        s.share = Share {}
         s.language.visible = false
         s.draft.picker = false
         s.motion = ControlMotion {}
@@ -189,6 +192,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         if s.keyboard { reveal_focus(mut s, f.h) }
         return .None
     }
+    if s.share.visible { share_input(mut s, store, f, e); return .None }
     if s.language.visible { language_input(mut s, e, f); return .None }
     if s.draft.picker { return picker_input(mut s, e, f) }
     let action: Action = match e.kind {
