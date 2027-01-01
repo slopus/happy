@@ -1,0 +1,80 @@
+namespace happy.pane
+
+priv fn surface(x: f64, width: f64, h: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    happy.ui.shadow(x, 8.0, width, h, 10.0, 0.0, 1.0, 3.0, if p.dark { 0x00000033 } else { 0x00000014 })
+    happy.ui.rect(x, 8.0, width, h, 10.0, p.surface)
+}
+
+priv fn button(s: State, c: Control, cx: f64, name: str, p: happy.controls.Palette) needs { happy.Platform } {
+    let over = s.hover == c
+    if over { happy.ui.rect(cx - 14.0, 14.0, 28.0, 28.0, 6.0, if s.held == c { p.selected } else { p.hover }) }
+    if s.keyboard && s.focus == c { happy.ui.stroke(cx - 14.0, 14.0, 28.0, 28.0, 6.0, 2.0, p.focus) }
+    happy.controls.icon(name, cx, 28.0, 14.0, if over { p.text } else { p.tertiary })
+}
+
+priv fn tab(s: State, c: Control, left: f64, width: f64, p: happy.controls.Palette) -> u32 needs { happy.Platform } {
+    let selected = active(s) == c
+    if s.hover == c { happy.ui.rect(left + 2.0, 13.0, width - 4.0, 30.0, 6.0, p.hover) }
+    if selected { happy.ui.rect(left, 46.0, width, 2.0, 0.0, p.text) }
+    if s.keyboard && s.focus == c { happy.ui.stroke(left + 2.0, 13.0, width - 4.0, 30.0, 6.0, 2.0, p.focus) }
+    if selected { p.text } else { p.secondary }
+}
+
+priv fn strip(s: State, f: Frame, phase: happy.workspace.SidebarActivity, p: happy.controls.Palette) needs { happy.Platform } {
+    happy.ui.clip(f.side, 8.0, f.tabs, 40.0)
+    let color = tab(s, .Agent, f.side, f.agent, p)
+    happy.controls.label("Agent", f.side + 10.0, 28.0, f.agent - 14.0, 13.0, 500, color)
+    if f.agent >= 68.0 {
+        let x = f.side + f.agent - 16.0
+        if phase == .AwaitingInput { happy.controls.icon("question", x, 28.0, 12.0, p.danger) }
+        else if phase == .Waiting { happy.controls.icon("clock", x, 28.0, 12.0, color) }
+    }
+    let x = f.side + f.agent
+    let ink = tab(s, .Activity, x, f.activity, p)
+    happy.controls.icon("feed", x + 18.0, 28.0, 16.0, ink)
+    happy.controls.label("Activity", x + 32.0, 28.0, f.activity - 60.0, 13.0, 500, ink)
+    if f.activity > 70.0 { happy.controls.icon("pushpin", x + f.activity - 16.0, 28.0, 14.0, ink) }
+    if s.start {
+        let left = x + f.activity
+        let text_color = tab(s, .Start, left, f.add - left, p)
+        happy.controls.label("New Tab", left + 8.0, 28.0, f.add - left - 32.0, 13.0, 500, text_color)
+        button(s, .Close, f.add - 12.0, "close", p)
+    }
+    button(s, .Add, f.add + 15.0, "plus", p)
+    happy.ui.restore()
+}
+
+priv fn share_menu(s: State, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    let x = f.toggle - 166.0
+    happy.ui.shadow(x, 44.0, 176.0, 40.0, 10.0, 0.0, 6.0, 16.0, 0x00000030)
+    happy.ui.rect(x, 44.0, 176.0, 40.0, 10.0, p.surface)
+    happy.ui.stroke(x, 44.0, 176.0, 40.0, 10.0, 1.0, p.modal_border)
+    if s.hover == .CopyLink || s.keyboard { happy.ui.rect(x + 4.0, 48.0, 168.0, 32.0, 6.0, p.hover) }
+    happy.controls.icon("link", x + 21.0, 64.0, 15.0, p.secondary)
+    happy.ui.text("Copy link to quest", x + 38.0, 64.0, 13.0, 500, p.text, 0)
+}
+
+pub fn draw(s: State, store: happy.workspace.Store, t: Target, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    if t.kind != .Quest || !store.restored || t.width <= 0.0 || e.height <= 16.0 { return }
+    let phase = status(s, store, t)
+    let f = frame(s, t, e, !agent_id(store, t).is_empty(), phase != .Idle)
+    let h = e.height - 16.0
+    if f.main > 0.0 {
+        surface(f.x, f.main, h, p)
+        happy.ui.clip(f.x, 8.0, f.main, 40.0)
+        happy.ui.rect(f.x + 16.0, 14.0, 28.0, 28.0, 6.0, p.inset)
+        happy.controls.icon("folder", f.x + 30.0, 28.0, 16.0, p.secondary)
+        happy.controls.label(t.title, f.x + 56.0, 28.0, f.main - if f.share { 140.0 } else { 100.0 }, 15.0, 600, p.text)
+        if f.share { button(s, .Share, f.toggle - 38.0, "share", p) }
+        happy.ui.restore()
+    }
+    if f.visible {
+        surface(f.side, f.width, h, p)
+        strip(s, f, phase, p)
+    }
+    if f.split && (s.hover == .Divider || s.held == .Divider || (s.focus == .Divider && s.keyboard)) {
+        happy.ui.rect(f.side - 5.0, 10.0, 2.0, h - 4.0, 1.0, p.focus)
+    }
+    button(s, .Toggle, f.toggle, if s.collapsed { "panel-expand" } else { "panel-collapse" }, p)
+    if s.sharing && f.share { share_menu(s, f, p) }
+}

@@ -1,0 +1,96 @@
+namespace happy.pane
+
+priv fn tall() -> Target {
+    Target { id: "quest", kind: .Quest, x: 344.0, width: 928.0, sidebar_width: 288.0, focused: true }
+}
+
+test "the tall desktop uses a two to one split and exact control bounds" {
+    let f = frame(State {}, tall(), happy.ui.Event {}, true, true)
+    assert f.main == 613.0 && f.side == 965.0 && f.width == 307.0
+    let e = happy.ui.Event { width: 1280.0, height: 1200.0, y: 28.0 }
+    let cases: Vec<(f64, Control)> = [(899.0, .Share), (937.0, .Toggle), (960.0, .Divider),
+        (983.0, .Agent), (1104.0, .Activity), (1170.0, .Add)]
+    for (x, c) in cases {
+        assert hit(f, State {}, happy.ui.Event { x, ..e.clone() }) == c
+    }
+}
+
+test "a narrow window takes over and gives the split back exactly" {
+    let s = State {}
+    let t = tall()
+    t.width = 707.0
+    let narrow = frame(s, t, happy.ui.Event {}, true, false)
+    assert narrow.main == 0.0 && !narrow.split && !narrow.share && narrow.width == 707.0
+    t.width = 708.0
+    assert main_width(t, s.settled) == 420.0
+    t.width = 928.0
+    assert main_width(t, s.settled) == 613.0
+    toggle(mut s)
+    let full = frame(s, t, happy.ui.Event {}, true, true)
+    assert full.main == 928.0 && !full.visible && !full.split
+}
+
+test "the divider snaps within twelve pixels and preserves arbitrary widths" {
+    let t = tall()
+    assert nearest(t, 472.0).size == .Half
+    assert nearest(t, 473.0).size == .Fixed
+    assert nearest(t, 632.0).size == .Sidebar
+    assert nearest(t, 0.0).side == 500.0
+    assert main_width(t, nearest(t, 600.0)) == 600.0
+    t.sidebar_width = 307.0
+    assert nearest(t, 613.0).size == .Sidebar
+    t.width = 1600.0
+    assert main_width(t, Split { size: .Sidebar }) == 1285.0
+    assert nearest(t, 531.0).size == .Narrow
+}
+
+test "keyboard tabs wrap and temporary New Tab closes back to Activity" {
+    let s = State {}
+    select(mut s, .Agent)
+    assert tab_key(mut s, "ArrowLeft") && active(s) == .Activity
+    assert tab_key(mut s, "ArrowRight") && active(s) == .Agent
+    assert tab_key(mut s, "End") && active(s) == .Activity
+    select(mut s, .Start)
+    assert active(s) == .Start && s.start
+    assert tab_key(mut s, "Delete") && active(s) == .Activity && !s.start
+    toggle(mut s)
+    toggle(mut s)
+    assert s.focus == .Activity
+}
+
+test "the side strip is one tab stop and focus escapes at either end" {
+    let s = State {}
+    let f = frame(s, tall(), happy.ui.Event {}, false, false)
+    for c in [Control.Toggle, Control.Divider, Control.Agent, Control.Add] {
+        assert focus_next(mut s, f, false) && s.focus == c
+    }
+    assert !focus_next(mut s, f, false) && s.focus == .None
+    assert focus_next(mut s, f, true) && s.focus == .Add
+}
+
+test "restoring the saved task discards transient controls and validates the held width" {
+    let s = State { sharing: true, held: .Divider, focus: .Share, hover: .Add, start: true }
+    restore(mut s, Layout { activity: true, size: "fixed", side: 333.0 })
+    assert layout(s).activity && main_width(tall(), s.settled) == 587.0
+    assert s.held == .None && s.focus == .None && s.hover == .None && !s.sharing && !s.start
+    assert revision(s) == 0
+    restore(mut s, Layout { size: "fixed", side: 99999.0 })
+    assert layout(s).size == "wide" && !layout(s).activity
+}
+
+test "a held divider commits once and interrupts a glide without a jump" {
+    let s = State {}
+    let e = happy.ui.Event { now_ms: 500 }
+    resize(mut s, Split { size: .Half }, tall(), e, true)
+    assert revision(s) == 1 && s.animating
+    e.now_ms += 60
+    let during = frame(s, tall(), e, false, false).main
+    assert during < 613.0 && during > 460.0
+    resize(mut s, Split {}, tall(), e, true)
+    assert frame(s, tall(), e, false, false).main == during
+    e.reduced_motion = true
+    resize(mut s, Split { size: .Half }, tall(), e, true)
+    assert !s.animating && frame(s, tall(), e, false, false).main == 460.0
+    resize(mut s, Split { size: .Half }, tall(), e, false)
+    assert revision(s) == 3
+}

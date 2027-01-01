@@ -1,0 +1,171 @@
+namespace happy.pane
+
+priv fn close_start(mut s: State) {
+    s.start = false
+    s.front = false
+    s.focus = active(s)
+}
+
+priv fn activate(mut s: State, c: Control, agent: str) needs { happy.Platform } {
+    match c {
+        .Toggle => toggle(mut s),
+        .Agent | .Activity => select(mut s, c),
+        .Add | .Start => select(mut s, .Start),
+        .Close => close_start(mut s),
+        .Share => if !agent.is_empty() { s.sharing = true; s.focus = .CopyLink },
+        .CopyLink => {
+            if s.sharing && !agent.is_empty() && happy.io.clipboard_write("happy://agents/$agent") {
+                s.sharing = false
+                s.focus = .Share
+            }
+        },
+        _ => {},
+    }
+}
+
+priv fn focus_next(mut s: State, f: Frame, reverse: bool) -> bool {
+    let controls: Vec<Control> = []
+    if f.share { controls.push(.Share) }
+    controls.push(.Toggle)
+    if f.split { controls.push(.Divider) }
+    if f.visible {
+        controls.push(active(s))
+        controls.push(.Add)
+    }
+    for i in 0..controls.len() {
+        if s.focus == controls[i] {
+            if (reverse && i == 0) || (!reverse && i + 1 == controls.len()) { s.focus = .None; return false }
+            s.focus = controls[if reverse { i - 1 } else { i + 1 }]
+            return true
+        }
+    }
+    s.focus = controls[if reverse { controls.len() - 1 } else { 0 }]
+    true
+}
+
+priv fn tab_key(mut s: State, key: str) -> bool {
+    let last = if s.start { Control.Start } else { Control.Activity }
+    if key == "Home" { select(mut s, .Agent) }
+    else if key == "End" { select(mut s, last) }
+    else if key == "ArrowLeft" { select(mut s, if s.focus == .Agent { last } else if s.focus == .Activity { .Agent } else { .Activity }) }
+    else if key == "ArrowRight" { select(mut s, if s.focus == last { .Agent } else if s.focus == .Agent { .Activity } else { .Start }) }
+    else if key == "Delete" && s.focus == .Start { close_start(mut s) }
+    else { return false }
+    true
+}
+
+priv fn key(mut s: State, t: Target, f: Frame, e: happy.ui.Event, agent: str) -> bool needs { happy.Platform } {
+    if (e.cmd || e.ctrl) && !e.shift && !e.alt && e.text == "j" { toggle(mut s); return true }
+    if !t.focused || e.cmd || e.ctrl || e.alt { return false }
+    if s.sharing {
+        if e.text == "Escape" { s.sharing = false; s.focus = .Share }
+        else if e.text is "Enter" | " " { activate(mut s, .CopyLink, agent) }
+        return true
+    }
+    if e.text == "Tab" { return focus_next(mut s, f, e.shift) }
+    if s.focus == .Divider && f.split {
+        let from = main_width(t, s.settled)
+        let target = match e.text {
+            "ArrowLeft" => from - 16.0, "ArrowRight" => from + 16.0,
+            "Home" => 0.0, "End" => t.width, _ => { return false },
+        }
+        resize(mut s, nearest(t, target), t, e, true)
+        return true
+    }
+    if s.focus is .Agent | .Activity | .Start && f.visible && tab_key(mut s, e.text) { return true }
+    if s.focus != .None && e.text is "Enter" | " " { let c = s.focus; activate(mut s, c, agent); return true }
+    false
+}
+
+priv fn cancel(mut s: State) needs { happy.Platform } {
+    if s.held == .Divider { let _ = happy.ui.capture(false) }
+    s.held = .None
+    s.hover = .None
+    s.last_press = 0
+    if s.sharing { s.sharing = false; s.focus = .Share }
+}
+
+priv fn pointer(mut s: State, t: Target, f: Frame, e: happy.ui.Event, agent: str) -> bool needs { happy.Platform } {
+    if s.held == .Divider {
+        happy.ui.cursor(3)
+        let next = nearest(t, e.x - t.x - s.grab)
+        if e.kind == .Up {
+            let _ = happy.ui.capture(false)
+            s.held = .None
+            if distance(e.x, s.last_x) > 0.5 { resize(mut s, next, t, e, false); s.last_press = 0 }
+        } else if s.preview.size != next.size || s.preview.side != next.side {
+            s.preview = next
+            happy.ui.invalidate()
+        }
+        return true
+    }
+    let c = hit(f, s, e)
+    if c == .Divider { happy.ui.cursor(3) }
+    else if c != .None { happy.ui.cursor(1) }
+    else if s.hover != .None { happy.ui.cursor(0) }
+    if s.hover != c { s.hover = c; happy.ui.invalidate() }
+    if e.kind == .Move { return c != .None || s.held != .None || s.sharing }
+    if e.kind == .Down {
+        if s.sharing && c != .CopyLink { cancel(mut s); return true }
+        if e.secondary || c == .None { return false }
+        s.keyboard = false
+        s.focus = c
+        if c == .Divider {
+            if s.last_press != 0 && e.now_ms >= s.last_press && e.now_ms - s.last_press <= 400 &&
+                distance(e.x, s.last_x) < 4.0 && distance(e.y, s.last_y) < 4.0 {
+                s.last_press = 0
+                resize(mut s, Split { size: .Sidebar }, t, e, true)
+                return true
+            }
+            s.last_press = e.now_ms
+            s.last_x = e.x
+            s.last_y = e.y
+            s.grab = e.x - t.x - f.main
+            s.preview = s.settled
+            s.animating = false
+            let _ = happy.ui.capture(true)
+        }
+        s.held = c
+        return true
+    }
+    let held = s.held
+    s.held = .None
+    if held != .None && held == c { activate(mut s, c, agent) }
+    held != .None
+}
+
+pub fn update(mut s: State, store: happy.workspace.Store, t: Target, e: happy.ui.Event) -> bool needs { happy.Platform } {
+    if !store.restored || t.kind != .Quest || e.kind is .Cancel | .Blur || (e.kind == .Key && e.text == "Escape" && s.held != .None) {
+        let used = s.held != .None
+        cancel(mut s)
+        return used
+    }
+    s.phase = status(s, store, t)
+    s.status_row = t.row
+    s.status_revision = store.revision
+    s.status_layout = store.rows_revision
+    if e.kind == .Frame {
+        if s.animating {
+            s.animating = !e.reduced_motion && happy.controls.moving(s.glide, e.now_ms)
+            if s.animating { happy.ui.frame() }
+            happy.ui.invalidate()
+        }
+        return false
+    }
+    if e.kind == .Resize {
+        s.animating = false
+        cancel(mut s)
+        if t.width < 708.0 && !s.collapsed && s.focus is .Divider | .Share { s.focus = active(s) }
+        return false
+    }
+    if !(e.kind is .Key | .Down | .Move | .Up) { return false }
+    let agent = agent_id(store, t)
+    let f = frame(s, t, e, !agent.is_empty(), s.phase != .Idle)
+    let used = if e.kind == .Key {
+        let handled = key(mut s, t, f, e, agent)
+        if handled { s.keyboard = true }
+        handled
+    } else { pointer(mut s, t, f, e, agent) }
+    if s.animating && used { happy.ui.frame() }
+    used
+}
