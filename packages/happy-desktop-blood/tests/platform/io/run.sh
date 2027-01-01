@@ -27,5 +27,6 @@ if [[ $(uname) == Darwin ]]; then
     "$TMPDIR/mac-0"
 fi
 node tests/platform/io/preferences.mjs
+node tests/platform/io/tabs.mjs
 if [[ ${1:-} == --offline ]]; then exit 0; fi
 node tests/platform/io/loopback.mjs

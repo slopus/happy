@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import {createIO} from '../../../platform/web/io.mjs';
+
+function store() {
+    const values = new Map();
+    return {
+        get length() { return values.size; },
+        key(i) { return [...values.keys()][i]; },
+        getItem(key) { return values.get(key) ?? null; },
+        setItem(key, data) { values.set(key, data); },
+        removeItem(key) { values.delete(key); },
+    };
+}
+
+const prefix = 'engineering.happy.desktop.blood.';
+const local = store(), session = store(), events = [], listeners = new Map();
+Object.defineProperties(globalThis, {
+    localStorage: {value: local},
+    sessionStorage: {value: session},
+    addEventListener: {value: (kind, fn) => {
+        assert.ok(!listeners.has(kind));
+        listeners.set(kind, fn);
+    }},
+});
+const memory = new WebAssembly.Memory({initial: 1});
+const io = createIO({memory: () => memory, receive(...args) { events.push(args); }});
+const bytes = new Uint8Array(memory.buffer);
+const input = (offset, value) => {
+    const data = new TextEncoder().encode(value);
+    bytes.set(data, offset);
+    return [offset, data.length];
+};
+function put(mode, key, value) { return io.hb_store(mode, ...input(0, key), ...input(512, value)); }
+function get(mode, key) {
+    const size = io.hb_load(mode, ...input(0, key), 2048, 1024);
+    return new TextDecoder().decode(bytes.subarray(2048, 2048 + size));
+}
+assert.ok(put(2, 'cloud.login', 'marker'));
+assert.equal(session.getItem(prefix + 'cloud.login'), 'marker');
+assert.equal(local.getItem(prefix + 'cloud.login'), null);
+assert.equal(get(2, 'cloud.login'), 'marker');
+assert.equal(get(0, 'cloud.login'), '');
+assert.equal(put(2, 'cloud.login', 'á'.repeat(513)), 0);
+assert.equal(get(2, 'cloud.login'), 'marker');
+assert.equal(io.hb_remove(2, ...input(0, 'cloud.login')), 1);
+assert.equal(session.getItem(prefix + 'cloud.login'), null);
+assert.ok(put(0, 'layout', 'pending'));
+assert.ok(put(0, 'signal.session', 'opaque'));
+assert.equal(local.getItem(prefix + 'signal.session'), 'opaque');
+assert.equal(local.getItem(prefix + 'layout'), null);
+assert.equal(io.hb_flush_preferences(), 1);
+assert.equal(local.getItem(prefix + 'layout'), 'pending');
+assert.deepEqual(events, []);
+const storage = listeners.get('storage');
+const signal = {key: prefix + 'signal.session', storageArea: local, newValue: 'peer-only', url: 'private-page'};
+storage({...signal, storageArea: session});
+storage({...signal, key: 'elsewhere'});
+storage({...signal, key: prefix + 'layout', newValue: 'revised'});
+assert.equal(get(0, 'layout'), 'revised');
+assert.deepEqual(events, []);
+storage(signal);
+assert.equal(get(0, 'signal.session'), 'peer-only');
+assert.deepEqual(events, [[16, 0, 0, 'signal.session']]);
+const show = listeners.get('pageshow');
+show({persisted: false});
+assert.equal(events.length, 1);
+local.setItem(prefix + 'layout', 'after-restore');
+session.setItem(prefix + 'cloud.login', 'fresh');
+show({persisted: true});
+assert.equal(get(0, 'layout'), 'after-restore');
+assert.equal(get(2, 'cloud.login'), 'fresh');
+assert.deepEqual(events[1], [17, 0, 0, '']);
+assert.equal(events.length, 2);
+console.log('Browser tab marker, key-only invalidation, and restored-page refresh passed');

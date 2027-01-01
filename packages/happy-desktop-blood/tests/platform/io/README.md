@@ -6,6 +6,8 @@ Run `bash tests/platform/io/run.sh` from `packages/happy-desktop-blood` with a c
 
 The native production variant with a profile override disables network access, browser launch and Keychain access. It stores test values as private files. `HB_QA=1` removes the external launch and Keychain item code from the build. This variant also requires `HAPPY_BLOOD_QA_ORIGIN` with the exact local origin and a valid profile. Only the fixture endpoints are mapped. The hosted client uses same-origin HttpOnly cookies. Its secret-storage calls always fail closed.
 
+The browser adapter reserves storage mode 2 for nonsecret markers in `sessionStorage` with a 1 KiB value limit. The app's `signal.session` localStorage key and these tab markers save immediately. Only a peer change to `signal.session` emits a storage notification, carrying just the logical key. Restoring a page from browser history reloads both caches before notifying Blood. The offline suite checks these behaviors with simulated browser events.
+
 The loopback tests exercise UTF-8, bounded storage, request cancellation, PKCE, blocked redirects, errors, oversized decompressed bodies and frames, and delivery of 10,000 ordered events. The web test in this script uses Node's implementation of Fetch with synthetic Wasm memory.
 
 ## Browser session check

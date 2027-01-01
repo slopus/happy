@@ -3,28 +3,54 @@ const maxValue = MiB, maxBody = 16 * MiB, maxFrame = 2 * MiB;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const prefix = 'engineering.happy.desktop.blood.';
+const signalPrefix = prefix + 'signal.';
 const maxPreferences = 256, maxPreferenceBytes = 4 * MiB;
 
 // Load our namespace once before the first Wasm event. The Web Storage API is
 // synchronous, so defer writes until after input and coalesce by changed key.
-function createPreferences() {
+function createPreferences(storageName, valueCap, countCap, byteCap) {
     const cache = new Map(), saved = new Map(), dirty = new Set();
     let store, timer, size = 0;
-    try {
-        store = globalThis.localStorage;
-        const count = Math.min(1024, store.length);
-        for (let i = 0; i < count && cache.size < maxPreferences; i++) {
-            const key = store.key(i);
-            if (!key?.startsWith(prefix) || key.length > prefix.length + 1024) continue;
-            const value = store.getItem(key);
-            if (value === null || value.length > maxValue) continue;
-            const data = encoder.encode(value);
-            if (data.length > maxValue || size + data.length > maxPreferenceBytes) continue;
-            cache.set(key, {value, data});
-            saved.set(key, value);
-            size += data.length;
+
+    function accept(key, value) {
+        if (dirty.has(key)) return;
+        const old = cache.get(key);
+        if (old) {
+            size -= old.data.length;
+            cache.delete(key);
+            saved.delete(key);
         }
-    } catch { store = null; }
+        if (value === null || value.length > valueCap || cache.size >= countCap) return;
+        const data = encoder.encode(value);
+        if (data.length > valueCap || size + data.length > byteCap) return;
+        cache.set(key, {value, data});
+        saved.set(key, value);
+        size += data.length;
+    }
+    function reload() {
+        for (const key of cache.keys()) accept(key, null);
+        try {
+            store = globalThis[storageName];
+            const count = Math.min(1024, store.length);
+            for (let i = 0; i < count && cache.size < countCap; i++) {
+                const key = store.key(i);
+                if (!key?.startsWith(prefix) || key.length > prefix.length + 1024) continue;
+                accept(key, store.getItem(key));
+            }
+        } catch { store = null; }
+    }
+    reload();
+
+    function peerChange(event) {
+        if (!store || event.storageArea !== store) return '';
+        const key = event.key;
+        if (key === null) { reload(); return ''; }
+        if (!key.startsWith(prefix) || key.length > prefix.length + 1024) return '';
+        const name = key.slice(prefix.length);
+        if (!name || encoder.encode(name).length > 1024) return '';
+        accept(key, event.newValue);
+        return key === signalPrefix + 'session' ? name : '';
+    }
 
     function flush() {
         if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
@@ -46,16 +72,26 @@ function createPreferences() {
 
     function update(key, value) {
         if (!store) return 0;
+        // Marker writes occur only at a session boundary. Persist before navigation
+        // or return to the caller, without draining or delaying ordinary layout work.
+        if (storageName === 'sessionStorage' || key === signalPrefix + 'session') {
+            if (value !== undefined && (value.length > 1024 || encoder.encode(value).length > 1024)) return 0;
+            if (storageName === 'sessionStorage' && value !== undefined && !cache.has(key) && cache.size >= countCap) return 0;
+            if (value === undefined) store.removeItem(key);
+            else store.setItem(key, value);
+            accept(key, value ?? null);
+            return 1;
+        }
         const old = cache.get(key);
         if (old?.value === value) return 1;
         if (value === undefined) {
             cache.delete(key);
             size -= old.data.length;
         } else {
-            if (!old && cache.size >= maxPreferences) return 0;
+            if (!old && cache.size >= countCap) return 0;
             const data = encoder.encode(value);
             const total = size - (old?.data.length ?? 0) + data.length;
-            if (total > maxPreferenceBytes) return 0;
+            if (data.length > valueCap || total > byteCap) return 0;
             cache.set(key, {value, data});
             size = total;
         }
@@ -64,7 +100,7 @@ function createPreferences() {
         if (timer === undefined && dirty.size) timer = setTimeout(flush, 100);
         return 1;
     }
-    return {read: key => cache.get(key)?.data, update, flush};
+    return {read: key => cache.get(key)?.data, update, flush, reload, peerChange};
 }
 
 function hostedURL(input) {
@@ -136,15 +172,31 @@ async function readBody(reader) {
 
 export function createIO({memory, receive}) {
     const pending = new Map();
-    const preferences = createPreferences();
+    const preferences = createPreferences('localStorage', maxValue, maxPreferences, maxPreferenceBytes);
+    const tab = createPreferences('sessionStorage', 1024, 16, 16 * 1024);
+    globalThis.addEventListener?.('storage', event => {
+        const key = preferences.peerChange(event);
+        if (key) receive(16, 0, 0, key);
+    });
+    globalThis.addEventListener?.('pageshow', event => {
+        if (!event.persisted) return;
+        preferences.reload();
+        tab.reload();
+        receive(17, 0, 0, '');
+    });
     let sequence = 0;
     function bytes(p, n) { return new Uint8Array(memory().buffer, p >>> 0, n >>> 0); }
     function text(p, n, limit) {
         if ((n >>> 0) > limit) throw Error();
         return decoder.decode(bytes(p, n));
     }
-    function preferenceKey(secret, p, n) {
-        if (secret || !n) throw Error();
+    function preferenceStore(mode) {
+        if (mode === 0) return preferences;
+        if (mode === 2) return tab;
+        throw Error(); // Browser credentials live only in an HttpOnly cookie.
+    }
+    function preferenceKey(p, n) {
+        if (!n) throw Error();
         return prefix + text(p, n, 1024);
     }
     function cancel(id) {
@@ -174,23 +226,27 @@ export function createIO({memory, receive}) {
     }
     return {
         hb_cancel: cancel,
-        hb_flush_preferences: preferences.flush,
-        hb_load(secret, p, n, out, capacity) {
+        hb_flush_preferences() {
+            const local = preferences.flush();
+            const session = tab.flush();
+            return local && session;
+        },
+        hb_load(mode, p, n, out, capacity) {
             try {
-                const data = preferences.read(preferenceKey(secret, p, n));
+                const data = preferenceStore(mode).read(preferenceKey(p, n));
                 if (!data) return 0;
                 if (data.length <= capacity) bytes(out, data.length).set(data);
                 return data.length;
             } catch { return 0; }
         },
-        hb_store(secret, p, n, vp, vn) {
+        hb_store(mode, p, n, vp, vn) {
             try {
-                return preferences.update(preferenceKey(secret, p, n), text(vp, vn, maxValue));
+                return preferenceStore(mode).update(preferenceKey(p, n), text(vp, vn, mode === 2 ? 1024 : maxValue));
             } catch { return 0; }
         },
-        hb_remove(secret, p, n) {
+        hb_remove(mode, p, n) {
             try {
-                return preferences.update(preferenceKey(secret, p, n), undefined);
+                return preferenceStore(mode).update(preferenceKey(p, n), undefined);
             } catch { return 0; }
         },
         hb_random(out, capacity) {
