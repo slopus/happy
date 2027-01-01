@@ -1,0 +1,60 @@
+namespace happy.auth
+
+priv fn saved_directory() -> State {
+    let s = State { native: true, target: "two", profile: Account { id: "avery" } }
+    s.saved.account_id = s.profile.id.clone()
+    s.saved.account = Grant { access_token: "fixture-account-access", refresh_token: "fixture-account-refresh" }
+    s.saved.server = Grant { access_token: "fixture-server-access", refresh_token: "fixture-server-refresh" }
+    s.saved.server_id = "two"
+    s.saved.server_name = "orbit"
+    s.roster = [Membership { id: "one", name: "studio" }, Membership { id: "two", name: "orbit" }]
+    s
+}
+
+test "A local profile keeps the precise server choice without copying any grants" {
+    let before = saved_directory()
+    let text = std.json.encode(snapshot_profile(before))
+    assert !text.contains("fixture-") && !text.contains("token")
+    let profile = std.json.decode<LocalProfile>(text) catch { std.json.Bad { .. } => { assert false; return } }
+    let s = State { native: true, saved: before.saved.clone() }
+    assert install_profile(mut s, profile)
+    assert s.target == "two" && s.roster.len() == 2 && s.profile.id == "avery"
+    assert s.phase == .Boot && s.active.token.is_empty() && s.active.epoch == 0
+    s.saved.server_id = ""
+    s.saved.server_name = ""
+    s.saved.server = Grant {}
+    assert install_profile(mut s, profile)
+}
+
+test "A missing or ineligible saved target cannot fall through to a different team" {
+    let before = saved_directory()
+    let profile = snapshot_profile(before)
+    let s = State { native: true, saved: before.saved.clone() }
+    s.saved.account_id = "mina"
+    assert !install_profile(mut s, profile)
+    s.saved.account_id = "avery"
+    s.saved.server_name = "elsewhere"
+    assert !install_profile(mut s, profile)
+    s.saved.server_name = "orbit"
+    profile.target = "unknown"
+    assert !install_profile(mut s, profile)
+    profile.target = "two"
+    profile.servers = [Membership { id: "two", name: "orbit", onboarding_chat_open: true }]
+    assert !install_profile(mut s, profile)
+    assert s.roster.is_empty() && s.target.is_empty() && s.profile.id.is_empty()
+}
+
+test "A hosted descriptor authorizes only its original workspace origin" {
+    let origin = "https://studio.happybases.com"
+    let before = State { origin: origin.clone(), target: origin.clone(), profile: Account { id: "avery" }, saved: Saved { account_id: "avery" } }
+    before.roster = [Membership { id: origin.clone(), name: "studio" }]
+    let profile = snapshot_profile(before)
+    let s = State { origin: origin.clone() }
+    assert install_profile(mut s, profile)
+    for other in ["https://orbit.happybases.com", "https://happybases.com", "https://studio.happybases.com.invalid", "http://studio.happybases.com"] {
+        let wrong = State { origin: other.clone() }
+        assert !install_profile(mut wrong, profile)
+    }
+    profile.servers = [Membership { id: origin.clone(), name: "orbit" }]
+    assert !install_profile(mut s, profile)
+}

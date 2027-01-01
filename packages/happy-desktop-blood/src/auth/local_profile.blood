@@ -1,0 +1,78 @@
+namespace happy.auth
+
+// This descriptor identifies locally authorized data. It grants no network
+// access and contains neither authentication material nor response headers.
+@derive(std.Json)
+priv struct LocalProfile {
+    version: u32 = 0
+    account: Account = Account {}
+    servers: Vec<Membership> = []
+    target: str = ""
+    origin: str = ""
+    signal: str = ""
+}
+
+priv fn snapshot_profile(s: State) -> LocalProfile {
+    let .Some(member) = selected(s.roster, s.target) else { return LocalProfile {} }
+    if member.id != s.target || s.profile.id.is_empty() || s.profile.id != s.saved.account_id { return LocalProfile {} }
+    let origin = if s.native { server_origin(member.name) } else { s.origin.clone() }
+    LocalProfile { version: 1, account: s.profile.clone(), servers: s.roster.clone(), target: s.target.clone(), origin: origin }
+}
+
+priv fn install_profile(mut s: State, profile: LocalProfile) -> bool {
+    if profile.version != 1 || profile.account.id.is_empty() || profile.target.is_empty() { return false }
+    if !s.saved.account_id.is_empty() && s.saved.account_id != profile.account.id { return false }
+    if s.native {
+        if s.saved.account_id.is_empty() || !profile.signal.is_empty() { return false }
+        let roster = eligible(profile.servers)
+        if roster.len() != profile.servers.len() { return false }
+        let .Some(member) = selected(roster, profile.target) else { return false }
+        if member.id != profile.target || server_origin(member.name) != profile.origin { return false }
+        if !s.saved.server_id.is_empty() && (member.id != s.saved.server_id || member.name != s.saved.server_name) { return false }
+    } else {
+        let .Some(name) = workspace_host(s.origin) else { return false }
+        if profile.origin != s.origin || profile.target != s.origin || profile.servers.len() != 1 { return false }
+        let member = profile.servers[0]
+        if member.id != s.origin || member.name != name || member.onboarding_chat_open { return false }
+    }
+    s.profile = profile.account.clone()
+    s.roster = profile.servers.clone()
+    s.target = profile.target.clone()
+    true
+}
+
+priv fn web_signal(origin: str) -> str needs { happy.Platform } {
+    if workspace_host(origin).is_none() || !happy.io.tab_get(LOGIN_MARK).is_empty() { return "" }
+    let signal = happy.io.get(SESSION_SIGNAL)
+    if signal.len() == 32 && url_safe(signal) { signal } else { "" }
+}
+
+priv fn read_web_profile(origin: str) -> u32 needs { happy.Platform } {
+    if web_signal(origin).is_empty() { return 0 }
+    happy.io.local_read("auth", "profile")
+}
+
+priv fn decode_web_profile(origin: str, raw: str) -> Option<LocalProfile> needs { happy.Platform } {
+    let signal = web_signal(origin)
+    if signal.is_empty() || raw.is_empty() || raw.len() > 65536 { return .None }
+    let profile = std.json.decode<LocalProfile>(raw) catch { std.json.Bad { .. } => return .None }
+    if profile.signal != signal || profile.origin != origin { return .None }
+    .Some(profile)
+}
+
+priv fn write_web_profile(s: State) needs { happy.Platform } {
+    if s.native || workspace_host(s.origin).is_none() || !happy.io.tab_get(LOGIN_MARK).is_empty() { return }
+    let profile = snapshot_profile(s)
+    if profile.version != 1 { return }
+    let signal = web_signal(s.origin)
+    if signal.is_empty() {
+        signal = happy.io.random_hex(16)
+        if signal.len() != 32 || !happy.io.set(SESSION_SIGNAL, signal) { return }
+    }
+    profile.signal = move signal
+    let _ = happy.io.local_write("auth", "profile", std.json.encode(profile))
+}
+
+priv fn clear_web_profile() needs { happy.Platform } {
+    let _ = happy.io.local_remove("auth", "profile")
+}
