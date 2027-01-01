@@ -360,6 +360,17 @@ async function boot() {
     return decoder.decode(new Uint8Array(wasm.memory.buffer, p >>> 0, n >>> 0))
   }
 
+  function copyText(p, n, id = 0) {
+    try {
+      if (!navigator.userActivation?.isActive || !navigator.clipboard?.writeText) return 0
+      // Start within the gesture. Only the tagged API reports actual completion.
+      const write = navigator.clipboard.writeText(read(p, n))
+      if (id) write.then(() => send(22, null, '', 0, 0, id, 1), () => send(22, null, '', 0, 0, id, 0))
+      else write.catch(() => {})
+      return 1
+    } catch { return 0 }
+  }
+
   function send(kind, e, text = '', dx = 0, dy = 0, id = 0, status = 0) {
     const now = performance.now()
     const flags = (dark.matches ? 1 : 0) | (reduced.matches ? 2 : 0) |
@@ -498,10 +509,9 @@ async function boot() {
       }
       framesDropped++
     },
-    hb_clipboard(p, n) {
-      if (!navigator.clipboard?.writeText || !navigator.userActivation?.isActive) return 0
-      navigator.clipboard.writeText(read(p, n)).catch(() => {})
-      return 1
+    hb_clipboard: copyText,
+    hb_clipboard_request(p, n, id) {
+      return id ? copyText(p, n, id >>> 0) : 0
     },
   }
   const [exports] = await Promise.all([loadWasm(env), Promise.allSettled(families.map(loadFont))])
