@@ -399,6 +399,7 @@ function createServer(name, options, pause) {
         if (retry && creations.has(retry)) return send(200, { ...sidebar, ...creations.get(retry) });
         const result = layout.editLayout(sidebar, action, pathname, body, (options.tenant ?? scopes[name]).userId);
         if (!result) return invalid();
+        if (result.status) return send(result.status, { code: result.code });
         if (result.changed) {
           savedLayout = sidebar;
           const payload = { revision: sidebar.revision };

@@ -272,7 +272,7 @@ test('folder and split changes preserve children, reject invalid moves and repla
   assert.equal(saved.folders[0].createdBy, scopes.Studio.userId);
   const deleted = (await write('widgets/empty', {}, 'DELETE')).json();
   assert.equal(deleted.entries.find(e => !e.widgetId).item, item);
-  assert.equal((await write('entries/move', { item, spaceId, widgetId: 'empty' })).status, 400);
+  assert.equal((await write('entries/move', { item, spaceId, widgetId: 'empty' })).status, 404);
   assert.equal(studio.snapshot().sidebar.revision, deleted.revision);
 });
 
@@ -350,4 +350,46 @@ test('distinct owners keep a protected image, an emoji and two levels of reorder
   assert.equal((await move(grandchild, null)).status, 200);
   assert.equal(children()[2].subtasks[0].id, grandchild.id);
   assert.equal(studio.metrics().operations.subtask.commits, 2);
+});
+
+
+test('section limits, split weights and stale anchors reject edits without side effects', async t => {
+  const { studio, request } = capture(t, { rows: 120, populated: true });
+  const spaceId = 'home';
+  const tasks = studio.snapshot().tasks;
+  const move = (item, widgetId, afterItem) => request('sidebar/entries/move', scopes.Studio,
+    { spaceId, item, widgetId, afterItem });
+  const current = () => studio.snapshot().sidebar;
+  const add = body => request('sidebar/spaces/home/widgets', scopes.Studio, { kind: 'icons', ...body });
+  const section = (await add({ afterWidgetId: null })).json();
+  assert.equal(section.spaces[0].widgets[0].id, section.widgetId);
+  for (let i = 6; i < 16; i++) assert.equal((await add({})).status, 200);
+  assert.equal((await add({})).json().code, 'too_many_widgets');
+  const list = 'pin';
+  const split = current().splits[0];
+  assert.equal((await move(`split:${split.id}`, list, null)).status, 200);
+  for (const task of tasks.slice(21, 113)) assert.equal((await move(`task:${task.id}`, list)).status, 200);
+  const full = current();
+  const extra = `task:${tasks[113].id}`;
+  assert.equal(full.entries.filter(e => e.widgetId === list).length, 95);
+  assert.equal((await move(extra, list)).json().code, 'too_many_pinned');
+  assert.equal((await move(extra, 'large')).json().code, 'too_many_avatars');
+  assert.equal((await move(extra, 'small', `task:${tasks[0].id}`)).status, 409);
+  assert.equal((await move(extra, 'deleted')).status, 404);
+  assert.deepEqual(current(), full);
+  assert.equal((await move(split.items[0], 'empty')).status, 200);
+  assert.equal((await move(extra, list)).status, 200);
+  assert.equal(current().entries.filter(e => e.widgetId === list).length, 96);
+});
+
+test('hiding an item twice is idempotent and moving it back clears its hidden mark', async t => {
+  const { studio, request } = capture(t, { populated: true });
+  const item = studio.snapshot().sidebar.entries[6].item;
+  const body = { spaceId: 'home', item, mutationId: 'hide-once' };
+  for (let i = 0; i < 2; i++) assert.equal((await request('sidebar/entries/remove', scopes.Studio, body)).status, 200);
+  assert.equal(studio.metrics().operations.layout.commits, 1);
+  const restored = await request('sidebar/entries/move', scopes.Studio, { ...body, widgetId: 'small', mutationId: 'show' });
+  assert.equal(restored.status, 200);
+  assert.equal(restored.json().hidden.length, 0);
+  assert.equal(restored.json().entries.filter(e => e.item === item).length, 1);
 });
