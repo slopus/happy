@@ -9,6 +9,8 @@ priv struct Snapshot {
     priv directory: Vec<Hit> = [],
     priv user_settings: str = "",
     priv account_devices: bool = false,
+    priv instance_id: str = "",
+    priv task_drafts: bool = false,
     priv user_status: bool = false,
     priv status_emoji: str = "",
     priv status_text: str = "",
@@ -20,6 +22,7 @@ priv struct Snapshot {
     priv user_id: str = "",
     priv account_name: str = "",
     priv server_name: str = "",
+    priv node_avatar_revision: str = "",
     priv email: str = "",
     priv mentions_after: str = "",
     priv tasks: Map<str, Vec<u64>> = Map.new(),
@@ -45,6 +48,7 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
     // preference decoder so it never has to parse the full bootstrap again.
     if !wire.user_settings.starts_with("[") { return .None }
     if wire.profile.user_id.is_empty() || (!user_id.is_empty() && wire.profile.user_id != user_id) { return .None }
+    if wire.health.instance_id.is_empty() { return .None }
     if wire.sidebar.spaces.is_empty() || wire.sidebar.spaces.len() > 24 { return .None }
     if wire.teammates.len() + wire.messaging_channels.len() > 32768 { return .None }
     if wire.sidebar.entries.len() + wire.sidebar.hidden.len() > 100000 { return .None }
@@ -53,16 +57,16 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
         cursor: wire.cursor.clone(),
         user_settings: wire.user_settings.clone(),
         user_id: wire.profile.user_id.clone(),
+        instance_id: wire.health.instance_id.clone(),
+        account_devices: wire.health.capabilities.account_devices,
+        task_drafts: wire.health.capabilities.task_drafts,
+        user_status: wire.health.capabilities.user_status,
         account_name: wire.profile.name.clone(),
         email: (wire.profile.email ?? "").clone(),
         avatar: sidebar_thumbhash(wire.profile.photo),
         space_id: wire.sidebar.spaces[0].id.clone(),
         inbox_unread: wire.inbox_unread,
         feed_unread: wire.feed_highlights_unread,
-    }
-    if wire.health is .Some(health) {
-        result.account_devices = health.capabilities.account_devices
-        result.user_status = health.capabilities.user_status
     }
     if wire.profile.status is .Some(status) {
         result.status_emoji = (status.emoji ?? "").clone()
@@ -73,7 +77,13 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
         // still orders that clear relative to edits from another device.
         result.status_updated_at = wire.profile.updated_at
     }
-    if wire.config is .Some(config) && config.node is .Some(node) { result.server_name = node.name.clone() }
+    if wire.config is .Some(config) && config.node is .Some(node) {
+        result.server_name = node.name.clone()
+        if node.avatar is .Some(image) {
+            result.node_avatar_revision = (image.digest ?? "").clone()
+            if result.node_avatar_revision.is_empty() { result.node_avatar_revision = (image.thumbhash ?? "").clone() }
+        }
+    }
     let items = SidebarItems {}
     if !sidebar_directory(mut result, mut items, wire) { return .None }
     let unread: Set<str> = Set.new()
@@ -167,6 +177,7 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
     let key = if bot { "bot:${root.id}" } else { "task:${root.id}" }
     let row = Row {
         id: root.id.clone(), title: root.name.clone(), updated_at: root.updated_at,
+        group_id: root.id.clone(), draft: !bot && root.draft,
         kind: if bot { .Bot } else { sidebar_task_kind(root.about) },
         unread_marker: unread,
     }
@@ -181,7 +192,7 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
         row.running = agent.status == "running"
         if agent.last_activity_at > 0 { row.updated_at = agent.last_activity_at }
         if bot { row.unread_marker = agent.unread.is_some() }
-        if !sidebar_subtasks(mut items, key, agent.subtasks, 1) { return false }
+        if !sidebar_subtasks(mut items, key, root.id, agent.subtasks, 1) { return false }
     }
     if row.unread_marker { row.unread = 1 }
     if items.rows.contains(key) { return false }
@@ -189,7 +200,9 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
     return true
 }
 
-priv fn sidebar_subtasks(mut items: SidebarItems, parent: str, children: Vec<SidebarAgent>, depth: u64) -> bool {
+// The owning task or bot stays the tab group at every depth. A folder or
+// split changes only placement, never the conversation's identity.
+priv fn sidebar_subtasks(mut items: SidebarItems, parent: str, group_id: str, children: Vec<SidebarAgent>, depth: u64) -> bool {
     if depth > 32 { return children.is_empty() }
     for child in children {
         if !child.user_visible || child.archived_at.is_some() || child.archiving_at.is_some() { continue }
@@ -197,12 +210,13 @@ priv fn sidebar_subtasks(mut items: SidebarItems, parent: str, children: Vec<Sid
         if child.id.is_empty() || items.rows.contains(key) || items.rows.len() >= 100000 { return false }
         let row = Row {
             id: child.id.clone(), agent_id: child.id.clone(), title: (child.title ?? "Subtask").clone(),
+            group_id: group_id.clone(),
             kind: .Agent, running: child.status == "running", updated_at: child.last_activity_at,
             unread_marker: child.unread.is_some(), unread: if child.unread.is_some() { 1 } else { 0 },
         }
         items.rows.insert(key.clone(), move row)
         items.children.push_entry(parent.clone(), key.clone())
-        if !sidebar_subtasks(mut items, key, child.subtasks, depth + 1) { return false }
+        if !sidebar_subtasks(mut items, key, group_id, child.subtasks, depth + 1) { return false }
     }
     return true
 }
