@@ -212,3 +212,37 @@ test "obsolete built-in alias cannot hide valid same-title tasks channels and pe
     assert s.tabs.items.is_empty() && history_step(mut s.tabs, false, 111)
     assert selected(s.tabs, store.rows[5].id, .Channel)
 }
+
+
+test "unoffered personal links leave current navigation without hiding same-title work" {
+    let store = long_store(8)
+    store.rows[2].kind = .Link
+    store.rows[2].item = "link:saved"
+    store.rows[2].id = "saved"
+    store.rows[3].kind = .Channel
+    for i in 2..5 { store.rows[i].title = "Pipelines" }
+    let s = new()
+    s.session.scope = "scope"
+    s.session.space = "inbox"
+    reindex(mut s.side, store)
+    visit(mut s.tabs, row_tab(store.rows[4]), 10)
+    visit(mut s.tabs, row_tab(store.rows[3]), 20)
+    visit(mut s.tabs, row_tab(store.rows[2]), 30)
+    let saved = std.json.encode(save_view(s))
+    assert selected(s.tabs, "saved", .Link) && s.tabs.visits.len() == 3
+    // The capability-off snapshot omits the personal link, but still owns it.
+    store.rows[2].archived = true
+    store.rows_revision += 1
+    reindex(mut s.side, store)
+    prune_projected(mut s.tabs, s.side)
+    assert s.tabs.items.is_empty() && s.tabs.visits.len() == 2
+    assert !available_in(row_tab(store.rows[2]), s.side)
+    assert history_step(mut s.tabs, false, 40) && selected(s.tabs, store.rows[3].id, .Channel)
+    let cold = new()
+    apply_view(mut cold, store, decode_view(saved, "scope", "inbox"), 720.0)
+    assert cold.tabs.items.is_empty() && history_step(mut cold.tabs, false, 50)
+    assert selected(cold.tabs, store.rows[3].id, .Channel)
+    store.rows[2].archived = false
+    reindex(mut cold.side, store)
+    assert available_in(row_tab(store.rows[2]), cold.side)
+}

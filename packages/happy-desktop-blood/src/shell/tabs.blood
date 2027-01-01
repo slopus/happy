@@ -73,7 +73,7 @@ priv fn search_visits(tabs: Tabs, side: Sidebar, store: happy.workspace.Store) -
     while n > 0 && others < 50 {
         n -= 1
         let visit = tabs.visits[n]
-        if !allowed_tab(visit) { continue }
+        if !available_in(visit, side) { continue }
         let active = selected(tabs, visit.id, visit.kind)
         if !active { others += 1 }
         result.push(happy.search.Recent {
