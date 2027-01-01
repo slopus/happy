@@ -235,7 +235,11 @@ async function boot() {
       memory: () => wasm.memory,
       context: () => ctx,
       invalidate,
-      receive: (kind, id, status, text) => send(kind, null, text, 0, 0, id, status),
+      receive(kind, id, status, text) {
+        // Peer changes and page restores already refresh I/O's cache. Until
+        // the first resize boots Blood there is no live session to notify.
+        if (wasm) send(kind, null, text, 0, 0, id, status)
+      },
     }),
     hb_slot(value) {
       if (value !== 0n) slot = value
