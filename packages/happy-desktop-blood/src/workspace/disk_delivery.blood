@@ -92,9 +92,11 @@ priv fn disk_pump(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
         s.disk.due = now + delay
     }
     if s.disk.due <= now && e.kind == .Tick {
-        let generation = s.disk.generation.clone()
-        if disk_send(mut s, generation) { return }
-        disk_backoff(mut s, now)
+        if disk_prepared(mut s) {
+            let generation = s.disk.generation.clone()
+            if disk_send(mut s, generation) { return }
+            disk_backoff(mut s, now)
+        } else { s.disk.due = now + 1 }
     }
     if s.disk.wake <= now || s.disk.wake > s.disk.due {
         let delay = if s.disk.due <= now { 1 } else { s.disk.due - now }

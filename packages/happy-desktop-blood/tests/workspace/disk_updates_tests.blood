@@ -11,6 +11,7 @@ priv fn with_test_rows() -> Store {
 test "one changed row appends only a compact update and checkpoint header" {
     let s = with_test_rows()
     s.rows[65].title = "Changed"
+    s.rows[65].owner_name = "Avery (updated)"
     s.rows[65].running = true
     s.rows[65].mentions = 3
     s.rows[65].unread = 3

@@ -8,6 +8,7 @@ priv struct DiskRowUpdate {
     priv position: u64,
     priv id: str,
     priv title: str,
+    priv owner: Option<str> = .None,
     @std.Json(omit_empty)
     priv subtitle: str = "",
     @std.Json(omit_empty)
@@ -42,6 +43,7 @@ priv fn disk_updates(s: Store, batch: u64) -> str {
         let row = s.rows[position]
         updates.rows.push(DiskRowUpdate {
             position, id: row.id.clone(), title: row.title.clone(), subtitle: row.subtitle.clone(),
+            owner: .Some(row.owner_name.clone()),
             avatar: row.avatar.clone(), emoji: row.emoji.clone(), icon: row.icon.clone(),
             time: row.updated_at, unread: row.unread, mentions: row.mentions,
             fence: row.mention_cursor.clone(), marker: row.unread_marker, running: row.running,
@@ -71,6 +73,7 @@ priv fn disk_merge_updates(mut r: DiskRead, batch: u64, text: str) -> bool {
 
 priv fn disk_apply_row(mut row: Row, item: DiskRowUpdate) {
     row.title = item.title.clone()
+    if item.owner is .Some(name) { row.owner_name = name.clone() }
     row.subtitle = item.subtitle.clone()
     row.avatar = item.avatar.clone()
     row.emoji = item.emoji.clone()

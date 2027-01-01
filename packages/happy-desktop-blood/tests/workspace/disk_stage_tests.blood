@@ -1,0 +1,58 @@
+namespace happy.workspace
+
+priv fn disk_large_workspace() -> Store {
+    let s = disk_test_store()
+    for i in 0..1200 {
+        s.rows.push(Row { id: "r-$i", title: "Initial title $i", kind: .Task, item: "task:r-$i" })
+    }
+    disk_full(mut s)
+    s
+}
+
+test "large snapshots yield and a changed prepared page cannot persist stale rows" {
+    let s = disk_large_workspace()
+    assert !disk_prepared(mut s)
+    assert s.disk.stage.pages.len() <= 12 && s.disk.stage.pages.contains(3)
+    s.rows[2].title = "Arrived between callbacks"
+    disk_row(mut s, 2)
+    disk_row(mut s, 2)
+    assert !s.disk.stage.pages.contains(3) && s.disk.stage.revisit == [3]
+    let turns: u64 = 0
+    while !disk_prepared(mut s) {
+        turns += 1
+        assert turns < 8
+    }
+    let index = DiskIndex {}
+    let flight = DiskFlight {}
+    disk_keys(mut s.disk.dirty, index, 19, 0)
+    let .Some(body) = disk_body(s, mut index, mut flight, s.disk.dirty.keys) else {
+        assert false
+        return
+    }
+    assert body.contains("Arrived between callbacks") && !body.contains("Initial title 2\\\"")
+    let changes: Vec<DiskChange> = std.json.decode(body)?
+    assert changes.len() == 3 + disk_pages(s.rows.len())
+    let seen: Set<str> = Set.new()
+    for change in changes { assert seen.insert(change.key.clone()) }
+}
+
+test "an intervening layout change discards all prepared page addresses" {
+    let s = disk_large_workspace()
+    assert !disk_prepared(mut s)
+    assert !s.disk.stage.pages.is_empty()
+    disk_layout(mut s)
+    assert s.disk.stage.pages.is_empty() && s.disk.stage.next == 0
+    assert !disk_prepared(mut s)
+    disk_full(mut s)
+    assert s.disk.stage.pages.is_empty() && s.disk.stage.next == 0
+}
+
+test "small and incremental writes are never delayed for large-snapshot preparation" {
+    let s = with_test_rows()
+    disk_full(mut s)
+    assert disk_prepared(mut s) && s.disk.stage.pages.is_empty()
+    let large = disk_large_workspace()
+    large.disk.dirty = DiskDirty {}
+    disk_row(mut large, 757)
+    assert disk_prepared(mut large) && large.disk.stage.pages.is_empty()
+}
