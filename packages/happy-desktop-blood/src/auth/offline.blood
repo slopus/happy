@@ -7,6 +7,7 @@ priv const LOGOUT_MARK: str = "cloud.logout"
 priv fn open_local(mut s: State, profile: LocalProfile) -> bool needs { happy.Platform } {
     if !install_profile(mut s, profile) { return false }
     s.saved.account_id = s.profile.id.clone()
+    if !s.native { s.installed_signal = profile.signal.clone() }
     s.local_wait = true
     ready(mut s, 0)
     s.phase == .Ready
@@ -16,7 +17,9 @@ priv fn first_lookup(mut s: State) needs { happy.Platform } {
     if s.native { restore(mut s); return }
     s.origin = happy.io.origin()
     if s.origin != PICKER && workspace_host(s.origin).is_none() { signed_out(mut s); return }
-    if !happy.io.get(LOGOUT_MARK).is_empty() {
+    let logout = happy.io.get(LOGOUT_MARK)
+    if !logout.is_empty() && logout != "pending" { show_error(mut s, STORAGE_FAILURE); return }
+    if logout == "pending" {
         s.previous = .WebLogout
         sign_out(mut s)
         return
@@ -28,7 +31,7 @@ priv fn first_lookup(mut s: State) needs { happy.Platform } {
 
 priv fn local_received(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     if e.status == 1 && decode_web_profile(s.origin, e.text) is .Some(profile) {
-        if open_local(mut s, profile) { return }
+        if open_local(mut s, profile) || s.operation != .Idle || s.phase != .Boot { return }
     }
     restore(mut s)
 }
@@ -57,6 +60,7 @@ priv fn recover_cookie(mut s: State) -> bool needs { happy.Platform } {
 /// the local lookup determines there is no saved workspace for this server.
 pub fn reconcile(mut s: State, epoch: u64) needs { happy.Platform } {
     if !can_reconcile(s, epoch) { return }
+    if displaced(mut s) { return }
     s.local_wait = false
     s.reconciling = true
     if !s.native { restore(mut s); return }

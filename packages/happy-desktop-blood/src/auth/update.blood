@@ -140,7 +140,9 @@ priv fn on_deadline(mut s: State) needs { happy.Platform } {
 
 pub fn update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     s.now_ms = e.now_ms
+    let was_paused = s.active.paused
     pause_expired(mut s)
+    if !s.native && !was_paused && s.active.paused && !bind_workspace(mut s, true) { return }
     if !s.initialized {
         s.initialized = true
         s.started_ms = e.now_ms

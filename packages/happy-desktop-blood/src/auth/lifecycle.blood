@@ -12,6 +12,7 @@ priv fn fail_closed(mut s: State) {
 }
 
 priv fn show_error(mut s: State, message: str) needs { happy.Platform } {
+    if !s.native { let _ = happy.io.bind_signal("") }
     fail_closed(mut s)
     s.error = message.clone()
     happy.ui.invalidate()
@@ -39,6 +40,7 @@ priv fn reset_login(mut s: State) {
 }
 
 priv fn signed_out(mut s: State) needs { happy.Platform } {
+    if !s.native { let _ = happy.io.bind_signal("") }
     reset_login(mut s)
     happy.ui.invalidate()
 }
@@ -68,7 +70,7 @@ priv fn navigate(mut s: State, url: str) needs { happy.Platform } {
 
 pub fn begin(mut s: State, provider: Provider) needs { happy.Platform } {
     if !accepts_login(s) { return }
-    if !s.native && !happy.io.get(LOGOUT_MARK).is_empty() {
+    if !s.native && happy.io.get(LOGOUT_MARK) == "pending" {
         s.previous = .WebLogout
         sign_out(mut s)
         return
@@ -89,7 +91,10 @@ pub fn begin(mut s: State, provider: Provider) needs { happy.Platform } {
             .Email => "email"
             .Cloud => ""
         }
-        let _ = happy.io.tab_set(LOGIN_MARK, "${happy.io.wall_ms()}")
+        if !begin_web_login() || !happy.io.tab_set(LOGIN_MARK, "${happy.io.wall_ms()}") {
+            show_error(mut s, STORAGE_FAILURE)
+            return
+        }
         navigate(mut s, "${s.origin}/auth/login?provider=$hint&prompt=login&return=%2F")
         return
     }
@@ -118,6 +123,7 @@ pub fn can_sign_out(s: State) -> bool {
 
 pub fn sign_out(mut s: State) needs { happy.Platform } {
     if s.operation == .Erase || s.operation == .WebLogout { return }
+    if displaced(mut s) { return }
     happy.io.cancel(s.request)
     if !can_sign_out(s) { signed_out(mut s); return }
     clear_account(s)
@@ -127,6 +133,7 @@ pub fn sign_out(mut s: State) needs { happy.Platform } {
         revoke(s.saved.server.refresh_token)
         revoke(s.saved.account.refresh_token)
     } else {
+        let _ = happy.io.bind_signal("")
         let first = happy.io.get(LOGOUT_MARK).is_empty()
         let marked = happy.io.set(LOGOUT_MARK, "pending")
         clear_web_profile()
@@ -157,6 +164,7 @@ pub fn cancel(mut s: State) needs { happy.Platform } {
 
 priv fn refresh(mut s: State, account: bool) needs { happy.Platform } {
     if !s.native {
+        if displaced(mut s) { return }
         wait_for(mut s, .WebRefresh, happy.io.http("POST", "${s.origin}/auth/refresh", "", ""))
         return
     }
@@ -167,6 +175,7 @@ priv fn refresh(mut s: State, account: bool) needs { happy.Platform } {
 }
 
 priv fn read_directory(mut s: State) needs { happy.Platform } {
+    if displaced(mut s) { return }
     if s.native && s.saved.account_expires <= happy.io.wall_ms() + 15000 {
         refresh(mut s, true)
         return
@@ -224,7 +233,7 @@ priv fn remove_target(mut s: State) needs { happy.Platform } {
     if selected(s.roster, s.target) is .Some(server) && server.id == s.target {
         clear_member(s, server.id, server.name)
     }
-    if !s.native { retire_web_profile(); no_server(mut s); return }
+    if !s.native { retire_web_profile(); s.installed_signal = ""; no_server(mut s); return }
     let revoked = s.target == s.saved.server_id && !s.saved.server_id.is_empty()
     let persist = saved_membership(s)
     s.roster = s.roster.filter { server => server.id != s.target }
@@ -256,6 +265,8 @@ priv fn begin_switch(mut s: State) {
 
 pub fn unavailable(mut s: State, epoch: u64) needs { happy.Platform } {
     if s.phase != .Ready || s.epoch != epoch || checking(s) { return }
+    if displaced(mut s) { return }
+    if !s.native { let _ = happy.io.bind_signal("") }
     happy.io.cancel(s.request)
     begin_switch(mut s)
     remove_target(mut s)
@@ -287,6 +298,8 @@ pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
 
 pub fn unauthorized(mut s: State, epoch: u64) needs { happy.Platform } {
     if s.phase != .Ready || s.epoch != epoch || checking(s) || s.local_wait || s.reconciling { return }
+    if displaced(mut s) { return }
+    if !s.active.paused && !bind_workspace(mut s, true) { return }
     s.active.paused = true
     if s.operation != .Idle { return }
     if s.last_refresh != 0 && s.now_ms < s.last_refresh + 30000 {
@@ -300,6 +313,7 @@ pub fn unauthorized(mut s: State, epoch: u64) needs { happy.Platform } {
 
 pub fn retry(mut s: State) needs { happy.Platform } {
     if s.phase != .Failed && s.phase != .NoServer { return }
+    if displaced(mut s) { return }
     s.error = ""
     s.attempts = 0
     s.recovery = false

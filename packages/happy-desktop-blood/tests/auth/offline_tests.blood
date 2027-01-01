@@ -1,5 +1,16 @@
 namespace happy.auth
 
+test "A delayed tab cannot use the marker of a different verified account" {
+    let s = State { installed_signal: "first", request_signal: "later" }
+    assert !same_binding(s, "later", "")
+    assert same_binding(s, "first", "")
+    assert !same_binding(s, "first", "pending")
+    assert !same_binding(s, "first", "invalid")
+    assert !same_binding(s, "", "")
+    forget(mut s)
+    assert !same_binding(s, "first", "") && s.installed_signal.is_empty()
+}
+
 test "Shared sign-in changes supersede an old reply before the notification arrives" {
     let s = State { request_signal: "one" }
     assert !superseded(s, "one", false)
@@ -97,4 +108,12 @@ test "A directory change refreshes presentation without changing the selected se
     assert !directory_changed(s)
     s.roster = [member]
     assert directory_changed(s)
+}
+
+test "Local and online session bindings use exactly 16 bytes of lowercase hexadecimal" {
+    assert valid_signal("0123456789abcdef0123456789abcdef")
+    assert !valid_signal("0123456789abcdef0123456789abcdeF")
+    assert !valid_signal("0123456789abcdef0123456789abcde-")
+    assert !valid_signal("0123456789abcdef0123456789abcde")
+    assert !valid_signal("invalid")
 }

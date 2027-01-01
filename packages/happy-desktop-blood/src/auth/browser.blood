@@ -13,9 +13,54 @@ priv fn signal_event(s: State, e: happy.ui.Event) -> bool {
     s.origin == PICKER || workspace_host(s.origin).is_some()
 }
 
-priv fn notify_peers() needs { happy.Platform } {
+priv fn valid_signal(value: str) -> bool {
+    if value.len() != 32 { return false }
+    for i in 0..value.len() {
+        let b = value.byte(i)
+        if !(b >= 48 && b <= 57) && !(b >= 97 && b <= 102) { return false }
+    }
+    true
+}
+
+priv fn publish_signal() -> str needs { happy.Platform } {
     let marker = happy.io.random_hex(16)
-    if marker.len() == 32 { let _ = happy.io.set(SESSION_SIGNAL, marker) }
+    if !valid_signal(marker) || !happy.io.set(SESSION_SIGNAL, marker) { return "" }
+    marker
+}
+
+priv fn notify_peers() needs { happy.Platform } {
+    let _ = publish_signal()
+}
+
+// Drop the prior cookie's authority before the browser leaves for the IdP.
+// This operation does not consume a pending provider or picker return.
+priv fn begin_web_login() -> bool needs { happy.Platform } {
+    if !happy.io.bind_signal("") || !happy.io.get(LOGOUT_MARK).is_empty() { return false }
+    if !happy.io.remove(SESSION_SIGNAL) { return false }
+    happy.io.get(SESSION_SIGNAL).is_empty()
+}
+
+priv fn same_binding(s: State, signal: str, logout: str) -> bool {
+    !s.installed_signal.is_empty() && signal == s.installed_signal && logout.is_empty()
+}
+
+// A peer can have replaced the cookie before its queued notification.
+// The original request snapshot covers the other half of this race.
+priv fn displaced(mut s: State) -> bool needs { happy.Platform } {
+    if s.native || s.installed_signal.is_empty() { return false }
+    if same_binding(s, happy.io.get(SESSION_SIGNAL), happy.io.get(LOGOUT_MARK)) { return false }
+    begin_check(mut s, true)
+    true
+}
+
+priv fn bind_workspace(mut s: State, local: bool) -> bool needs { happy.Platform } {
+    if s.native || s.origin == PICKER { return true }
+    let signal = s.installed_signal.clone()
+    if valid_signal(signal) && happy.io.bind_signal(if local { "local:$signal" } else { signal.clone() }) { return true }
+    if displaced(mut s) { return false }
+    forget(mut s)
+    show_error(mut s, STORAGE_FAILURE)
+    false
 }
 
 priv fn consume_login() -> bool needs { happy.Platform } {
@@ -43,6 +88,7 @@ priv fn stale_web_reply(mut s: State, op: Operation) -> bool needs { happy.Platf
 }
 
 priv fn begin_check(mut s: State, peer_event: bool) needs { happy.Platform } {
+    let _ = happy.io.bind_signal("")
     if !happy.io.get(LOGOUT_MARK).is_empty() || (peer_event && happy.io.get(SESSION_SIGNAL).is_empty()) {
         happy.io.cancel(s.request)
         signed_out(mut s)
