@@ -8,6 +8,7 @@
 #endif
 
 extern uint32_t hb_test_action(uint32_t op);
+extern uint32_t hb_test_target(const uint8_t *text, size_t length);
 extern uint32_t hb_test_event(uint32_t kind, uint32_t id, uint32_t status, uint32_t now,
                               uint32_t native, const uint8_t *text, size_t length);
 extern uint32_t blood_last_trap_code(void);
@@ -15,6 +16,10 @@ static uint64_t slot;
 static uint32_t now = 1;
 static BOOL holdSecret;
 static uint32_t heldId;
+static uint32_t barrierId;
+static BOOL deferGrant;
+static NSData *delayedGrant;
+static uint32_t delayedId;
 
 uint64_t hb_slot(uint64_t value) { if (value) slot = value; return slot; }
 void hb_wake(uint32_t delay) {}
@@ -29,6 +34,23 @@ static void report(uint32_t value) {
 
 void hb_receive(uint32_t kind, uint32_t id, uint32_t status, const uint8_t *text, size_t length) {
     if (!NSThread.isMainThread) exit(11);
+    if (deferGrant && kind == 9 && status == 200 && length) {
+        NSData *data = [NSData dataWithBytes:text length:length];
+        NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if ([json isKindOfClass:NSDictionary.class] && json[@"access_token"]) {
+            deferGrant = NO;
+            delayedId = id;
+            delayedGrant = data;
+            report(9002);
+            return;
+        }
+    }
+    if (kind == 15 && id == barrierId && barrierId) {
+        if (status != 2) exit(12);
+        barrierId = 0;
+        report(9001);
+        return;
+    }
     if (holdSecret && kind == 15 && status == 1 && length == 0) {
         holdSecret = NO;
         heldId = id;
@@ -42,6 +64,18 @@ static void command(uint32_t op) {
     if (op == 10) hb_receive(11, 0, 0, NULL, 0);
     else if (op == 11) hb_receive(5, 0, 0, (const uint8_t *)"Enter", 5);
     else if (op == 12) holdSecret = YES;
+    else if (op == 16) deferGrant = YES;
+    else if (op == 17 && delayedGrant) {
+        hb_receive(9, delayedId, 200, delayedGrant.bytes, delayedGrant.length);
+        delayedGrant = nil;
+        delayedId = 0;
+    }
+    else if (op == 14) {
+        // A read of a nonexistent QA key is ordered behind all previous writes.
+        const char key[] = "qa.barrier";
+        barrierId = hb_secret(0, (const uint8_t *)key, sizeof(key)-1, NULL, 0);
+        if (!barrierId) exit(13);
+    }
     else if (op == 13 && heldId) {
         hb_receive(15, heldId, 1, NULL, 0);
         heldId = 0;
@@ -57,6 +91,13 @@ int main(void) {
         dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
             uint32_t op;
             while (scanf("%u", &op) == 1) {
+                if (op == 15) {
+                    char id[129];
+                    if (scanf("%128s", id) != 1) exit(14);
+                    NSData *server = [NSData dataWithBytes:id length:strlen(id)];
+                    dispatch_async(dispatch_get_main_queue(), ^{ report(hb_test_target(server.bytes, server.length)); });
+                    continue;
+                }
                 uint32_t value = op;
                 dispatch_async(dispatch_get_main_queue(), ^{ command(value); });
             }
