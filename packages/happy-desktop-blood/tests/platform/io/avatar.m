@@ -52,6 +52,49 @@ static uint32_t prepare(NSString *url) {
     return hb_avatar_prepare(bytes.bytes, bytes.length, (const uint8_t *)"fixture", 7);
 }
 
+static void checkDensity(NSArray *name) {
+    HBAvatar *op = [HBAvatar new];
+    id compact = nil;
+    NSData *png = testImage(160, 160);
+    op.bitmap = CFBridgingRelease(avatarDecode(png, name, &compact));
+    op.compact = compact;
+    assert(op.bitmap && compact && CGImageGetWidth((__bridge CGImageRef)op.bitmap) == 72);
+    assert(CGImageGetWidth((__bridge CGImageRef)compact) == 36);
+    avatars = [@{@1:op} mutableCopy];
+    for (size_t scale = 1; scale <= 2; scale++) {
+        size_t width = 36 * scale;
+        CGImageRef expected = (__bridge CGImageRef)(scale == 1 ? compact : op.bitmap);
+        NSData *pixels = CFBridgingRelease(CGDataProviderCopyData(CGImageGetDataProvider(expected)));
+        assert(pixels.length == width * width * 4);
+        CGContextRef ctx = makeBitmap(width, width);
+        CGContextTranslateCTM(ctx, 0, width);
+        CGContextScaleCTM(ctx, (CGFloat)scale, -(CGFloat)scale);
+        NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:YES];
+        assert(hb_avatar(1, 0, 0, 36, 0));
+        const uint8_t *actual = CGBitmapContextGetData(ctx);
+        const uint8_t *source = pixels.bytes;
+        for (size_t y = 0; y < width; y++) {
+            assert(!memcmp(source + y * width * 4, actual + y * CGBitmapContextGetBytesPerRow(ctx), width * 4));
+        }
+        assert(actual[0] == 255 && actual[width * 2 + 1] == 255);
+        NSGraphicsContext.currentContext = nil;
+        CGContextRelease(ctx);
+    }
+    hb_avatar_release(1);
+    assert(!op.compact && !op.bitmap);
+    id unscoped = CFBridgingRelease(avatarDecode(png, nil, &compact));
+    assert(!compact && unscoped && CGImageGetWidth((__bridge CGImageRef)unscoped) == 108);
+    NSArray *member = @[@"A", @"S", @"https://studio.happy-clusters.com/v0/users/u1/photo", @"rev"];
+    id profile = CFBridgingRelease(avatarDecode(png, member, &compact));
+    assert(!compact && profile && CGImageGetWidth((__bridge CGImageRef)profile) == 108);
+    for (NSNumber *number in @[@35, @36, @64, @72, @73, @144, @159, @160, @161]) {
+        unsigned width = number.unsignedIntValue;
+        id photo = CFBridgingRelease(avatarDecode(testImage(width, width), name, &compact));
+        assert(photo && CGImageGetWidth((__bridge CGImageRef)photo) == (width < 36 || width > 160 ? 108 : MIN(width, 72u)));
+        assert((compact != nil) == (width > 36 && width <= 160));
+    }
+}
+
 static void checkThumb(void) {
     NSArray *vectors = @[
         @[@"nvgJPJpwd3eAh4d3d4eAcAj4eA==", @32, @18, @"HyKN0hDTQVnMtRHTYW1ArgRGKzkHzqHMjifRWlyrQJg"],
@@ -85,7 +128,7 @@ static void checkThumb(void) {
     assert(hb_avatar(7, 0, 0, 64, 12));
     NSGraphicsContext.currentContext = nil;
     CGContextRelease(ctx);
-    avatarComplete(op, nil);
+    avatarComplete(op, nil, nil);
     while (!op.complete && limit.timeIntervalSinceNow > 0) {
         [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
     }
@@ -174,11 +217,16 @@ int main(int argc, const char **argv) {
             return 0;
         }
         checkThumb();
+        checkDensity(name);
+        checkDensity(@[@"A", @"S", directory, @"rev"]);
+        puts("Mac scoped directory and node source sampling, 1x and 2x bitmap selection and disposal passed");
         NSData *png = testImage(320, 160);
-        assert(!avatarDecode([NSMutableData dataWithLength:MiB + 1]));
-        assert(!avatarDecode(utf8(@"invalid")));
-        assert(!avatarDecode(testImage(4097, 2)));
-        id decoded = CFBridgingRelease(avatarDecode(png));
+        id compact = nil;
+        assert(!avatarDecode([NSMutableData dataWithLength:MiB + 1], name, &compact));
+        assert(!avatarDecode(utf8(@"invalid"), name, &compact));
+        assert(!avatarDecode(testImage(4097, 2), name, &compact));
+        id decoded = CFBridgingRelease(avatarDecode(png, name, &compact));
+        assert(!compact);
         localStart();
         dispatch_sync(localQueue, ^{ assert(localOpen() && localImageStore(name, 0, png)); });
         assert(decoded && CGImageGetWidth((__bridge CGImageRef)decoded) == 108 && CGImageGetHeight((__bridge CGImageRef)decoded) == 108);

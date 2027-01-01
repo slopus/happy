@@ -16,20 +16,74 @@ static BOOL avatarEndpoint(NSString *input) {
     return [allowed firstMatchInString:input options:0 range:NSMakeRange(0, input.length)] != nil;
 }
 
-static CGImageRef avatarDecode(NSData *data) CF_RETURNS_RETAINED {
+// Generate both rail sizes on the decode queue. Choose the next larger
+// power-of-two reduction from the original for each target, then sample the
+// centers with bilinear interpolation in premultiplied sRGB. The 1x pixels
+// never pass through the final 2x raster.
+static CGImageRef avatarRaster(uint8_t *pixels, unsigned *edge, unsigned size, CGColorSpaceRef space) CF_RETURNS_RETAINED {
+    unsigned n = *edge;
+    if (n > 160 || size < 1 || size > 72 || size > n) return NULL;
+    while (n >= 2 * size) {
+        unsigned next = n / 2;
+        for (unsigned y = 0; y < next; y++) for (unsigned x = 0; x < next; x++) {
+            const uint8_t *src = pixels + 8 * (y * n + x);
+            uint8_t *dst = pixels + 4 * (y * next + x);
+            for (unsigned c = 0; c < 4; c++) {
+                if (n & 1) {
+                    // A 1:2:1 kernel includes both edges of an odd-sized source.
+                    const uint8_t *a = src + c, *b = a + 4 * n, *d = b + 4 * n;
+                    dst[c] = ((a[0] + 2 * a[4] + a[8]) + 2 * (b[0] + 2 * b[4] + b[8]) +
+                              (d[0] + 2 * d[4] + d[8])) >> 4;
+                } else dst[c] = (src[c] + src[c + 4] + src[c + 4 * n] + src[c + 4 * n + 4]) >> 2;
+            }
+        }
+        n = next;
+    }
+    *edge = n;
+    unsigned pos[72];
+    for (unsigned i = 0; i < size; i++) pos[i] = ((2 * i + 1) * n * 128 + size / 2) / size - 128;
+    NSMutableData *output = [NSMutableData dataWithLength:size * size * 4];
+    uint8_t *dst = output.mutableBytes;
+    for (unsigned y = 0; y < size; y++) for (unsigned x = 0; x < size; x++) {
+        unsigned col = pos[x] >> 8, row = pos[y] >> 8, fx = pos[x] & 255, fy = pos[y] & 255;
+        const uint8_t *a = pixels + 4 * (row * n + col);
+        const uint8_t *b = a + (row + 1 < n ? 4 * n : 0);
+        unsigned right = col + 1 < n ? 4 : 0;
+        for (unsigned c = 0; c < 4; c++) {
+            unsigned top = a[c] * (256 - fx) + a[c + right] * fx;
+            unsigned bottom = b[c] * (256 - fx) + b[c + right] * fx;
+            *dst++ = (top * (256 - fy) + bottom * fy + 32768) >> 16;
+        }
+    }
+    CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)output);
+    if (!provider) return NULL;
+    CGImageRef result = CGImageCreate(size, size, 8, 32, size * 4, space,
+        (CGBitmapInfo)kCGImageAlphaPremultipliedLast, provider, NULL, YES, kCGRenderingIntentDefault);
+    CGDataProviderRelease(provider);
+    return result;
+}
+
+static CGImageRef avatarDecode(NSData *data, NSArray *name, id *compact) CF_RETURNS_RETAINED {
+    *compact = nil;
     if (!data.length || data.length > MiB) return NULL;
     NSDictionary *options = @{(__bridge id)kCGImageSourceShouldCache:@NO};
     CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, (__bridge CFDictionaryRef)options);
     if (!source) return NULL;
     NSString *type = (__bridge NSString *)CGImageSourceGetType(source);
     CGImageRef thumbnail = NULL;
+    unsigned original = 0;
     if (type && [@[@"public.png", @"public.jpeg", @"org.webmproject.webp"] containsObject:type] &&
         CGImageSourceGetStatus(source) == kCGImageStatusComplete) {
         NSDictionary *meta = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
         NSUInteger w = [meta[(__bridge id)kCGImagePropertyPixelWidth] unsignedIntegerValue];
         NSUInteger h = [meta[(__bridge id)kCGImagePropertyPixelHeight] unsignedIntegerValue];
         if (w && h && w <= 4096 && h <= 4096 && w * h <= 4 * MiB) {
-            size_t edge = MIN(MAX(w, h), (NSUInteger)ceil(108.0 * MAX(w, h) / MIN(w, h)));
+            NSString *url = name[2]; // Only names from prepareAvatar's validated, scoped endpoints.
+            if (w == h && w >= 36 && w <= 160 &&
+                ([url hasPrefix:@"https://api.happy-clusters.com/v1/servers/"] || [url containsString:@"/v0/node/avatar?"])) {
+                original = (unsigned)w;
+            }
+            size_t edge = original ?: MIN(MAX(w, h), (NSUInteger)ceil(108.0 * MAX(w, h) / MIN(w, h)));
             NSDictionary *thumb = @{(__bridge id)kCGImageSourceCreateThumbnailFromImageAlways:@YES,
                 (__bridge id)kCGImageSourceCreateThumbnailWithTransform:@YES,
                 (__bridge id)kCGImageSourceThumbnailMaxPixelSize:@(edge),
@@ -40,17 +94,22 @@ static CGImageRef avatarDecode(NSData *data) CF_RETURNS_RETAINED {
     CFRelease(source);
     if (!thumbnail) return NULL;
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-    CGContextRef bitmap = CGBitmapContextCreate(NULL, 108, 108, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-    CGColorSpaceRelease(space);
+    unsigned width = original ?: 108;
+    CGContextRef bitmap = CGBitmapContextCreate(NULL, width, width, 8, width * 4, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
     CGImageRef result = NULL;
     if (bitmap) {
         double w = CGImageGetWidth(thumbnail), h = CGImageGetHeight(thumbnail);
-        double scale = 108 / MIN(w, h);
+        double scale = width / MIN(w, h);
         CGContextSetInterpolationQuality(bitmap, kCGInterpolationHigh);
-        CGContextDrawImage(bitmap, CGRectMake((108 - w * scale) / 2, (108 - h * scale) / 2, w * scale, h * scale), thumbnail);
-        result = CGBitmapContextCreateImage(bitmap);
+        CGContextDrawImage(bitmap, CGRectMake((width - w * scale) / 2, (width - h * scale) / 2, w * scale, h * scale), thumbnail);
+        if (original) {
+            uint8_t *pixels = CGBitmapContextGetData(bitmap);
+            result = avatarRaster(pixels, &width, MIN(original, 72u), space);
+            if (result && original > 36) *compact = CFBridgingRelease(avatarRaster(pixels, &width, 36, space));
+        } else result = CGBitmapContextCreateImage(bitmap);
         CGContextRelease(bitmap);
     }
+    CGColorSpaceRelease(space);
     CGImageRelease(thumbnail);
     return result;
 }
@@ -145,6 +204,7 @@ static id thumbImage(NSData *bytes, HBThumbShape shape) {
 @property (atomic) BOOL canceled;
 @property (nonatomic, strong) NSMutableData *data;
 @property (nonatomic, strong) id bitmap;
+@property (nonatomic, strong) id compact;
 @property (nonatomic, copy) NSArray *name;
 @property (nonatomic) int64_t epoch;
 @end
@@ -154,13 +214,14 @@ static NSMutableArray<HBAvatar *> *waitingAvatars;
 static NSUInteger activeAvatars;
 
 static void startAvatars(void);
-static void avatarComplete(HBAvatar *op, id image) {
+static void avatarComplete(HBAvatar *op, id image, id compact) {
     dispatch_async(dispatch_get_main_queue(), ^{
         activeAvatars--;
         if (avatars[@(op.number)] == op && !op.complete) {
             op.complete = YES;
             op.preview = nil;
             op.bitmap = image;
+            op.compact = compact;
             hb_invalidate();
         }
         startAvatars();
@@ -182,10 +243,11 @@ static void startAvatars(void) {
         activeAvatars++;
         void (^prepare)(NSData *) = ^(NSData *cached) {
             [queue addOperationWithBlock:^{
-                id image = cached && !op.canceled ? CFBridgingRelease(avatarDecode(cached)) : nil;
+                id compact = nil;
+                id image = cached && !op.canceled ? CFBridgingRelease(avatarDecode(cached, op.name, &compact)) : nil;
                 if (image || op.canceled || !op.request) {
                     op.request = nil;
-                    avatarComplete(op, image);
+                    avatarComplete(op, image, compact);
                     return;
                 }
                 NSURLSessionConfiguration *config = NSURLSessionConfiguration.ephemeralSessionConfiguration;
@@ -239,13 +301,14 @@ static void startAvatars(void) {
 
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didCompleteWithError:(NSError *)error {
     self.task = nil;
-    id image = !error && !self.canceled ? CFBridgingRelease(avatarDecode(_data)) : nil;
+    id compact = nil;
+    id image = !error && !self.canceled ? CFBridgingRelease(avatarDecode(_data, self.name, &compact)) : nil;
     NSData *bytes = _data;
     _data = nil;
-    if (!image || !self.name || self.epoch < 0) { avatarComplete(self, image); return; }
+    if (!image || !self.name || self.epoch < 0) { avatarComplete(self, image, compact); return; }
     dispatch_async(localQueue, ^{ @autoreleasepool {
         if (!self.canceled) localImageStore(self.name, self.epoch, bytes);
-        avatarComplete(self, image);
+        avatarComplete(self, image, compact);
     }});
 }
 @end
@@ -310,6 +373,7 @@ void hb_avatar_release(uint32_t number) {
     [avatars removeObjectForKey:@(number)];
     [waitingAvatars removeObjectIdenticalTo:op];
     op.bitmap = nil;
+    op.compact = nil;
     op.preview = nil;
     op.canceled = YES;
     [op.task cancel];
@@ -348,6 +412,10 @@ uint32_t hb_avatar(uint32_t number, double x, double y, double size, double radi
     if (!bitmap || !isfinite(size) || size <= 0 || !isfinite(x) || !isfinite(y) || !isfinite(radius)) return 0;
     CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
     if (!ctx) return 0;
+    if (op.compact) {
+        CGAffineTransform t = CGContextGetCTM(ctx);
+        if (size * MAX(hypot(t.a, t.b), hypot(t.c, t.d)) <= 36) bitmap = op.compact;
+    }
     CGFloat r = MIN(MAX(radius, 0), size / 2);
     CGContextSaveGState(ctx);
     CGContextTranslateCTM(ctx, x, y + size);
