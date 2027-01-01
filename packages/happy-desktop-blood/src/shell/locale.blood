@@ -1,0 +1,41 @@
+namespace happy.controls
+
+/// Desktop language is a window preference, shared by sign-in and workspaces.
+pub fn language_valid(value: str) -> bool {
+    match value {
+        "system" | "en" | "de" | "fr" | "es" | "it" | "pt" | "ca" | "pl" | "ru" | "ja" | "ko" | "zh-Hans" | "zh-Hant" => true,
+        _ => false,
+    }
+}
+
+pub fn language_read() -> str needs { happy.Platform } {
+    let value = happy.io.get("happy.language.v1")
+    if language_valid(value) { value } else { "system" }
+}
+
+pub fn language_save(value: str) -> bool needs { happy.Platform } {
+    language_valid(value) && happy.io.set("happy.language.v1", value)
+}
+
+/// Resolve the primary host BCP 47 tag. An explicit script outranks its region.
+pub fn language_resolve(preference: str, system: str) -> str {
+    if preference != "system" && language_valid(preference) { return preference.clone() }
+    if system.is_empty() || system.len() > 128 { return "en" }
+    let tags = std.text.lower(system).split("-")
+    if tags.is_empty() { return "en" }
+    if tags[0] == "zh" {
+        for part in tags {
+            if part == "hans" { return "zh-Hans" }
+            if part == "hant" || part == "tw" || part == "hk" || part == "mo" { return "zh-Hant" }
+            if part.len() == 1 { break }
+        }
+        return "zh-Hans"
+    }
+    if tags[0] != "system" && language_valid(tags[0]) { tags[0].clone() } else { "en" }
+}
+
+/// Translate fixed interface copy only. Server and user content pass through untouched.
+pub fn tr(locale: str, english: str) -> str {
+    if locale == "en" || locale.is_empty() || english.is_empty() { return english.clone() }
+    catalog_label(locale, english)
+}
