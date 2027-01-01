@@ -42,7 +42,12 @@ priv fn failed(mut s: State, op: Operation, status: u32) needs { happy.Platform 
         return
     }
     if op == .WebSession && status == 401 {
+        if recover_cookie(mut s) { return }
         let _ = consume_login()
+        lost_web_access(mut s)
+        return
+    }
+    if op == .WebRefresh && s.reconciling && (status == 400 || status == 401 || status == 403) {
         lost_web_access(mut s)
         return
     }
@@ -91,6 +96,9 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         .Directory => directory_received(mut s, e.text)
         .WebSession => web_received(mut s, e.text)
         .WebRefresh => {
+            // A rotated cookie does not identify its owner. Verify the profile
+            // under the new cookie before allowing the workspace to send data.
+            if s.reconciling { restore(mut s); return }
             let expiry = std.json.Cursor.new(e.text).u64_or("expiresAt", 0) ?? 0
             if expiry == 0 || expiry > 9999999999 { show_error(mut s, BAD_RESPONSE); return }
             ready(mut s, expiry * 1000)

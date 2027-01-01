@@ -139,6 +139,7 @@ priv fn directory_received(mut s: State, text: str) needs { happy.Platform } {
 priv fn web_received(mut s: State, text: str) needs { happy.Platform } {
     let session = std.json.decode<WebSession>(text) catch { std.json.Bad { .. } => { show_error(mut s, BAD_RESPONSE); return } }
     if !session.signedIn {
+        if recover_cookie(mut s) { return }
         let _ = consume_login()
         if !happy.io.tab_get(PICK_ARRIVAL).is_empty() { show_error(mut s, PICK_WRONG); return }
         lost_web_access(mut s)
