@@ -8,6 +8,7 @@
 #endif
 
 extern uint32_t hb_test_action(uint32_t op);
+extern uint32_t hb_test_links(uint32_t field);
 extern uint32_t hb_test_target(const uint8_t *text, size_t length);
 extern uint32_t hb_test_event(uint32_t kind, uint32_t id, uint32_t status, uint32_t now,
                               uint32_t native, const uint8_t *text, size_t length);
@@ -24,6 +25,8 @@ static uint32_t delayedId;
 uint64_t hb_slot(uint64_t value) { if (value) slot = value; return slot; }
 void hb_wake(uint32_t delay) {}
 void hb_invalidate(void) {}
+void hb_frame_next(void) {}
+void hb_damage(double x, double y, double w, double h) {}
 void hb_drag(void) {}
 
 static void report(uint32_t value) {
@@ -65,6 +68,13 @@ void hb_receive(uint32_t kind, uint32_t id, uint32_t status, const uint8_t *text
 static void command(uint32_t op) {
     if (op == 10) hb_receive(11, 0, 0, NULL, 0);
     else if (op == 11) hb_receive(5, 0, 0, (const uint8_t *)"Enter", 5);
+    else if (op == 21) hb_receive(5, 0, 0, (const uint8_t *)"End", 3);
+    else if (op == 22) {
+        // This fixture has at most two entries. Encode the directory size,
+        // linked count and two one-based indices in the reserved 6000s.
+        report(6000 + hb_test_links(1) * 100 + hb_test_links(0) * 10 + hb_test_links(10));
+        report(7000 + hb_test_links(11));
+    }
     else if (op == 12) holdSecret = YES;
     else if (op == 16) deferGrant = YES;
     else if (op == 17 && delayedGrant) {
