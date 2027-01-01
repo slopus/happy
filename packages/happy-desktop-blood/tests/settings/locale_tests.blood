@@ -1,0 +1,24 @@
+namespace happy.settings
+
+test "System follows the host, resolves Chinese scripts and falls back to English" {
+    assert happy.controls.language_resolve("system", "de-AT") == "de"
+    assert happy.controls.language_resolve("system", "ZH-hK") == "zh-Hant"
+    assert happy.controls.language_resolve("system", "zh-Hans-TW") == "zh-Hans"
+    assert happy.controls.language_resolve("system", "zh-MO") == "zh-Hant"
+    assert happy.controls.language_resolve("system", "zh-Hant-CN") == "zh-Hant"
+    assert happy.controls.language_resolve("fr", "ko-KR") == "fr"
+    assert happy.controls.language_resolve("other", "ja-JP") == "ja"
+    assert happy.controls.language_resolve("system", "nl-NL") == "en"
+    assert !happy.controls.language_valid("fr-FR")
+    assert !happy.controls.language_valid("")
+}
+
+test "The shared catalog translates interface labels with a stable English fallback" {
+    assert happy.controls.tr("de", "Language") == "Sprache"
+    assert happy.controls.tr("fr", "Theme") == "Thème"
+    assert happy.controls.tr("es", "Settings") == "Ajustes"
+    assert happy.controls.tr("en", "Language") == "Language"
+    assert happy.controls.tr("missing", "Theme") == "Theme"
+    assert happy.controls.tr("ja", "Unmapped") == "Unmapped"
+    assert happy.controls.language_name("zh-Hant") == "繁體中文"
+}
