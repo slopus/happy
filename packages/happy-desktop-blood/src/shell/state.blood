@@ -58,6 +58,7 @@ pub struct State {
     priv revision: u64 = 0
     priv sign_out: bool = false
     priv switch_id: str = ""
+    priv join: Join = Join {}
     priv picker_requested: bool = false
 }
 

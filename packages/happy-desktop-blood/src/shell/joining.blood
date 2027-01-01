@@ -1,0 +1,77 @@
+namespace happy.shell
+
+/// Keep public join status separate from both the grant and the rail. The
+/// active workspace is still usable after a refusal or a canceled request.
+priv struct Join {
+    priv pending: str = ""
+    priv attempted: str = ""
+    priv failure: str = ""
+    priv cancel: bool = false
+    priv retry: bool = false
+}
+
+pub fn add_status(mut s: State, pending_id: str, failure: str) -> bool {
+    if pending_id == s.join.pending && failure == s.join.failure { return false }
+    if !pending_id.is_empty() { s.join.attempted = pending_id.clone() }
+    if pending_id.is_empty() && failure.is_empty() { s.join.attempted = "" }
+    s.join.pending = pending_id.clone()
+    s.join.failure = failure.clone()
+    s.join.retry = false
+    true
+}
+
+pub fn take_cancel_add(mut s: State) -> bool {
+    let cancel = s.join.cancel
+    s.join.cancel = false
+    cancel
+}
+
+priv fn join_shown(j: Join) -> bool { !j.pending.is_empty() || !j.failure.is_empty() }
+
+priv fn join_eligible(j: Join, store: happy.workspace.Store) -> bool {
+    if j.attempted.is_empty() || j.failure.is_empty() { return false }
+    for server in store.server_directory { if server.id == j.attempted { return true } }
+    false
+}
+
+priv fn end_join(mut s: State, retry: bool, store: happy.workspace.Store) {
+    let again = retry && join_eligible(s.join, store)
+    if again { s.switch_id = s.join.attempted.clone() }
+    s.join = Join { cancel: !again }
+    s.menu = .None
+    s.focus = .Rail
+    s.hover = Target {}
+}
+
+priv fn joining_event(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) -> bool needs { happy.Platform } {
+    if !e.native || !join_shown(s.join) { return false }
+    if e.kind == .Key {
+        if e.text == "Escape" { end_join(mut s, false, store) }
+        else if (e.text == "Tab" || e.text == "ArrowRight" || e.text == "ArrowLeft") && join_eligible(s.join, store) { s.join.retry = !s.join.retry }
+        else if e.text == "Enter" || e.text == " " { let retry = s.join.retry; end_join(mut s, retry, store) }
+        happy.ui.invalidate()
+    } else if e.kind == .Down && !e.secondary {
+        if happy.controls.hit(e, 66.0, 92.0, 100.0, 28.0) { end_join(mut s, false, store) }
+        else if happy.controls.hit(e, 176.0, 92.0, 100.0, 28.0) && join_eligible(s.join, store) { end_join(mut s, true, store) }
+        happy.ui.invalidate()
+    }
+    true
+}
+
+priv fn draw_join(s: State, store: happy.workspace.Store, p: happy.controls.Palette) needs { happy.Platform } {
+    let failed = !s.join.failure.is_empty()
+    let retry = join_eligible(s.join, store)
+    happy.ui.shadow(54.0, 48.0, 268.0, 84.0, 12.0, 0.0, 4.0, 12.0, p.shadow_elevated)
+    happy.ui.rect(54.0, 48.0, 268.0, 84.0, 12.0, p.surface)
+    happy.ui.stroke(54.0, 48.0, 268.0, 84.0, 12.0, 1.0, p.modal_border)
+    let caption = if failed { s.join.failure.clone() } else { "Connecting to server…" }
+    happy.controls.label(caption, 66.0, 70.0, 244.0, 14.0, 500, p.text)
+    for i in 0..2 {
+        if i == 1 && !retry { break }
+        let x = 66.0 + i.to_f64() * 110.0
+        let selected = s.join.retry == (i == 1)
+        happy.ui.rect(x, 92.0, 100.0, 28.0, 6.0, if selected { p.selected } else { p.inset })
+        let label = if i == 1 { "Retry" } else if failed { "Close" } else { "Cancel" }
+        happy.ui.text(label, x + (100.0 - happy.ui.measure(label, 13.0, 500, 0)) * 0.5, 106.0, 13.0, 500, p.text, 0)
+    }
+}
