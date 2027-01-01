@@ -78,7 +78,9 @@ priv fn warm_rail(mut rail: RailImages, session: happy.auth.State, e: happy.ui.E
     let end = std.num.min(visible.start + 64, visible.end)
     for i in visible.start..end {
         let item = c.servers[i]
-        rail.placeholders.push(happy.shell.server_placeholder(item))
+        let path = happy.shell.server_placeholder(item)
+        happy.ui.preload(path, 36.0, 36.0, e.scale)
+        rail.placeholders.push(move path)
         if item.image_version.is_empty() { continue }
         let image = prepare_image(session, item, "", e.dark)
         if image.handle != 0 { rail.images.push(move image) }
@@ -133,6 +135,9 @@ priv fn rail_images(mut rail: RailImages, mut store: happy.workspace.Store, shel
         if !keep { happy.io.avatar_release(image.handle) }
     }
     for i in start..end {
+        if store.servers[i].image_version.is_empty() && (store.servers[i].id != session.active.server_id || rail.node_version.is_empty()) {
+            happy.ui.preload(happy.shell.server_placeholder(store.servers[i]), 36.0, 36.0, e.scale)
+        }
         let handle: u32 = 0
         for image in retained {
             if image.server == store.servers[i].id { handle = image.handle; break }
