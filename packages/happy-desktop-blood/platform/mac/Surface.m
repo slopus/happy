@@ -57,12 +57,28 @@ static uint32_t modifiers(NSEventModifierFlags m) {
            (m & NSEventModifierFlagOption ? 32 : 0) | (m & NSEventModifierFlagControl ? 64 : 0);
 }
 
-static uint32_t flags(void) {
+static BOOL darkAppearance(void) {
     NSAppearanceName mode = [surface.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+    return [mode isEqual:NSAppearanceNameDarkAqua];
+}
+
+// The preload has already finished. Match the initial backing color without
+// overriding AppKit's effective appearance or changing later event flags.
+static NSColor *launchBackground(void) {
+    static const uint8_t key[] = "launch.appearance";
+    uint8_t value[8];
+    uint32_t length = hb_load(0, key, sizeof key - 1, value, sizeof value);
+    NSString *hint = length <= sizeof value ? utf8(value, length) : nil;
+    BOOL dark = [hint isEqual:@"dark"] || [hint isEqual:@"midnight"] ||
+                (![hint isEqual:@"light"] && darkAppearance());
+    return rgba(dark ? 0x06050fff : 0xf4f2ffff);
+}
+
+static uint32_t flags(void) {
     NSString *override = options[@"HAPPY_BLOOD_REDUCED_MOTION"];
     BOOL reduced = override ? override.boolValue : NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
     uint32_t scale = (uint32_t)MIN(255, round(16 * surface.window.backingScaleFactor));
-    return (scale << 8) | 4 | ([mode isEqual:NSAppearanceNameDarkAqua] ? 1 : 0) | (reduced ? 2 : 0) |
+    return (scale << 8) | 4 | (darkAppearance() ? 1 : 0) | (reduced ? 2 : 0) |
            (surface.window.styleMask & NSWindowStyleMaskFullScreen ? 128 : 0);
 }
 
@@ -381,6 +397,7 @@ static void installMenus(void) {
     // AppKit and the preferences queue may finish in either order. Until both
     // are ready, leave the window unordered and suppress all Blood callbacks.
     if (!_preferencesReady || !surface || started || _terminating) return;
+    _window.backgroundColor = launchBackground();
     started = clockMS();
     hb_receive(Resize, 0, 0, NULL, 0);
     markLaunch(@"firstEvent");
