@@ -126,3 +126,18 @@ test "a held update never reopens a discarded draft or changes a later search ta
     prune_projected(mut s.tabs, s.side)
     assert selected(s.tabs, store.rows[3].id, .Quest) && !s.side.local_draft
 }
+
+test "the draft close lane cannot target a real row after removal or movement" {
+    let store = draft_store()
+    let s = new()
+    s.side.local_draft = true
+    reindex(mut s.side, store)
+    let close = target_at(s, store, pointer(322.0, 267.0))
+    assert draft_close_target(s.side, close)
+    let label = target_at(s, store, pointer(311.0, 267.0))
+    assert !draft_close_target(s.side, label) && label.control == .Row
+    assert inspect_pickup(s.side, store, close, pointer(322.0, 267.0)).is_none()
+    s.side.local_draft = false
+    reindex(mut s.side, store)
+    assert !draft_close_target(s.side, close)
+}

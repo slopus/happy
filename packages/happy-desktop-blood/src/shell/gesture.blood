@@ -9,6 +9,8 @@ priv enum GestureResult { None, Canceled, Unchanged, Accepted }
 priv struct Gesture {
     priv source: Pickup = Pickup {}
     priv held: bool = false
+    priv discard_draft: bool = false
+    priv draft_layout: u64 = 0
     priv moving: bool = false
     priv captured: bool = false
     priv x: f64 = 0.0
@@ -26,6 +28,11 @@ priv struct Gesture {
 
 priv fn gesture_begin(mut s: State, store: happy.workspace.Store, down: Target, e: happy.ui.Event) -> bool needs { happy.Platform } {
     if e.secondary || (down.control != .Row && down.control != .Section && down.control != .Remove) { return false }
+    if draft_close_target(s.side, down) {
+        s.hover = down
+        s.gesture = Gesture { source: Pickup { down: down }, held: true, captured: happy.ui.capture(true), discard_draft: true, draft_layout: s.visible_version }
+        return true
+    }
     if inspect_pickup(s.side, store, down, e) is .Some(p) {
         if down.control == .Remove { s.hover = down; happy.ui.invalidate() }
         s.gesture = Gesture { source: move p, held: true, captured: happy.ui.capture(true), stamp: e.now_ms, x: e.x, y: e.y }
@@ -124,6 +131,7 @@ priv fn gesture_preview(mut s: State, store: happy.workspace.Store, e: happy.ui.
 
 priv fn gesture_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) -> bool needs { happy.Platform } {
     if !s.gesture.held { return false }
+    if s.gesture.discard_draft { draft_press_event(mut s, store, e); return true }
     if s.hidden || s.surface != .Workspace || s.searching || s.project_visible || e.kind == .Blur || e.kind == .Cancel || e.kind == .Resize ||
        e.kind == .Down || (e.kind == .Key && e.text == "Escape") || !same_pickup(s.gesture.source, s.side, store) {
         if e.kind == .Key && e.text == "Escape" && same_pickup(s.gesture.source, s.side, store) { begin_settle(mut s, e) }

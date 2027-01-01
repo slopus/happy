@@ -62,7 +62,7 @@ priv fn sidebar_target(s: State, store: happy.workspace.Store, e: happy.ui.Event
                 }
                 return Target { control: .Row, index: i, trailing: other }
             }
-            if slot.kind == .Row && can_remove(store, slot, store.rows[slot.row]) &&
+            if (slot.kind == .Draft || (slot.kind == .Row && can_remove(store, slot, store.rows[slot.row]))) &&
                remove_hit(e, edge - 6.0, body_top(e) + slot_top(s.side, slot) - s.side.offset + slot.height * 0.5) {
                 return Target { control: .Remove, index: i }
             }

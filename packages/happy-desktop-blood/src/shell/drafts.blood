@@ -59,6 +59,29 @@ priv fn paint_local_draft(s: State, store: happy.workspace.Store, x: f64, cy: f6
     if active || hot { happy.ui.rect(x, cy - 20.0, width, 40.0, 10.0, if active { p.selected } else { p.hover }) }
     if !store.user_id.is_empty() { happy.controls.generated_face(store.user_id, x + 16.0, cy, 20.0, false) }
     happy.ui.text("New Tab", x + 34.0, cy - 0.4, 14.0, if active { 600 } else { 500 }, p.secondary, 0)
+    if hot { draw_remove(x + width - 16.0, cy, s.hover.control == .Remove, p); return }
     let meta = happy.ui.measure("Draft", 11.0, 500, 0)
     happy.ui.text("Draft", x + width - 10.0 - meta, cy, 11.0, 500, p.secondary, 0)
+}
+
+
+/// Local draft dismissal shares the hover lane with other rows but must
+/// never submit a sidebar mutation. Release must hit the same 18pt cell.
+priv fn draft_close_target(side: Sidebar, target: Target) -> bool {
+    target.control == .Remove && side.local_draft && target.index < side.slots.len() && side.slots[target.index].kind == .Draft
+}
+
+priv fn draft_press_event(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let press = s.gesture.source.down
+    if s.gesture.draft_layout != s.visible_version || !draft_close_target(s.side, press) || e.secondary ||
+       e.kind is .Down | .Key | .Cancel | .Blur | .Scroll | .Resize || s.hidden || s.searching || s.surface != .Workspace {
+        cancel_gesture(mut s)
+        return
+    }
+    if e.kind != .Up && e.kind != .Move { return }
+    if target_at(s, store, e) != press { cancel_gesture(mut s); return }
+    if e.kind == .Up {
+        cancel_gesture(mut s)
+        close_local_draft(mut s, store, e)
+    }
 }
