@@ -7,7 +7,7 @@
 
 static uint32_t expected, kind, status, events, heartbeats, opens;
 static NSString *text;
-static BOOL done;
+static BOOL done, cancelOnFrame;
 
 void hb_receive(uint32_t which, uint32_t number, uint32_t code, const uint8_t *p, size_t n) {
     assert([NSThread isMainThread]);
@@ -18,6 +18,11 @@ void hb_receive(uint32_t which, uint32_t number, uint32_t code, const uint8_t *p
         if (code == 200) { opens++; return; }
         if (code == 2) { heartbeats++; return; }
         if (code == 1) {
+            if (cancelOnFrame) {
+                hb_cancel(number);
+                done = YES;
+                return;
+            }
             assert(opens == 1 && heartbeats == 1);
             NSString *frame = [NSString stringWithFormat:@"id: %u\ndata: café", events];
             assert([text isEqualToString:frame]);
@@ -58,6 +63,12 @@ int main(void) {
         assert(!hb_load(1, S("../pref"), a, 32));
         assert(hb_remove(0, S("../pref")) && hb_remove(0, S("../pref")));
         expect(hb_secret(1, S("session"), S("synthetic")), 15, 1);
+        NSString *profile = [NSString stringWithUTF8String:getenv("HAPPY_BLOOD_PROFILE")];
+        assert(!setenv("HAPPY_BLOOD_PROFILE", [profile stringByAppendingString:@"-second"].fileSystemRepresentation, 1));
+        expect(hb_secret(0, S("session"), S("")), 15, 2);
+        assert(!setenv("HAPPY_BLOOD_PROFILE", "relative", 1));
+        expect(hb_secret(0, S("session"), S("")), 15, 0);
+        assert(!setenv("HAPPY_BLOOD_PROFILE", profile.fileSystemRepresentation, 1));
         expect(hb_secret(0, S("session"), S("")), 15, 1);
         assert([text isEqualToString:@"synthetic"]);
         hb_cancel(hb_secret(1, S("session"), S("updated")));
@@ -76,6 +87,16 @@ int main(void) {
         expect(hb_request(1, S("POST"), S("https://auth.happy.engineering/token"), S(""), S("x=y")), 9, 201);
         expect(hb_request(0, S("DELETE"), S(API "/delete"), S(""), S("")), 9, 204);
         expect(hb_request(0, S("POST"), S(API "/redirect"), S("fixture"), S("{}")), 9, 0);
+        expect(hb_request(0, S("GET"), S(API "/malformed"), S(""), S("")), 9, 0);
+        expect(hb_request(0, S("GET"), S(API "/body-limit"), S(""), S("")), 9, 0);
+        expect(hb_request(2, S("GET"), S(API "/unauthorized"), S(""), S("")), 13, 401);
+        cancelOnFrame = YES;
+        expect(hb_request(2, S("GET"), S(API "/cancel"), S(""), S("")), 13, 1);
+        assert([text isEqualToString:@"data: first"]);
+        cancelOnFrame = NO;
+        expect(hb_request(2, S("GET"), S(API "/frame-limit"), S(""), S("")), 13, 0);
+        assert(opens == 2 && !events);
+        opens = 0;
         expect(hb_authorize(S("https://auth.happy.engineering/authorize"), S("happy://oauth/callback")), 12, 1);
         CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
         expect(hb_request(10, S("GET"), S("https://studio.happy-clusters.com/v0/events"), S("fixture"), S("")), 13, 0);
