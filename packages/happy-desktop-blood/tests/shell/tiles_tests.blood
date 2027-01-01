@@ -1,0 +1,7 @@
+namespace happy.shell
+
+test "server avatar selection matches Desktop for ASCII and Unicode identities" {
+    assert tile_path("Studio") == "avatars/67.png"
+    assert tile_path("orbit") == "avatars/145.png"
+    assert tile_path("東京") == "avatars/56.png"
+}
