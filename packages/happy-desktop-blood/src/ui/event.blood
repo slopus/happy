@@ -18,6 +18,8 @@ pub struct Event {
     pub locale: str = "en"
     pub language_preference: str = "system"
     pub system_language: str = "en"
+    pub avatars_animated: bool = true
+    pub avatar_motion_available: bool = false
     pub secondary: bool = false
     pub native: bool = false
     pub cmd: bool = false
