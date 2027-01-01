@@ -95,7 +95,7 @@ priv fn target_at(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
         if e.y < body_top(e) { return Target { control: .Drag } }
         if !s.hidden { return sidebar_target(s, store, e, edge) }
     } else if e.y >= 8.0 && e.y < 48.0 && e.x < e.width - 8.0 {
-        if strip_visible(s.tabs) { return tab_target(s.tabs, e.x - edge) }
+        if shell_strip(s) { return tab_target(s.tabs, e.x - edge) }
         return Target { control: .Drag }
     } else if e.y < 8.0 { return Target { control: .Drag } }
     Target {}
@@ -122,7 +122,7 @@ priv fn slot_activate(mut s: State, mut store: happy.workspace.Store, e: happy.u
     if i != s.side.focus { focus_row(mut s.side, store, i) }
     match slot.kind {
         .Search => show_search(mut s, mut store, e),
-        .Create => new_tab(mut s, store, e),
+        .Create | .Draft => new_tab(mut s, store, e),
         .Row => {
             if slot.split {
                 let face = if target.trailing { slot.second_face } else { slot.first_face }

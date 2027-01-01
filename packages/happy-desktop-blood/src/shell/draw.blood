@@ -77,7 +77,7 @@ priv fn pane_contents(s: State, e: happy.ui.Event, p: happy.controls.Palette, pa
     let room = std.num.max(1.0, w - 48.0)
     let tw = std.num.min(room, happy.ui.measure(title, 18.0, 600, 0))
     happy.controls.label(title, panel + (w - tw) / 2.0, e.height / 2.0, room, 18.0, 600, p.text)
-    if !strip_visible(s.tabs) { return }
+    if !shell_strip(s) { return }
     happy.ui.clip(left, 8.0, width, 40.0)
     for i in tab_at(s.tabs, s.tabs.offset)..s.tabs.items.len() {
         let item = s.tabs.items[i]

@@ -1,0 +1,64 @@
+namespace happy.shell
+
+/// The unsent route is local to this view. It has neither a synthetic server
+/// key nor a position in the server's reorderable list of entries.
+priv fn shell_strip(s: State) -> bool {
+    strip_visible(s.tabs) && s.quest.id.is_empty() && !(s.side.local_draft && draft_selected(s.tabs))
+}
+
+priv fn draft_focused(side: Sidebar) -> bool {
+    side.local_draft && side.focus < side.slots.len() && side.slots[side.focus].kind == .Draft
+}
+
+priv fn change_draft_layout(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, visible: bool) needs { happy.Platform } {
+    if s.side.local_draft == visible { return }
+    let was_top = s.side.offset == 0.0
+    let focused = draft_focused(s.side)
+    s.side.local_draft = visible
+    refresh_index(mut s, store)
+    if !was_top { restore_anchor(mut s.side, viewport(e)) }
+    if focused && !visible && !s.side.bands.is_empty() {
+        let start = s.side.bands[s.side.bands.len() - 1].first
+        focus_row(mut s.side, store, start - 1)
+    }
+    s.tabs.route_revision += 1
+    s.hover = Target {}
+}
+
+priv fn remove_draft_routes(mut stack: Vec<Route>) {
+    let i = stack.len()
+    while i > 0 {
+        i -= 1
+        let route = stack[i]
+        if route.active < route.documents.len() && route.documents[route.active].id.is_empty() {
+            let _ = stack.remove(i) catch { std.NotFound { .. } => { continue } }
+        }
+    }
+}
+
+priv fn discard_draft(mut tabs: Tabs, now: u64) {
+    if draft_selected(tabs) {
+        let index = tabs.active
+        close_tab(mut tabs, index, now)
+        if tabs.items.is_empty() && !tabs.back.is_empty() { let _ = history_step(mut tabs, false, now) }
+    }
+    remove_draft_routes(mut tabs.back)
+    remove_draft_routes(mut tabs.forward)
+}
+
+priv fn close_local_draft(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    if !s.side.local_draft { return }
+    discard_draft(mut s.tabs, happy.io.wall_ms())
+    change_draft_layout(mut s, store, e, false)
+    geometry_changed(mut s, store, e)
+    if s.focus == .Tabs { s.focus = .Content }
+}
+
+priv fn paint_local_draft(s: State, store: happy.workspace.Store, x: f64, cy: f64, width: f64, hot: bool, p: happy.controls.Palette) needs { happy.Platform } {
+    let active = draft_selected(s.tabs)
+    if active || hot { happy.ui.rect(x, cy - 20.0, width, 40.0, 10.0, if active { p.selected } else { p.hover }) }
+    if !store.user_id.is_empty() { happy.controls.generated_face(store.user_id, x + 16.0, cy, 20.0, false) }
+    happy.ui.text("New Tab", x + 34.0, cy - 0.4, 14.0, if active { 600 } else { 500 }, p.secondary, 0)
+    let meta = happy.ui.measure("Draft", 11.0, 500, 0)
+    happy.ui.text("Draft", x + width - 10.0 - meta, cy, 11.0, 500, p.secondary, 0)
+}

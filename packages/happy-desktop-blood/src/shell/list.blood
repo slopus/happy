@@ -1,7 +1,7 @@
 namespace happy.shell
 
 @derive(Copy, Eq)
-priv enum SlotKind { Search, Create, Row }
+priv enum SlotKind { Search, Create, Draft, Row }
 
 @derive(Copy)
 priv struct Slot {
@@ -26,6 +26,7 @@ priv struct Slot {
 priv struct Sidebar {
     priv ready: bool = false
     priv links_offered: bool = false
+    priv local_draft: bool = false
     priv revision: u64 = 0
     priv space: str = ""
     priv hide_subtasks: bool = false

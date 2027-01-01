@@ -118,12 +118,13 @@ priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y:
             if index > 0 && s.side.slots[index - 1].kind == .Row {
                 happy.ui.rect(x + 6.0, y - 7.0, w - 16.0, 1.0, 0.0, p.divider)
             }
-            if draft_selected(s.tabs) { happy.ui.rect(x, y, w, 40.0, 10.0, p.selected) }
+            if !s.side.local_draft && draft_selected(s.tabs) { happy.ui.rect(x, y, w, 40.0, 10.0, p.selected) }
             else if hot { happy.ui.rect(x, y, w, 40.0, 10.0, p.hover) }
             happy.controls.icon("plus", x + 16.0, cy - 1.0, 16.0, p.secondary)
             happy.ui.text("New Tab", x + 34.0, cy - 0.4, 14.0, 500, p.secondary, 0)
             happy.controls.keycap("⌘N", x + w - 22.25, cy, p)
         },
+        .Draft => paint_local_draft(s, store, x, cy, w, hot, p),
         .Row => row_draw(s, store, slot, x, cy, w, hot, now, p),
     }
     if s.focus == .Sidebar && s.keyboard && s.side.focus == index && !s.searching {
