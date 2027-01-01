@@ -65,20 +65,32 @@ try {
     check('One login despite thirty extra attempts', cold);
     const fetch = cloud.hold('grant');
     send(action.switch);
+    await waitFor(orbit + 5000, [phase.ready]);
+    send(action.staleFrame, 1000, barrier);
+    await waitFor(drained, [phase.ready]);
+    check('Local selection waits for a matching frame before requesting the grant', {});
+    send(action.reconcile);
     await bounded(fetch.reached, 'new server grant');
     send(requestTarget(0));
-    await expectNext(phase.boot, 2);
-    fetch.release();
-    const returned = await waitFor(studio, [phase.boot]);
+    const returned = await waitFor(studio + 5000, [phase.ready]);
     assert.notEqual(Math.floor(first / 10000), Math.floor(returned / 10000));
-    check('A late grant does not replace the latest selection', {grant: 1});
-    send(...Array.from({length: 21}, (_, i) => requestTarget(i % 2 === 0 ? 1 : 0)));
+    send(action.reconcile);
+    await waitFor(studio + 100, [phase.ready]);
+    fetch.release();
+    check('A late grant cannot replace the latest selection', {grant: 1});
+    send(action.switch, action.reconcile);
+    await waitFor(orbit + 100, [phase.ready]);
+    check('A retired first request needs a new grant on the next visit', {grant: 1});
+    send(requestTarget(0), action.reconcile);
+    await waitFor(studio + 100, [phase.ready]);
+    send(...Array.from({length: 21}, (_, i) => [requestTarget(i % 2 === 0 ? 1 : 0), action.reconcile]).flat());
     let switched = 0;
     for (let i = 0; i < 21; i++) {
-        switched = await waitFor(i % 2 === 0 ? orbit : studio, [phase.ready]);
+        const server = i % 2 === 0 ? orbit : studio;
+        await waitFor(server + 5000, [phase.ready]);
+        switched = await waitFor(server + 100, [phase.ready]);
     }
     assert.notEqual(Math.floor(first / 10000), Math.floor(switched / 10000));
-    // The latest selection may be coalesced behind one pending write.
     for (let i = 0; i < 2; i++) {
         send(barrier);
         await waitFor(drained, [phase.ready]);
@@ -87,25 +99,30 @@ try {
 
     const slow = cloud.hold('servers');
     await restart();
+    const local = await waitFor(orbit + 5000, [phase.boot]);
+    send(1000, 1000, 1000, action.staleFrame);
+    await expectNext(local, 4);
+    check('Fresh process opens the last saved server with no network request', {});
+    send(action.reconcile, action.reconcile);
     await bounded(slow.reached, 'directory request');
-    send(1000, 1000, 1000);
-    await expectNext(phase.boot, 5);
+    await expectNext(local, 2);
     slow.release();
-    const restored = await waitFor(orbit, [phase.boot]);
-    check('Warm relaunch remains covered until the saved server resolves', {servers: 1});
+    const restored = await waitFor(orbit + 100, [phase.ready]);
+    assert.equal(Math.floor(local / 10000), Math.floor(restored / 10000));
+    check('The first local frame triggers exactly one background check', {servers: 1});
 
     const renewal = cloud.hold('refresh');
     send(...Array(50).fill(action.rejected));
     await bounded(renewal.reached, 'renewal');
     await expectNext(restored, 50);
     renewal.release();
-    assert.equal(await waitFor(orbit + 100, [phase.ready]), restored + 100);
+    assert.equal(await waitFor(orbit + 200, [phase.ready]), restored + 100);
     check('Fifty rejected requests share one refresh', {refresh: 1});
     send(action.stale);
     await expectNext(restored + 100);
     check('Stale epoch is ignored', {});
     send(3571000);
-    assert.equal(await waitFor(orbit + 200, [phase.ready]), restored + 200);
+    assert.equal(await waitFor(orbit + 300, [phase.ready]), restored + 200);
     check('Scheduled renewal keeps the workspace', {refresh: 1});
     for (const delay of [3571000, 1000, 4000]) {
         cloud.failNext('refresh', 503);
@@ -113,7 +130,7 @@ try {
         await expectNext(restored + 200, 2);
     }
     send(15000);
-    assert.equal(await waitFor(orbit + 300, [phase.ready]), restored + 300);
+    assert.equal(await waitFor(orbit + 400, [phase.ready]), restored + 300);
     check('An outage backs off and recovers in place', {refresh: 4});
 
     cloud.expire('all');
@@ -189,8 +206,8 @@ try {
 
     send(enter);
     await waitFor(studio);
-    send(deferGrant, action.switch);
-    await waitFor(heldGrant, [phase.boot]);
+    send(deferGrant, action.switch, action.reconcile);
+    await waitFor(heldGrant, [phase.ready]);
     send(action.logout);
     await waitFor(phase.signedOut, [phase.boot]);
     cloud.select('harbor');
@@ -207,10 +224,10 @@ try {
     send(enter);
     await waitFor(studio);
     send(deferSave, action.switch);
-    await waitFor(orbit, [phase.boot]);
+    await waitFor(orbit + 5000, [phase.ready]);
     await waitFor(held, [phase.ready]);
     send(requestTarget(0));
-    await waitFor(studio, [phase.ready]);
+    await waitFor(studio + 5000, [phase.ready]);
     send(action.logout);
     await waitFor(phase.signedOut, [phase.boot]);
     cloud.select('harbor');
@@ -219,22 +236,24 @@ try {
     send(finishSave);
     await expectNext(latest);
     await restart();
-    await waitFor(harbor, [phase.boot]);
+    await waitFor(harbor + 5000, [phase.boot]);
+    send(action.reconcile);
+    await waitFor(harbor + 100, [phase.ready]);
     check('An old write cannot persist a queued switch across logout and account change',
-        {authorize: 2, identity: 2, session: 2, servers: 3, grant: 3});
+        {authorize: 2, identity: 2, session: 2, servers: 3, grant: 2});
 
     send(action.logout);
     await waitFor(phase.signedOut);
     cloud.select('studio');
     send(enter);
     await waitFor(studio);
-    send(action.switch);
-    await waitFor(orbit, [phase.boot]);
+    send(action.switch, action.reconcile);
+    await waitFor(orbit + 100, [phase.ready]);
     cloud.expire('server');
-    send(requestTarget(0));
-    await waitFor(studio, [phase.ready]);
-    send(action.rejected);
+    send(requestTarget(0), action.reconcile);
     await waitFor(studio + 100, [phase.ready]);
+    send(action.rejected);
+    await waitFor(studio + 200, [phase.ready]);
     check('A rejected warm grant requires a fresh credential without another login', {...cold, grant: 2, refresh: 1});
     send(action.removed);
     await waitFor(orbit, [phase.boot]);
