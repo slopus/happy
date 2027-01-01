@@ -171,6 +171,7 @@ function timings() {
 async function boot() {
   const canvas = document.querySelector('#surface')
   const input = document.querySelector('#input')
+  const selection = document.querySelector('#selection')
   const ctx = canvas.getContext('2d')
   const dark = matchMedia('(prefers-color-scheme: dark)')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -186,6 +187,8 @@ async function boot() {
   let width = 0, height = 0, scale = 1, x = -1, y = -1
   let contextLost = false
   let localInput = false, inputQueued = false
+  let frameRequested = false
+  let pointerId = null, captured = false
 
   function read(p, n) {
     return decoder.decode(new Uint8Array(wasm.memory.buffer, p >>> 0, n >>> 0))
@@ -216,9 +219,18 @@ async function boot() {
     }
   }
 
-  function paint() {
+  function scheduleFrame() {
+    if (frame === null && !inputQueued && !document.hidden && !contextLost) {
+      frame = requestAnimationFrame(() => paint(true))
+    }
+  }
+
+  function paint(display = false) {
+    const advance = display && frameRequested
+    if (advance) frameRequested = false
     if (scale !== window.devicePixelRatio) resize()
     send(0)
+    if (advance) send(20)
     frame = null
     inputQueued = false
     const start = profile && performance.now()
@@ -226,6 +238,7 @@ async function boot() {
     wasm.hb_draw()
     surface.finish()
     if (profile) draws.record(start)
+    if (frameRequested) scheduleFrame()
   }
 
   function invalidate() {
@@ -238,9 +251,7 @@ async function boot() {
       queueMicrotask(() => {
         if (inputQueued) paint()
       })
-    } else if (frame === null) {
-      frame = requestAnimationFrame(paint)
-    }
+    } else scheduleFrame()
   }
 
   function wake(delay) {
@@ -272,6 +283,17 @@ async function boot() {
       return slot
     },
     hb_wake: wake,
+    hb_frame_next() {
+      frameRequested = true
+      scheduleFrame()
+    },
+    hb_capture: capture,
+    hb_title(p, n) {
+      const title = read(p, n).trim() || 'Happy'
+      if (document.title === title) return
+      document.title = title
+      selection.textContent = title
+    },
     hb_drag() {}, // Native window chrome only.
     hb_work(rows, painted, indexed) {
       if (!profile) return
@@ -360,6 +382,7 @@ async function boot() {
 
   // Let Blood finish its edits before draining deferred storage writes.
   function suspend() {
+    cancelPointer()
     send(8)
     env.hb_flush_preferences?.()
   }
@@ -396,7 +419,7 @@ async function boot() {
   const focus = () => input.focus({ preventScroll: true })
   // Opening a window can synchronously change focus inside a Wasm import.
   window.addEventListener('focus', () => { focus(); queueMicrotask(() => send(7)) })
-  window.addEventListener('blur', () => queueMicrotask(() => send(8)))
+  window.addEventListener('blur', () => queueMicrotask(suspend))
   // Deliver before the document can be frozen, including back/forward cache entries.
   window.addEventListener('pagehide', suspend, { capture: true })
   focus()
@@ -407,16 +430,51 @@ async function boot() {
     send(kind, e, '', dx, dy)
   }
 
+  function capture(enabled) {
+    if (pointerId === null) return enabled ? 0 : 1
+    try {
+      if (enabled) {
+        canvas.setPointerCapture(pointerId)
+        captured = canvas.hasPointerCapture(pointerId)
+        return Number(captured)
+      }
+      captured = false
+      if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId)
+      return 1
+    } catch {
+      captured = false
+      return 0
+    }
+  }
+
+  function cancelPointer() {
+    if (pointerId === null) return
+    capture(0)
+    pointerId = null
+    send(19)
+  }
+
   canvas.addEventListener('pointerdown', e => {
-    if (!e.isPrimary || e.button !== 0) return
+    if (!e.isPrimary || e.button !== 0 || pointerId !== null) return
     e.preventDefault()
     focus()
-    canvas.setPointerCapture(e.pointerId)
+    pointerId = e.pointerId
+    capture(1)
     pointer(2, e)
   })
-  canvas.addEventListener('pointermove', e => { if (e.isPrimary) pointer(1, e) })
-  canvas.addEventListener('pointerup', e => { if (e.isPrimary && e.button === 0) pointer(3, e) })
-  canvas.addEventListener('pointercancel', e => { if (e.isPrimary) pointer(3, e) })
+  canvas.addEventListener('pointermove', e => {
+    if (e.isPrimary && (pointerId === null || e.pointerId === pointerId)) pointer(1, e)
+  })
+  window.addEventListener('pointerup', e => {
+    if (e.pointerId !== pointerId || e.button !== 0) return
+    capture(0)
+    pointerId = null
+    pointer(3, e)
+  })
+  window.addEventListener('pointercancel', e => { if (e.pointerId === pointerId) cancelPointer() })
+  canvas.addEventListener('lostpointercapture', e => {
+    if (e.pointerId === pointerId && captured) cancelPointer()
+  })
   canvas.addEventListener('wheel', e => {
     if (e.ctrlKey) return // Keep browser zoom.
     e.preventDefault()
