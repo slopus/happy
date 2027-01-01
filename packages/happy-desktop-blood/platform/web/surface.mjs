@@ -230,6 +230,10 @@ function drawing(ctx, read, invalidate) {
     hb_tracked_text: text,
     hb_measure: measure,
     hb_tracked_measure: measure,
+    hb_preload(p, n, w, h, scale) {
+      // The browser decodes the original once, independently of display scale.
+      if (w > 0 && h > 0 && scale > 0) imports.hb_image(p, n, 0, 0, w, h, 0)
+    },
     hb_image(p, n, x, y, w, h, alpha) {
       const bounds = clips.at(-1)
       // A transparent call may explicitly preload a sprite for a later frame.
