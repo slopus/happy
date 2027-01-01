@@ -1,0 +1,185 @@
+namespace happy.shell
+
+priv fn rail_target(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> Target {
+    let top = rail_top(e)
+    if e.y < top - 4.0 || e.y >= e.height - 40.0 { return Target {} }
+    let y = e.y - top + s.rail_offset
+    if y < 0.0 || e.x < 14.0 || e.x >= 50.0 { return Target {} }
+    let i = (y / 44.0).to_u64()
+    if y - i.to_f64() * 44.0 >= 36.0 { return Target {} }
+    if i < store.servers.len() { return Target { control: .Server, index: i } }
+    if i == store.servers.len() { return Target { control: .Add, index: i } }
+    Target {}
+}
+
+priv fn footer_target(index: u64) -> Target {
+    let kind: Control = match index { 0 => .Feedback, 1 => .Theme, _ => .Settings }
+    Target { control: kind, index: index }
+}
+
+priv fn tab_target(tabs: Tabs, dx: f64) -> Target {
+    let x = -tabs.offset
+    for i in 0..tabs.items.len() {
+        x += tabs.items[i].width
+        if dx < x {
+            if dx >= x - 26.0 && dx < x - 8.0 { return Target { control: .Close, index: i } }
+            return Target { control: .Tab, index: i }
+        }
+    }
+    Target { control: .Drag }
+}
+
+priv fn sidebar_target(s: State, store: happy.workspace.Store, e: happy.ui.Event, edge: f64) -> Target {
+    if e.y >= e.height - 40.0 {
+        for i in 0..3 {
+            if i == 1 && !store.settings.status_bar_theme { continue }
+            let x = edge - 104.0 + 32.0 * i.to_f64()
+            if happy.controls.hit(e, x, e.height - 34.0, 28.0, 28.0) { return footer_target(i) }
+        }
+        return Target {}
+    }
+    if e.x < 62.0 || e.x >= edge - 6.0 { return Target {} }
+    let y = e.y - 40.0 + s.side.offset
+    let i = first_visible(s.side)
+    while i < s.side.slots.len() {
+        let slot = s.side.slots[i]
+        if y < slot.top { break }
+        if y < slot.top + slot.height {
+            if slot.children && e.x >= edge - 38.0 { return Target { control: .Fold, index: i } }
+            return Target { control: .Row, index: i }
+        }
+        i += 1
+    }
+    Target {}
+}
+
+priv fn target_at(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> Target {
+    if e.x < 56.0 && (!s.hidden || s.surface == .Settings) { return rail_target(s, store, e) }
+    if s.surface == .Settings { return Target {} }
+    let edge = pane_x(s, e)
+    if !s.hidden && happy.controls.hit(e, edge - 4.0, 40.0, 8.0, e.height - 40.0) { return Target { control: .Resize } }
+    if e.x < edge {
+        let left = toggle_x(e)
+        if happy.controls.hit(e, left, 6.0, 28.0, 28.0) { return Target { control: .Toggle } }
+        if s.hidden {
+            if happy.controls.hit(e, left + 32.0, 6.0, 28.0, 28.0) { return Target { control: .Create } }
+        }
+        if e.y < 40.0 { return Target { control: .Drag } }
+        if !s.hidden { return sidebar_target(s, store, e, edge) }
+    } else if e.y >= 8.0 && e.y < 48.0 && e.x < e.width - 8.0 {
+        return tab_target(s.tabs, e.x - edge)
+    } else if e.y < 8.0 { return Target { control: .Drag } }
+    Target {}
+}
+
+priv fn fold(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, index: u64) needs { happy.Platform } {
+    let slot = s.side.slots[index]
+    let opening = false
+    if slot.kind == .Section {
+        s.side.pinned_closed = !s.side.pinned_closed
+        opening = !s.side.pinned_closed
+    } else if slot.children {
+        let id = store.rows[slot.row].id.clone()
+        if s.side.folded.contains(id) { opening = s.side.folded.remove(id) }
+        else { let _ = s.side.folded.insert(id) }
+    } else { return }
+    refresh_index(mut s, store)
+    if opening { reveal_slot(mut s.side, index + 1, viewport(e)) }
+}
+
+priv fn slot_activate(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, target: Target) needs { happy.Platform } {
+    let i = target.index
+    if i >= s.side.slots.len() { return }
+    let slot = s.side.slots[i]
+    s.focus = .Sidebar
+    focus_row(mut s.side, store, i)
+    match slot.kind {
+        .Section => fold(mut s, store, e, i),
+        .Search => show_search(mut s, mut store),
+        .Create => new_tab(mut s, store, e),
+        .Space => open_menu(mut s, .Spaces),
+        .Row => {
+            if target.control == .Fold || (slot.children && store.rows[slot.row].kind == .Folder) {
+                fold(mut s, store, e, i)
+            } else {
+                activate_tab(mut s, store, e, row_tab(store.rows[slot.row]))
+            }
+        },
+    }
+}
+
+priv fn activate(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, target: Target) needs { happy.Platform } {
+    let i = target.index
+    match target.control {
+        .None => { s.focus = .Content },
+        .Drag => { if e.native { happy.ui.drag() } },
+        .Toggle => { s.focus = .Toggle; toggle_sidebar(mut s, store, e) },
+        .Create => new_tab(mut s, store, e),
+        .Search => show_search(mut s, mut store),
+        .Server => { s.focus = .Rail; s.rail_index = i; server_select(mut s, store, i) },
+        .Add => { s.focus = .Rail; s.rail_index = i; open_menu(mut s, .Account) },
+        .Row => slot_activate(mut s, mut store, e, target),
+        .Fold => slot_activate(mut s, mut store, e, target),
+        .Resize => { s.resizing = true; s.drag_offset = e.x - 56.0 - sidebar_width(s.preferred, e) },
+        .Theme => { s.focus = .Footer; s.footer_index = i; open_menu(mut s, .Theme) },
+        .Settings => { s.focus = .Footer; s.footer_index = i; show_settings(mut s, .General) },
+        .Feedback => {
+            s.focus = .Footer
+            s.footer_index = i
+            activate_tab(mut s, store, e, Tab { kind: .Page, id: "feedback", title: "Report a bug" })
+        },
+        .Tab => { s.focus = .Tabs; select_tab(mut s.tabs, i, happy.io.wall_ms()); geometry_changed(mut s, store, e) },
+        .Close => { close_tab(mut s.tabs, i, happy.io.wall_ms()); geometry_changed(mut s, store, e) },
+        .MenuItem => menu_choose(mut s, mut store, i),
+    }
+}
+
+priv fn pointer_move(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    if s.resizing {
+        let width = sidebar_width(e.x - 56.0 - s.drag_offset, e)
+        if width != s.preferred {
+            s.preferred = width
+            geometry_changed(mut s, store, e)
+            happy.ui.invalidate()
+        }
+        happy.ui.cursor(3)
+        return
+    }
+    let target = target_at(s, store, e)
+    if target == s.hover { return }
+    s.hover = target
+    s.hover_at = e.now_ms
+    let cursor: u32 = match target.control { .None => 0, .Drag => 0, .Resize => 3, _ => 1 }
+    happy.ui.cursor(cursor)
+    happy.ui.invalidate()
+}
+
+priv fn finish_resize(mut s: State) needs { happy.Platform } {
+    if !s.resizing { return }
+    s.resizing = false
+    if s.preferred != s.saved_width && !s.scope.is_empty() {
+        if happy.io.set("${s.scope}.width", "${s.preferred}") { s.saved_width = s.preferred }
+    }
+    happy.ui.invalidate()
+}
+
+priv fn wheel(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    if e.x < 56.0 && (!s.hidden || s.surface == .Settings) {
+        let top = rail_top(e)
+        let size = (store.servers.len() + 1).to_f64() * 44.0
+        let next = happy.controls.scroll(s.rail_offset, e.dy, size, e.height - 40.0 - top)
+        if next == s.rail_offset { return }
+        s.rail_offset = next
+    } else if !s.hidden && e.x < pane_x(s, e) {
+        let before = s.side.offset
+        scroll_list(mut s.side, e.dy, viewport(e))
+        if before == s.side.offset { return }
+    } else if e.y < 48.0 {
+        let delta = if e.dx != 0.0 { e.dx } else { e.dy }
+        let next = happy.controls.scroll(s.tabs.offset, delta, s.tabs.extent, pane_width(s, e))
+        if next == s.tabs.offset { return }
+        s.tabs.offset = next
+    } else { return }
+    s.hover = target_at(s, store, e)
+    happy.ui.invalidate()
+}

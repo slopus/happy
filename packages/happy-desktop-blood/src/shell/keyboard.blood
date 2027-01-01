@@ -1,0 +1,118 @@
+namespace happy.shell
+
+priv fn next_focus(s: State, backwards: bool) -> Focus {
+    let has_tabs = !s.tabs.items.is_empty()
+    if backwards {
+        return match s.focus {
+            .Content => if has_tabs { .Tabs } else if s.hidden { .Toggle } else { .Footer },
+            .Tabs => if s.hidden { .Toggle } else { .Footer },
+            .Footer => .Sidebar, .Sidebar => .Toggle,
+            .Toggle => if s.hidden { .Content } else { .Rail },
+            .Rail => .Content,
+        }
+    }
+    match s.focus {
+        .Content => if s.hidden { .Toggle } else { .Rail },
+        .Rail => .Toggle,
+        .Toggle => if !s.hidden { .Sidebar } else if has_tabs { .Tabs } else { .Content },
+        .Sidebar => .Footer,
+        .Footer => if has_tabs { .Tabs } else { .Content },
+        .Tabs => .Content,
+    }
+}
+
+priv fn tab_shortcut(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) -> bool needs { happy.Platform } {
+    let count = s.tabs.items.len()
+    if count == 0 { return false }
+    let index = s.tabs.active
+    if e.text == "w" || e.text == "W" {
+        close_tab(mut s.tabs, index, happy.io.wall_ms())
+    } else if e.text == "Tab" || e.text == "[" || e.text == "]" || e.text == "{" || e.text == "}" {
+        let backwards = (e.text == "Tab" && e.shift) || e.text == "[" || e.text == "{"
+        let next = if backwards { (index + count - 1) % count } else { (index + 1) % count }
+        select_tab(mut s.tabs, next, happy.io.wall_ms())
+    } else if e.text.len() == 1 && e.text.byte(0) >= 49 && e.text.byte(0) <= 57 {
+        let n = e.text.byte(0).to_u64() - 49
+        let at = if n == 8 { count - 1 } else { n }
+        select_tab(mut s.tabs, at, happy.io.wall_ms())
+    } else { return false }
+    geometry_changed(mut s, store, e)
+    true
+}
+
+priv fn focused_control(s: State, store: happy.workspace.Store) -> Target {
+    match s.focus {
+        .Rail => Target { control: if s.rail_index == store.servers.len() { .Add } else { .Server }, index: s.rail_index },
+        .Toggle => Target { control: .Toggle },
+        .Sidebar => Target { control: .Row, index: s.side.focus },
+        .Tabs => Target { control: .Tab, index: s.tabs.active },
+        .Footer => footer_target(s.footer_index),
+        .Content => Target {},
+    }
+}
+
+priv fn move_focus(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let prev = e.text == "ArrowUp" || e.text == "ArrowLeft" || e.text == "PageUp"
+    if s.focus == .Rail {
+        let count = store.servers.len() + 1
+        s.rail_index = if prev { (s.rail_index + count - 1) % count } else { (s.rail_index + 1) % count }
+        let top = s.rail_index.to_f64() * 44.0
+        s.rail_offset = happy.controls.reveal(s.rail_offset, top, top + 40.0, e.height - rail_top(e) - 40.0)
+    } else if s.focus == .Footer {
+        let step: u64 = if prev { 2 } else { 1 }
+        s.footer_index = (s.footer_index + step) % 3
+        if s.footer_index == 1 && !store.settings.status_bar_theme { s.footer_index = (s.footer_index + step) % 3 }
+    } else if s.focus == .Tabs {
+        let count = s.tabs.items.len()
+        if count == 0 { return }
+        let i = if prev { (s.tabs.active + count - 1) % count } else { (s.tabs.active + 1) % count }
+        select_tab(mut s.tabs, i, happy.io.wall_ms())
+        geometry_changed(mut s, store, e)
+    } else if !s.hidden && !s.side.slots.is_empty() {
+        s.focus = .Sidebar
+        let current = s.side.focus
+        let slot = s.side.slots[current]
+        if e.text == "ArrowLeft" || e.text == "ArrowRight" {
+            if slot.children || slot.kind == .Section {
+                let closed = if slot.kind == .Section { s.side.pinned_closed } else { s.side.folded.contains(store.rows[slot.row].id) }
+                if closed != prev { fold(mut s, store, e, current); return }
+            }
+        }
+        let jump: u64 = if e.text == "PageDown" || e.text == "PageUp" { std.num.max(1, (viewport(e) / 42.0).to_u64()) } else { 1 }
+        let last = s.side.slots.len() - 1
+        let next = if e.text == "Home" { 0 } else if e.text == "End" { last } else if prev {
+            current - std.num.min(current, jump)
+        } else { std.num.min(last, current + jump) }
+        focus_row(mut s.side, store, next)
+        reveal_slot(mut s.side, next, viewport(e))
+    }
+}
+
+priv fn workspace_key(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let command = e.cmd || e.ctrl
+    s.keyboard = true
+    if command {
+        if e.text == "k" || e.text == "K" { show_search(mut s, mut store) }
+        else if e.text == "," { show_settings(mut s, .General) }
+        else if e.text == "s" || e.text == "S" { toggle_sidebar(mut s, store, e) }
+        else if e.text == "n" || e.text == "N" || e.text == "t" { new_tab(mut s, store, e) }
+        else { let _ = tab_shortcut(mut s, store, e) }
+        return
+    }
+    if e.text == "Escape" { s.focus = .Content; s.keyboard = false; return }
+    if e.text == "Tab" {
+        s.focus = next_focus(s, e.shift)
+        if s.focus == .Sidebar { let i = s.side.focus; reveal_slot(mut s.side, i, viewport(e)) }
+        return
+    }
+    if e.text == "Enter" || e.text == " " {
+        let target = focused_control(s, store)
+        activate(mut s, mut store, e, target)
+    } else if e.text.starts_with("Arrow") || e.text == "Home" || e.text == "End" || e.text == "PageUp" || e.text == "PageDown" {
+        move_focus(mut s, store, e)
+    } else if e.text == "Delete" && s.focus == .Tabs {
+        let index = s.tabs.active
+        close_tab(mut s.tabs, index, happy.io.wall_ms())
+        geometry_changed(mut s, store, e)
+    }
+}

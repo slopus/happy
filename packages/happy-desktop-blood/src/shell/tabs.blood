@@ -55,11 +55,11 @@ priv fn select_tab(mut tabs: Tabs, index: u64, now: u64) {
     if item.id.is_empty() || item.kind == .Page { return }
     for i in 0..tabs.visits.len() {
         if same(tabs.visits[i], item.id, item.kind) {
-            let _ = try tabs.visits.remove(i)
+            let _ = tabs.visits.remove(i) catch { std.NotFound { .. } => { return } }
             break
         }
     }
-    if tabs.visits.len() >= 51 { let _ = try tabs.visits.remove(0) }
+    if tabs.visits.len() >= 51 { let _ = tabs.visits.remove(0) catch { std.NotFound { .. } => { return } } }
     tabs.visits.push(item.clone())
 }
 
@@ -77,7 +77,7 @@ priv fn open_tab(mut tabs: Tabs, move item: Tab, now: u64) {
 
 priv fn close_tab(mut tabs: Tabs, index: u64, now: u64) {
     if index >= tabs.items.len() { return }
-    let _ = try tabs.items.remove(index)
+    let _ = tabs.items.remove(index) catch { std.NotFound { .. } => { return } }
     if tabs.items.is_empty() {
         tabs.active = 0
         tabs.extent = 0.0

@@ -1,0 +1,192 @@
+namespace happy.shell
+
+@derive(Copy, Eq)
+priv enum Focus { Content, Rail, Toggle, Sidebar, Tabs, Footer }
+
+@derive(Copy, Eq)
+priv enum Surface { Workspace, Settings }
+
+@derive(Copy, Eq)
+priv enum Menu { None, Theme, Spaces, Account }
+
+@derive(Copy, Eq)
+priv enum Control { None, Server, Add, Toggle, Search, Create, Row, Fold, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
+
+@derive(Copy, Eq)
+priv struct Target {
+    priv control: Control = .None
+    priv index: u64 = 0
+}
+
+pub struct State {
+    priv side: Sidebar = Sidebar {}
+    priv tabs: Tabs = Tabs {}
+    priv search: happy.search.State
+    priv settings: happy.settings.State
+    priv surface: Surface = .Workspace
+    priv searching: bool = false
+    priv menu: Menu = .None
+    priv menu_index: u64 = 0
+    priv menu_offset: f64 = 0.0
+    priv focus: Focus = .Content
+    priv keyboard: bool = false
+    priv hover: Target = Target {}
+    priv hover_at: u64 = 0
+    priv rail_index: u64 = 0
+    priv footer_index: u64 = 0
+    priv rail_offset: f64 = 0.0
+    priv preferred: f64 = 288.0
+    priv hidden: bool = false
+    priv resizing: bool = false
+    priv drag_offset: f64 = 0.0
+    priv saved_width: f64 = 288.0
+    priv scope: str = ""
+    priv revision: u64 = 0
+    priv sign_out: bool = false
+    priv switch_id: str = ""
+}
+
+pub fn new() -> State { State { search: happy.search.new(), settings: happy.settings.new() } }
+
+pub fn take_sign_out(mut s: State) -> bool {
+    let requested = s.sign_out
+    s.sign_out = false
+    requested
+}
+
+pub fn take_switch_server(mut s: State) -> str {
+    std.mem.replace(mut s.switch_id, "")
+}
+
+priv fn rail_top(e: happy.ui.Event) -> f64 {
+    if e.native && !e.fullscreen { 44.0 } else { 12.0 }
+}
+
+priv fn toggle_x(e: happy.ui.Event) -> f64 {
+    if e.native && !e.fullscreen { std.num.max(84.0, e.traffic_width) } else { 68.0 }
+}
+
+priv fn pane_x(s: State, e: happy.ui.Event) -> f64 {
+    if s.hidden { toggle_x(e) + 72.0 } else { 56.0 + sidebar_width(s.preferred, e) }
+}
+
+priv fn pane_width(s: State, e: happy.ui.Event) -> f64 {
+    std.num.max(1.0, e.width - pane_x(s, e) - 8.0)
+}
+
+priv fn geometry_changed(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let width = pane_width(s, e)
+    layout_tabs(mut s.tabs, s.side, store, width)
+}
+
+priv fn refresh_index(mut s: State, store: happy.workspace.Store) needs { happy.Platform } {
+    reindex(mut s.side, store)
+    happy.ui.work(0, 0, s.side.visited)
+}
+
+priv fn tab_changed(tabs: Tabs, store: happy.workspace.Store) -> bool {
+    for i in store.changed_rows {
+        if i >= store.rows.len() { return true }
+        for tab in tabs.items {
+            if same(tab, store.rows[i].id, store.rows[i].kind) { return true }
+        }
+    }
+    false
+}
+
+priv fn exact_rows(store: happy.workspace.Store, previous: u64) -> bool {
+    store.revision > previous && store.revision - previous == 1 && store.changed_rows_revision == store.revision && !store.changed_rows.is_empty()
+}
+
+/// A missing, skipped or mixed delta always repaints. Exact content-only deltas
+/// can skip the frame when neither a visible row nor a tab uses their indices.
+pub fn store_visible(s: State, store: happy.workspace.Store, e: happy.ui.Event, previous_revision: u64) -> bool {
+    if !exact_rows(store, previous_revision) || needs_index(s.side, store) || s.searching { return true }
+    if s.surface == .Settings { return false }
+    if !s.hidden {
+        for index in store.changed_rows {
+            if row_visible(s.side, index, viewport(e)) { return true }
+        }
+    }
+    tab_changed(s.tabs, store)
+}
+
+priv fn restore_layout(mut s: State, store: happy.workspace.Store) needs { happy.Platform } {
+    if !s.scope.is_empty() || store.account_id.is_empty() || store.server_id.is_empty() { return }
+    s.scope = "desktop.shell.${store.account_id}.${store.server_id}"
+    let width = std.num.parse_f64(happy.io.get("${s.scope}.width")) ?? 288.0
+    if width >= 220.0 && width <= 480.0 { s.preferred = width }
+    s.saved_width = s.preferred
+    s.hidden = happy.io.get("${s.scope}.hidden") == "1"
+}
+
+priv fn toggle_sidebar(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    s.hidden = !s.hidden
+    if !s.scope.is_empty() { let _ = happy.io.set("${s.scope}.hidden", if s.hidden { "1" } else { "0" }) }
+    if s.hidden && (s.focus == .Sidebar || s.focus == .Footer) { s.focus = .Toggle }
+    s.hover = Target {}
+    geometry_changed(mut s, store, e)
+}
+
+priv fn server_select(mut s: State, store: happy.workspace.Store, index: u64) {
+    if index >= store.servers.len() { return }
+    let id = store.servers[index].id.clone()
+    if id == store.server_id { s.surface = .Workspace } else { s.switch_id = id }
+    s.menu = .None
+}
+
+priv fn show_settings(mut s: State, page: happy.settings.Page) {
+    s.menu = .None
+    s.hover = Target {}
+    s.surface = .Settings
+    happy.settings.open(mut s.settings, page)
+}
+
+priv fn show_search(mut s: State, mut store: happy.workspace.Store) needs { happy.Platform } {
+    s.searching = true
+    s.menu = .None
+    s.hover = Target {}
+    let recent = search_visits(s.tabs, s.side, store)
+    happy.search.open(mut s.search, mut store, recent, s.hidden)
+}
+
+priv fn activate_tab(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, move tab: Tab) needs { happy.Platform } {
+    s.surface = .Workspace
+    open_tab(mut s.tabs, move tab, happy.io.wall_ms())
+    geometry_changed(mut s, store, e)
+}
+
+priv fn new_tab(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    activate_tab(mut s, store, e, Tab { id: "", title: "New Tab" })
+}
+
+priv fn search_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let action = happy.search.update(mut s.search, mut store, e)
+    if action is .None { return }
+    s.searching = false
+    s.search = happy.search.new()
+    happy.workspace.search_cancel(mut store)
+    match action {
+        .None => {},
+        .Close => {},
+        .Open(item) => {
+            activate_tab(mut s, store, e, Tab { id: item.id.clone(), title: item.title.clone(), kind: item.kind, agent_id: item.agent_id.clone() })
+        },
+        .Page(id) => activate_tab(mut s, store, e, Tab { id: id.clone(), title: page_title(id), kind: .Page }),
+        .Settings(page) => show_settings(mut s, page),
+        .Space(id) => happy.workspace.space_select(mut store, id),
+        .SidebarToggle => toggle_sidebar(mut s, store, e),
+        .NewTask => new_tab(mut s, store, e),
+    }
+    happy.ui.invalidate()
+}
+
+priv fn settings_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let width = sidebar_width(s.preferred, e)
+    match happy.settings.update(mut s.settings, mut store, e, 56.0, width) {
+        .None => {},
+        .Close => { s.surface = .Workspace },
+        .SignOut => { s.sign_out = true },
+        .SwitchServer(id) => { s.switch_id = id.clone() },
+    }
+}
