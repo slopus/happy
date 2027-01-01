@@ -29,9 +29,11 @@ final class HomeSearchOpeningUITests: XCTestCase {
         sleep(1)
         close.tap()
         sleep(2)
+        sidebarRest = field.frame
     }
 
     override func tearDown() {
+        XCUIDevice.shared.orientation = .portrait
         app.terminate()
         super.tearDown()
     }
@@ -45,8 +47,21 @@ final class HomeSearchOpeningUITests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.exists, line: line)
     }
 
+    /// On an iPad search is the sidebar's: the field stays at its rest under
+    /// the header, which stays, with Cancel beside it.
+    private var isSidebar: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+    private var sidebarRest: CGRect = .zero
+
     private func assertOpen(header: CGRect, line: UInt = #line) {
         XCTAssertTrue(results.exists, line: line)
+        if isSidebar {
+            XCTAssertEqual(field.frame.midY, sidebarRest.midY, accuracy: 1, line: line)
+            XCTAssertEqual(close.frame.midY, sidebarRest.midY, accuracy: 1, line: line)
+            XCTAssertGreaterThanOrEqual(close.frame.minX, field.frame.maxX, "Cancel is over the field", line: line)
+            XCTAssertEqual(switcher.frame, header, "the header moved", line: line)
+            XCTAssertTrue(switcher.isHittable, "the header went", line: line)
+            return
+        }
         XCTAssertEqual(field.frame.midY, header.midY, accuracy: 1, line: line)
         XCTAssertEqual(close.frame.midY, header.midY, accuracy: 1, line: line)
         XCTAssertFalse(switcher.exists && switcher.isHittable, line: line)
@@ -57,6 +72,7 @@ final class HomeSearchOpeningUITests: XCTestCase {
         field.tap()
         sleep(2)
         assertOpen(header: header)
+        let shut = close.frame
         app.typeText("rel")
         sleep(1)
         XCTAssertEqual(field.value as? String, "rel")
@@ -65,8 +81,8 @@ final class HomeSearchOpeningUITests: XCTestCase {
         assertHome(field: rest, header: header)
 
         // Turned round on its way up, then on its way down.
-        let pill = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.minX + 60, dy: rest.midY))
-        let cross = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.maxX - 20, dy: header.midY + 8))
+        let pill = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.minX + 60, dy: rest.midY))
+        let cross = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: isSidebar ? shut.midX : rest.maxX - 20, dy: isSidebar ? shut.midY : header.midY + 8))
         pill.tap()
         cross.tap()
         sleep(2)
@@ -82,17 +98,30 @@ final class HomeSearchOpeningUITests: XCTestCase {
         assertHome(field: rest, header: header)
     }
 
+    /// The whole list fits an iPad upright and doesn't scroll; on its side
+    /// it does.
+    private func turnForAShortList() {
+        guard isSidebar else { return }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(3)
+        XCTAssertGreaterThan(app.windows.firstMatch.frame.width, app.windows.firstMatch.frame.height, "the iPad didn't turn")
+        sidebarRest = field.frame
+    }
+
     /// Half under the bar, it goes up from there and back there.
     func testFromAListReadDown() {
+        turnForAShortList()
         let header = switcher.frame
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
-            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).withOffset(CGVector(dx: 0, dy: -26)),
+        // Down the list itself, which on an iPad is the sidebar's.
+        let list = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: field.frame.midX, dy: app.screen.frame.height * 0.6))
+        list.press(
+            forDuration: 0.05, thenDragTo: list.withOffset(CGVector(dx: 0, dy: -26)),
             withVelocity: .slow, thenHoldForDuration: 0.5)
         sleep(1)
         let rest = field.frame
         let row = app.descendants(matching: .any)["row:space:Happy"].firstMatch.frame
         XCTAssertLessThan(rest.midY, header.maxY + 32, "the list wasn't read down")
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.midX, dy: rest.maxY - 6)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.midX, dy: rest.maxY - 6)).tap()
         sleep(2)
         assertOpen(header: header)
         close.tap()
@@ -104,8 +133,9 @@ final class HomeSearchOpeningUITests: XCTestCase {
     /// The pill is the list's as a row is: a drag that starts on it moves
     /// the list and opens nothing.
     func testADragOnThePillMovesTheList() {
+        turnForAShortList()
         let rest = field.frame, row = app.descendants(matching: .any)["row:space:Happy"].firstMatch, first = row.frame
-        let pill = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.midX, dy: rest.midY))
+        let pill = app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.midX, dy: rest.midY))
         pill.press(forDuration: 0.05, thenDragTo: pill.withOffset(CGVector(dx: 0, dy: -26)), withVelocity: .slow, thenHoldForDuration: 0.5)
         sleep(1)
         XCTAssertLessThan(field.frame.minY, rest.minY - 5, "the list didn't move")
@@ -125,6 +155,22 @@ final class HomeSearchOpeningUITests: XCTestCase {
         field.tap()
         app.typeText("release")
         let found = results.descendants(matching: .any)["row:result:Release Bot"]
+        if isSidebar {
+            // It opens beside the sidebar, where search stays as it was.
+            XCTAssertTrue(found.waitForExistence(timeout: 5))
+            sleep(1)
+            found.tap()
+            XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 10))
+            sleep(1)
+            XCTAssertTrue(app.descendants(matching: .any)["chat-title"].isHittable, "no title in the header")
+            assertOpen(header: header)
+            XCTAssertEqual(field.value as? String, "release")
+            close.tap()
+            sleep(2)
+            assertHome(field: rest, header: header)
+            XCTAssertTrue(app.textViews["composer"].isHittable, "closing search took the chat")
+            return
+        }
         for swipes in [false, true] {
             XCTAssertTrue(found.waitForExistence(timeout: 5))
             sleep(1)
@@ -135,8 +181,8 @@ final class HomeSearchOpeningUITests: XCTestCase {
             XCTAssertTrue(back.isHittable, "no way back in the header")
             XCTAssertTrue(app.descendants(matching: .any)["chat-title"].isHittable, "no title in the header")
             if swipes {
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
-                    forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
+                app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+                    forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
             } else {
                 back.tap()
             }
@@ -149,8 +195,8 @@ final class HomeSearchOpeningUITests: XCTestCase {
         sleep(2)
         assertHome(field: rest, header: header)
         // The drawer still opens by a swipe.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
-            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
+        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).press(
+            forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0)
         XCTAssertTrue(app.descendants(matching: .any)["drawer-list"].waitForExistence(timeout: 5), "the drawer didn't open")
     }
 
@@ -166,7 +212,8 @@ final class HomeSearchOpeningUITests: XCTestCase {
 
     /// A swipe back let go of early leaves the result's screen whole, and
     /// the next one lands on search as it was; closed, home's header is whole.
-    func testASwipeBackLetGoOfEarlyThenFinished() {
+    func testASwipeBackLetGoOfEarlyThenFinished() throws {
+        try XCTSkipIf(isSidebar, "an iPad's result opens beside the sidebar, with nothing to go back from: testAResultOpensAndSearchIsThereOnComingBack")
         let rest = field.frame, header = switcher.frame
         field.tap()
         app.typeText("release")
@@ -198,7 +245,8 @@ final class HomeSearchOpeningUITests: XCTestCase {
     /// The drawer keeps shut over an open search (`PhoneDrawer.canOpen`),
     /// which a swipe from the edge leaves as it was; closed, the swipe and
     /// ☰ open it, and shut again home is whole.
-    func testTheDrawersSwipeWhileSearchIsOpenAndAfter() {
+    func testTheDrawersSwipeWhileSearchIsOpenAndAfter() throws {
+        try XCTSkipIf(isSidebar, "an iPad has no drawer")
         let rest = field.frame, header = switcher.frame
         let drawer = app.descendants(matching: .any)["drawer-list"]
         field.tap()
@@ -215,7 +263,7 @@ final class HomeSearchOpeningUITests: XCTestCase {
             if swipes { edgeSwipe(to: 0.8) } else { app.buttons["drawer-menu"].firstMatch.tap() }
             XCTAssertTrue(drawer.waitForExistence(timeout: 5), "the drawer didn't open")
             sleep(1)
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+            app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
             let shut = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: drawer)
             wait(for: [shut], timeout: 5)
             sleep(1)

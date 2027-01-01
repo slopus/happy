@@ -12,7 +12,7 @@ final class DrawerUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -36,8 +36,8 @@ final class DrawerUITests: XCTestCase {
     /// A swipe in from the leading edge, as a thumb makes it, or from
     /// `from` of the way across.
     private func swipeIn(_ app: XCUIApplication, from: CGFloat = 0) {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).withOffset(CGVector(dx: from == 0 ? 2 : 0, dy: 0))
-        start.press(forDuration: 0.01, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)), withVelocity: .fast, thenHoldForDuration: 0.05)
+        let start = app.screen.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5)).withOffset(CGVector(dx: from == 0 ? 2 : 0, dy: 0))
+        start.press(forDuration: 0.01, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5)), withVelocity: .fast, thenHoldForDuration: 0.05)
     }
 
     /// An account's row in the switcher's menu, whose label goes on to its kind.
@@ -51,7 +51,8 @@ final class DrawerUITests: XCTestCase {
         sleep(1)
     }
 
-    func testASwipeFromTheEdgeOpensTheDrawerOnEveryScreenItOpens() {
+    func testASwipeFromTheEdgeOpensTheDrawerOnEveryScreenItOpens() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad has no drawer")
         let app = launch()
         swipeIn(app)
         XCTAssertTrue(list(app).waitForExistence(timeout: 5), "a swipe didn't open the drawer over Home")
@@ -107,7 +108,8 @@ final class DrawerUITests: XCTestCase {
         XCTAssertTrue(appearance.waitForExistence(timeout: 5), "picking Settings didn't return to Settings")
     }
 
-    func testTheDrawersAccountSwitcherOpensTheAccountsMenu() {
+    func testTheDrawersAccountSwitcherOpensTheAccountsMenu() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad has no drawer: HeaderUITests opens its sidebar's")
         let app = launch()
         app.buttons["drawer-menu"].firstMatch.tap()
         XCTAssertTrue(list(app).waitForExistence(timeout: 5), "☰ didn't open the drawer")
@@ -143,6 +145,18 @@ final class DrawerUITests: XCTestCase {
         sleep(1)
         keep("switch-home-globex")
 
+        guard app.hasDrawer else {
+            // An iPad has no drawer: back by the same face, over a place.
+            app.openPlace("Artifacts", option: "artifacts")
+            sleep(1)
+            app.buttons["account-switcher"].firstMatch.tap()
+            let acme = menuRow(app, "Acme")
+            XCTAssertTrue(acme.waitForExistence(timeout: 5), "the face didn't open the menu over Artifacts")
+            acme.tap()
+            let back = expectation(for: showing("Acme"), evaluatedWith: app.buttons["account-switcher"].firstMatch)
+            wait(for: [back], timeout: 10)
+            return
+        }
         // Back to Acme from the drawer, over Artifacts.
         app.buttons["drawer-menu"].firstMatch.tap()
         XCTAssertTrue(list(app).waitForExistence(timeout: 5), "☰ didn't open the new home's drawer")

@@ -7,7 +7,7 @@ final class HeaderUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -23,12 +23,12 @@ final class HeaderUITests: XCTestCase {
         app.launch()
         let switcher = app.buttons["account-switcher"]
         XCTAssertTrue(switcher.waitForExistence(timeout: 20))
-        // An iPhone's settings is the drawer's, behind ☰.
-        XCTAssertTrue(app.buttons["drawer-menu"].exists)
+        // An iPhone's settings is the drawer's, behind ☰; an iPad's is at the sidebar's foot.
+        XCTAssertTrue(app.buttons[app.hasDrawer ? "drawer-menu" : "settings"].exists)
         let style = ProcessInfo.processInfo.environment["HAPPY_STYLE"] ?? "light"
         sleep(1)
         keep("legacy-home-\(style)")
-        app.swipeUp()
+        app.screen.swipeUp()
         sleep(1)
         keep("legacy-home-scrolled-\(style)")
         switcher.tap()
@@ -53,6 +53,7 @@ final class HeaderUITests: XCTestCase {
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 20))
         // `TabletBreakpoint`: a narrow window has no shell to test.
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPhone, an open Duo too, has no sidebar: DrawerUITests opens its drawer's switcher")
         try XCTSkipUnless(window.frame.width >= 768, "a phone-wide window has no sidebar")
         let style = ProcessInfo.processInfo.environment["HAPPY_STYLE"] ?? "light"
         let switcher = app.buttons["account-switcher"]

@@ -790,6 +790,9 @@ final class PageScrollProbe: NSObject {
         let top = -scroll.adjustedContentInset.top
         let value: [String: Any] = [
             "offsetY": scroll.contentOffset.y - top,
+            // Where its content is drawn, whatever its top inset is: an
+            // open Duo's bar gives its height up once the page is scrolled.
+            "contentY": scroll.contentOffset.y,
             "maxOffsetY": max(0, scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height - top),
             "offsetX": scroll.contentOffset.x + scroll.adjustedContentInset.left,
             "foreignOffsets": foreignOffsets,

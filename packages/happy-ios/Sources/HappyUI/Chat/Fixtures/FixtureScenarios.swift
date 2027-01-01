@@ -302,7 +302,7 @@ enum FixtureScenarios {
         b.tool("Edit", [
             "file_path": "/Users/fixture/happy/packages/happy-ios/Sources/HappyUI/Navigation/Route.swift",
             "old_string": "case .session:\n    return PlaceholderViewController(title: \"\")",
-            "new_string": "case .session(let id):\n    return ChatViewController(context: context, session: session, sessionId: id)",
+            "new_string": "case .session(let id):\n    return ChatViewController(context: context, session: session, sessionId: id, prefetch: prefetch, opening: .init(tapped: tapped, from: home), draft: drafts[id], places: places)",
         ], result: "The file has been updated.")
         b.tool("MultiEdit", [
             "file_path": "/Users/fixture/happy/packages/happy-ios/Sources/HappyUI/Chat/ChatViewController.swift",

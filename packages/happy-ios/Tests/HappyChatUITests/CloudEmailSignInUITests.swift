@@ -16,7 +16,7 @@ final class CloudEmailSignInUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
     private func keep(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

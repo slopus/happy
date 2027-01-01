@@ -7,7 +7,7 @@ final class FileExportUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -52,7 +52,7 @@ final class FileExportUITests: XCTestCase {
             // The transcript draws on one canvas, with no element per message.
             sleep(8)
             if name == "chatPicture" { keep("ios-chat-closed") }
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).press(forDuration: 1.0)
+            app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)).press(forDuration: 1.0)
             XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
             sleep(1)
             keep("ios-\(name)-open")

@@ -15,7 +15,7 @@ final class QuestSidebarUITests: XCTestCase {
     }
 
     private func shot(_ name: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
@@ -48,7 +48,7 @@ final class QuestSidebarUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'What is left before Tuesday?'")).firstMatch.waitForExistence(timeout: 10))
         sleep(1)
         shot("10-quest-chat")
-        back(app)
+        app.leaveContentChat()
         XCTAssertTrue(element(app, "quest").waitForExistence(timeout: 10), "Back is the quest")
     }
 
@@ -71,7 +71,7 @@ final class QuestSidebarUITests: XCTestCase {
         XCTAssertTrue(element(app, "chat-about-0").waitForExistence(timeout: 40), "the quest's conversation")
         app.typeText(" more")
         XCTAssertEqual(field.value as? String, "Half a thought more", "still typing")
-        back(app)
+        app.leaveContentChat()
         shows(app, "Offsite", owner: "Owned by Steve")
         back(app)
         XCTAssertTrue(element(app, "compose").waitForExistence(timeout: 10), "home, with no conversation between")
@@ -143,7 +143,7 @@ final class QuestSidebarUITests: XCTestCase {
         let row = element(app, "new-tab-go-quests")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "New Tab has no Quests")
         for made in ["quest", "document", "todoList"] { XCTAssertFalse(element(app, "new-tab-\(made)").exists, "\(made): nothing to make") }
-        for _ in 0..<4 where !row.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !row.isHittable { app.screen.swipeUp() }
         sleep(1)
         shot("6-new-tab")
         row.tap()
@@ -178,7 +178,7 @@ final class QuestSidebarUITests: XCTestCase {
     func testTheOldListHasQuestsAmongTheTasks() {
         let app = launch(sidebar: false)
         XCTAssertTrue(named(app, "general").firstMatch.waitForExistence(timeout: 30), "home")
-        for _ in 0..<8 where !named(app, "Website relaunch").firstMatch.exists { app.swipeUp() }
+        for _ in 0..<8 where !named(app, "Website relaunch").firstMatch.exists { app.screen.swipeUp() }
         XCTAssertEqual(named(app, "Website relaunch").count, 1)
         for name in ["Q1 launch", "Hiring"] { XCTAssertEqual(named(app, name).count, 0, name) }
         shot("4-old-list")

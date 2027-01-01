@@ -114,7 +114,7 @@ final class ComposeOpenUITests: XCTestCase {
     /// Back alone: no name's capsule, no Compose.
     private func assertEmptyHeader(_ label: String, line: UInt = #line) {
         let bar = app.navigationBars.firstMatch
-        XCTAssertTrue(bar.buttons.firstMatch.exists, "\(label): no Back", line: line)
+        XCTAssertTrue(app.backButton.exists, "\(label): no Back", line: line)
         XCTAssertFalse(bar.buttons["compose"].exists, "\(label): the empty conversation has Compose", line: line)
         XCTAssertFalse(app.otherElements["chat-capsule"].exists, "\(label): the empty conversation has a title", line: line)
     }
@@ -167,7 +167,7 @@ final class ComposeOpenUITests: XCTestCase {
     }
 
     private func capture(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways

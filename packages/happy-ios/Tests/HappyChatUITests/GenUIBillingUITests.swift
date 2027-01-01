@@ -24,7 +24,7 @@ final class GenUIBillingUITests: XCTestCase {
     /// The screen, kept in the result as `name`, and with `GENUI_SHOTS`
     /// (`TEST_RUNNER_GENUI_SHOTS`) there as `name`.png.
     private func shoot(_ name: String) {
-        let shot = XCUIScreen.main.screenshot()
+        let shot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -64,7 +64,7 @@ final class GenUIBillingUITests: XCTestCase {
         billing.tap()
         let plan = row("subscription-3")
         reach(plan)
-        if !plan.isHittable { app.swipeUp() }
+        if !plan.isHittable { app.screen.swipeUp() }
         XCTAssertTrue(plan.label.contains("+14155550101"))
         plan.tap()
         let stop = row("subscription-cancel")
