@@ -24,6 +24,7 @@ static uint32_t delayedId;
 uint64_t hb_slot(uint64_t value) { if (value) slot = value; return slot; }
 void hb_wake(uint32_t delay) {}
 void hb_invalidate(void) {}
+void hb_frame_next(void) {}
 void hb_drag(void) {}
 
 static void report(uint32_t value) {

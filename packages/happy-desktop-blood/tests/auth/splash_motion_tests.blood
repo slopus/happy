@@ -1,0 +1,61 @@
+namespace happy.auth
+
+test "liquid cloud and sky reverse without jumping across their loops" {
+    assert metal_frame(0) == 0
+    assert metal_frame(500) == 15
+    assert metal_frame(3999) == 119
+    assert metal_frame(4000) == 118
+    assert metal_frame(23800) == 0
+    assert sky_position(0) == 0
+    assert sky_position(12000) == 12000
+    assert sky_position(12001) == 11999
+    assert sky_position(24000) == 0
+}
+
+test "a long inactive interval skips directly to the final poses" {
+    let clock = LaunchClock {}
+    let e = happy.ui.Event { kind: .Resize, now_ms: 500 }
+    advance_clock(mut clock, e)
+    assert clock.elapsed_ms == 0
+    e.kind = .Blur
+    e.now_ms = 640
+    advance_clock(mut clock, e)
+    assert clock.elapsed_ms == 140
+    e.now_ms = 10000
+    e.kind = .Resume
+    advance_clock(mut clock, e)
+    assert clock.elapsed_ms == 9500 && clock.settled
+    e.kind = .Focus
+    advance_clock(mut clock, e)
+    e.kind = .Tick
+    e.now_ms += 33
+    advance_clock(mut clock, e)
+    assert clock.elapsed_ms == 9533
+    e.reduced_motion = true
+    advance_clock(mut clock, e)
+    e.now_ms += 90000
+    advance_clock(mut clock, e)
+    assert clock.elapsed_ms == 9533 && clock.settled
+    e.reduced_motion = false
+    advance_clock(mut clock, e)
+    assert clock.settled
+}
+
+test "the six side scenes fade separately, play once, then hold" {
+    for slot in 0..6 {
+        let appear = scene_appear(slot)
+        let start = scene_start(slot)
+        assert appear >= 200 && appear <= 2400
+        assert start >= appear + 1000 && start <= appear + 6000
+        assert scene_opacity(slot, appear, false) == 0.0
+        assert scene_opacity(slot, appear + 800, false) > 0.45
+        assert scene_opacity(slot, appear + 1600, false) == 0.9
+        assert scene_opacity(slot, 0, true) == 0.9
+        assert scene_pose(slot, start - 1, false) == 0
+        assert scene_pose(slot, start + 500, false) == 15
+        assert scene_pose(slot, start + 2999, false) == 89
+        assert scene_pose(slot, start + 3000, false) == REST_FRAME
+        assert scene_pose(slot, 0, true) == REST_FRAME
+    }
+    assert scene_pose(0, 2200, false) != scene_pose(1, 2200, false)
+}

@@ -58,18 +58,18 @@ test "a failed sign-in can return without suggesting an active account" {
 test "launch holds a neutral cover until a delayed workspace can be displayed" {
     let s = new()
     let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 640.0, y: 586.0 }
-    s.view.frame = 15
-    assert launch_frame(s, e) == 15
+    s.view.clock.elapsed_ms = 500
+    assert !launch_clock(s, e).settled
     assert view_hit(s.phase, e) == 0
     s.phase = .Ready
-    assert launch_frame(s, e) == REST_FRAME
+    assert launch_clock(s, e).settled
     assert view_count(s.phase) == 0
     assert view_hit(s.phase, e) == 0
     e.now_ms = 60000
-    assert launch_frame(s, e) == REST_FRAME
+    assert launch_clock(s, e).settled
     s.phase = .Boot
     e.reduced_motion = true
-    assert launch_frame(s, e) == REST_FRAME
+    assert launch_clock(s, e).settled
     s.phase = .SignedOut
     assert view_hit(s.phase, e) == 1
 }
@@ -96,4 +96,35 @@ test "Apple accepts Enter without a ring until the user navigates" {
     assert view_key(mut v, 4, "ArrowDown", false) == 0
     assert v.focus == 1
     assert view_key(mut v, 0, "Enter", false) == 0
+}
+
+test "each provider uses the original Ionicons code point" {
+    assert provider_mark(1) == ""
+    assert provider_mark(2) == ""
+    assert provider_mark(3) == ""
+    assert provider_mark(4) == ""
+    assert provider_mark(0).is_empty()
+}
+
+test "the fading panel is visual only and no transition delays the new action" {
+    let v = ViewState { phase: .Connecting, prior: .SignedOut, changed_ms: 100, prior_alpha: 0.75 }
+    assert prior_opacity(v, 100, false) == 0.75
+    assert panel_opacity(v, 100, false) == 0.0
+    assert panel_opacity(v, 200, false) > 0.5
+    assert prior_opacity(v, 240, false) == 0.0
+    assert panel_opacity(v, 300, false) == 1.0
+    assert panel_opacity(v, 100, true) == 1.0
+    assert prior_opacity(v, 100, true) == 0.0
+    assert view_count(v.phase) == 1
+    assert view_key(mut v, 1, "Enter", false) == 1
+}
+
+test "the progress indicator follows the original 800 ms cycle" {
+    assert waiting_intensity(0, 0) == 1.0
+    assert waiting_intensity(0, 60) == 0.18
+    assert waiting_intensity(0, 160) == 1.0
+    for i in 0..8 {
+        assert waiting_intensity(i, 100 * i + 75) == 0.18
+        assert waiting_intensity(i, 100 * i + 875) == 0.18
+    }
 }

@@ -1,0 +1,75 @@
+namespace happy.auth
+
+// The source shader is sampled at 30 Hz. A return pass joins identical end
+// poses without flashing the cloud or blending two silhouettes together.
+priv fn metal_frame(ms: u64) -> u64 {
+    let sample = (ms % 23800) * 30 / 1000 % 238
+    if sample < 120 { sample } else { 238 - sample }
+}
+
+priv fn metal_path(sheet: u64) -> str {
+    match sheet {
+        0 => "auth/metal-00.webp",
+        1 => "auth/metal-01.webp",
+        2 => "auth/metal-02.webp",
+        3 => "auth/metal-03.webp",
+        4 => "auth/metal-04.webp",
+        5 => "auth/metal-05.webp",
+        6 => "auth/metal-06.webp",
+        7 => "auth/metal-07.webp",
+        8 => "auth/metal-08.webp",
+        _ => "auth/metal-09.webp",
+    }
+}
+
+priv fn liquid_mark(clock: LaunchClock, x: f64, y: f64, size: f64) needs { happy.Platform } {
+    if clock.reduced {
+        happy.ui.image("auth/cloud.png", x, y, size, size, 1.0)
+        return
+    }
+    let pose = metal_frame(clock.elapsed_ms)
+    let unit = size / 208.0
+    let pitch = unit * 210.0
+    let left = x - unit - (pose % 4).to_f64() * pitch
+    let top = y - unit - (pose % 12 / 4).to_f64() * pitch
+    happy.ui.clip(x, y, size, size)
+    happy.ui.image(metal_path(pose / 12), left, top, pitch * 4.0, pitch * 3.0, 1.0)
+    happy.ui.restore()
+    // A single look-ahead strip bounds the decoded working set while the
+    // current strip is on screen. Neither strip is retained after sign-in.
+    let next = metal_frame(clock.elapsed_ms + 200) / 12
+    if next != pose / 12 {
+        happy.ui.image(metal_path(next), 0.0, 0.0, pitch * 4.0, pitch * 3.0, 0.0)
+    }
+}
+
+priv fn sky_position(ms: u64) -> u64 {
+    let t = ms % 24000
+    if t < 12000 { t } else { 24000 - t }
+}
+
+// The shader's noise is fixed. Six samples of the changing color field are
+// stored as transparent deltas. Only the two moving corners are composited.
+priv fn sky_sample(path: str, sample: u64, alpha: f64, w: f64, h: f64) needs { happy.Platform } {
+    if sample == 0 || alpha <= 0.0 { return }
+    let width = w * 0.5
+    let height = h * 0.6
+    let col = ((sample - 1) % 3).to_f64() * width
+    let row = ((sample - 1) / 3).to_f64() * height * 2.0
+    happy.ui.clip(width, 0.0, width, height)
+    happy.ui.image(path, width - col, -row, 3.0 * width, 4.0 * height, alpha)
+    happy.ui.restore()
+    happy.ui.clip(0.0, h - height, width, height)
+    happy.ui.image(path, -col, h - 2.0 * height - row, 3.0 * width, 4.0 * height, alpha)
+    happy.ui.restore()
+}
+
+priv fn sky_drift(clock: LaunchClock, e: happy.ui.Event) needs { happy.Platform } {
+    if clock.reduced { return }
+    let time = sky_position(clock.elapsed_ms)
+    let frame = time / 2000
+    let mix = (time % 2000).to_f64() / 2000.0
+    let path = if e.dark { "auth/color-dark.webp" } else { "auth/color-light.webp" }
+    sky_sample(path, frame, 1.0 - mix, e.width, e.height)
+    sky_sample(path, frame + 1, mix, e.width, e.height)
+}
