@@ -8,10 +8,27 @@ test "discarded navigation has no placement while matching task channel and web 
     assert s.rows.len() == 11 && s.spaces[0].widgets[0].row_end == 0 && s.inbox_rows.is_empty()
     assert s.rows[2].kind == .Task && s.rows[2].title == "Pipelines"
     assert s.rows[5].item == "link:guide" && s.rows[5].title == "Pipelines"
+    assert s.rows[5].icon == "globe"
     assert s.rows[7].kind == .Channel && s.rows[7].title == "Pipelines"
     let restored = offline_faces_snapshot(s)
     assert restored.rows == s.rows && restored.index.feed_rows[0] == 9
     for row in restored.rows { assert destination_available(row.kind, row.id) && !sidebar_discarded(row.item) }
+}
+
+test "web and computer links keep their distinct artwork in saved folders" {
+    let text = sidebar_example().replace("\"type\":\"web\"", "\"type\":\"computer\",\"computerId\":\"test-machine\"")
+    let .Some(s) = snapshot_decode(text.replace("nav:activity", "nav:quests"), "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(s)
+    assert saved.rows[6].item == "link:guide" && saved.rows[6].icon == "computer"
+    assert saved.rows[10].item == "nav:quests" && saved.rows[10].icon == "folder"
+    s.rows[6].icon = "link"
+    s.rows[10].icon = "quests"
+    let expected = s.rows.clone()
+    expected[6].icon = "globe"
+    expected[10].icon = "folder"
+    let old = offline_faces_expected(s, expected)
+    assert old.rows[6].item == "link:guide" && old.rows[6].icon == "globe"
+    assert old.rows[10].item == "nav:quests" && old.rows[10].icon == "folder"
 }
 
 test "live layout updates preserve order and indexes when an unsupported page comes back" {

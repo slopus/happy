@@ -5,7 +5,8 @@ namespace happy.workspace
 pub fn sidebar_hit(row: Row) -> Hit {
     let hit = Hit {
         key: row.item.clone(), id: row.id.clone(), kind: row.kind, title: row.title.clone(), snippet: row.subtitle.clone(),
-        task_version: row.task_version.clone(),
+        task_version: row.task_version.clone(), privacy: row.privacy,
+        raw_content: row.raw_content.clone(), unread_mentioned: row.unread_mentioned,
         agent_id: row.agent_id.clone(), group_id: row.group_id.clone(), content_kind: row.content_kind.clone(), archived: row.archived,
         owner_id: row.owner_id.clone(), owner_name: row.owner_name.clone(), owner_left: row.owner_left,
         avatar: row.avatar.clone(), avatar_kind: row.avatar_kind.clone(), avatar_source: row.avatar_source.clone(),

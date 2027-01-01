@@ -60,6 +60,7 @@ priv fn hit_artwork(mut hit: Hit, row: Row) {
     hit.system_key = row.system_key.clone()
     hit.content_kind = row.content_kind.clone()
     hit.owner_left = row.owner_left
+    hit.privacy = row.privacy
     hit.owner_id = row.owner_id.clone()
     hit.owner_name = row.owner_name.clone()
 }
@@ -169,6 +170,13 @@ priv fn patch_row(mut row: Row, d: Delta) -> bool {
     if d.change == .Channel { return patch_channel(mut row, d) }
     let changed = false
     if d.change == .Task || d.change == .Agent {
+        if d.change == .Task && (d.task_private.is_some() || d.has_shares.is_some()) {
+            let next = privacy_after(row.privacy, d)
+            if next != row.privacy {
+                row.privacy = next
+                changed = true
+            }
+        }
         if d.change == .Task || row.kind == .Agent {
             if d.title is .Some(title) {
                 if row.title != title {
@@ -204,13 +212,22 @@ priv fn patch_row(mut row: Row, d: Delta) -> bool {
     }
     let before = row.unread
     let mentioned_before = mentioned(row)
-    if d.change == .ChannelRead { row.mentions = d.channel_mentions }
+    if d.change == .ChannelRead {
+        row.mentions = d.channel_mentions
+        row.unread_marker = d.marked
+    }
     if d.change == .Inbox || d.change == .Feed || d.change == .ChannelRead {
         row.unread = d.count
     } else if d.change == .Mentions || d.marker.is_some() {
         if d.change == .Mentions { row.mentions = d.count }
         if d.marker is .Some(marker) {
-            if d.change == .Membership || row.kind == .Agent || row.kind == .Bot { row.unread_marker = marker }
+            if d.change == .Membership || row.kind == .Agent || row.kind == .Bot || !row.joined {
+                row.unread_marker = marker
+                if row.unread_mentioned != d.unread_mentioned {
+                    row.unread_mentioned = d.unread_mentioned
+                    changed = true
+                }
+            }
         }
         row.unread = if row.unread_marker && row.mentions == 0 { 1 } else { row.mentions }
     }
@@ -333,7 +350,7 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
             s.dirty.all = true
             if s.dirty.due == 0 { s.dirty.due = now + 16 }
         },
-        .Layout | .Settings | .MemberRemoved | .Profile | .Config | .Sidebar | .Card | .Ignore => (),
+        .Layout | .Settings | .MemberRemoved | .Profile | .Config | .Sidebar | .Card | .Checkout | .Ignore => (),
     }
     if d.change == .Agent && !s.dirty.changed.is_empty() && (d.running.is_some() || d.waiting.is_some() ||
         d.awaiting_input.is_some() || d.active_subagents.is_some()) {
@@ -341,6 +358,8 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
         activity_parents(s.rows, s.index, mut s.dirty, at, now)
     }
     project_directory_conversation(mut s, d, now)
+    let privacy = d.task_private.is_some() || d.has_shares.is_some()
+    if privacy && task_kind(s, d.id).is_some() { privacy_search(mut s, d, now) }
     if s.dirty.pictures {
         s.picture_revision += 1
         s.dirty.pictures = false
@@ -359,7 +378,8 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
         if spoke != server_unread(s) { mark_global(mut s.dirty, now) }
         for i in 0..s.dirty.changed.len() {
             let index = s.dirty.changed[i]
-            disk_row(mut s, index)
+            if privacy { disk_layout_range(mut s, index, index + 1) }
+            else { disk_row(mut s, index) }
         }
     }
     s.dirty.unread.clear()

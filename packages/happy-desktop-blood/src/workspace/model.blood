@@ -1,5 +1,8 @@
 namespace happy.workspace
 
+@derive(std.Json, Eq, Copy)
+pub enum TaskPrivacy { Public, Private, Shared }
+
 @derive(Copy, Eq)
 pub enum Phase { Idle, Loading, Ready, Reconnecting, Failed }
 
@@ -127,6 +130,10 @@ pub struct Row {
     pub content_kind: str = "",
     @std.Json(omit_empty)
     pub task_version: str = "",
+    pub unread_mentioned: bool = false,
+    pub privacy: TaskPrivacy = .Public,
+    @std.Json(omit_empty)
+    pub raw_content: str = "",
     pub owner_left: bool = false,
     priv joined: bool = false,
     priv bot_tree: bool = false,
@@ -192,6 +199,10 @@ pub struct Hit {
     pub content_kind: str = "",
     @std.Json(omit_empty)
     pub task_version: str = "",
+    pub unread_mentioned: bool = false,
+    pub privacy: TaskPrivacy = .Public,
+    @std.Json(omit_empty)
+    pub raw_content: str = "",
     pub owner_left: bool = false,
     pub joined: bool = false,
     pub bot_tree: bool = false,
@@ -312,6 +323,7 @@ pub struct Store {
     pub account_name: str = "",
     pub server_name: str = "",
     pub node_avatar_revision: str = "",
+    pub node_emoji: str = "",
     pub task_drafts: bool = false,
     pub email: str = "",
     pub avatar: str = "",

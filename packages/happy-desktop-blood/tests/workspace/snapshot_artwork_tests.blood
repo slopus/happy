@@ -9,6 +9,10 @@ priv fn snapshot_faces() -> str {
 }
 
 priv fn offline_faces_snapshot(snapshot: Snapshot) -> Store {
+    return offline_faces_expected(snapshot, snapshot.rows)
+}
+
+priv fn offline_faces_expected(snapshot: Snapshot, expected: Vec<Row>) -> Store {
     let source = offline_test_identity()
     source.space_id = snapshot.space_id.clone()
     source.sidebar_revision = snapshot.sidebar_revision
@@ -19,7 +23,7 @@ priv fn offline_faces_snapshot(snapshot: Snapshot) -> Store {
     let pages = offline_test_pages(source)
     let restored = offline_test_identity()
     assert offline_install(mut restored, move pages, source.rows.len(), source.directory.len())
-    assert restored.rows == source.rows && restored.directory == source.directory
+    assert restored.rows == expected && restored.directory == source.directory
     return move restored
 }
 

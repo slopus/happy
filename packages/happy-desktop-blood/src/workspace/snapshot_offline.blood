@@ -23,6 +23,8 @@ priv struct OfflineMeta {
     priv email: str,
     priv avatar: str,
     priv node_avatar: str,
+    @std.Json(omit_empty)
+    priv node_emoji: str = "",
     priv task_drafts: bool,
     priv inbox: u64,
     priv feed: u64,
@@ -105,6 +107,7 @@ priv fn offline_meta(s: Store) -> str {
         revision: s.sidebar_revision, members: s.member_count,
         name: s.account_name.clone(), server_name: s.server_name.clone(), email: s.email.clone(),
         avatar: s.avatar.clone(), node_avatar: s.node_avatar_revision.clone(), task_drafts: s.task_drafts,
+        node_emoji: s.node_emoji.clone(),
         inbox: s.inbox_unread, feed: s.feed_unread, cards: move cards,
         after: s.engine.mentions.after.clone(), floor: s.engine.mentions.floor.clone(),
         config_due: offline_pending(s.engine.config), sidebar_due: offline_pending(s.engine.sidebar),
@@ -158,7 +161,15 @@ priv fn offline_read_rows(mut p: OfflinePages, page: u64, text: str) -> bool {
             p.progress.failed = true
             return false
         }
-        p.rows.push(row.clone())
+        let restored = row.clone()
+        // Old pages stored a chain icon for every personal link and no URL
+        // type. Desktop uses the globe for an unknown target. A fresh layout
+        // can supply the computer subtype without guessing from its label.
+        if restored.kind == .Link {
+            if restored.item.starts_with("link:") && restored.icon == "link" { restored.icon = "globe" }
+            if restored.item == "nav:quests" && restored.icon == "quests" { restored.icon = "folder" }
+        }
+        p.rows.push(move restored)
     }
     return true
 }

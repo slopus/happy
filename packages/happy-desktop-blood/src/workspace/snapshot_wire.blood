@@ -158,6 +158,8 @@ priv struct SidebarRoot {
     priv name: str,
     priv status: str,
     priv draft: bool = false,
+    priv private: bool = false,
+    priv shared_with: Vec<str> = [],
     priv owner_user_id: Option<str> = .None,
     priv owner_left_at: Option<u64> = .None,
     priv system_key: Option<str> = .None,
@@ -240,4 +242,11 @@ priv struct SidebarFolder {
 priv struct SidebarSplit { priv id: str, priv space_id: str, priv items: Vec<str> }
 
 @derive(std.Json)
-priv struct SidebarLink { priv id: str, priv title: str }
+priv struct SidebarLink {
+    priv id: str,
+    priv title: str,
+    priv link: Option<SidebarLinkTarget> = .None,
+}
+
+@derive(std.Json)
+priv struct SidebarLinkTarget { priv type: str = "" }

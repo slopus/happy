@@ -1,0 +1,37 @@
+namespace happy.workspace
+
+// Server visibility and the private flag are separate. Retain only whether
+// there is a recipient, never the list of people in a pending or saved patch.
+priv fn privacy_decode(mut d: Delta, changes: std.json.Cursor) fails { std.json.Bad } {
+    if changes.get_field("private")? is .Some(flag) { d.task_private = .Some(flag.as_bool()?) }
+    if changes.get_field("sharedWith")? is .Some(people) {
+        if people.kind()? == .Null { d.has_shares = .Some(false) }
+        else {
+            let items = people
+            d.has_shares = .Some(items.next_elem()?.is_some())
+        }
+    }
+}
+
+priv fn privacy_after(before: TaskPrivacy, d: Delta) -> TaskPrivacy {
+    let restricted = d.task_private ?? (before != .Public)
+    if !restricted { return .Public }
+    if d.has_shares ?? (before == .Shared) { return .Shared }
+    .Private
+}
+
+priv fn privacy_search(mut s: Store, d: Delta, now: u64) {
+    let changed = false
+    for i in 0..s.search.results.len() {
+        if s.search.results[i].id != d.id || !task_conversation(s.search.results[i].kind) { continue }
+        let privacy = privacy_after(s.search.results[i].privacy, d)
+        if privacy != s.search.results[i].privacy {
+            s.search.results[i].privacy = privacy
+            changed = true
+        }
+    }
+    if changed {
+        s.search.revision += 1
+        mark_global(mut s.dirty, now)
+    }
+}

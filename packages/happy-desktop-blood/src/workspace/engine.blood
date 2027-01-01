@@ -36,6 +36,8 @@ priv struct Engine {
     priv order: OptionalRead = OptionalRead {},
     priv task_repositories: bool = false,
     priv repositories_unknown: bool = false,
+    priv repositories: OptionalRead = OptionalRead {},
+    priv checkouts: CheckoutBook = CheckoutBook {},
     priv task_gaps: Vec<str> = [],
     priv task_repair: OptionalRead = OptionalRead {},
     priv order_parent: str = "",
@@ -64,6 +66,7 @@ priv fn cancel_reads(engine: Engine) needs { happy.Platform } {
     happy.io.cancel(engine.order.id)
     happy.io.cancel(engine.task_repair.id)
     happy.io.cancel(engine.cards.id)
+    happy.io.cancel(engine.repositories.id)
     happy.io.cancel(engine.sidebar.id)
 }
 
@@ -86,6 +89,8 @@ priv fn pause_reads(mut engine: Engine) {
     optional_pause(mut engine.order)
     optional_pause(mut engine.task_repair)
     optional_pause(mut engine.cards)
+    optional_pause(mut engine.repositories)
+    engine.checkouts.newer.clear()
     optional_pause(mut engine.sidebar)
     engine.wake_at = 0
 }
@@ -199,6 +204,9 @@ priv fn recover(mut s: Store, kind: Fetch, now: u64) needs { happy.Platform } {
         s.engine.order = OptionalRead {}
         s.engine.order_parent = ""
         happy.io.cancel(s.engine.cards.id)
+        happy.io.cancel(s.engine.repositories.id)
+        s.engine.repositories = OptionalRead {}
+        s.engine.checkouts.newer.clear()
         s.engine.cards = OptionalRead {}
         happy.io.cancel(s.engine.sidebar.id)
         s.engine.sidebar = OptionalRead {}
@@ -262,6 +270,7 @@ priv fn next_wake(s: Store, suspended: bool) -> u64 {
     due = sooner(due, optional_wake(s.engine.order, optional))
     due = sooner(due, optional_wake(s.engine.task_repair, optional))
     due = sooner(due, optional_wake(s.engine.cards, optional))
+    due = sooner(due, optional_wake(s.engine.repositories, optional && s.engine.stream.hello))
     due = sooner(due, optional_wake(s.engine.sidebar, optional && s.engine.layout_due == 0))
     if s.engine.mentions.id != 0 { due = sooner(due, s.engine.mentions.expires) }
     else if !suspended && s.engine.read.kind == .None { due = sooner(due, s.engine.mentions.retry_at) }
@@ -287,6 +296,7 @@ priv fn pump(mut s: Store, c: happy.session.Connection, now: u64, tick: bool) ne
     optional_timeout(mut s.engine.order, now)
     optional_timeout(mut s.engine.task_repair, now)
     optional_timeout(mut s.engine.cards, now)
+    optional_timeout(mut s.engine.repositories, now)
     if s.engine.sidebar.id != 0 {
         optional_timeout(mut s.engine.sidebar, now)
         if s.engine.sidebar.id == 0 && s.engine.sidebar.due == 0 { sidebar_fallback(mut s, now) }
@@ -314,6 +324,7 @@ priv fn pump(mut s: Store, c: happy.session.Connection, now: u64, tick: bool) ne
             order_dispatch(mut s, c, now)
             task_repair_dispatch(mut s, c, now)
             optional_dispatch(mut s.engine.cards, c, "/v0/widgets", now)
+            if s.engine.stream.hello { optional_dispatch(mut s.engine.repositories, c, "/v0/tasks/repositories", now) }
             if s.engine.layout_due == 0 { optional_dispatch(mut s.engine.sidebar, c, "/v0/sidebar", now) }
         }
     }
@@ -373,6 +384,7 @@ priv fn current_request(s: Store, id: u32) -> bool {
     if id == s.engine.task_repair.id { return s.engine.task_repair.credential == revision }
     if id == s.engine.sidebar.id { return s.engine.sidebar.credential == revision }
     if id == s.engine.cards.id { return s.engine.cards.credential == revision }
+    if id == s.engine.repositories.id { return s.engine.repositories.credential == revision }
     action_current(s, id)
 }
 
@@ -424,6 +436,8 @@ priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happ
         order_result(mut s, e)
     } else if e.kind == .Http && e.id != 0 && e.id == s.engine.cards.id {
         cards_result(mut s, e)
+    } else if e.kind == .Http && e.id != 0 && e.id == s.engine.repositories.id {
+        checkout_result(mut s, e)
     } else if e.kind == .Http && e.id != 0 && e.id == s.engine.sidebar.id {
         sidebar_result(mut s, e)
     } else if e.kind == .Stream && e.id != 0 && e.id == s.engine.stream.id {

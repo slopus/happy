@@ -1,5 +1,18 @@
 namespace happy.workspace
 
+test "private and shared task marks survive layout and saved pages without recipient lists" {
+    let input = sidebar_example().replace("\"name\":\"Review\"", "\"name\":\"Review\",\"visibility\":\"server\",\"private\":true,\"sharedWith\":[\"recipient-id\"]")
+    input = input.replace("\"name\":\"Notes\"", "\"name\":\"Notes\",\"private\":true,\"sharedWith\":[]")
+    let .Some(s) = snapshot_decode(input, "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(s)
+    assert saved.rows[1].privacy == .Public && saved.rows[4].privacy == .Public
+    assert saved.rows[3].privacy == .Shared && saved.rows[11].privacy == .Shared
+    assert saved.rows[9].privacy == .Private && sidebar_hit(saved.rows[3]).privacy == .Shared
+    assert !offline_rows(saved, 0).contains("recipient-id")
+    let .Some(edited) = sidebar_reproject(saved.rows, sidebar_move_reply(), 0, 0) else { assert false; return }
+    assert edited.rows[0].privacy == .Shared && edited.rows[8].privacy == .Private
+}
+
 test "recognized task content follows the feature flags across children and restore" {
     let text = sidebar_example().replace("\"documents\"", "\"quests\"")
     text = text.replace("\"name\":\"Review\"", "\"name\":\"Review\",\"about\":{\"kind\":\"quest\",\"id\":\"root\",\"format\":1}")
@@ -23,4 +36,27 @@ test "server emoji avatars do not advertise an image to download" {
     let text = sidebar_example().replace("\"name\":\"Studio\"", "\"name\":\"Studio\",\"avatar\":{\"kind\":\"emoji\",\"emoji\":\"🚀\"}")
     let .Some(s) = snapshot_decode(text, "avery") else { assert false; return }
     assert s.server_name == "Studio" && s.node_emoji == "🚀" && s.node_avatar_revision.is_empty()
+}
+
+test "a config update promotes an eligible saved task without replacing its conversation" {
+    let .Some(s) = snapshot_decode(sidebar_example().replace("documents", "quests"), "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(s)
+    let task = saved.rows[9]
+    assert task.raw_content == "document" && task.content_kind.is_empty() && task.kind == .Task
+    let .Some(features) = sidebar_config_decode("{\"config\":{\"node\":{\"name\":\"Studio\"},\"featureFlags\":[\"documents\"]}}") else { assert false; return }
+    assert features.server_name == "Studio" && features.documents && !features.quests
+    assert sidebar_content_kind(sidebar_content_shown(features, task.raw_content)) == .Document
+    assert sidebar_content_shown(features, "quest").is_empty()
+    assert sidebar_config_decode("{\"config\":{}}").is_none()
+}
+
+test "a member read mark overrides shared unread and survives without a mention badge" {
+    let text = sidebar_example().replace("\"id\":\"root\"", "\"id\":\"root\",\"unread\":{\"reason\":\"turn_finished\"}").replace("\"mentions\":3", "\"mentions\":0")
+    let .Some(s) = snapshot_decode(text, "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(s)
+    assert saved.rows[3].unread_marker && saved.rows[3].unread_mentioned && saved.rows[3].mentions == 0
+    assert sidebar_hit(saved.rows[3]).unread_mentioned && !saved.rows[1].unread_mentioned
+    let read = text.replace("{\"reason\":\"mention\"}", "null")
+    let .Some(clear) = snapshot_decode(read, "avery") else { assert false; return }
+    assert !clear.rows[3].unread_marker && !clear.rows[3].unread_mentioned && clear.rows[3].unread == 0
 }

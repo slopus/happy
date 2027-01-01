@@ -1,7 +1,7 @@
 namespace happy.workspace
 
 /// A mention belongs to this conversation, independently of its unread marker.
-pub fn mentioned(row: Row) -> bool { row.mentions != 0 }
+pub fn mentioned(row: Row) -> bool { row.mentions != 0 || row.unread_mentioned }
 
 /// Muting a bot also mutes descendants. A channel's setting is carried by the
 /// joined directory item, including channels with multiple sidebar placements.
@@ -96,8 +96,9 @@ priv fn patch_read_hit(mut hit: Hit, d: Delta) -> bool {
         hit.mention_cursor = move fence
     } else {
         let .Some(marker) = d.marker else { return false }
-        if d.change != .Membership && hit.kind != .Agent && hit.kind != .Bot { return false }
-        if hit.unread_marker == marker { return false }
+        if d.change != .Membership && hit.kind != .Agent && hit.kind != .Bot && hit.joined { return false }
+        if hit.unread_marker == marker && hit.unread_mentioned == d.unread_mentioned { return false }
+        hit.unread_mentioned = d.unread_mentioned
         hit.unread_marker = marker
     }
     hit.unread = if hit.unread_marker && hit.mentions == 0 { 1 } else { hit.mentions }
@@ -111,6 +112,13 @@ priv fn project_directory_conversation(mut s: Store, d: Delta, now: u64) {
     let versioned = !d.task_version.is_empty() && s.directory[at].task_version != d.task_version
     if versioned { s.directory[at].task_version = d.task_version.clone() }
     let metadata = false
+    if d.task_private.is_some() || d.has_shares.is_some() {
+        let next = privacy_after(s.directory[at].privacy, d)
+        if next != s.directory[at].privacy {
+            s.directory[at].privacy = next
+            metadata = true
+        }
+    }
     if d.change == .Task && picture_hit(mut s.directory[at], d.appearance) {
         s.dirty.pictures = true
         metadata = true
