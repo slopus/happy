@@ -100,13 +100,17 @@ function createServer(name, options, pause) {
   let nodeAvatar = options.railEntry ? options.railEntry.nodeAvatar : image?.meta ?? null;
   let broken = false;
   let savedLayout;
+  const linksEnabled = name === 'Studio' && options.pipelines && options.linksEnabled;
   function config() {
     const nodeName = options.railEntry?.name ?? options.tenant?.name ?? (name === 'MinaStudio' ? 'Studio' : name);
-    return { ...options.tallProfile?.tallConfig(options.sharedDocument), node: { name: nodeName, avatar: nodeAvatar } };
+    const result = { ...options.tallProfile?.tallConfig(options.sharedDocument), node: { name: nodeName, avatar: nodeAvatar } };
+    if (linksEnabled) result.featureFlags = ['links'];
+    return result;
   }
   function snapshot() {
     const result = model().snapshot(latest());
     if (options.avatars || options.tallProfile) result.config = structuredClone(config());
+    if (linksEnabled) result.config.featureFlags = ['links'];
     if (savedLayout) result.sidebar = { ...structuredClone(savedLayout), cursor: latest() };
     return result;
   }

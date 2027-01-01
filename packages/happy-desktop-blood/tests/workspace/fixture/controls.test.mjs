@@ -532,6 +532,24 @@ test('legacy navigation disappears independently of a same-name task, channel an
   assert.ok(old.sidebar.entries.some(entry => entry.item === 'nav:pipelines'));
 });
 
+test('the links feature changes only Studio config while the saved Pipelines link stays inert', async t => {
+  const options = { pipelines: true, now: Date.UTC(2027, 0, 1, 3, 38) };
+  const baseline = capture(t, options);
+  const { request, studio } = capture(t, { ...options, linksEnabled: true });
+  const expected = baseline.studio.snapshot();
+  assert.equal(expected.config.featureFlags, undefined);
+  expected.config.featureFlags = ['links'];
+  assert.deepEqual((await request('bootstrap/desktop?view=sidebar')).json(), expected);
+  assert.deepEqual((await request('config')).json().config.featureFlags, ['links']);
+  assert.equal((await request('config', scopes.Orbit)).json().config.featureFlags, undefined);
+  studio.pipelineNav(false);
+  const after = studio.snapshot();
+  assert.deepEqual(after.config, expected.config);
+  assert.deepEqual(after.sidebar.links, expected.sidebar.links);
+  assert.equal(after.sidebar.links[0].link.url, 'https://pipelines.example.invalid/');
+  assert.ok(!after.sidebar.entries.some(entry => entry.item === 'nav:pipelines'));
+});
+
 test('a published private document keeps its owner and single recipient isolated to Studio', async t => {
   const options = { now: Date.UTC(2027, 0, 1, 3, 38), tall: true, avatars: true };
   const baseline = capture(t, options);
