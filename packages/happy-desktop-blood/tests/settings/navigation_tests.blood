@@ -145,3 +145,19 @@ test "The settings surface and palette expose no defaults until restore complete
     assert !entries(store, .General, false, false, "").is_empty()
     assert value(store, .Theme) == 3
 }
+
+test "Default Settings starts in search while an explicit page remains selected" {
+    let state = new()
+    let store = happy.workspace.new()
+    store.restored = true
+    store.devices.available = true
+    open_search(mut state)
+    assert state.filtering && state.focus == .Search && state.query.value.is_empty()
+    assert !state.watching_devices && !directory_page(state)
+    let first = entries(store, state.page, true, true, "")[0]
+    assert entry_page(first) == .General && first == .Preference(.Theme)
+    open(mut state, .General)
+    assert !state.filtering && state.focus == .Category(.General)
+    open(mut state, .Account)
+    assert !state.filtering && state.focus == .Category(.Account)
+}

@@ -41,6 +41,13 @@ pub fn open(mut s: State, page: Page) {
     s = State { page: page, focus: .Category(page), watching_devices: watching }
 }
 
+/// The gear and keyboard shortcut enter the searchable overview. Explicit
+/// category links still enter `open`, with focus on the requested category.
+pub fn open_search(mut s: State) {
+    open(mut s, .General)
+    search(mut s)
+}
+
 /// Shell calls this on every transition, including exits through the rail.
 pub fn visibility(mut s: State, mut store: happy.workspace.Store, shown: bool, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) needs { happy.Platform } {
     if shown && store.restored {
@@ -66,7 +73,7 @@ priv fn stale(s: State, store: happy.workspace.Store, f: Frame, native: bool) ->
 
 priv fn page_layout(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> Layout needs { happy.Platform } {
     let items = entries(store, s.page, native, s.filtering, s.query.value)
-    layout(items, store, f.w, native)
+    layout(items, store, f.w, native, s.filtering)
 }
 
 priv fn guard_page(mut s: State, store: happy.workspace.Store) {
@@ -183,7 +190,7 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit) -> Ac
 }
 
 priv fn field_input(mut s: State, f: Frame, e: happy.ui.Event) needs { happy.Platform } {
-    let changed = happy.controls.field_update(mut s.query, e, f.rail + 40.0, 66.0, f.sidebar - 80.0, 28.0, 14.0, 400, 128)
+    let changed = happy.controls.field_update(mut s.query, e, f.rail + 40.0, 74.0, f.sidebar - 80.0, 28.0, 14.0, 400, 128)
     if changed {
         s.form.w = -1.0
         s.scroll = 0.0

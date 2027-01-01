@@ -137,7 +137,16 @@ priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filterin
     items
 }
 
+priv fn entry_page(entry: Entry) -> Page {
+    match entry {
+        .Preference(pref) => preference_page(pref),
+        .Identity | .SwitchServer | .SignOut | .Status => .Account,
+        .Destination(page) => page,
+    }
+}
+
 priv struct Row {
+    priv heading: Option<Page> = .None
     priv entry: Entry
     priv top: f64
     priv height: f64
@@ -177,13 +186,20 @@ priv fn lines(text: str, room: f64) -> Vec<str> needs { happy.Platform } {
     result
 }
 
-priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: bool) -> Layout needs { happy.Platform } {
+priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: bool, filtering: bool) -> Layout needs { happy.Platform } {
     let result = Layout { w: w, native: native, status: store.status.available, devices: store.devices.available, device: store.settings.theme_device_available, switcher: store.servers.len() > 1 }
     let room = std.num.max(1.0, w - 32.0)
     let y: f64 = 8.0
     let previous: Option<Group> = .None
+    let page: Option<Page> = .None
     for entry in items {
         let section = group(entry)
+        let heading: Option<Page> = .None
+        if filtering && !(entry is .Destination(_)) && page != .Some(entry_page(entry)) {
+            page = .Some(entry_page(entry))
+            heading = page
+            y += 36.0
+        }
         if previous != .Some(section) {
             if previous.is_some() { y += 28.0 }
             y += 26.0
@@ -198,7 +214,7 @@ priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: 
         let content_h = if stacked { text_h + 12.0 + control_h } else { std.num.max(text_h, control_h) }
         let cy = if stacked { y + 12.0 + content_h - control_h / 2.0 } else { y + 12.0 + content_h / 2.0 }
         let h = content_h + 25.0
-        result.rows.push(Row { entry: entry, top: y, height: h, cy: cy, lines: detail, stacked: stacked })
+        result.rows.push(Row { heading: heading, entry: entry, top: y, height: h, cy: cy, lines: detail, stacked: stacked })
         y += h
         if entry == .Status { y += status_action_height(room) }
     }

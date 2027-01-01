@@ -27,17 +27,17 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
     happy.controls.icon("chevron-left", f.back + 14.0, 20.0, 16.0, p.secondary)
     happy.ui.text("Settings", f.back + 34.0, 20.5, 15.0, 700, p.secondary, 0)
     if s.filtering || hover == .Search {
-        happy.ui.rect(x, 46.0, w, 40.0, 6.0, if s.filtering { p.selected } else { p.hover })
+        happy.ui.rect(x, 54.0, w, 40.0, 6.0, if s.filtering { p.selected } else { p.hover })
     }
-    if focus(s, .Search) { happy.ui.stroke(x, 46.0, w, 40.0, 6.0, 1.5, p.focus) }
-    happy.controls.icon("search", f.rail + 22.0, 66.0, 16.0, p.secondary)
+    if focus(s, .Search) { happy.ui.stroke(x, 54.0, w, 40.0, 6.0, 1.5, p.focus) }
+    happy.controls.icon("search", f.rail + 22.0, 74.0, 16.0, p.secondary)
     if s.filtering {
-        happy.controls.field_draw(s.query, "Search settings", f.rail + 40.0, 66.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, p)
+        happy.controls.field_draw(s.query, "Search settings", f.rail + 40.0, 74.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, p)
         if !s.query.value.is_empty() {
-            happy.controls.icon("close", f.left - 21.0, 66.0, 16.0, if hover == .Clear { p.text } else { p.secondary })
+            happy.controls.icon("close", f.left - 21.0, 74.0, 16.0, if hover == .Clear { p.text } else { p.secondary })
         }
     } else {
-        happy.ui.text("Search settings", f.rail + 40.0, 66.0, 14.0, 400, p.secondary, 0)
+        happy.ui.text("Search settings", f.rail + 40.0, 74.0, 14.0, 400, p.secondary, 0)
     }
     let list = pages(store, e.native)
     for i in 0..list.len() {
@@ -66,7 +66,7 @@ priv fn notice(store: happy.workspace.Store) -> str {
 }
 
 priv fn draw_heading(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
-    let name = if s.filtering { "Search settings" } else { title(s.page) }
+    let name = if s.filtering { "Search" } else { title(s.page) }
     let status = notice(store)
     let detail = if !status.is_empty() { status.clone() } else if s.filtering { "" } else { subtitle(s.page) }
     let name_w = 28.0 + happy.ui.measure(name, 15.0, 600, 0)
@@ -142,6 +142,10 @@ priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame
         let end = index + 1
         while end < form.rows.len() && group(form.rows[end].entry) == section { end += 1 }
         let bottom = form.rows[end - 1].top + form.rows[end - 1].height + offset
+        if form.rows[index].heading is .Some(page) && top > 86.0 && top < f.h + 110.0 {
+            tile(page, false, f.x + 10.0, top - 52.0, p.dark)
+            happy.ui.text(title(page), f.x + 28.0, top - 52.0, 15.0, 600, p.text, 0)
+        }
         let actions = if section == .Status { status_action_height(f.w - 32.0) } else { 0.0 }
         if bottom + actions >= 48.0 && top - 26.0 <= 48.0 + f.h {
             let heading = group_title(section, store)
