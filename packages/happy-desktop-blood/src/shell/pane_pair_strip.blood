@@ -16,18 +16,19 @@ priv fn panel_tab(s: SplitState, t: SplitTarget, f: PanelTabs, right: bool, key:
     if active { happy.ui.rect(x, 46.0, w, 2.0, 0.0, p.text) }
     if w < 26.0 { return }
     let color = if active { p.text } else { p.secondary }
-    let name = if key == .Activity { "Activity" } else if key == .Files { "Files" } else { "New Tab" }
-    let start = if key == .Start { 10.0 } else { 32.0 }
+    let name = if key == .Activity { "Activity" } else if key == .Files { "Files" } else { "New tab" }
+    let start = if key == .Activity { 32.0 } else { 10.0 }
     let cy = if e.native { 27.45 } else { 28.0 }
-    if key != .Start { happy.controls.icon(if key == .Activity { "feed" } else { "folder" }, x + 18.0, 28.0, 16.0, color) }
+    if key == .Activity { happy.controls.icon("feed", x + 18.0, 28.0, 16.0, color) }
     if w > start + 28.0 { happy.controls.label(happy.controls.tr(e.locale, name), x + start, cy, w - start - 28.0, 13.0, 500, color) }
     if w < 45.0 { return }
     if key == .Activity {
         happy.controls.icon("pushpin", x + w - 17.0, 28.0, 14.0, p.secondary)
     } else {
         let close: PanelPart = if key == .Files { .CloseFiles } else { .CloseStart }
-        panel_button(s, t, .Panel(right, close), x + w - 22.0, 18.0, 20.0, 20.0, p)
-        happy.controls.icon("close", x + w - 12.0, 28.0, 14.0, p.secondary)
+        if !active && s.hover != .Panel(right, key) && s.hover != .Panel(right, close) { return }
+        panel_button(s, t, .Panel(right, close), x + w - 26.0, 19.0, 18.0, 18.0, p)
+        happy.controls.icon("close", x + w - 17.0, 28.0, 12.0, p.secondary)
     }
 }
 
