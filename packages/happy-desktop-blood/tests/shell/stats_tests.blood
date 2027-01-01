@@ -1,0 +1,9 @@
+namespace happy.shell
+
+test "checkout totals round as the original dense count at every boundary" {
+    assert compact_count(999) == "999" && compact_count(1000) == "1k"
+    assert compact_count(1200) == "1.2k" && compact_count(4038) == "4k"
+    assert compact_count(4238) == "4.2k" && compact_count(4950) == "5k"
+    assert compact_count(5300) == "5k" && compact_count(12800) == "13k"
+    assert compact_count(110000) == "110k"
+}

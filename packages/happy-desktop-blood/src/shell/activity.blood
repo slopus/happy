@@ -90,7 +90,7 @@ priv fn mark_age(working: Working, mark: MotionMark) -> u64 {
 }
 
 priv fn working_mark(working: Working, mark: MotionMark, cx: f64, cy: f64, p: happy.controls.Palette) needs { happy.Platform } {
-    if mark.state == .AwaitingInput { happy.controls.icon("question", cx, cy, 14.0, p.accent); return }
+    if mark.state == .AwaitingInput { happy.controls.icon("question", cx, cy, 14.0, p.danger); return }
     if mark.state == .Waiting { happy.controls.icon("clock", cx, cy, 14.0, p.secondary); return }
     if mark.state != .Running { return }
     let elapsed_ms = mark_age(working, mark)

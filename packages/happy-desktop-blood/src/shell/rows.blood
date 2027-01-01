@@ -82,6 +82,10 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
         happy.ui.text(age, right - width, cy + 1.0, 11.0, 500, p.secondary, 0)
         right -= width + 8.0
     }
+    if !remove && (row.insertions > 0 || row.deletions > 0) {
+        let focused = s.keyboard && s.focus == .Sidebar && s.side.focus < s.side.slots.len() && s.side.slots[s.side.focus].row == slot.row
+        right = change_stats(row, right, cy, active || focused, p)
+    }
     let left = cx + 18.0
     let weight: u32 = if unread { 700 } else if active { 600 } else { 500 }
     row_label(row.title, left, cy, right, weight, color, p.surface, s.working, mark, store.settings.title_shimmer)
