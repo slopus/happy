@@ -97,7 +97,6 @@ priv fn slot_activate(mut s: State, mut store: happy.workspace.Store, e: happy.u
         .Section => fold(mut s, store, e, i),
         .Search => show_search(mut s, mut store),
         .Create => new_tab(mut s, store, e),
-        .Space => open_menu(mut s, .Spaces),
         .Row => {
             if target.control == .Fold || (slot.children && store.rows[slot.row].kind == .Folder) {
                 fold(mut s, store, e, i)

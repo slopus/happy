@@ -99,17 +99,6 @@ priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y:
                 happy.controls.icon(if s.side.pinned_closed { "chevron-right" } else { "chevron-down" }, x + w - 16.0, cy, 14.0, p.secondary)
             }
         },
-        .Space => {
-            if hot { happy.ui.rect(x, y, w, 32.0, 8.0, p.hover) }
-            happy.controls.icon("space", x + 16.0, cy, 16.0, p.secondary)
-            for space in store.spaces {
-                if space.id == store.space_id {
-                    happy.controls.label(space.name, x + 34.0, cy, w - 68.0, 14.0, 600, p.text)
-                    break
-                }
-            }
-            happy.controls.icon("chevron-down", x + w - 16.0, cy, 14.0, p.secondary)
-        },
         .Create => {
             if index > 0 && (s.side.slots[index - 1].kind == .Row || s.side.slots[index - 1].kind == .Section) {
                 happy.ui.rect(x + 6.0, y - 7.0, w - 16.0, 1.0, 0.0, p.divider)

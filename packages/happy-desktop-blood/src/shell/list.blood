@@ -1,7 +1,7 @@
 namespace happy.shell
 
 @derive(Copy, Eq)
-priv enum SlotKind { Search, Section, Create, Row, Space }
+priv enum SlotKind { Search, Section, Create, Row }
 
 @derive(Copy)
 priv struct Slot {
@@ -112,10 +112,6 @@ priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
     let y: f64 = 6.0
     side.slots.push(Slot { kind: .Search, top: y })
     y += 46.0
-    if store.spaces.len() > 1 {
-        side.slots.push(Slot { kind: .Space, top: y, height: 32.0 })
-        y += 38.0
-    }
     let has_pins = false
     let create_added = false
     let hidden_depth: u64 = std.u64.MAX

@@ -62,3 +62,18 @@ test "server selection and sign out consume each intent once" {
     s.sign_out = true
     assert take_sign_out(mut s) && !take_sign_out(mut s)
 }
+
+test "multiple server spaces expose only the active rows and no footer switch controls" {
+    let store = long_store(5)
+    let extra = happy.workspace.shell_fixture_row("hidden", .Task, 0, "", .Other)
+    extra.space_id = "secondary"
+    store.rows.push(move extra)
+    store.spaces.push(happy.workspace.Space { id: "secondary", name: "Work", row_start: 5, row_end: 6 })
+    let s = new()
+    apply_view(mut s, store, SavedView { space: "secondary", tabs: [SavedTab { id: "task:hidden" }] }, 720.0)
+    assert s.side.space == "inbox" && s.side.visited == 5 && s.tabs.items.is_empty()
+    assert !s.side.identities.contains("task:hidden")
+    for x in 66..218 {
+        assert target_at(s, store, pointer(x.to_f64(), 780.0)).control == .None
+    }
+}

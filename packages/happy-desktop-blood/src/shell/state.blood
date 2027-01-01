@@ -7,7 +7,7 @@ priv enum Focus { Content, Rail, Toggle, Sidebar, Tabs, Footer }
 priv enum Surface { Workspace, Settings }
 
 @derive(Copy, Eq)
-priv enum Menu { None, Theme, Spaces, Account }
+priv enum Menu { None, Theme, Account }
 
 @derive(Copy, Eq)
 priv enum Control { None, Server, Add, Toggle, Search, Create, Row, Fold, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
@@ -163,7 +163,6 @@ priv fn search_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui
         },
         .Page(id) => activate_tab(mut s, store, e, Tab { id: id.clone(), title: page_title(id), kind: .Page }),
         .Settings(page) => show_settings(mut s, page),
-        .Space(id) => happy.workspace.space_select(mut store, id),
         .SidebarToggle => toggle_sidebar(mut s, store, e),
         .NewTask => new_tab(mut s, store, e),
     }
