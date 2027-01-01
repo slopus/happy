@@ -8,6 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.slopus.happy.R
+import com.slopus.happy.agent.HappyLink
+import com.slopus.happy.agent.HappyReferenceKind
+import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.references.HappyReferences
 import com.slopus.happy.references.ReferenceReader
 import com.slopus.happy.references.ReferenceWords
@@ -23,7 +26,7 @@ import com.slopus.happy.ui.messaging.openChannel
  * Where the app's own links in a connection's screens go (iOS
  * ChatViewController's `open(link:)`), read from the link's own address: a
  * Happy URL or a share link naming what this connection holds opens it, an
- * artifact at the version it pinned, a vault, a channel, and a conversation as its
+ * artifact at the version it pinned, a vault, a computer, a repository, a channel, and a conversation as its
  * row would; an agent the reader has no access to says so and opens
  * nothing; a mention opens nothing; any other Happy URL or share link goes
  * to [HappyLinks], which says when its server isn't connected. Anything else
@@ -102,6 +105,12 @@ class ReferenceOpener(
             nav.navigate(com.slopus.happy.ui.vaults.VaultRoute(connectionId, reference.id, name))
             return
         }
+        if (reference.kind == "computer" || reference.kind == "repository") {
+            // Pages of the server's settings, which [HappyLinks] opens.
+            val kind = if (reference.kind == "computer") HappyReferenceKind.Computer else HappyReferenceKind.Repository
+            happyLinks?.open(HappyUrls.format(HappyLink.Reference(kind, reference.id)), connectionId)
+            return
+        }
         if (reference.kind == "surface") {
             val name = references.surfaces[reference.id] ?: return
             nav.navigate(com.slopus.happy.ui.surfaces.SurfaceRoute(connectionId, reference.id, name))
@@ -137,6 +146,8 @@ fun referenceWords(resources: android.content.res.Resources): ReferenceWords {
         "surface" to resources.getString(R.string.reference_unavailable_surface),
         "vault" to resources.getString(R.string.reference_unavailable_vault),
         "channel" to resources.getString(R.string.reference_unavailable_channel),
+        "computer" to resources.getString(R.string.reference_unavailable_computer),
+        "repository" to resources.getString(R.string.reference_unavailable_repository),
     )
     return ReferenceWords(
         artifact = resources.getString(R.string.reference_artifact),
@@ -148,6 +159,7 @@ fun referenceWords(resources: android.content.res.Resources): ReferenceWords {
         unavailableReference = resources.getString(R.string.reference_unavailable),
         untitledSurface = resources.getString(R.string.document_untitled),
         noAccessAgent = resources.getString(R.string.reference_no_access_agent),
+        reading = mapOf("computer" to resources.getString(R.string.reference_computer), "repository" to resources.getString(R.string.reference_repository)),
     )
 }
 

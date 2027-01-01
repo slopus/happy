@@ -27,6 +27,14 @@ data class MentionSurface(val id: String, val name: String, val type: String)
 @Immutable
 data class MentionVault(val id: String, val name: String)
 
+/** One of a Happy Cloud server's computers an `@` offers: its system ([os], `macos`) and where it stood when the list was read. */
+@Immutable
+data class MentionComputer(val id: String, val name: String, val os: String? = null, val status: com.slopus.happy.agent.ComputeStatus? = null)
+
+/** One of a Happy Cloud server's repositories an `@` offers; [place] is its host and path (`github.com/acme/web`). */
+@Immutable
+data class MentionRepository(val id: String, val name: String, val place: String? = null)
+
 /**
  * One of the reader's conversations an `@` offers: a bot, a task, a
  * project chat ([detail] its project) or an automaton's ([automaton]).
@@ -72,6 +80,9 @@ data class MentionPlaces(
     val vaults: List<MentionVault> = emptyList(),
     /** Every app on the server opens `happy://vaults/<id>` (its `vaultLinks`); else a vault is linked as `happy://surfaces/<id>`. */
     val vaultLinks: Boolean = false,
+    /** A Happy Cloud server's, empty until the first `@` reads them, and always without its `computeLinks`. */
+    val computers: List<MentionComputer> = emptyList(),
+    val repositories: List<MentionRepository> = emptyList(),
 ) {
     companion object {
         val Empty = MentionPlaces()
@@ -95,6 +106,8 @@ data class MentionPlaces(
             automata: List<com.slopus.happy.shares.AutomatonInfo> = emptyList(),
             cloud: Boolean = false,
             vaultLinks: Boolean = false,
+            computers: List<MentionComputer> = emptyList(),
+            repositories: List<MentionRepository> = emptyList(),
         ): MentionPlaces {
             val vaults = if (!cloud) emptyList() else VaultList.of(catalog, cloud = true).vaults
                 .filter { it.access != VaultAccess.None && it.name.isNotBlank() }.map { MentionVault(it.id, it.name) }
@@ -145,6 +158,8 @@ data class MentionPlaces(
                 spaces.filter { it.title.isNotBlank() }.map { MentionSpace(it.id, it.title.trim(), it.icon) },
                 vaults,
                 vaultLinks,
+                if (cloud) computers else emptyList(),
+                if (cloud) repositories else emptyList(),
             )
         }
 
@@ -157,7 +172,7 @@ data class MentionPlaces(
 /**
  * What the composers of one connection offer besides people: [places] as
  * they are now (a list showing follows them as they load), [ask] to read
- * what isn't read yet (Spaces, as their own screen does), as `@` opens, and
+ * what isn't read yet (Spaces, as their own screen does, and a Happy Cloud server's computers and repositories), as `@` opens, and
  * [channels], every channel the reader can open, read from the server as a
  * `#` opens (its public ones once while the app runs); null where the
  * server has no channels.
@@ -216,8 +231,8 @@ fun channelWord(word: String): String? = word.takeUnless { it.startsWith('#') &&
  * the server, then everything "just like in tasks"): [people] whose name
  * holds [query], those [present] in this chat first and then everyone else,
  * [self] left out, at most [limit] together, so the places below them show;
- * then the reader's tasks, bots, project chats, automata, artifacts, Spaces
- * and vaults or Surfaces ([current] left out), at most [limit] of each, as desktop's
+ * then the reader's tasks, bots, project chats, automata, artifacts, Spaces,
+ * vaults or Surfaces, computers and repositories ([current] left out), at most [limit] of each, as desktop's
  * happyAgentMentionPlaces.ts does. Each is the link that names it. A blank
  * query offers the first of each.
  */
@@ -253,8 +268,14 @@ fun searchMentions(
     val vaults = places.vaults.asSequence().filter { matches(it.name) }
         .mapNotNull { vault -> referenceMarkdown(vaultKind, vault.id, vault.name)?.let { Suggestion.VaultPlace(vault, it) } }
         .take(limit).toList()
+    val computers = places.computers.asSequence().filter { matches(it.name) }
+        .mapNotNull { computer -> referenceMarkdown(HappyReferenceKind.Computer, computer.id, computer.name)?.let { Suggestion.ComputerPlace(computer, it) } }
+        .take(limit).toList()
+    val repositories = places.repositories.asSequence().filter { matches(it.name) }
+        .mapNotNull { repository -> referenceMarkdown(HappyReferenceKind.Repository, repository.id, repository.name)?.let { Suggestion.RepositoryPlace(repository, it) } }
+        .take(limit).toList()
     return folks + agents(ConversationKind.Task) + agents(ConversationKind.Bot) + agents(ConversationKind.Project) +
-        agents(ConversationKind.Task, automaton = true) + artifacts + spaces + vaults + surfaces
+        agents(ConversationKind.Task, automaton = true) + artifacts + spaces + vaults + surfaces + computers + repositories
 }
 
 /** `[title](happy://spaces/<id>)`, the published Space; null for an ID the grammar can't carry or a title that reads as nothing. */

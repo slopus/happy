@@ -62,7 +62,7 @@ import kotlinx.coroutines.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 
 /** What a Happy link names, as its preview card says it. */
-enum class LinkKind { Task, Bot, Subtask, Subagent, Conversation, Artifact, Space, Folder, Channel, Dm, Person, Vault, Surface, File, Message, Settings, Workspace, Project, Quest }
+enum class LinkKind { Task, Bot, Subtask, Subagent, Conversation, Artifact, Space, Folder, Channel, Dm, Person, Vault, Surface, File, Message, Settings, Workspace, Project, Quest, Computer, Repository }
 
 /**
  * A Happy link's preview: its [kind], [title] (null where nothing names it yet, the kind then
@@ -148,6 +148,8 @@ object LinkPreviews {
                     else LinkPreview(kind, name, person?.role?.let(LinkDetail::Words), personId = link.id, photo = person?.photo)
                 }
                 HappyReferenceKind.Vault -> LinkPreview(kind, refs.vaults[link.id]?.ifBlank { null })
+                HappyReferenceKind.Computer -> LinkPreview(kind, refs.computers?.get(link.id)?.ifBlank { null })
+                HappyReferenceKind.Repository -> LinkPreview(kind, refs.repositories?.get(link.id)?.ifBlank { null })
                 HappyReferenceKind.Surface, HappyReferenceKind.Channel -> {
                     val artifact = (refs.artifacts[link.id] as? References.Artifact.Active)?.takeIf { kind == LinkKind.Artifact }
                     if (artifact != null) LinkPreview(kind, artifact.title.ifBlank { null }, artifact = refs.summaries[link.id], artifactType = artifact.type)
@@ -219,6 +221,8 @@ object LinkPreviews {
             HappyReferenceKind.Workspace, HappyReferenceKind.Service -> LinkKind.Workspace
             HappyReferenceKind.Project -> LinkKind.Project
             HappyReferenceKind.Quest -> LinkKind.Quest
+            HappyReferenceKind.Computer -> LinkKind.Computer
+            HappyReferenceKind.Repository -> LinkKind.Repository
         }
         is HappyLink.Space -> LinkKind.Space
         is HappyLink.Folder -> LinkKind.Folder
@@ -245,6 +249,8 @@ object LinkPreviews {
         LinkKind.Settings -> Ionicon.SettingsOutline to RowTile.Gray
         LinkKind.Workspace, LinkKind.Project -> Ionicon.FolderOpenOutline to RowTile.Gray
         LinkKind.Quest -> Ionicon.FlagOutline to RowTile.Red
+        LinkKind.Computer -> Ionicon.DesktopOutline to RowTile.Gray
+        LinkKind.Repository -> Ionicon.GitBranchOutline to RowTile.Gray
     }
 
     /**
@@ -271,6 +277,8 @@ object LinkPreviews {
             "workspace" -> LinkKind.Workspace
             "project" -> LinkKind.Project
             "quest" -> LinkKind.Quest
+            "computer" -> LinkKind.Computer
+            "repository" -> LinkKind.Repository
             "settings" -> LinkKind.Settings
             else -> if (cloud) LinkKind.Artifact else LinkKind.Surface
         }
@@ -321,6 +329,8 @@ private fun kindWord(kind: LinkKind): String = stringResource(
         LinkKind.Workspace -> R.string.share_kind_workspace
         LinkKind.Project -> R.string.share_kind_project
         LinkKind.Quest -> R.string.share_kind_quest
+        LinkKind.Computer -> R.string.share_kind_computer
+        LinkKind.Repository -> R.string.share_kind_repository
     },
 )
 

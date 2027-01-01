@@ -33,7 +33,7 @@ object HappyReferences {
     }
 
     /** The kinds a reader resolves; any other well-formed kind reads as inert text. */
-    val knownKinds: Set<String> = setOf("artifact", "agent", "workspace", "project", "quest", "service", "surface", "vault", "user", "channel")
+    val knownKinds: Set<String> = setOf("artifact", "agent", "workspace", "project", "quest", "service", "surface", "vault", "user", "channel", "computer", "repository")
 
     internal const val MAX_TAG_LENGTH = 512
     internal const val MAX_VALUE_LENGTH = 256
@@ -327,7 +327,7 @@ object HappyReferences {
 
     /** The Happy URL a tag's [reference] names, on the conversation's own installation; null where the grammar has none. */
     private fun url(reference: Reference): String? {
-        val kind = HappyReferenceKind.entries.firstOrNull { it.host == reference.kind + "s" } ?: return null
+        val kind = HappyReferenceKind.entries.firstOrNull { it.tag == reference.kind } ?: return null
         return runCatching {
             HappyUrls.format(
                 HappyLink.Reference(
@@ -342,7 +342,12 @@ object HappyReferences {
 
     /** A Happy URL's entity as the reference a tag would name. */
     private fun HappyLink.Reference.tagReference(): Reference {
-        val kind = when (kind) {
+        return Reference(kind.tag, id, version, workspaceId)
+    }
+
+    /** What a tag calls this kind: `<happy-TAG id="…"/>`. */
+    private val HappyReferenceKind.tag: String
+        get() = when (this) {
             HappyReferenceKind.Artifact -> "artifact"
             HappyReferenceKind.Agent -> "agent"
             HappyReferenceKind.Workspace -> "workspace"
@@ -353,9 +358,9 @@ object HappyReferences {
             HappyReferenceKind.Vault -> "vault"
             HappyReferenceKind.User -> "user"
             HappyReferenceKind.Channel -> "channel"
+            HappyReferenceKind.Computer -> "computer"
+            HappyReferenceKind.Repository -> "repository"
         }
-        return Reference(kind, id, version, workspaceId)
-    }
 
     private val lineBreaks = Regex("\\s*[\\r\\n]+\\s*")
 

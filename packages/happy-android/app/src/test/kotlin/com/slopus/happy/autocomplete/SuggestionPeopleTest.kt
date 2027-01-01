@@ -45,6 +45,23 @@ class SuggestionPeopleTest {
     }
 
     @Test
+    fun computersThenRepositoriesComeAfterEveryOtherGroupFiveOfEach() {
+        val places = MentionPlaces(
+            artifacts = listOf(MentionArtifact("a1", "web notes", "markdown")),
+            vaults = listOf(MentionVault("v1", "web files")), vaultLinks = true,
+            computers = (1..7).map { MentionComputer("c$it", "web-$it") } + MentionComputer("c9", "core"),
+            repositories = (1..7).map { MentionRepository("r$it", "web-app-$it", "github.com/acme/web-app-$it") },
+        )
+        val found = searchMentions("WEB", team, places)
+        assertEquals(listOf("artifact-a1", "vault-v1") + (1..5).map { "computer-c$it" } + (1..5).map { "repository-r$it" }, found.map { it.key })
+        assertEquals("[web-1](happy://computers/c1)", found[2].text)
+        assertEquals("[web-app-1](happy://repositories/r1)", found[7].text)
+        // By name alone: a repository's host and path are only said beside it.
+        assertTrue(searchMentions("github", emptyList(), places).isEmpty())
+        assertEquals(listOf("[a (b)](happy://repositories/r)"), searchMentions("", emptyList(), MentionPlaces(repositories = listOf(MentionRepository("r", "a [b]"), MentionRepository("bad id", "x")))).map { it.text })
+    }
+
+    @Test
     fun aDraftShowsEachPersonItMentionsAsTheirName() {
         val draft = "ask [Anna Lee](happy://users/u_anna) and [Kirill](happy://users/u_kirill) about [the doc](happy://artifacts/a1)"
         val mentions = draftMentions(draft)

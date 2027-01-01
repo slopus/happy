@@ -352,7 +352,7 @@ private fun ComputerSummary(computer: Computer, modifier: Modifier = Modifier, o
     val resources = LocalContext.current.resources
     val detail = listOfNotNull(
         computer.hostname?.takeIf { it != computer.name },
-        listOfNotNull(computer.os?.let { OS_NAMES[it] ?: it }, computer.arch).joinToString(" ").ifEmpty { null },
+        listOfNotNull(computer.os?.let(::systemName), computer.arch).joinToString(" ").ifEmpty { null },
         computer.since?.takeIf { computer.status != ComputeStatus.Online }?.let { formatLastSeen(resources, it, System.currentTimeMillis()) },
     ).joinToString(" · ")
     val clickable = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier
@@ -382,6 +382,17 @@ private fun ComputerSummary(computer: Computer, modifier: Modifier = Modifier, o
 
 private val OS_NAMES = mapOf("macos" to "macOS", "linux" to "Linux", "windows" to "Windows")
 
+/** A computer's system ([os], as it reported it) as people write it. */
+internal fun systemName(os: String): String = OS_NAMES[os] ?: os
+
+/** Where a computer stands, in a word. */
+internal fun statusWord(status: ComputeStatus): Int = when (status) {
+    ComputeStatus.Online -> R.string.compute_status_online
+    ComputeStatus.Offline -> R.string.compute_status_offline
+    ComputeStatus.Draining -> R.string.compute_status_draining
+    ComputeStatus.Enrolling -> R.string.compute_status_joining
+}
+
 @Composable
 private fun agentsCount(computer: Computer): String = when (val concurrency = computer.concurrency) {
     null -> pluralStringResource(R.plurals.compute_agents_count_unlimited, computer.agents.size, computer.agents.size)
@@ -394,10 +405,10 @@ private fun StatusLabel(computer: Computer) {
     val (label, color) = when (computer.status) {
         ComputeStatus.Online ->
             if (computer.full) stringResource(R.string.compute_status_full) to colors.boxWarning.border
-            else stringResource(R.string.compute_status_online) to colors.status.connected
-        ComputeStatus.Offline -> stringResource(R.string.compute_status_offline) to colors.status.disconnected
-        ComputeStatus.Draining -> stringResource(R.string.compute_status_draining) to colors.status.connecting
-        ComputeStatus.Enrolling -> stringResource(R.string.compute_status_joining) to colors.status.connecting
+            else stringResource(statusWord(computer.status)) to colors.status.connected
+        ComputeStatus.Offline -> stringResource(statusWord(computer.status)) to colors.status.disconnected
+        ComputeStatus.Draining -> stringResource(statusWord(computer.status)) to colors.status.connecting
+        ComputeStatus.Enrolling -> stringResource(statusWord(computer.status)) to colors.status.connecting
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         StatusDot(color, size = 8.dp)

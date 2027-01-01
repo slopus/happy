@@ -59,6 +59,16 @@ sealed interface Suggestion {
         override val key get() = "vault-${vault.id}"
     }
 
+    /** One of a Happy Cloud server's computers, offered by `@`; picking it writes its link, which the composer shows as "@Name". */
+    data class ComputerPlace(val computer: MentionComputer, override val text: String) : Suggestion {
+        override val key get() = "computer-${computer.id}"
+    }
+
+    /** One of a Happy Cloud server's repositories, offered by `@`; picking it writes its link, which the composer shows as "@Name". */
+    data class RepositoryPlace(val repository: MentionRepository, override val text: String) : Suggestion {
+        override val key get() = "repository-${repository.id}"
+    }
+
     /** One of the reader's Surfaces on a local daemon, offered by `@`; picking it writes its link, which the composer shows as "@Name". */
     data class SurfacePlace(val surface: MentionSurface, override val text: String) : Suggestion {
         override val key get() = "surface-${surface.id}"

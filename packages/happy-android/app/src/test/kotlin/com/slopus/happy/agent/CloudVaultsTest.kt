@@ -250,6 +250,83 @@ class CloudVaultsTest {
         assertEquals("[Files](happy://surfaces/v1 \"mention\") [Files](happy://vaults/v1 \"mention\") an unavailable reference", shown)
     }
 
+    // Computers and repositories, in the same list and read the same way
+
+    private fun computer(id: String, name: String, status: String = "online") = buildJsonObject { put("id", id); put("name", name); put("os", "linux"); put("status", status) }
+    private fun repository(id: String, name: String) = buildJsonObject { put("id", id); put("name", name); put("url", "https://token@github.com/acme/$name"); put("host", "github.com"); put("path", "acme/$name") }
+    private fun listed(key: String, vararg items: JsonObject) = buildJsonObject { put(key, kotlinx.serialization.json.JsonArray(items.toList())) }
+    private fun computeReads() = agent.calls.filter { it == "GET /v0/computers" || it == "GET /v0/repositories" }.sorted()
+    private fun offered(session: AgentSession) = searchMentions("", emptyList(), session.mentionPlaces.places.value)
+        .filter { it is Suggestion.ComputerPlace || it is Suggestion.RepositoryPlace }.map { it.text }
+
+    private fun serveCompute() {
+        agent.resources["/v0/computers"] = listed("computers", computer("c2", "joy", "offline"), computer("c1", "core"))
+        agent.resources["/v0/repositories"] = listed("repositories", repository("r1", "web"))
+    }
+
+    @Test
+    fun computersAndRepositoriesAreReadAsAnAtOpensAndFollowTheServer(): Unit = runBlocking {
+        agent.bootstrap = bootstrap("vaultsApi" to true, "computeLinks" to true)
+        serveCompute()
+        val session = cloud()
+        connect()
+        eventually({ session.mentionPlaces.places.value.vaults.size }) { it == 2 }
+        kotlinx.coroutines.delay(300)
+        assertEquals(emptyList<String>(), computeReads())
+        repeat(3) { session.mentionPlaces.ask() }
+        // Online first.
+        eventually({ offered(session) }) { it == listOf("[core](happy://computers/c1)", "[joy](happy://computers/c2)", "[web](happy://repositories/r1)") }
+        assertEquals("github.com/acme/web", session.mentionPlaces.places.value.repositories.single().place)
+        assertEquals(listOf("GET /v0/computers", "GET /v0/repositories"), computeReads())
+        // A rename follows, and what stops being the person's goes, hidden or deleted alike.
+        agent.resources["/v0/repositories"] = listed("repositories", repository("r1", "site"))
+        agent.frames.send(Wire.frame("c1", "repository.updated", buildJsonObject {}))
+        eventually({ offered(session).last() }) { it == "[site](happy://repositories/r1)" }
+        statuses["/v0/computers"] = 403
+        agent.resources["/v0/repositories"] = listed("repositories")
+        agent.frames.send(Wire.frame("c2", "policies.changed", buildJsonObject {}))
+        eventually({ offered(session) }) { it.isEmpty() }
+        val shown = { HappyReferences.markdown("[core](happy://computers/c1) [web](happy://repositories/r1)", session.references.references.value) }
+        eventually(shown) { it == "an unavailable computer an unavailable repository" }
+    }
+
+    /** Without `computeLinks` an `@` neither offers nor reads them, but a link someone wrote still reads as its name. */
+    @Test
+    fun withoutComputeLinksNoneIsOfferedButALinkStillReads(): Unit = runBlocking {
+        serveCompute()
+        val session = cloud()
+        connect()
+        eventually({ session.mentionPlaces.places.value.vaults.size }) { it == 2 }
+        session.mentionPlaces.ask()
+        kotlinx.coroutines.delay(500)
+        assertEquals(emptyList<String>(), computeReads())
+        val text = "[x](happy://computers/c1) [y](happy://repositories/r1)"
+        session.references.read(HappyReferences.linkTags(text, session::isHere))
+        eventually({ HappyReferences.markdown(text, session.references.references.value) }) {
+            it == "[core](happy://computers/c1 \"mention\") [web](happy://repositories/r1 \"mention\")"
+        }
+        // Held for the links, and still not offered; the server turning it on offers them.
+        assertEquals(emptyList<String>(), offered(session))
+        agent.bootstrap = bootstrap("vaultsApi" to true, "computeLinks" to true)
+        connect()
+        eventually({ offered(session).size }) { it == 3 }
+    }
+
+    @Test
+    fun aLocalDaemonIsNeverAskedForComputersOrRepositories(): Unit = runBlocking {
+        agent.bootstrap = bootstrap("computeLinks" to true)
+        serveCompute()
+        val session = local()
+        connect()
+        eventually({ session.mentionPlaces.places.value.surfaces.isNotEmpty() }) { it }
+        session.mentionPlaces.ask()
+        session.references.read("<happy-computer id=\"c1\"/>")
+        kotlinx.coroutines.delay(500)
+        assertEquals(emptyList<String>(), computeReads())
+        assertEquals(emptyList<String>(), offered(session))
+        assertEquals("an unavailable computer", HappyReferences.markdown("[core](happy://computers/c1)", session.references.references.value))
+    }
+
     /** Settings' monitor is the machine's; its Surface fallback has nothing to fall back to on a cluster. */
     @Test
     fun theMonitorNeverFallsBackToASurfaceOnACluster(): Unit = runBlocking {
