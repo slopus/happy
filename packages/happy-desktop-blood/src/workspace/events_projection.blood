@@ -318,6 +318,10 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
         },
         .ChannelRead => patch_index(mut s.rows, mut s.dirty, s.index.channels, d, now),
         .Channel => {
+            if !d.notify.is_empty() {
+                membership_apply(mut s, d, now)
+                return
+            }
             if s.index.directory_channels.lookup(d.id) is .Some(at) {
                 let picture = picture_hit(mut s.directory[at], d.appearance)
                 if picture { s.dirty.pictures = true }
