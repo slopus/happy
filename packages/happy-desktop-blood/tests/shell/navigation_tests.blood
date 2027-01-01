@@ -166,3 +166,15 @@ test "hosted account picker is consumed once and never carries a server ID" {
     assert take_picker(mut s) && !take_picker(mut s)
     assert take_switch_server(mut s).is_empty()
 }
+
+test "a secondary pane command can only toggle its original visible quest" {
+    let s = new()
+    visit(mut s.tabs, Tab { kind: .Quest, title: "Quest", id: "first" }, 10)
+    use_quest(mut s.quest, "first")
+    assert panel_matches(s, "first") && !panel_matches(s, "second")
+    s.surface = .Settings
+    assert !panel_matches(s, "first")
+    s.surface = .Workspace
+    visit(mut s.tabs, Tab { kind: .Task, title: "Quest", id: "second" }, 11)
+    assert !panel_matches(s, "first") && !panel_matches(s, "second")
+}

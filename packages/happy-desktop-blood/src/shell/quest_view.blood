@@ -96,3 +96,8 @@ priv fn quest_event(mut s: State, store: happy.workspace.Store, e: happy.ui.Even
     if used && e.kind == .Key { s.focus = .Content; s.keyboard = true }
     used || (sharing && (e.kind is .Key | .Down | .Up | .Move))
 }
+
+/// The command may outlive a route that changed during a background update.
+priv fn panel_matches(s: State, id: str) -> bool {
+    s.surface == .Workspace && !id.is_empty() && id == s.quest.id && id == active_quest(s.tabs)
+}
