@@ -169,6 +169,10 @@ async function boot() {
   const profile = window.happyBloodProfile === true
   const events = profile && timings()
   const draws = profile && timings()
+  const recordFrames = profile && window.happyBloodFrames === true
+  const markerDecoder = recordFrames && new TextDecoder('utf-8', { fatal: true })
+  const frames = profile && []
+  let framesDropped = 0
   let visited = 0, drawn = 0, reindexed = 0, projection
   let wasm, slot = 0n, frame = null, timer, deadline = Infinity
   let width = 0, height = 0, scale = 1, x = -1, y = -1
@@ -245,6 +249,26 @@ async function boot() {
     hb_projection(p, n) {
       if (profile && projection !== undefined) projection = read(p, n)
     },
+    hb_frame_enabled() { return recordFrames ? 1 : 0 },
+    hb_frame(p, n) {
+      if (!recordFrames) return
+      // Keep launch and restoration evidence even if a later burst fills the log.
+      if (frames.length >= 4096 || (n >>> 0) > 4096) {
+        framesDropped++
+        return
+      }
+      try {
+        const bytes = new Uint8Array(wasm.memory.buffer, p >>> 0, n)
+        const marker = JSON.parse(markerDecoder.decode(bytes))
+        if (marker && typeof marker === 'object' && !Array.isArray(marker)) {
+          frames.push({ ...marker, atMs: performance.now() })
+          return
+        }
+      } catch {
+        // A malformed marker must never interrupt a draw.
+      }
+      framesDropped++
+    },
     hb_clipboard(p, n) {
       if (!navigator.clipboard?.writeText || !navigator.userActivation?.isActive) return 0
       navigator.clipboard.writeText(read(p, n)).catch(() => {})
@@ -257,8 +281,15 @@ async function boot() {
   if (profile) {
     window.happyBloodProfile = reset => {
       const work = { visited, drawn, reindexed }
-      if (reset) visited = drawn = reindexed = 0
-      return { event: events.snapshot(reset), draw: draws.snapshot(reset), work, wasmBytes: wasm.memory.buffer.byteLength }
+      const snapshot = {
+        event: events.snapshot(reset), draw: draws.snapshot(reset), work, wasmBytes: wasm.memory.buffer.byteLength,
+        frames: frames.slice(), framesDropped,
+      }
+      if (reset) {
+        visited = drawn = reindexed = framesDropped = 0
+        frames.length = 0
+      }
+      return snapshot
     }
     if (wasm.hb_dump) window.happyBloodDump = () => {
       projection = ''
@@ -294,11 +325,18 @@ async function boot() {
     }, { once: true })
   }
 
+  // Let Blood finish its edits before draining deferred storage writes.
+  function suspend() {
+    send(8)
+    env.hb_flush_preferences?.()
+  }
+
   window.addEventListener('resize', resize)
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       cancelAnimationFrame(frame)
       frame = null
+      suspend()
     } else invalidate()
   })
   document.addEventListener('fullscreenchange', resize)
@@ -311,6 +349,8 @@ async function boot() {
   // Opening a window can synchronously change focus inside a Wasm import.
   window.addEventListener('focus', () => { focus(); queueMicrotask(() => send(7)) })
   window.addEventListener('blur', () => queueMicrotask(() => send(8)))
+  // Deliver before the document can be frozen, including back/forward cache entries.
+  window.addEventListener('pagehide', suspend, { capture: true })
   focus()
 
   function pointer(kind, e, dx, dy) {
