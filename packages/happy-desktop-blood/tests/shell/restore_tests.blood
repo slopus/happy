@@ -9,7 +9,7 @@ test "restoring resolves current identities, rejects stale titles and retains vi
     open_tab(mut s.tabs, row_tab(store.rows[1]), 10)
     open_tab(mut s.tabs, row_tab(store.rows[42]), 20)
     s.focus = .Sidebar
-    focus_row(mut s.side, store, 45)
+    focus_row(mut s.side, store, 44)
     scroll_list(mut s.side, 1730.5, 680.0)
     capture_anchor(mut s.side, store, 680.0)
     let old = s.side.anchor.clone()
@@ -45,7 +45,7 @@ test "inserting activity above the visible range preserves focus and fractional 
     let store = long_store(100)
     let side = Sidebar {}
     reindex(mut side, store)
-    focus_row(mut side, store, 55)
+    focus_row(mut side, store, 54)
     scroll_list(mut side, 2031.25, 700.0)
     capture_anchor(mut side, store, 700.0)
     let anchor = side.anchor.clone()
@@ -59,7 +59,7 @@ test "inserting activity above the visible range preserves focus and fractional 
     restore_anchor(mut side, 700.0)
     capture_anchor(mut side, store, 700.0)
     assert side.anchor == anchor && side.anchor_delta == delta && side.offset == 2073.25
-    assert side.focus == 56 && side.focus_id == entity_key(.Task, "task-52")
+    assert side.focus == 55 && side.focus_id == entity_key(.Task, "task-52")
     store.rows[53].archived = true
     reindex(mut side, store)
     assert side.focus_id == entity_key(.Task, "task-53")

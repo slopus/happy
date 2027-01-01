@@ -69,14 +69,16 @@ priv fn move_focus(mut s: State, store: happy.workspace.Store, e: happy.ui.Event
         let current = s.side.focus
         let slot = s.side.slots[current]
         if e.text == "ArrowLeft" || e.text == "ArrowRight" {
-            if slot.children || slot.kind == .Section {
-                let closed = if slot.kind == .Section { s.side.pinned_closed } else { s.side.folded.contains(row_key(store.rows[slot.row])) }
+            if slot.children {
+                let closed = s.side.folded.contains(row_key(store.rows[slot.row]))
                 if closed != prev { fold(mut s, store, e, current); return }
             }
         }
         let jump: u64 = if e.text == "PageDown" || e.text == "PageUp" { std.num.max(1, (viewport(e) / 42.0).to_u64()) } else { 1 }
         let last = s.side.slots.len() - 1
-        let next = if e.text == "Home" { 0 } else if e.text == "End" { last } else if prev {
+        let next = if e.text == "Home" { 0 } else if e.text == "End" { last } else if e.text == "ArrowUp" || e.text == "ArrowDown" {
+            grid_position(s.side, current, prev)
+        } else if prev {
             current - std.num.min(current, jump)
         } else { std.num.min(last, current + jump) }
         focus_row(mut s.side, store, next)

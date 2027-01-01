@@ -11,7 +11,7 @@ test "frame diagnostics use actual on-screen geometry and omit user-facing text"
     let before = std.json.decode<ShellFrame>(frame_info(s, store, e))?
     assert before.saved_prefs_applied && before.effective_theme == "midnight"
     assert !before.workspace_tabs_visible && !before.space_bar_visible && !before.extra_footer_actions
-    assert before.anchor == "task-0" && before.pinned_visible
+    assert before.anchor == "task-0" && !before.pinned_visible
     open_tab(mut s.tabs, row_tab(store.rows[2]), 20)
     s.tabs.items[0].width = 130.0
     let one = std.json.decode<ShellFrame>(frame_info(s, store, e))?
@@ -25,7 +25,7 @@ test "frame diagnostics use actual on-screen geometry and omit user-facing text"
     assert !encoded.contains("Task 41") && encoded.len() < 4096
     let two = std.json.decode<ShellFrame>(encoded)?
     assert two.tabs.len() == 2 && two.tabs[0] == "task-2" && two.selected_id == "task-41"
-    assert !two.pinned_visible && two.anchor == "task-40" && two.anchor_y == 36.5
+    assert !two.pinned_visible && two.anchor == "task-40" && two.anchor_y == 18.5
     assert two.visible_rows[0] == two.anchor && two.focus == "search"
     s.searching = false
     s.surface = .Settings
