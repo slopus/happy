@@ -40,7 +40,10 @@ final class GenUIFormsUITests: XCTestCase {
     private var send: XCUIElement {
         let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Send"))
         _ = all.firstMatch.waitForExistence(timeout: 20)
-        return all.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY < app.screen.frame.height * 0.8 } ?? all.firstMatch
+        // The composer's own Send is beside or below its text; on an iPad the
+        // card's can be just above the composer, low on the screen.
+        let composer = app.textViews["composer"].firstMatch.frame.minY
+        return all.allElementsBoundByIndex.first { $0.frame.maxY < composer && $0.isHittable } ?? all.firstMatch
     }
 
     private func field(_ id: String) -> XCUIElement {
@@ -92,8 +95,13 @@ final class GenUIFormsUITests: XCTestCase {
         let day = days[max(0, days.count - 8)]
         day.tap()
         sleep(1)
-        // Away from the calendar, high on the screen.
-        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        // Away from the calendar: high on the screen, or on an iPad, where
+        // the calendar can reach up there, in the chat beside it.
+        let screen = app.screen.frame, calendarAt = calendar.frame.insetBy(dx: -24, dy: -24)
+        let high = CGPoint(x: screen.midX, y: screen.height * 0.15)
+        let away = calendarAt.contains(high) ? CGPoint(x: (calendarAt.maxX + screen.maxX) / 2, y: high.y) : high
+        XCTAssertFalse(calendarAt.contains(away), "nowhere to tap beside the calendar")
+        app.point(away.x, away.y).tap()
         XCTAssertTrue(calendar.waitForNonExistence(timeout: 5), "the calendar stayed")
         XCTAssertNotNil(start.value as? String, "no day picked")
         XCTAssertNotEqual(start.value as? String, "", "no day picked")
