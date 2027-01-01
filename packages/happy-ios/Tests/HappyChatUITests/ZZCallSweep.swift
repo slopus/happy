@@ -62,4 +62,16 @@ final class ZZCallSweep: XCTestCase {
     }
     @MainActor func testHeldOurs() { held("ours", ["-screen", "home", "-sessionCount", "40"], ["Session 30", "Session 36"]) }
     @MainActor func testHeldUIKit() { held("uikit", ["-plainScroll"], ["Row 5"]) }
+    /// The test's drag at speeds that leave the last move about 250, on both.
+    @MainActor private func edge(_ name: String, _ arguments: [String]) {
+        let app = XCUIApplication(); app.launchArguments = arguments; app.launch(); sleep(4)
+        let height = app.windows.firstMatch.frame.height, near = 0.6 - max(0.06, 72 / height)
+        for speed in stride(from: CGFloat(320), through: 520, by: 20) {
+            for (from, to) in [(0.6, near), (near, 0.6)] {
+                app.point(170, height * from).press(forDuration: 0.05, thenDragTo: app.point(170, height * to), withVelocity: XCUIGestureVelocity(rawValue: speed), thenHoldForDuration: 0.3)
+                sleep(2)
+            }
+        }
+    }
+    @MainActor func testEdgeUIKit() { edge("uikit", ["-plainScroll"]) }
 }

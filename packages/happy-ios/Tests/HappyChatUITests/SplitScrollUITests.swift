@@ -150,7 +150,10 @@ final class SplitScrollUITests: XCTestCase {
             let label = try row(app, near: column).label
             let row = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
             let before = row.frame.minY
-            point(app, x, height * from).press(forDuration: 0.05, thenDragTo: point(app, x, height * to), withVelocity: 300, thenHoldForDuration: 0.3)
+            // At 200 points a second: XCTest sends no touches as it holds, so
+            // the list is let go at the last move's speed, however long ago.
+            // At 300 that is sometimes read at the 250 a glide starts from.
+            point(app, x, height * from).press(forDuration: 0.05, thenDragTo: point(app, x, height * to), withVelocity: 200, thenHoldForDuration: 0.3)
             sleep(1)
             let finger = height * (to - from)
             let moved = row.frame.minY - before
@@ -213,7 +216,6 @@ final class SplitScrollUITests: XCTestCase {
     func testTheSidebarsListFollowsTheFinger() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "home", "-sessionCount", "40"]
-        if let log = ProcessInfo.processInfo.environment["PAN_LOG"] { app.launchEnvironment["PAN_LOG"] = log } // TEMPORARY
         app.launch()
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 20))
