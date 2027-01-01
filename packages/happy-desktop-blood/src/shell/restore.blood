@@ -23,6 +23,7 @@ priv struct SavedView {
     priv hidden: bool = false
     priv tabs: Vec<SavedTab> = []
     priv local_draft: bool = false
+    priv draft_operation: u64 = 0
     priv panels: Vec<SavedPanel> = []
     priv visits: Vec<SavedVisit> = []
     priv back: Vec<str> = []
@@ -122,6 +123,7 @@ priv fn decode_view(data: str, scope: str, space: str) -> SavedView {
     if !bounded_record(data) { return empty }
     let view = std.json.decode<SavedView>(data) ?? empty.clone()
     if view.scope != scope || view.space != space || view.version != 1 || view.tabs.len() > 256 || view.folded.len() > 512 { return empty }
+    if !view.local_draft || view.draft_operation > 9007199254740991 { view.draft_operation = 0 }
     if view.panels.len() > 32 || view.visits.len() > 51 { return empty }
     for seen in view.visits { if seen.id.len() > 512 { return empty } }
     for panel in view.panels { if panel.id.len() > 256 || panel.size.len() > 16 || !(panel.side >= 0.0 && panel.side <= 4096.0) { return empty } }
@@ -162,7 +164,7 @@ priv fn load_history(mut stack: Vec<Route>, keys: Vec<str>, side: Sidebar, store
 
 priv fn save_view(s: State) -> SavedView {
     let saved = SavedView {
-        panels: s.quest.saved.clone(), local_draft: s.side.local_draft,
+        panels: s.quest.saved.clone(), local_draft: s.side.local_draft, draft_operation: s.side.draft_operation,
         scope: s.session.scope.clone(), space: s.session.space.clone(), preferred: s.preferred,
         hidden: s.hidden, active: s.tabs.active, focus: focus_name(s.focus), row: s.side.focus_id.clone(),
         keyboard: s.keyboard, footer: s.footer_index, rail_focus: s.rail_focus_id.clone(),
@@ -237,7 +239,7 @@ priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView,
     s.focus = match saved.focus {
         "rail" => .Rail, "sidebar" => .Sidebar, "tabs" => .Tabs, "toggle" => .Toggle, "footer" => .Footer, "reveal" => .Reveal, _ => .Content,
     }
-    s.side = Sidebar { space: store.space_id.clone(), focus_id: saved.row.clone(), local_draft: saved.local_draft }
+    s.side = Sidebar { space: store.space_id.clone(), focus_id: saved.row.clone(), local_draft: saved.local_draft, draft_operation: saved.draft_operation }
     for id in saved.folded { let _ = s.side.folded.insert(id.clone()) }
     reindex(mut s.side, store)
     if (saved.control == "create" || saved.control == "draft") && !s.side.bands.is_empty() {

@@ -1,0 +1,51 @@
+namespace happy.shell
+
+/// Presentation, history and restore never issue a request. Only explicit
+/// New Tab input can start a private draft or resume a dormant checkpoint.
+priv fn owns_draft(s: State, store: happy.workspace.Store) -> bool {
+    store.restored && s.session.loaded && !s.session.scope.is_empty() && owns_view(s.session, store) &&
+        !store.space_id.is_empty() && s.session.space == store.space_id && s.side.space == store.space_id
+}
+
+priv fn may_start_draft(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> bool {
+    if e.secondary || !(e.kind is .Key | .Down | .Up) || !store.task_drafts || store.phase != .Ready || !owns_draft(s, store) { return false }
+    let current = store.task_draft
+    if s.side.draft_operation == 0 || s.side.draft_operation != current.operation { return true }
+    current.phase == .Failed || current.phase == .Idle || (current.phase == .Pending && current.dormant)
+}
+
+priv fn new_tab(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    present_draft(mut s, store, e)
+    if !may_start_draft(s, store, e) { return }
+    let op = happy.workspace.task_draft_open(mut store)
+    if op == 0 || op != store.task_draft.operation || op == s.side.draft_operation { return }
+    s.side.draft_operation = op
+    s.tabs.route_revision += 1
+}
+
+priv fn draft_confirmed(side: Sidebar, store: happy.workspace.Store) -> bool {
+    side.local_draft && side.draft_operation != 0 && side.draft_operation == store.task_draft.operation &&
+        store.task_draft.phase == .Confirmed && !store.task_draft.task_id.is_empty() && !store.task_draft.agent_id.is_empty()
+}
+
+/// Compare two small IDs, without scanning the workspace on activity updates.
+priv fn draft_binding_changed(side: Sidebar, store: happy.workspace.Store) -> bool {
+    if !draft_confirmed(side, store) { return !side.draft_task.is_empty() }
+    side.draft_task != store.task_draft.task_id || side.draft_agent != store.task_draft.agent_id
+}
+
+priv fn update_draft_binding(mut side: Sidebar, store: happy.workspace.Store) {
+    if !draft_binding_changed(side, store) { return }
+    if draft_confirmed(side, store) {
+        side.draft_task = store.task_draft.task_id.clone()
+        side.draft_agent = store.task_draft.agent_id.clone()
+    } else {
+        side.draft_task = ""
+        side.draft_agent = ""
+    }
+}
+
+priv fn draft_echo(side: Sidebar, row: happy.workspace.Row, member: str) -> bool {
+    side.local_draft && !side.draft_task.is_empty() && row.kind == .Task && row.draft &&
+        row.id == side.draft_task && row.agent_id == side.draft_agent && (row.owner_id.is_empty() || row.owner_id == member)
+}
