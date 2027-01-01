@@ -19,7 +19,7 @@ priv fn choice_detail(member: Membership) -> str {
     if member.private { "Private · only you" } else { "@${member.name}" }
 }
 
-priv fn choice_header(s: State, left: f64, width: f64, top: f64, ink: u32) needs { happy.Platform } {
+priv fn choice_header(s: State, left: f64, width: f64, top: f64, ink: u32, locale: str) needs { happy.Platform } {
     let rgb = ink & 0xffffff00
     let email = s.profile.email.clone() ?? ""
     let name = s.profile.name.clone() ?? ""
@@ -38,10 +38,10 @@ priv fn choice_header(s: State, left: f64, width: f64, top: f64, ink: u32) needs
     let right = left + width
     if s.chooser.hover == logout { happy.ui.rect(right - 72.0, cy - 16.0, 72.0, 32.0, 16.0, rgb | 0x14) }
     if s.chooser.keyboard && s.chooser.focus == logout { happy.ui.stroke(right - 72.0, cy - 16.0, 72.0, 32.0, 16.0, 2.0, ink) }
-    view_center("Sign out", right - 36.0, cy, 12.0, 500, rgb | 0xcc)
+    fitted_line(happy.controls.tr(locale, "Sign out"), right - 36.0, cy, 68.0, 12.0, 500, rgb | 0xcc)
 }
 
-priv fn choice_row(s: State, index: u64, left: f64, width: f64, top: f64, ink: u32) needs { happy.Platform } {
+priv fn choice_row(s: State, index: u64, left: f64, width: f64, top: f64, ink: u32, locale: str) needs { happy.Platform } {
     let member = s.roster[index]
     let rgb = ink & 0xffffff00
     let cy = top + CHOICE_HEIGHT * 0.5
@@ -53,15 +53,35 @@ priv fn choice_row(s: State, index: u64, left: f64, width: f64, top: f64, ink: u
     if handle == 0 || !happy.ui.avatar(handle, left + 13.0, cy - 18.0, 36.0, 10.0) {
         happy.ui.image(happy.controls.tile_path(member.name), left + 13.0, cy - 18.0, 36.0, 36.0, 1.0)
     }
-    happy.ui.clip(left + 61.0, top, std.num.max(0.0, width - 132.0), CHOICE_HEIGHT)
+    let action = happy.controls.tr(locale, if s.opened.contains(member.id) || !s.native { "Open" } else { "Join" })
+    let action_width = happy.ui.measure(action, 13.0, 600, 0)
+    let detail = if member.private { happy.controls.tr(locale, choice_detail(member)) } else { choice_detail(member) }
+    let reserved = std.num.max(132.0, 96.0 + action_width)
+    happy.ui.clip(left + 61.0, top, std.num.max(0.0, width - reserved), CHOICE_HEIGHT)
     happy.ui.text(display_name(member), left + 61.0, cy - 9.0, 15.0, 600, ink, 0)
-    happy.ui.text(choice_detail(member), left + 61.0, cy + 10.0, 13.0, 400, rgb | 0xb8, 0)
+    happy.ui.text(detail, left + 61.0, cy + 10.0, 13.0, 400, rgb | 0xb8, 0)
     happy.ui.restore()
-    let action = if s.opened.contains(member.id) || !s.native { "Open" } else { "Join" }
     let right = left + width
-    happy.ui.text(action, right - 27.0 - happy.ui.measure(action, 13.0, 600, 0), cy, 13.0, 600, ink, 0)
+    happy.ui.text(action, right - 27.0 - action_width, cy, 13.0, 600, ink, 0)
     // Desktop ioniconsGlyphs.ts, chevron-forward (0xf23b).
     happy.ui.text("", right - 23.0, cy, 14.0, 400, ink, 1)
+}
+
+priv fn choice_range(locale: str, start: u64, end: u64, count: u64) -> str {
+    let range = "$start–$end"
+    match locale {
+        "de" => "$range von $count",
+        "es" | "pt" | "ca" => "$range de $count",
+        "fr" => "$range sur $count",
+        "it" => "$range di $count",
+        "pl" => "$range z $count",
+        "ru" => "$range из $count",
+        "ja" => "全${count}件中 $range",
+        "ko" => "전체 ${count}개 중 $range",
+        "zh-Hans" => "$range，共 $count 项",
+        "zh-Hant" => "$range，共 $count 項",
+        _ => "$range of $count",
+    }
 }
 
 priv fn chooser_draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
@@ -72,11 +92,11 @@ priv fn chooser_draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
     if width < 100.0 { return }
     let left = (e.width - width) * 0.5
     let top = chooser_top(e.height)
-    let title = if s.native { "Your servers" } else { "Switch server" }
+    let title = happy.controls.tr(e.locale, if s.native { "Your servers" } else { "Switch server" })
     let x = (e.width - happy.ui.tracked_measure(title, 32.0, 700, 0, -0.96)) * 0.5
     let y = std.num.min(top - 76.0, std.num.min(132.0, e.height * 0.165))
     happy.ui.tracked_text(title, x, y, 32.0, 700, ink, 0, -0.96)
-    choice_header(s, left, width, top, ink)
+    choice_header(s, left, width, top, ink, e.locale)
     let count = s.roster.len()
     let rows = std.num.min(count, chooser_capacity(e.height))
     let first = std.num.min(count - rows, s.chooser.first)
@@ -88,9 +108,9 @@ priv fn chooser_draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
     for i in 0..rows {
         let row = top + CHOICE_HEIGHT * i.to_f64()
         if i > 0 { happy.ui.rect(left + 61.0, row, width - 62.0, 1.0, 0.0, rgb | 0x1f) }
-        choice_row(s, first + i, left, width, row, ink)
+        choice_row(s, first + i, left, width, row, ink, e.locale)
     }
     happy.ui.restore()
-    if count > rows { view_center("${first + 1}–${first + rows} of $count", e.width * 0.5, top + height + 21.0, 13.0, 400, rgb | 0xb8) }
+    if count > rows { view_center(choice_range(e.locale, first + 1, first + rows, count), e.width * 0.5, top + height + 21.0, 13.0, 400, rgb | 0xb8) }
     happy.ui.cursor(if s.chooser.hover == 0 { 0 } else { 1 })
 }
