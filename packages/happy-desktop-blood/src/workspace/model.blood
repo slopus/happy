@@ -118,6 +118,7 @@ pub struct Device {
 }
 
 pub struct DeviceDirectory {
+    pub revision: u64 = 0,
     pub available: bool = false,
     pub phase: Phase = .Idle,
     pub error: str = "",
@@ -126,6 +127,8 @@ pub struct DeviceDirectory {
 
 /// Account and server scoped view data. Requests use the active Connection directly.
 pub struct Store {
+    /// Settings and layout are ready for the first frame of this identity.
+    pub restored: bool = false,
     pub phase: Phase = .Idle,
     pub error: str = "",
     pub revision: u64 = 0,

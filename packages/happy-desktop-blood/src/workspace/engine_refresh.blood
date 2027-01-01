@@ -43,7 +43,7 @@ priv fn active_space(spaces: Vec<Space>, current: str, fallback: str) -> str {
 }
 
 priv fn apply_snapshot(mut s: Store, move snap: Snapshot, body: str, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
-    let first = s.event_cursor.is_empty()
+    let first = !s.restored
     let fresh = Store { feed_unread: snap.feed_unread, inbox_unread: snap.inbox_unread }
     std.mem.swap(mut fresh.rows, mut snap.rows)
     std.mem.swap(mut fresh.directory, mut snap.directory)
@@ -97,6 +97,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, body: str, c: happy.se
     }
     if first { actions_begin(mut s, e.native) }
     if !settings_newer { actions_snapshot(mut s, body) }
+    s.restored = true
     sync_phase(mut s, .Ready)
 }
 

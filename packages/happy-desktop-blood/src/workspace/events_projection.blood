@@ -170,7 +170,7 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
             s.dirty.all = true
             if s.dirty.due == 0 { s.dirty.due = now + 16 }
         },
-        .Layout | .Settings | .Ignore => (),
+        .Layout | .Settings | .MemberRemoved | .Ignore => (),
     }
 }
 

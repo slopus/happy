@@ -58,3 +58,9 @@ test "authority hints request an authoritative refresh while unrelated channel m
     assert example_delta("messaging.member.updated", r#"{"userId":"other","member":null}"#)?.change == .Ignore
     assert example_delta("messaging.member.updated", r#"{"userId":"member","member":null}"#)?.change == .Layout
 }
+
+test "removal identifies an account, not its scoped member" {
+    let removed = example_delta("member.removed", r#"{"accountId":"account"}"#)?
+    assert removed.change == .MemberRemoved && removed.id == "account"
+    assert (try example_delta("member.removed", r#"{"userId":"member"}"#)).is_err()
+}
