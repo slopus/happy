@@ -274,8 +274,11 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
 - (void)pointerEvent:(NSEvent *)event kind:(uint32_t)kind {
     _pointer = [self convertPoint:event.locationInWindow fromView:nil];
     double unit = kind == Scroll ? (event.hasPreciseScrollingDeltas ? -1 : -16) : 0;
+    uint32_t mods = modifiers(event.modifierFlags);
+    if (event.type == NSEventTypeRightMouseDown || event.type == NSEventTypeRightMouseUp ||
+        event.type == NSEventTypeRightMouseDragged) mods |= 1u << 16;
     input(kind, unit ? unit * event.scrollingDeltaX : 0, unit ? unit * event.scrollingDeltaY : 0,
-          modifiers(event.modifierFlags), nil, -1);
+          mods, nil, -1);
 }
 - (void)mouseDown:(NSEvent *)event {
     [self cancelPress];
@@ -303,6 +306,9 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
 - (void)mouseDragged:(NSEvent *)event {
     if (_press != NoPress) [self pointerEvent:event kind:Move];
 }
+- (void)rightMouseDown:(NSEvent *)event { [self pointerEvent:event kind:Down]; }
+- (void)rightMouseUp:(NSEvent *)event { [self pointerEvent:event kind:Up]; }
+- (void)rightMouseDragged:(NSEvent *)event { [self pointerEvent:event kind:Move]; }
 - (void)mouseMoved:(NSEvent *)event { [self pointerEvent:event kind:Move]; }
 - (void)mouseEntered:(NSEvent *)event { [self pointerEvent:event kind:Move]; }
 - (void)mouseExited:(NSEvent *)event { [self pointerEvent:event kind:Move]; [NSCursor.arrowCursor set]; }
