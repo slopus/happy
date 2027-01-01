@@ -19,7 +19,6 @@ priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event
     if happy.controls.hit(e, f.back, 6.0, 28.0, 28.0) { return Hit { target: .Back } }
     if e.x < f.left {
         if happy.controls.hit(e, f.rail + 6.0, 54.0, f.sidebar - 12.0, 40.0) {
-            if s.filtering && !s.query.value.is_empty() && e.x >= f.left - 36.0 { return Hit { target: .Clear } }
             return Hit { target: .Search }
         }
         let list = pages(store, e.native)
@@ -98,7 +97,7 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
             if !s.filtering { search(mut s) }
             s.focus = .Search
             field_input(mut s, f, e)
-        } else if hit.target != .Clear && hit.target != .None {
+        } else if hit.target != .None {
             s.focus = hit.target
         }
     } else if e.kind == .Move {
