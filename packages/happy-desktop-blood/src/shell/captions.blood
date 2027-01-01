@@ -56,9 +56,9 @@ priv fn set_pin_height(mut side: Sidebar, band_index: u64, lines: u64) -> bool {
     let delta = height - side.slots[start].height
     if delta == 0.0 { return false }
     for i in start..end { side.slots[i].height = height }
-    for i in end..side.slots.len() { side.slots[i].top += delta }
     side.bands[band_index].bottom += delta
     for i in band_index+1..side.bands.len() {
+        side.bands[i].shift += delta
         side.bands[i].top += delta
         side.bands[i].bottom += delta
     }
@@ -91,4 +91,15 @@ priv fn layout_captions(mut side: Sidebar, store: happy.workspace.Store, width: 
         if set_pin_height(mut side, band_index, longest) { changed = true }
     }
     changed
+}
+
+priv fn caption_changed(side: Sidebar, store: happy.workspace.Store) -> bool {
+    if side.captions.is_empty() { return false }
+    for i in store.changed_rows {
+        if i >= store.rows.len() { return true }
+        let .Some(slot) = side.positions.lookup(i) else { continue }
+        let .Some(caption) = side.captions.lookup(slot) else { continue }
+        if caption.title != store.rows[i].title { return true }
+    }
+    false
 }

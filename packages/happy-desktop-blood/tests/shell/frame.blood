@@ -62,7 +62,7 @@ priv fn inspect_sidebar(mut frame: ShellFrame, s: State, store: happy.workspace.
     let i = first_visible(s.side)
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
-        let y = slot.top - s.side.offset
+        let y = slot_top(s.side, slot) - s.side.offset
         if y >= viewport(e) { break }
         if slot.kind == .Row && slot.row < store.rows.len() {
             let row = store.rows[slot.row]

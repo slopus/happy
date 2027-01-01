@@ -11,7 +11,15 @@ priv struct Band {
     priv end: u64
     priv top: f64
     priv bottom: f64
+    priv shift: f64 = 0.0
     priv tile: Tile
+}
+
+/// Base offsets never move on a pin rename. A band carries the cumulative
+/// offset of all earlier captions, including the one before a long recent list.
+priv fn slot_top(side: Sidebar, slot: Slot) -> f64 {
+    if slot.kind == .Search || slot.band >= side.bands.len() { return slot.top }
+    slot.top + side.bands[slot.band].shift
 }
 
 priv fn tile_mode(kind: str) -> Tile {
@@ -95,7 +103,7 @@ priv fn build_layout(mut side: Sidebar, store: happy.workspace.Store) {
         break
     }
     if side.slots.len() > 1 { y += 19.0 }
-    side.slots.push(Slot { kind: .Create, top: y })
+    side.slots.push(Slot { kind: .Create, top: y, band: side.bands.len() })
     y = append_band(mut side, store, recent, end, "", .None, y + 42.0)
     side.projects_y = y + 13.0
     side.extent = side.projects_y + (if side.projects_closed { 32.0 } else { 74.0 })
