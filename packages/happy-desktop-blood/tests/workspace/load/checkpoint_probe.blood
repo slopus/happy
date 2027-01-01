@@ -15,6 +15,7 @@ priv struct CheckpointProbe {
     priv pendingSettings: u64,
     priv pendingPlacement: bool,
     priv pendingStatus: bool,
+    priv pendingProfile: bool,
     priv savedLocally: bool,
     priv actionSequence: u64,
     priv confirmedSequence: u64,
@@ -29,10 +30,11 @@ pub fn checkpoint_probe(s: Store) -> str {
     let pending = settings
     if placement { pending += 1 }
     if s.status.saving { pending += 1 }
+    if s.profile.saving { pending += 1 }
     std.json.encode(CheckpointProbe {
         localChecked: s.local_checked, restored: s.restored, generation: s.disk.generation.clone(),
         reading: s.disk.read != 0, writing: s.disk.write != 0, dirty: disk_changed(s), error: !s.local_error.is_empty(),
-        pending, pendingSettings: settings, pendingPlacement: placement, pendingStatus: s.status.saving,
+        pending, pendingSettings: settings, pendingPlacement: placement, pendingStatus: s.status.saving, pendingProfile: s.profile.saving,
         savedLocally: s.restored && !s.disk.generation.is_empty() && s.disk.serial == s.disk.confirmed &&
             !s.disk.dirty.actions && s.disk.flight.actions.is_empty() && s.local_error.is_empty(),
         actionSequence: s.disk.serial, confirmedSequence: s.disk.confirmed,

@@ -11,6 +11,7 @@ priv struct DiskUndo {
 
 priv struct DiskFlight {
     priv previous: Vec<DiskUndo> = [],
+    priv folded: Vec<u64> = [],
     priv rows: u64 = 0,
     priv hits: u64 = 0,
     priv serial: u64 = 0,
@@ -22,6 +23,7 @@ priv struct DiskFlight {
 
 priv fn disk_rollback(mut index: DiskIndex, flight: DiskFlight) {
     for item in flight.previous { let _ = disk_size(mut index, item.key, item.size) }
+    for key in flight.folded { disk_mark(mut index.covered, key) }
     index.batches = flight.batches
     index.update_bytes = flight.update_bytes
     index.rows = flight.rows
@@ -44,7 +46,7 @@ priv fn disk_keys(mut dirty: DiskDirty, index: DiskIndex, rows: u64, hits: u64) 
     disk_mark(mut dirty, 0)
     if dirty.meta { disk_mark(mut dirty, 1) }
     if dirty.actions { disk_mark(mut dirty, 2) }
-    if dirty.rows || index.rows != rows {
+    if dirty.rows || (!dirty.layout && index.rows != rows) {
         for i in 0..std.num.max(index.rows, rows) { disk_mark(mut dirty, disk_row_key(i)) }
     }
     if dirty.hits || index.hits != hits {
@@ -100,6 +102,7 @@ priv fn disk_body(s: Store, mut index: DiskIndex, mut flight: DiskFlight, keys: 
     }
     if index.bytes > 33554432 || index.parts > 4096 { return .None }
     if compact {
+        std.mem.swap(mut flight.folded, mut index.covered.keys)
         index.covered = DiskDirty {}
         index.update_bytes = 0
     } else if appended {
@@ -121,7 +124,7 @@ priv fn disk_body(s: Store, mut index: DiskIndex, mut flight: DiskFlight, keys: 
 priv fn disk_send(mut s: Store, generation: str) -> bool needs { happy.Platform } {
     let rows = disk_pages(s.rows.len())
     let hits = disk_pages(s.directory.len())
-    if 3 + rows + hits > 4096 || !valid_cursor(s.event_cursor) ||
+    if s.rows.len() > 100000 || s.directory.len() > 100000 || 3 + rows + hits > 4096 || !valid_cursor(s.event_cursor) ||
         s.instance_id.is_empty() || s.user_id.is_empty() { return false }
     let index = DiskIndex {}
     std.mem.swap(mut index, mut s.disk.index)
