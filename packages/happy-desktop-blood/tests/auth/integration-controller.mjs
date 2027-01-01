@@ -23,7 +23,7 @@ before(() => { Date.now = () => 1700000000000; });
 after(() => { Date.now = clock; });
 
 function profile(sharedStudio = false) {
-    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0, removals: 0, signal: '', descriptor: '', logout: '', purges: [], layouts: new Set(), removedPrefixes: [] };
+    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0, removals: 0, signal: '', renewal: '', descriptor: '', logout: '', purges: [], layouts: new Set(), removedPrefixes: [] };
 }
 
 function controller({ saved = profile(), native = true, tab = new Map() } = {}) {
@@ -82,6 +82,12 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         }
         // An offline logout must also be safe when the server never saw it.
         if (name === 'logout' && saved.offlineLogout) return enqueue(name, 9, 0);
+        // An old network denial can arrive after a different tab has valid cookies.
+        // Delay the completion only. Never erase the newer cookie here.
+        if (name === 'webRefresh' && saved.rejectOnce) {
+            saved.rejectOnce = false;
+            return enqueue(name, 9, 401);
+        }
         if (name === 'webSession' && tab.has('cloud.return')) assert.equal(saved.signal, '');
         const reply = sessions.respond(name, url, headers, body);
         if (grant && reply.body?.refresh_token) {
@@ -155,8 +161,9 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         hb_load(mode, kp, kn, out, cap) {
             const key = text(kp, kn);
             if (mode === 2) assert.ok(key.startsWith('cloud.'));
-            else assert.ok(mode === 0 && ['signal.session', 'cloud.logout'].includes(key));
-            const value = Buffer.from(mode === 2 ? tab.get(key) ?? '' : key === 'cloud.logout' ? saved.logout : saved.signal);
+            else assert.ok(mode === 0 && ['signal.session', 'signal.renewal', 'cloud.logout'].includes(key));
+            const value = Buffer.from(mode === 2 ? tab.get(key) ?? '' : key === 'cloud.logout' ? saved.logout
+                : key === 'signal.renewal' ? saved.renewal : saved.signal);
             if (value.length <= cap) bytes(out, value.length).set(value);
             return value.length;
         },
@@ -169,6 +176,11 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             } else {
                 assert.equal(mode, 0);
                 if (key === 'cloud.logout') { saved.logout = text(vp, vn); return 1; }
+                if (key === 'signal.renewal') {
+                    assert.ok(/^[0-9a-f]{32}$/.test(text(vp, vn)));
+                    saved.renewal = text(vp, vn);
+                    return 1;
+                }
                 assert.equal(key, 'signal.session');
                 assert.ok(/^[\da-f]{32}$/.test(text(vp, vn)));
                 saved.signal = text(vp, vn);
@@ -179,6 +191,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         },
         hb_remove(mode, kp, kn) {
             if (mode === 0 && text(kp, kn) === 'cloud.logout') { saved.logout = ''; return 1; }
+            if (mode === 0 && text(kp, kn) === 'signal.renewal') { saved.renewal = ''; return 1; }
             if (mode === 0 && text(kp, kn) === 'signal.session') {
                 if (saved.retireFailure) return saved.retireFailure === 'ignored' ? 1 : 0;
                 if (saved.signal) saved.removals++;
