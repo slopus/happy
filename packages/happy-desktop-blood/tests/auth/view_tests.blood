@@ -73,3 +73,10 @@ test "launch holds a neutral cover until a delayed workspace can be displayed" {
     s.phase = .SignedOut
     assert view_hit(s.phase, e) == 1
 }
+
+test "the sky retains source detail across display changes" {
+    assert sky_texture(false, 1.0) == "auth/sky-light.webp"
+    assert sky_texture(true, 1.0) == "auth/sky-dark.webp"
+    assert sky_texture(false, 2.0) == "auth/sky-light-2x.webp"
+    assert sky_texture(true, 2.0) == "auth/sky-dark-2x.webp"
+}
