@@ -79,6 +79,10 @@ priv fn clear_account(s: State) needs { happy.Platform } {
 
 priv fn lost_web_access(mut s: State) needs { happy.Platform } {
     if !s.saved.account_id.is_empty() {
+        // Retire the profile's signal before asynchronous cleanup. A delayed
+        // IndexedDB write can no longer make that profile eligible on restart.
+        // Removing an absent signal never wakes a second round of peers.
+        if !happy.io.get(SESSION_SIGNAL).is_empty() { let _ = happy.io.remove(SESSION_SIGNAL) }
         clear_account(s)
         clear_web_profile()
     }
