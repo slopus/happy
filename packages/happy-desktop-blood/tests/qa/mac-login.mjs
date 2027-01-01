@@ -17,7 +17,7 @@ assert.doesNotMatch(execFileSync('nm',['-u',exe],{encoding:'utf8'}),/SecItem|ASW
 assert.match(execFileSync('nm',[exe],{encoding:'utf8'}),/ T _hb_dump$/m);
 const restore=process.env.HB_SCENARIO==='restore';
 const theme=process.env.HB_SAVED_THEME==='light'?'light':'dark';
-const workspace=createWorkspace(restore?{rows:120,avatars:true,settings:{'ui.theme':theme}}:{});
+const workspace=createWorkspace(restore?{rows:120,populated:true,avatars:true,settings:{'ui.theme':theme}}:{});
 const cloud=await startCloud({workspace:workspace.workspace,avatars:restore});
 const root=process.env.TMPDIR;
 async function launch(name,events) {
@@ -71,7 +71,7 @@ async function launch(name,events) {
 try {
     mkdirSync(out,{recursive:true});
     const events=[{ms:350,kind:'click',x:630,y:582}];
-    if (restore) events.push({ms:1050,kind:'click',x:177,y:150},{ms:1150,kind:'scroll',x:165,y:426,dy:383});
+    if (restore) events.push({ms:1050,kind:'click',x:104,y:132},{ms:1150,kind:'scroll',x:165,y:426,dy:383});
     const signedIn=await launch('signed-in',events);
     for(const route of ['authorize','identity','session','servers','grant']) {
         assert.equal(cloud.stats()[route]?.calls,1,route);
