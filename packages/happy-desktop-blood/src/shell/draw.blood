@@ -106,7 +106,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
     happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, p.ground)
     if e.native && (!s.hidden || s.surface == .Settings) { draw_rail(s, store, e, p) }
     if s.surface == .Settings {
-        happy.settings.draw(s.settings, store, e, rail_width(e), sidebar_width(s.preferred, e))
+        happy.settings.draw_pictures(s.settings, store, e, rail_width(e), sidebar_width(s.preferred, e), s.pictures)
     } else {
         if !s.hidden {
             draw_list(s, store, e, p)

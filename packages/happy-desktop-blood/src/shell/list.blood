@@ -75,9 +75,15 @@ priv fn row_visible(side: Sidebar, index: u64, height: f64) -> bool {
 
 pub fn visible_revision(s: State) -> u64 { s.visible_version }
 
-pub fn visible_hits(s: State, e: happy.ui.Event) -> Vec<happy.workspace.Hit> {
-    if !s.searching { return [] }
-    happy.search.visible_hits(s.search, e)
+priv fn can_enroll_pictures(s: State, store: happy.workspace.Store) -> bool {
+    store.restored && s.session.loaded && !s.session.scope.is_empty() && owns_view(s.session, store) &&
+        !s.sign_out && s.switch_id.is_empty() && (s.searching || s.surface == .Settings)
+}
+
+pub fn visible_hits(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> Vec<happy.workspace.Hit> {
+    if !can_enroll_pictures(s, store) { return [] }
+    if s.searching { return happy.search.visible_hits(s.search, e) }
+    happy.settings.visible_hits(s.settings, store, e)
 }
 
 pub fn visible_rows(s: State, e: happy.ui.Event) -> Vec<u64> {
