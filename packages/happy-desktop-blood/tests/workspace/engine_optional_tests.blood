@@ -15,13 +15,13 @@ test "a burst of configuration changes has one pending deadline and one successo
 }
 
 test "server picture hints prefer the image digest and support clearing the old icon" {
-    let body = r#"{"config":{"node":{"avatar":{"digest":"picture","thumbhash":"hint"}}}}"#
+    let body = r#"{"config":{"node":{"name":"Studio","avatar":{"digest":"picture","thumbhash":"hint"}}}}"#
     assert sidebar_config_decode("{}").is_none()
     let s = new()
     config_result(mut s, happy.ui.Event { status: 200, text: body.clone() })
     config_result(mut s, happy.ui.Event { status: 200, text: body.clone() })
     assert s.node_avatar_revision == "picture" && s.revision == 1 && s.rows_revision == 0
-    config_result(mut s, happy.ui.Event { status: 200, text: r#"{"config":{"node":{"avatar":null}}}"# })
+    config_result(mut s, happy.ui.Event { status: 200, text: r#"{"config":{"node":{"name":"Studio","avatar":null}}}"# })
     assert s.node_avatar_revision.is_empty() && s.revision == 2
 }
 
@@ -88,7 +88,7 @@ test "config updates preserve identities and change each eligible quest and dire
     assert s.node_emoji == "+" && s.node_avatar_revision.is_empty() && s.server_name == "Studio"
     assert s.rows[0].kind == .Quest && s.rows[1].parent_kind == .Quest && s.rows[2].parent_kind == .Agent
     assert s.directory[0].kind == .Quest && s.revision == 1 && s.rows_revision == 1
-    let clear = r#"{"config":{"featureFlags":[],"node":{"avatar":null}}}"#
+    let clear = r#"{"config":{"featureFlags":[],"node":{"name":"Studio","avatar":null}}}"#
     config_result(mut s, happy.ui.Event { status: 200, text: clear })
     assert s.node_emoji.is_empty() && s.rows[0].kind == .Task && s.rows[0].raw_content == "quest"
     assert s.rows[1].parent_kind == .Task && s.rows[2].parent_kind == .Agent
