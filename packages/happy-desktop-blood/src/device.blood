@@ -1,0 +1,67 @@
+namespace happy
+
+// These preferences belong to the window. A workspace switch or sign-out
+// must not reset the display language or read an unrelated account setting.
+priv fn window_choices(mut e: happy.ui.Event, previous: happy.ui.Event) {
+    e.locale = previous.locale.clone()
+    e.language_preference = previous.language_preference.clone()
+    e.system_language = previous.system_language.clone()
+    e.avatars_animated = previous.avatars_animated
+    e.avatar_motion_available = previous.avatar_motion_available
+}
+
+priv fn resolve_language(mut e: happy.ui.Event, system: str) {
+    e.system_language = if system.is_empty() { "en" } else { system.clone() }
+    e.locale = happy.controls.language_resolve(e.language_preference, e.system_language)
+}
+
+priv fn prepare_window(mut e: happy.ui.Event, previous: happy.ui.Event, started: bool) needs { Platform } {
+    if started {
+        window_choices(mut e, previous)
+        if e.kind != .Locale { return }
+    } else {
+        e.language_preference = happy.controls.language_read()
+        e.avatars_animated = happy.controls.avatars_animated_read()
+    }
+    resolve_language(mut e, happy.io.system_language())
+    if started && (e.locale != previous.locale || e.system_language != previous.system_language) {
+        happy.ui.invalidate()
+    }
+}
+
+priv fn consume_window_choices(mut e: happy.ui.Event, mut shell: happy.shell.State) needs { Platform } {
+    let language = happy.shell.take_language(mut shell)
+    if !language.is_empty() && language != e.language_preference && happy.controls.language_save(language) {
+        e.language_preference = move language
+        e.locale = happy.controls.language_resolve(e.language_preference, e.system_language)
+        happy.ui.invalidate()
+    }
+    if happy.shell.take_avatars(mut shell) is .Some(enabled) && e.avatar_motion_available && enabled != e.avatars_animated {
+        if happy.controls.avatars_animated_save(enabled) {
+            e.avatars_animated = enabled
+            happy.ui.invalidate()
+        }
+    }
+}
+
+test "a locale event follows the device only in System mode" {
+    let current = happy.ui.Event { kind: happy.ui.kind(21) }
+    assert current.kind == .Locale
+    resolve_language(mut current, "zh-Hant-HK")
+    assert current.locale == "zh-Hant"
+    current.language_preference = "fr"
+    resolve_language(mut current, "ko-KR")
+    assert current.system_language == "ko-KR" && current.locale == "fr"
+    current.language_preference = "system"
+    resolve_language(mut current, "")
+    assert current.system_language == "en" && current.locale == "en"
+}
+
+test "fresh workspace layout inherits device choices without input state" {
+    let old = happy.ui.Event { kind: .Key, locale: "it", language_preference: "it", system_language: "de-DE", avatars_animated: false, text: "x", ctrl: true }
+    let resize = happy.ui.Event { kind: .Resize }
+    window_choices(mut resize, old)
+    assert resize.locale == "it" && resize.language_preference == "it" && resize.system_language == "de-DE"
+    assert !resize.avatars_animated && !resize.avatar_motion_available
+    assert resize.kind == .Resize && !resize.ctrl && resize.text.is_empty()
+}

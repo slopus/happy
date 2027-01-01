@@ -79,6 +79,7 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
             fullscreen: e.fullscreen, titlebar_height: e.titlebar_height,
             traffic_width: e.traffic_width, now_ms: e.now_ms,
         }
+        window_choices(mut initial, e)
         happy.shell.update(mut app.shell, mut app.store, initial)
     } else if !app.workspace_drawn && activation(e.kind) {
         return
@@ -153,8 +154,11 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
     e.id = id
     e.status = status
     e.text = std.text.from_utf8_slice(text) ?? ""
+    let packet = move e
     let slot = state()
     std.hot.with_box_mut<Application, ()>(slot) { mut app =>
+        let e = move packet
+        prepare_window(mut e, app.event, app.started)
         let resize = !app.started || e.width != app.event.width || e.height != app.event.height || e.dark != app.event.dark || e.scale != app.event.scale || e.reduced_motion != app.event.reduced_motion || e.fullscreen != app.event.fullscreen
         if !app.started {
             let name = happy.io.get(LAUNCH_COLOR)
@@ -171,7 +175,10 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
             clear_workspace(mut app, true)
         }
         if !app.transition.target.is_empty() { transition_input(mut app, e) }
-        if app.session.phase == .Ready { update_workspace(mut app, e, revision) }
+        if app.session.phase == .Ready {
+            update_workspace(mut app, e, revision)
+            if activation(e.kind) { consume_window_choices(mut e, mut app.shell) }
+        }
         if app.session.phase != .Ready || !same_workspace(app.session.active, app.store) { clear_workspace(mut app, false) }
         let screen = route(app.session, app.store, app.store.restored)
         appearance_update(mut app.appearance, screen, app.session, app.store)

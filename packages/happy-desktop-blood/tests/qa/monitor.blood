@@ -3,7 +3,7 @@ namespace happy
 // This source is admitted only to a separate build whose transport is isolated
 // to the local QA service. It never receives credentials or response content.
 priv struct Monitor {
-    counts: [u64; 21] = [0u64; 21]
+    counts: [u64; 22] = [0u64; 22]
     published: u64 = 0
     draws: u64 = 0
     cursor: str = ""
@@ -23,7 +23,7 @@ priv fn record_cursor(mut m: Monitor, raw: u32, store: happy.workspace.Store) {
 }
 
 priv fn record(mut m: Monitor, raw: u32, before: u64, after: u64) {
-    if raw < 21 { m.counts[raw.to_u64()] += 1 }
+    if raw < 22 { m.counts[raw.to_u64()] += 1 }
     if before != after { m.published += 1 }
 }
 
@@ -80,6 +80,8 @@ priv fn record_frame(mut app: Application) needs { Platform } {
     let signed_out = app.session.phase == .SignedOut
     let frame = "{\"frame\":${app.monitor.draws},\"source\":\"draw\",\"route\":\"$name\","
     frame.push("\"drawDark\":${app.event.dark},")
+    let language = std.json.encode(app.event.locale)
+    frame.push("\"language\":$language,")
     frame.push("\"nowMs\":${app.event.now_ms},\"epoch\":${app.session.active.epoch},")
     frame.push("\"loginVisible\":$signed_out,\"workspaceVisible\":$workspace,\"settingsReady\":$workspace,")
     frame.push("\"pendingPictures\":${app.first_pictures.pending},\"pictureDeadlineReached\":${app.first_pictures.expired},")

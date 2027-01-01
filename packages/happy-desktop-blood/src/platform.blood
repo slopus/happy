@@ -55,6 +55,7 @@ pub extern service Platform {
     fn wall_ms() -> f64 = "hb_wall_ms"
     fn open(url: [u8]) -> u32 = "hb_open"
     fn origin(mut out: [u8]) -> u32 = "hb_origin"
+    fn language(mut out: [u8]) -> u32 = "hb_language"
     fn bind_signal(value: [u8]) -> u32 = "hb_bind_signal"
     fn navigate(url: [u8]) -> u32 = "hb_navigate"
     fn authorize(url: [u8], callback: [u8]) -> u32 = "hb_authorize"

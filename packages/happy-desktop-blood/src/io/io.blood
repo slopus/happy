@@ -82,6 +82,14 @@ pub fn authorize(url: str, callback: str) -> u32 needs { happy.Platform } { happ
 pub fn digest(value: str) -> u32 needs { happy.Platform } { happy.Platform.digest(value) }
 pub fn clipboard_write(value: str) -> bool needs { happy.Platform } { happy.Platform.clipboard(value) != 0 }
 
+// The primary BCP 47 language tag, sampled only at startup and on a locale event.
+pub fn system_language() -> str needs { happy.Platform } {
+    let buf: [u8; 128] = [0u8; 128]
+    let n = happy.Platform.language(mut buf).to_u64()
+    if n == 0 || n > 128 { return "" }
+    std.text.from_utf8_slice(buf[0..n]) ?? ""
+}
+
 pub fn origin() -> str needs { happy.Platform } {
     let buf: [u8; 1024] = [0u8; 1024]
     let n = happy.Platform.origin(mut buf).to_u64()

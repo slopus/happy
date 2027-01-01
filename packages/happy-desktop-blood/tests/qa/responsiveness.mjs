@@ -11,9 +11,12 @@ const now=Date.now();
 const snapshot=createModel('Studio',{rows:Number(process.argv[3]??5), now}).snapshot(cursor(10));
 const origin='https://studio.happybases.com';
 const utf8=new TextDecoder();
-function start({holdImages=false, stalled=false}={}) {
+function start({holdImages=false, stalled=false, preferred, language="en-US"}={}) {
     let wasm,slot=0n,dirty=false,labels=[],seq=0,t=0;
     const calls=[],queue=[],prefs=new Map();
+    const languages=[];
+    if(preferred) prefs.set('0happy.language.v1',preferred);
+    let localeReads=0;
     const paths=new Set();
     let awaitingImages=holdImages;
     const bytes=(p,n)=>new Uint8Array(wasm.memory.buffer,p>>>0,n);
@@ -22,6 +25,9 @@ function start({holdImages=false, stalled=false}={}) {
         hb_bind_signal(p,n){return !n||text(p,n)===prefs.get('0signal.session')?1:0;},
         hb_slot(value) {if(value) slot=value; return slot;},
         hb_wall_ms:()=>now+t,
+        hb_language(p,n){const tag=Buffer.from(language);localeReads++;if(tag.length>n)return 0;bytes(p,n).set(tag);return tag.length;},
+        hb_frame_enabled:()=>preferred?1:0,
+        hb_frame(p,n){languages.push(JSON.parse(text(p,n)).language);},
         hb_origin(p,n) {bytes(p,n).set(Buffer.from(origin));return origin.length;},
         hb_load(mode,k,n,out,cap){ const b=Buffer.from(prefs.get(mode+text(k,n))??'');if(b.length<=cap)bytes(out,b.length).set(b);return b.length; },
         hb_store(mode,k,n,v,l){prefs.set(mode+text(k,n),text(v,l));return 1;},
@@ -74,7 +80,7 @@ function start({holdImages=false, stalled=false}={}) {
     }
     const shown=paint();
     assert.ok(shown.includes('Design review'),JSON.stringify({calls,shown:shown.slice(0,15)}));
-    return {event,paint,calls,dirty:()=>dirty};
+    return {event,paint,calls,dirty:()=>dirty,languages,localeReads:()=>localeReads,locale(tag){language=tag;event(21);}};
 }
 const cases=[['gear',[2,262,780]],['shortcut',[5,0,0,',',8]],['palette',[5,0,0,'k',8]],['task',[2,140,140]],['first key',[6,0,0,'x']]];
 let failed=0;
@@ -94,4 +100,28 @@ if(WebAssembly.Module.imports(module).some(item=>item.name==='hb_preload_pending
     start({holdImages:true});
     start({holdImages:true,stalled:true});
     console.log('First paint waits only for bounded local images. Completion and timeout both revealed the workspace.');
+}
+
+// Exercise the actual shared window entry. An unavailable tag resolves to
+// English, and a manual selection remains stable across host language events.
+if(WebAssembly.Module.imports(module).some(item=>item.name==='hb_frame_enabled')) {
+    for(const [preferred,device,first,next,changed] of [
+        ['system','de-DE','de','zh-HK','zh-Hant'],
+        ['fr','ko-KR','fr','ru','fr'],
+        ['not-in-the-catalog','invalid','en','it-IT','it'],
+        ['system','x'.repeat(256),'en','ja-JP','ja'],
+    ]) {
+        const run=start({preferred,language:device});
+        assert.equal(run.languages[0],first);
+        const before=run.calls.length;
+        for(let i=0;i<25;i++)run.event(1,80+i,20);
+        assert.equal(run.localeReads(),1);
+        run.locale(next);
+        assert.ok(run.dirty());
+        run.paint();
+        assert.equal(run.languages.at(-1),changed);
+        assert.equal(run.localeReads(),2);
+        assert.equal(run.calls.length,before);
+    }
+    console.log('Window languages follow the saved choice and host events, without per-input lookups or network requests.');
 }
