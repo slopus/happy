@@ -3,7 +3,7 @@ namespace happy.shell
 priv fn menu_count(menu: Menu, store: happy.workspace.Store) -> u64 {
     match menu {
         .Theme => 4,
-        .Account => store.servers.len() + 2,
+        .Account => store.server_directory.len() + 2,
         .None => 0,
     }
 }
@@ -16,8 +16,8 @@ priv fn menu_label(menu: Menu, index: u64, store: happy.workspace.Store) -> str 
     match menu {
         .Theme => match index { 1 => "Light", 2 => "Dark", 3 => "Midnight", _ => "System" },
         .Account => {
-            if index < store.servers.len() { return store.servers[index].name.clone() }
-            if index == store.servers.len() { "Account settings" } else { "Sign out" }
+            if index < store.server_directory.len() { return store.server_directory[index].name.clone() }
+            if index == store.server_directory.len() { "Account settings" } else { "Sign out" }
         },
         .None => "",
     }
@@ -62,8 +62,8 @@ priv fn menu_choose(mut s: State, mut store: happy.workspace.Store, index: u64) 
             if theme != store.settings.theme { happy.workspace.theme_update(mut store, theme) }
         },
         .Account => {
-            if index < store.servers.len() { server_select(mut s, store, index) }
-            else if index == store.servers.len() { show_settings(mut s, .Account) }
+            if index < store.server_directory.len() { select_server_id(mut s, store, store.server_directory[index].id.clone()) }
+            else if index == store.server_directory.len() { show_settings(mut s, .Account) }
             else { s.sign_out = true }
         },
         .None => {},
@@ -78,6 +78,14 @@ priv fn open_menu(mut s: State, menu: Menu) {
 }
 
 priv fn menu_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    // A menu choice belongs to the displayed directory, not its index in a
+    // newer roster. Close on replacement before consuming an activation.
+    if s.menu == .Account && s.menu_roster != store.roster_revision {
+        s.menu = .None
+        s.hover = Target {}
+        happy.ui.invalidate()
+        return
+    }
     let count = menu_count(s.menu, store)
     if count == 0 { s.menu = .None; return }
     let height = menu_height(s.menu, store, e.height) - 8.0
@@ -87,6 +95,8 @@ priv fn menu_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.E
         if e.text == "Enter" || e.text == " " { let index = s.menu_index; menu_choose(mut s, mut store, index); return }
         if e.text == "ArrowUp" || (e.text == "Tab" && e.shift) { s.menu_index = (s.menu_index + count - 1) % count }
         if e.text == "ArrowDown" || (e.text == "Tab" && !e.shift) { s.menu_index = (s.menu_index + 1) % count }
+        if e.text == "Home" { s.menu_index = 0 }
+        if e.text == "End" { s.menu_index = count - 1 }
         let top = s.menu_index.to_f64() * 32.0
         s.menu_offset = happy.controls.reveal(s.menu_offset, top, top + 32.0, height)
     } else if e.kind == .Scroll {
@@ -117,10 +127,10 @@ priv fn menu_draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
         if i == s.menu_index { happy.ui.rect(left + 4.0, cy - 16.0, 200.0, 32.0, 6.0, p.selected) }
         let active = match s.menu {
             .Theme => store.settings.theme == menu_theme(i),
-            .Account => i < store.servers.len() && store.servers[i].id == store.server_id,
+            .Account => i < store.server_directory.len() && store.server_directory[i].id == store.server_id,
             .None => false,
         }
-        let color = if s.menu == .Account && i == store.servers.len() + 1 { p.danger } else { p.text }
+        let color = if s.menu == .Account && i == store.server_directory.len() + 1 { p.danger } else { p.text }
         happy.controls.label(menu_label(s.menu, i, store), left + 14.0, cy, 156.0, 14.0, 500, color)
         if active { happy.controls.icon("check", left + 186.0, cy, 16.0, p.secondary) }
         i += 1

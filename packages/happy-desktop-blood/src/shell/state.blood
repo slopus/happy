@@ -34,6 +34,7 @@ pub struct State {
     priv project: happy.controls.CloneDialog = happy.controls.clone_open()
     priv project_visible: bool = false
     priv menu: Menu = .None
+    priv menu_roster: u64 = 0
     priv menu_index: u64 = 0
     priv menu_offset: f64 = 0.0
     priv focus: Focus = .Content
@@ -161,8 +162,12 @@ priv fn toggle_sidebar(mut s: State, store: happy.workspace.Store, e: happy.ui.E
 
 priv fn server_select(mut s: State, store: happy.workspace.Store, index: u64) {
     if index >= store.servers.len() { return }
-    let id = store.servers[index].id.clone()
-    if id == store.server_id { s.surface = .Workspace } else { s.switch_id = id }
+    select_server_id(mut s, store, store.servers[index].id.clone())
+}
+
+priv fn select_server_id(mut s: State, store: happy.workspace.Store, id: str) {
+    if id.is_empty() { return }
+    if id == store.server_id { s.surface = .Workspace } else { s.switch_id = id.clone() }
     s.menu = .None
 }
 

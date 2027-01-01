@@ -1,0 +1,16 @@
+namespace happy.shell
+
+test "plus offers every authorized membership independent of linked order" {
+    let store = long_store(4)
+    store.servers = [happy.session.Server { id: "one", name: "Linked" }]
+    store.server_directory = [happy.session.Server { id: "two", name: "Available" }, happy.session.Server { id: "one", name: "Linked" }]
+    store.server_id = "one"
+    let s = new()
+    assert rail_target(s, store, pointer(32.0, 100.0)).control == .Add
+    assert menu_count(.Account, store) == 4 && menu_label(.Account, 0, store) == "Available"
+    assert menu_label(.Account, 1, store) == "Linked" && menu_label(.Account, 2, store) == "Account settings"
+    open_menu(mut s, .Account)
+    assert take_switch_server(mut s).is_empty()
+    select_server_id(mut s, store, store.server_directory[0].id.clone())
+    assert take_switch_server(mut s) == "two" && take_switch_server(mut s).is_empty()
+}
