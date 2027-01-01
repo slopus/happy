@@ -70,3 +70,98 @@ test "End in Add Happy can only reach an eligible server" {
         assert menu_label(.Account, count + 1, store).is_empty()
     }
 }
+
+priv fn chooser_event(kind: happy.ui.Kind, key: str) -> happy.ui.Event {
+    let e = pointer(99.0, 110.0)
+    e.kind = kind
+    e.text = key.clone()
+    e.height = 480.0
+    e.native = true
+    e
+}
+
+test "End Enter resolves only a membership and pointer jitter cannot change keyboard intent" {
+    let s = new()
+    let store = long_store(1)
+    store.servers = [happy.session.Server { id: "current", name: "Current" }]
+    for count in [0u64, 2, 17, 50] {
+        store.server_directory = []
+        for i in 0..count { store.server_directory.push(happy.session.Server { id: "server-$i", name: "Twin" }) }
+        open_account(mut s, store)
+        let end = chooser_event(.Key, "End")
+        assert menu_input(mut s, store, end).is_none()
+        assert menu_input(mut s, store, end).is_none()
+        if count == 0 {
+            assert s.menu == .None && menu_input(mut s, store, chooser_event(.Key, "Enter")).is_none()
+            assert !take_sign_out(mut s) && take_switch_server(mut s).is_empty()
+            continue
+        }
+        assert s.menu_index == count - 1
+        let jitter = chooser_event(.Move, "")
+        jitter.y = menu_top(s, store, jitter) + 19.0
+        assert menu_input(mut s, store, jitter).is_none()
+        let action = menu_input(mut s, store, chooser_event(.Key, "Enter"))
+        assert action == .Some(count - 1) && s.menu_servers[s.menu_index] == store.server_directory[count - 1].id
+        assert menu_input(mut s, store, chooser_event(.Key, "Home")).is_none()
+        assert s.menu_index == 0 && s.menu_offset == 0.0
+        assert menu_input(mut s, store, chooser_event(.Key, "Enter")) == .Some(0)
+        assert !take_sign_out(mut s)
+    }
+}
+
+test "same length directory replacement retires a press and reorders the keyboard by identity" {
+    let s = new()
+    let store = long_store(1)
+    store.server_directory = [happy.session.Server { id: "studio" }, happy.session.Server { id: "orbit" }]
+    open_account(mut s, store)
+    assert menu_input(mut s, store, chooser_event(.Key, "End")).is_none()
+    let click = chooser_event(.Down, "")
+    click.y = menu_top(s, store, click) + 52.0
+    assert menu_input(mut s, store, click).is_none() && s.menu_pressed == .Some(1)
+    store.server_directory = [happy.session.Server { id: "orbit" }, happy.session.Server { id: "studio" }]
+    store.roster_revision += 1
+    click.kind = .Up
+    assert menu_input(mut s, store, click).is_none() && s.menu_pressed.is_none()
+    assert s.menu_index == 0 && s.menu_servers[s.menu_index] == "orbit"
+    assert menu_input(mut s, store, chooser_event(.Key, "Enter")) == .Some(0)
+    store.server_directory[0].id = "replacement"
+    store.roster_revision += 1
+    assert menu_input(mut s, store, chooser_event(.Key, "Enter")).is_none() && s.menu == .None
+    assert !take_sign_out(mut s) && take_switch_server(mut s).is_empty()
+}
+
+test "chooser release must complete an uninterrupted press on the same membership" {
+    let s = new()
+    let store = long_store(1)
+    store.server_directory = [happy.session.Server { id: "studio" }, happy.session.Server { id: "orbit" }]
+    open_account(mut s, store)
+    let click = chooser_event(.Down, "")
+    click.y = menu_top(s, store, click) + 52.0
+    let release = chooser_event(.Up, "")
+    release.y = click.y
+    assert menu_input(mut s, store, click).is_none()
+    assert menu_input(mut s, store, release) == .Some(1)
+    assert menu_input(mut s, store, release).is_none()
+    assert menu_input(mut s, store, click).is_none()
+    let away = chooser_event(.Move, "")
+    away.y = click.y - 32.0
+    assert menu_input(mut s, store, away).is_none()
+    assert menu_input(mut s, store, release).is_none()
+    assert menu_input(mut s, store, click).is_none()
+    assert menu_input(mut s, store, chooser_event(.Cancel, "")).is_none()
+    assert menu_input(mut s, store, release).is_none()
+    click.secondary = true
+    assert menu_input(mut s, store, click).is_none() && menu_input(mut s, store, release).is_none()
+}
+
+test "a repeated chooser Enter cannot cancel the new request" {
+    let s = new()
+    let store = long_store(1)
+    assert add_status(mut s, "orbit", "")
+    assert !joining_key(mut s, store, "Enter") && !joining_key(mut s, store, " ")
+    assert s.join.pending == "orbit" && !take_cancel_add(mut s)
+    assert joining_key(mut s, store, "Escape") && take_cancel_add(mut s) && !take_cancel_add(mut s)
+    assert add_status(mut s, "orbit", "")
+    assert joining_key(mut s, store, "Tab") && joining_key(mut s, store, "Enter")
+    assert take_cancel_add(mut s) && !take_cancel_add(mut s)
+}

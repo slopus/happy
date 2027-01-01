@@ -90,58 +90,89 @@ priv fn open_account(mut s: State, store: happy.workspace.Store) {
     for server in store.server_directory { s.menu_servers.push(server.id.clone()) }
 }
 
-/// Compare only at a directory revision boundary. A label or photo refresh
-/// must not dismiss the chooser or discard the user's keyboard position.
+/// Update the identity snapshot only when the directory changes. Keep the
+/// keyboard over the same server after a reorder, but retire any old press.
 priv fn current_directory(mut s: State, store: happy.workspace.Store) -> bool {
     if s.menu != .Account || s.menu_roster == store.roster_revision { return true }
-    if s.menu_servers.len() != store.server_directory.len() { return false }
-    for i in 0..s.menu_servers.len() {
-        if s.menu_servers[i] != store.server_directory[i].id { return false }
+    s.menu_pressed = .None
+    if s.menu_index >= s.menu_servers.len() { return false }
+    let held = s.menu_servers[s.menu_index].clone()
+    let moved = s.menu_servers.len() != store.server_directory.len()
+    let next = store.server_directory.len()
+    for i in 0..store.server_directory.len() {
+        if held == store.server_directory[i].id { next = i }
+        if !moved && s.menu_servers[i] != store.server_directory[i].id { moved = true }
     }
+    if next == store.server_directory.len() { return false }
     s.menu_roster = store.roster_revision
+    if moved {
+        s.menu_servers.clear()
+        for server in store.server_directory { s.menu_servers.push(server.id.clone()) }
+        s.menu_index = next
+        s.hover = Target {}
+    }
     true
 }
 
-priv fn menu_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
-    // Never dispatch the previous index into a reordered membership list.
+priv fn menu_reveal(mut s: State, count: u64, height: f64) {
+    let top = s.menu_index.to_f64() * 32.0
+    let offset = happy.controls.reveal(s.menu_offset, top, top + 32.0, height)
+    s.menu_offset = happy.controls.scroll(offset, 0.0, count.to_f64() * 32.0, height)
+}
+
+/// Return a choice only for an explicit key press or a completed click.
+/// Keeping the transition pure lets the same input path run without a grant.
+priv fn menu_input(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) -> Option<u64> {
+    let previous = s.menu_index
+    let old_count = s.menu_servers.len()
     if !current_directory(mut s, store) {
         s.menu = .None
         s.hover = Target {}
-        happy.ui.invalidate()
-        return
+        return .None
     }
     let count = menu_count(s.menu, store)
-    if count == 0 { s.menu = .None; return }
+    if count == 0 { s.menu = .None; return .None }
     let height = menu_height(s.menu, store, e.height) - 8.0
+    if previous != s.menu_index || old_count != s.menu_servers.len() { menu_reveal(mut s, count, height) }
     if e.kind == .Up {
         let press = std.mem.replace(mut s.menu_pressed, .None)
         let hit = menu_contains(s, store, e)
-        if press is .Some(index) && !e.secondary && hit.control == .MenuItem && hit.index == index { menu_choose(mut s, mut store, index) }
-        return
+        if press is .Some(index) && !e.secondary && hit.control == .MenuItem && hit.index == index { return .Some(index) }
+        return .None
     }
     if e.kind is .Cancel | .Blur | .Resize | .Scroll | .Key { s.menu_pressed = .None }
     if e.kind == .Key {
         s.keyboard = true
         s.hover = Target {}
-        if e.text == "Escape" { s.menu = .None; return }
-        if e.text == "Enter" || e.text == " " { let index = s.menu_index; menu_choose(mut s, mut store, index); return }
+        if e.text == "Escape" { s.menu = .None; return .None }
+        if e.text == "Enter" || e.text == " " { return .Some(s.menu_index) }
         if e.text == "ArrowUp" || (e.text == "Tab" && e.shift) { s.menu_index = (s.menu_index + count - 1) % count }
         if e.text == "ArrowDown" || (e.text == "Tab" && !e.shift) { s.menu_index = (s.menu_index + 1) % count }
         if e.text == "Home" { s.menu_index = 0 }
         if e.text == "End" { s.menu_index = count - 1 }
-        let top = s.menu_index.to_f64() * 32.0
-        s.menu_offset = happy.controls.reveal(s.menu_offset, top, top + 32.0, height)
+        menu_reveal(mut s, count, height)
     } else if e.kind == .Scroll {
-        let next = happy.controls.scroll(s.menu_offset, e.dy, count.to_f64() * 32.0, height)
-        if next != s.menu_offset { s.menu_offset = next; happy.ui.invalidate() }
+        s.menu_offset = happy.controls.scroll(s.menu_offset, e.dy, count.to_f64() * 32.0, height)
     } else if e.kind == .Move || e.kind == .Down {
         let target = menu_contains(s, store, e)
-        if target.control == .MenuItem {
-            if s.menu_index != target.index || s.hover != target { happy.ui.invalidate() }
-            if e.kind == .Down && !e.secondary { s.menu_pressed = .Some(target.index) }
-        } else if e.kind == .Down { s.menu = .None }
+        if s.menu_pressed is .Some(index) && (target.control != .MenuItem || target.index != index) { s.menu_pressed = .None }
+        if e.kind == .Down {
+            s.menu_pressed = .None
+            if target.control != .MenuItem { s.menu = .None }
+            else if !e.secondary { s.menu_pressed = .Some(target.index) }
+        }
         s.hover = target
     }
+    .None
+}
+
+priv fn menu_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let old_hover = s.hover
+    let old_menu = s.menu
+    let old_offset = s.menu_offset
+    let old_index = s.menu_index
+    if menu_input(mut s, store, e) is .Some(index) { menu_choose(mut s, mut store, index) }
+    if s.hover != old_hover || s.menu != old_menu || s.menu_offset != old_offset || s.menu_index != old_index { happy.ui.invalidate() }
 }
 
 priv fn menu_draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
@@ -162,7 +193,9 @@ priv fn menu_draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
             .None => false,
         }
         let color = p.text
-        happy.controls.label(menu_label(s.menu, i, store), left + 14.0, cy, 156.0, 14.0, 500, color)
+        let label = menu_label(s.menu, i, store)
+        if s.menu == .Theme { label = happy.controls.tr(e.locale, label) }
+        happy.controls.label(label, left + 14.0, cy, 156.0, 14.0, 500, color)
         if active { happy.controls.icon("check", left + 186.0, cy, 16.0, p.secondary) }
         i += 1
     }
