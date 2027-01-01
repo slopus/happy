@@ -2,6 +2,7 @@
 source "$(dirname "$0")/env"
 source scripts/compile
 out=${HB_OUTPUT:-"$TOOLS/out"}
+if [[ ${HB_QA:-0} == 1 ]]; then out="$out/qa"; fi
 [[ $out == /* ]] || { echo 'Set HB_OUTPUT to an absolute directory.' >&2; exit 1; }
 qa=${HB_QA:-0}
 [[ $qa == 0 || $qa == 1 ]] || exit 2
@@ -11,7 +12,14 @@ contents="$package/Contents"
 resources="$contents/Resources"
 exe="$contents/MacOS/Happy Blood"
 mkdir -p "$contents/MacOS" "$resources" "$TMPDIR/native" "$TMPDIR/web"
-compile_both "$ROOT/src" "$TMPDIR/native"
+src="$ROOT/src"
+if [[ $qa == 1 ]]; then
+    src="$TMPDIR/instrumented"
+    cp -R "$ROOT/src" "$src"
+    cp tests/qa/monitor.blood tests/workspace/load/probe.blood "$src/"
+    cp tests/qa/work.blood "$src/ui/"
+fi
+compile_both "$src" "$TMPDIR/native"
 cp platform/web/{index.html,surface.mjs,io.mjs} "$TMPDIR/web/"
 cp "$TMPDIR/native/happy.wasm" "$TMPDIR/web/"
 cp -R assets "$TMPDIR/web/"
@@ -32,6 +40,17 @@ PYICON
     -framework AppKit -framework CoreText -framework CoreGraphics -framework ImageIO \
     -framework Security -framework AuthenticationServices -Wl,-dead_strip \
     platform/mac/Surface.m platform/mac/IO.m "$TMPDIR/native/happy.a" -o "$exe"
+if [[ $qa == 1 ]]; then
+    plutil -replace CFBundleIdentifier -string engineering.happy.desktop.blood.qa "$contents/Info.plist"
+    plutil -replace CFBundleDisplayName -string 'Happy Blood QA' "$contents/Info.plist"
+    nm -u "$exe" > "$TMPDIR/imports"
+    if grep -E 'SecItem|ASWebAuthenticationSession' "$TMPDIR/imports"; then
+        echo 'Unexpected credential or browser API linked into QA variant.' >&2
+        exit 1
+    fi
+    nm "$exe" > "$TMPDIR/symbols"
+    grep -E ' T _hb_dump$' "$TMPDIR/symbols"
+fi
 plutil -lint "$contents/Info.plist"
 codesign --force --sign - --timestamp=none "$package"
 codesign --verify --strict --verbose=2 "$package"

@@ -1,0 +1,27 @@
+namespace happy
+
+// This source is admitted only to a separate build whose transport is isolated
+// to the local QA service. It never receives credentials or response content.
+priv struct Monitor {
+    counts: [u64; 16] = [0u64; 16]
+    published: u64 = 0
+}
+
+priv fn record(mut m: Monitor, raw: u32, before: u64, after: u64) {
+    if raw < 16 { m.counts[raw.to_u64()] += 1 }
+    if before != after { m.published += 1 }
+}
+
+@export("hb_dump")
+pub fn dump() needs { Platform } {
+    let slot = state()
+    std.hot.with_box<Application, ()>(slot) { app =>
+        let snapshot = happy.probe.encode(app.store)
+        let counts: Vec<u64> = []
+        for value in app.monitor.counts { counts.push(value) }
+        let totals = std.json.encode(counts)
+        let result = "{\"updates\":$totals,\"published\":${app.monitor.published},"
+        result.push(snapshot[1..snapshot.len()])
+        Platform.projection(result)
+    }
+}

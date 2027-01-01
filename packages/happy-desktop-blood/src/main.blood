@@ -3,6 +3,8 @@ namespace happy
 priv struct Application {
     event: happy.ui.Event = happy.ui.Event {}
     started: bool = false
+    store: happy.workspace.Store = happy.workspace.new()
+    monitor: Monitor = Monitor {}
     session: happy.auth.State = happy.auth.new()
 }
 
@@ -50,12 +52,14 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
     std.hot.with_box_mut<Application, ()>(slot) { mut app =>
         let resize = !app.started || e.width != app.event.width || e.height != app.event.height || e.dark != app.event.dark
         let previous = app.session.phase
+        let revision = app.store.revision
         happy.auth.update(mut app.session, e)
         if resize || app.session.phase != previous || e.kind == .Resize { happy.ui.invalidate() }
         if app.session.phase == .Ready && e.kind == .Key && e.text == "Escape" {
             happy.auth.sign_out(mut app.session)
             happy.ui.invalidate()
         }
+        record(mut app.monitor, raw, revision, app.store.revision)
         app.started = true
         app.event = move e
         app.event.text = ""

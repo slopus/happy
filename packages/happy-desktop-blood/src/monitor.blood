@@ -1,0 +1,5 @@
+namespace happy
+
+// The normal build has no instrumentation or state-export hooks.
+priv struct Monitor {}
+priv fn record(mut m: Monitor, raw: u32, before: u64, after: u64) {}
