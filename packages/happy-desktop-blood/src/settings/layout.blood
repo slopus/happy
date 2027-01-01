@@ -222,3 +222,20 @@ priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: 
     result.height = y + 48.0
     result
 }
+
+/// Keep the first visible result at its prior screen position when widening a
+/// query or refreshing a capability. If the anchor disappears, start at the
+/// first match. Recompute only on layout changes, never on pointer movement.
+priv fn anchored_offset(previous: Layout, next: Layout, scroll: f64, h: f64) -> f64 {
+    for old in previous.rows {
+        if old.top + old.height <= scroll { continue }
+        if old.top >= scroll + h { break }
+        for row in next.rows {
+            if row.entry == old.entry {
+                return happy.controls.scroll(scroll, row.top - old.top, next.height, h)
+            }
+        }
+        break
+    }
+    0.0
+}

@@ -29,13 +29,9 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
     if s.filtering || hover == .Search {
         happy.ui.rect(x, 54.0, w, 40.0, 6.0, if s.filtering { p.selected } else { p.hover })
     }
-    if focus(s, .Search) { happy.ui.stroke(x, 54.0, w, 40.0, 6.0, 1.5, p.focus) }
     happy.controls.icon("search", f.rail + 22.0, 74.0, 16.0, p.secondary)
     if s.filtering {
         happy.controls.field_draw(s.query, "Search settings", f.rail + 40.0, 74.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, p)
-        if !s.query.value.is_empty() {
-            happy.controls.icon("close", f.left - 21.0, 74.0, 16.0, if hover == .Clear { p.text } else { p.secondary })
-        }
     } else {
         happy.ui.text("Search settings", f.rail + 40.0, 74.0, 14.0, 400, p.secondary, 0)
     }

@@ -184,3 +184,35 @@ test "Search includes the descriptions of available settings in page order" {
     store.status.available = true
     assert entries(store, .General, false, true, "shown next to your name")[0] == .Status
 }
+
+priv fn test_anchor_row(pref: Preference, y: f64) -> Row {
+    Row { entry: .Preference(pref), top: y, height: 65.0, cy: y + 32.0, stacked: false, lines: [] }
+}
+
+test "Clearing Hide keeps the Scrollbars result at its existing screen position" {
+    let results = Layout { height: 183.0, rows: [test_anchor_row(.Scrollbars, 70.0)] }
+    let full = Layout { height: 1190.0, rows: [test_anchor_row(.Theme, 70.0), test_anchor_row(.Scrollbars, 233.0)] }
+    assert anchored_offset(results, full, 0.0, 744.0) == 163.0
+    assert anchored_offset(full, results, 163.0, 744.0) == 0.0
+    assert anchored_offset(results, full, 0.0, 1130.0) == 60.0
+    assert anchored_offset(results, Layout {}, 0.0, 744.0) == 0.0
+    assert anchored_offset(full, full, 240.0, 744.0) == 240.0
+}
+
+test "A local write is only marked saved while its committed edit is pending" {
+    let store = happy.workspace.new()
+    store.restored = true
+    store.phase = .Failed
+    store.settings.saving = true
+    assert notice(store) == "Saving…"
+    store.settings.pending_sync = true
+    assert notice(store) == "Saved locally. Waiting to sync."
+    store.settings.pending_sync = false
+    assert notice(store) == "Saving…"
+    store.settings.error = "The change was rejected."
+    assert notice(store) == store.settings.error
+    store.settings.error = ""
+    store.settings.pending_sync = true
+    store.restored = false
+    assert notice(store) != "Saved locally. Waiting to sync."
+}

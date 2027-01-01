@@ -4,7 +4,7 @@ namespace happy.settings
 pub enum Action { None, Close, SignOut, SwitchServer(str) }
 
 @derive(Copy, Eq)
-priv enum Target { None, Back, Search, Clear, Category(Page), Item(Entry), Server(u64), Scrollbar, Status(StatusControl) }
+priv enum Target { None, Back, Search, Category(Page), Item(Entry), Server(u64), Scrollbar, Status(StatusControl) }
 
 @derive(Copy, Eq)
 priv struct Hit {
@@ -59,10 +59,14 @@ pub fn visibility(mut s: State, mut store: happy.workspace.Store, shown: bool, e
 }
 
 priv fn search(mut s: State) {
+    if !s.filtering {
+        s.form = Layout {}
+        s.scroll = 0.0
+    }
     s.filtering = true
     s.focus = .Search
     s.form.w = -1.0
-    s.scroll = 0.0
+    s.hover = Hit {}
     s.menu = false
 }
 
@@ -91,8 +95,9 @@ priv fn prepare(mut s: State, mut store: happy.workspace.Store, f: Frame, native
         happy.workspace.devices_watch(mut store, watching)
     }
     if stale(s, store, f, native) {
-        s.form = page_layout(s, store, f, native)
-        if !directory_page(s) { s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h) }
+        let next = page_layout(s, store, f, native)
+        if !directory_page(s) { s.scroll = anchored_offset(s.form, next, s.scroll, f.h) }
+        s.form = next
         if s.focus is .Item(entry) {
             let found = false
             for row in s.form.rows { if row.entry == entry { found = true } }
@@ -165,10 +170,6 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit) -> Ac
     match hit.target {
         .Back => return .Close,
         .Search => if !s.filtering { search(mut s) },
-        .Clear => {
-            s.query = happy.controls.field("")
-            search(mut s)
-        },
         .Category(page) | .Item(.Destination(page)) => {
             let keyboard = s.keyboard
             open(mut s, page)
@@ -193,7 +194,6 @@ priv fn field_input(mut s: State, f: Frame, e: happy.ui.Event) needs { happy.Pla
     let changed = happy.controls.field_update(mut s.query, e, f.rail + 40.0, 74.0, f.sidebar - 80.0, 28.0, 14.0, 400, 128)
     if changed {
         s.form.w = -1.0
-        s.scroll = 0.0
         s.hover = Hit {}
     }
 }
