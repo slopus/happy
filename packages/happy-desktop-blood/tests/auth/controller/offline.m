@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#include <time.h>
 #include "happy.h"
 
 #if !HB_QA
@@ -19,6 +20,12 @@ static uint32_t calls, mode, step, now = 1;
 static uint32_t issued, held, approved;
 static uint32_t pictures;
 static NSData *accountToken;
+static uint64_t launchStart;
+
+static uint64_t mark(void) { return clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW); }
+static void timing(const char *name, uint64_t start) {
+    printf("TIMING controller %s %.3f ms\n", name, (mark() - start) / 1e6);
+}
 uint64_t hb_slot(uint64_t value) { if (value) slot = value; return slot; }
 void hb_wake(uint32_t delay) {}
 void hb_invalidate(void) {}
@@ -228,12 +235,12 @@ static void cold(uint32_t kind, uint32_t value) {
         }
         case 1: {
             EXPECT(value == Orbit && !hb_test_links(Adding) && !hb_test_links(AddFailed));
-            rail(1, 2);
+            rail(2, 1);
             uint32_t revision = hb_test_links(RosterRevision);
             uint32_t current = hb_test_action(0);
             EXPECT(hb_test_action(19) == current && hb_test_links(RosterRevision) == revision + 1);
-            rail(2, 1);
-            puts("PASS an approved addition appends once and reorder preserves the active workspace");
+            rail(1, 2);
+            puts("PASS fresh links sort Orbit before Studio and moving Studio first keeps Orbit active");
             break;
         }
         case 2:
@@ -243,7 +250,7 @@ static void cold(uint32_t kind, uint32_t value) {
             break;
         case 3:
             EXPECT(value == Studio + 100 && issued == 3);
-            rail(2, 1);
+            rail(1, 2);
             puts("PASS return to a linked server needs no further grant and preserves order");
             exit(0);
         default: EXPECT(NO);
@@ -300,14 +307,19 @@ void hb_receive(uint32_t kind, uint32_t id, uint32_t status, const uint8_t *body
     if (kind != 15) return;
     if (mode == SelectedRestart) {
         EXPECT(value == SavedOrbit && !calls && !approved && !pictures);
+        timing("preload to single saved scope paused on Orbit", launchStart);
         rail(2, 0);
         puts("PASS a third process starts offline on Orbit with only that server linked");
         exit(0);
     }
     if (mode == LinkedRestart) {
         EXPECT(value == SavedStudio && !calls);
-        rail(2, 1);
-        puts("PASS fresh process restores Orbit then Studio with Studio active and no requests");
+        timing("preload to reordered saved scope paused on Studio", launchStart);
+        rail(1, 2);
+        NSData *data = [NSData dataWithBytes:body length:length];
+        NSDictionary *saved = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        EXPECT([saved[@"local"][@"placed"] isEqual:@2]);
+        puts("PASS fresh process restores Studio then Orbit with both manual positions, Studio active and no requests");
         exit(0);
     }
     if (mode == LastRestart) {
@@ -323,7 +335,9 @@ void hb_receive(uint32_t kind, uint32_t id, uint32_t status, const uint8_t *body
         EXPECT(value == SavedStudio && !calls);
         for (int i = 0; i < 1000; i++) tick(1, SavedStudio);
         EXPECT(hb_test_action(18) % 10000 == SavedStudio && !calls);
+        uint64_t switched = mark();
         EXPECT(hb_test_action(4) % 10000 == SavedOrbit && !calls);
+        timing("offline choice to paused Orbit on the main thread", switched);
         puts("PASS local restore, 1000 events, stale callback and switch without a network call");
     } else if (mode == Switch) {
         EXPECT(value == SavedOrbit && !calls);
@@ -355,6 +369,7 @@ int main(int argc, char **argv) {
         if (argc != 2 || !getenv("HAPPY_BLOOD_PROFILE")) return 2;
         mode = atoi(argv[1]);
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ exit(3); });
+        launchStart = mark();
         if (mode == Seed) seed();
         else hb_preferences_preload(^{ EXPECT(hb_test_event(11, 0, 0, now, 1, NULL, 0) == 0); });
         CFRunLoopRun();
