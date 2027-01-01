@@ -157,23 +157,24 @@ priv fn view_label(s: State, row: u64) -> str {
     }
 }
 
-priv fn view_button(s: State, x: f64, y: f64, row: u64, ink: u32, dark: bool) needs { happy.Platform } {
+priv fn view_button(s: State, x: f64, y: f64, row: u64, ink: u32, e: happy.ui.Event) needs { happy.Platform } {
     let hovering = s.view.hover == row
     let fill: u32 = if hovering && s.view.pressed == row { 0x30 } else if hovering { 0x1f } else { 0x0f }
     let rgb = ink & 0xffffff00
     happy.ui.rect(x, y, 280.0, 44.0, 22.0, rgb | fill)
     happy.ui.stroke(x + 0.5, y + 0.5, 279.0, 43.0, 21.5, 1.0, rgb | 0x29)
     if s.view.keyboard && s.view.focus == row {
-        happy.ui.stroke(x - 3.0, y - 3.0, 286.0, 50.0, 25.0, 2.0, if dark { 0x409cffff } else { 0x0066ffff })
+        happy.ui.stroke(x - 3.0, y - 3.0, 286.0, 50.0, 25.0, 2.0, if e.dark { 0x0a84ffff } else { 0x0066d6ff })
     }
     let label = view_label(s, row)
+    let baseline = y + if e.native { 21.0 } else { 22.0 }
     if s.phase is .SignedOut {
         // Ionicons logo-apple, logo-google, logo-github and mail-outline.
         let icon = match row { 1 => "", 2 => "", 3 => "", _ => "" }
         happy.ui.text(icon, x + 57.0, y + 22.0, 18.0, 400, ink, 1)
-        happy.ui.text(label, x + 85.0, y + 22.0, 14.0, 700, ink, 0)
+        happy.ui.tracked_text(label, x + 85.0, baseline, 14.0, 700, ink, 0, 0.14)
     } else {
-        view_center(label, x + 140.0, y + 22.0, 14.0, 700, ink)
+        view_center(label, x + 140.0, baseline, 14.0, 700, ink)
     }
 }
 
@@ -222,15 +223,21 @@ pub fn draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
     let center = e.width * 0.5
     let ink: u32 = if e.dark { 0xffffffff } else { 0x14112eff }
     if title >= 28.0 {
-        view_center("Happy Cloud", center, title, 30.4, 700, ink)
+        // Match the 32 px title and its -0.03em tracking. Core Text and
+        // Canvas use different font metrics for their middle baselines.
+        let width = happy.ui.tracked_measure("Happy Cloud", 32.0, 700, 0, -0.96)
+        let title_baseline = title + if e.native { -1.0 } else { 2.0 }
+        happy.ui.tracked_text("Happy Cloud", center - width * 0.5, title_baseline, 32.0, 700, ink, 0, -0.96)
         let badge = (ink & 0xffffff00) | 0xc7
         happy.ui.stroke(center + 97.5, title - 16.5, 37.0, 17.0, 3.5, 1.0, (ink & 0xffffff00) | 0x66)
-        view_center("BETA", center + 116.0, title - 8.0, 10.0, 700, badge)
+        let tag_y = title - if e.native { 9.0 } else { 8.0 }
+        happy.ui.tracked_text("BETA", center + 102.0, tag_y, 10.0, 700, badge, 3, 0.6)
     }
-    view_copy(s, center, std.num.max(title + 44.0, 20.0), ink)
+    let copy_y = title + if e.native { 43.0 } else { 44.0 }
+    view_copy(s, center, std.num.max(copy_y, 20.0), ink)
     let top = view_top(e.height, count)
     for index in 0..count {
-        view_button(s, center - 140.0, top + index.to_f64() * 56.0, index + 1, ink, e.dark)
+        view_button(s, center - 140.0, top + index.to_f64() * 56.0, index + 1, ink, e)
     }
     happy.ui.cursor(if s.view.hover == 0 { 0 } else { 1 })
 }
