@@ -24,6 +24,9 @@ compile_both "$src" "$TMPDIR/native"
 cp platform/web/{index.html,surface.mjs,io.mjs,avatar.mjs,avatar-worker.mjs} "$TMPDIR/web/"
 cp "$TMPDIR/native/happy.wasm" "$TMPDIR/web/"
 cp -R assets "$TMPDIR/web/"
+if [[ -f platform/web/offline.js ]]; then
+    python3 scripts/asset-manifest.py "$TMPDIR/web" platform/web/offline.js
+fi
 cp -R assets "$resources/"
 cp platform/mac/Info.plist "$contents/Info.plist"
 # Reuse the checked-in PNG icon set. ICNS wraps these without resampling.
