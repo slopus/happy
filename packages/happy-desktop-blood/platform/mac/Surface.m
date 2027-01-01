@@ -34,6 +34,8 @@ static double requestMS;
 static NSMutableArray *callbacks;
 #endif
 static BOOL insideBlood, requested, dragRequested, capturing;
+static BOOL animationRequested, preparingFrame, fullDamage;
+static NSRect damaged;
 static uint32_t cursor;
 static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
 static NSTimer *frameTimer, *alarmTimer;
@@ -132,9 +134,9 @@ void hb_wake(uint32_t delay) {
     [NSRunLoop.mainRunLoop addTimer:alarmTimer forMode:NSRunLoopCommonModes];
 }
 
-void hb_invalidate(void) {
-    requested = YES;
-    if (frameTimer || (!capturing && !(surface.window.occlusionState & NSWindowOcclusionStateVisible))) return;
+static void scheduleFrame(void) {
+    if (preparingFrame || frameTimer || !started) return;
+    if (!capturing && !(surface.window.occlusionState & NSWindowOcclusionStateVisible)) return;
 #if HB_QA
     if (callbacks) requestMS = clockMS() - started;
 #endif
@@ -143,14 +145,31 @@ void hb_invalidate(void) {
     }
     // Some remote displays never issue display-link callbacks. Race each requested
     // frame with a single watchdog and cancel the loser. No work is scheduled at idle.
-    if (!frameTimer) {
-        NSInteger hz = surface.window.screen.maximumFramesPerSecond;
-        frameTimer = [NSTimer timerWithTimeInterval:1.0 / (hz ?: 60) repeats:NO block:^(__unused NSTimer *timer) {
-            frameTimer = nil;
-            [surface frameTick:NO];
-        }];
-        [NSRunLoop.mainRunLoop addTimer:frameTimer forMode:NSRunLoopCommonModes];
-    }
+    NSInteger hz = surface.window.screen.maximumFramesPerSecond;
+    frameTimer = [NSTimer timerWithTimeInterval:1.0 / (hz ?: 60) repeats:NO block:^(__unused NSTimer *timer) {
+        [surface frameTick:NO];
+    }];
+    [NSRunLoop.mainRunLoop addTimer:frameTimer forMode:NSRunLoopCommonModes];
+}
+
+void hb_invalidate(void) {
+    requested = fullDamage = YES;
+    scheduleFrame();
+}
+
+void hb_damage(double x, double y, double width, double height) {
+    if (fullDamage || !isfinite(x) || !isfinite(y) || !isfinite(width) || !isfinite(height) ||
+        width <= 0 || height <= 0) return;
+    NSRect rect = NSIntersectionRect(surface.bounds, NSMakeRect(x, y, width, height));
+    if (NSIsEmptyRect(rect)) return;
+    damaged = NSUnionRect(damaged, NSIntegralRect(rect));
+    requested = YES;
+    scheduleFrame();
+}
+
+void hb_frame_next(void) {
+    animationRequested = YES;
+    scheduleFrame();
 }
 
 void hb_drag(void) { dragRequested = YES; }
@@ -193,6 +212,7 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (void)displayLinkFired:(id)sender { [self frameTick:YES]; }
 - (void)frameTick:(BOOL)fromDisplay {
+    if (!frameTimer || preparingFrame) return;
     if (fromDisplay) linkFrames++; else timerFrames++;
 #if HB_QA
     if (callbacks && callbacks.count < 32768) {
@@ -202,10 +222,20 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     if (@available(macOS 14.0, *)) displayLink.paused = YES;
     [frameTimer invalidate];
     frameTimer = nil;
-    if (!requested || (!capturing && !(self.window.occlusionState & NSWindowOcclusionStateVisible))) return;
-    requested = NO;
-    hb_receive(Tick, 0, 0, NULL, 0);
-    self.needsDisplay = YES;
+    if (!started || (!capturing && !(self.window.occlusionState & NSWindowOcclusionStateVisible))) return;
+    // Coalesce changes made by the frame callback into this paint. A new
+    // frame request from that callback belongs to the next display tick.
+    BOOL animate = animationRequested;
+    animationRequested = NO;
+    preparingFrame = YES;
+    hb_receive(animate ? Frame : Tick, 0, 0, NULL, 0);
+    preparingFrame = NO;
+    if (animationRequested) scheduleFrame();
+    if (!requested && !animate) return;
+    if (fullDamage || NSIsEmptyRect(damaged)) self.needsDisplay = YES;
+    else [self setNeedsDisplayInRect:damaged];
+    requested = fullDamage = NO;
+    damaged = NSZeroRect;
     if (capturing && !(self.window.occlusionState & NSWindowOcclusionStateVisible)) [self displayIfNeeded];
 }
 - (void)drawRect:(NSRect)dirtyRect {
@@ -466,7 +496,7 @@ static void installMenus(void) {
 - (void)applicationDidResignActive:(NSNotification *)note { [surface cancelPress]; }
 - (void)windowWillClose:(NSNotification *)note { [surface cancelPress]; }
 - (void)windowDidChangeOcclusionState:(NSNotification *)note {
-    if (requested) hb_invalidate();
+    if (requested || animationRequested) scheduleFrame();
 }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     if (!_terminating) {
