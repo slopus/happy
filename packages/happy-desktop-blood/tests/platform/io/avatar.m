@@ -59,6 +59,15 @@ int main(int argc, const char **argv) {
         NSString *version = [@"a" stringByPaddingToLength:64 withString:@"a" startingAtIndex:0];
         NSString *directory = [@"https://api.happy-clusters.com/v1/servers/11111111-1111-4111-8111-111111111111/image?v=" stringByAppendingString:version];
         assert(avatarEndpoint(url) && avatarEndpoint(directory));
+        NSString *memberRoot = @"https://studio.happy-clusters.com/v0/users/";
+        for (NSString *name in @[@"u1", @"ext_a123"]) {
+            NSString *photo = [NSString stringWithFormat:@"%@%@/photo", memberRoot, name];
+            assert(avatarEndpoint(photo) && !prepare(photo));
+            assert(!avatarEndpoint([photo stringByAppendingString:@"?size=64"]));
+        }
+        for (NSString *invalid in @[@"ext_", @"u", @"ext_A", @"a%2Fb", @"u1/avatar", @"a-b"]) {
+            assert(!avatarEndpoint([NSString stringWithFormat:@"%@%@/photo", memberRoot, invalid]));
+        }
         for (NSString *family in @[@"tasks", @"bots", @"messaging/channels", @"sidebar/folders"]) {
             NSString *row = [url stringByReplacingOccurrencesOfString:@"node" withString:[family stringByAppendingString:@"/a12"]];
             assert(avatarEndpoint(row));
@@ -78,18 +87,20 @@ int main(int argc, const char **argv) {
             NSData *u = utf8(url);
             uint32_t h = hb_avatar_prepare_scoped(u.bytes, u.length, NULL, 0, (const uint8_t *)"A", 1,
                 (const uint8_t *)"S", 1, (const uint8_t *)"rev", 3, 1);
-            assert(h);
+            assert(h && hb_avatar_state(h) == 1);
             assert(hb_avatar_prepare_scoped(u.bytes, u.length, NULL, 0, (const uint8_t *)"A", 1,
                 (const uint8_t *)"S", 1, (const uint8_t *)"other", 5, 1));
-            assert(hb_avatar_prepare_scoped(u.bytes, u.length, NULL, 0, (const uint8_t *)"B", 1,
-                (const uint8_t *)"S", 1, (const uint8_t *)"rev", 3, 1));
+            uint32_t miss = hb_avatar_prepare_scoped(u.bytes, u.length, NULL, 0, (const uint8_t *)"B", 1,
+                (const uint8_t *)"S", 1, (const uint8_t *)"rev", 3, 1);
+            assert(miss && hb_avatar_state(miss) == 1);
             NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
             while (activeAvatars && deadline.timeIntervalSinceNow > 0) {
                 [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
             }
-            assert(!activeAvatars && invalidations == 1 && avatars[@(h)].bitmap);
+            assert(!activeAvatars && invalidations == 3 && hb_avatar_state(h) == 2 && avatars[@(h)].bitmap);
+            assert(hb_avatar_state(miss) == 0 && !hb_avatar(miss, 0, 0, 32, 0));
             assert(hb_local(5, (const uint8_t *)"A", 1, (const uint8_t *)"S", 1, NULL, 0, NULL, 0));
-            assert(!avatars[@(h)]);
+            assert(!avatars[@(h)] && hb_avatar_state(h) == 0);
             while (!revoked && deadline.timeIntervalSinceNow > 0) {
                 [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
             }
@@ -114,7 +125,7 @@ int main(int argc, const char **argv) {
             while (activeAvatars && deadline.timeIntervalSinceNow > 0) {
                 [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
             }
-            assert(!activeAvatars && invalidations == 2);
+            assert(!activeAvatars && invalidations == 3);
             verifyPaint(node);
             verifyPaint(account);
             puts("Mac private avatar fetch, cancellation and both endpoints passed");

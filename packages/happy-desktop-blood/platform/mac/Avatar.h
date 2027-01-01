@@ -8,7 +8,7 @@ static BOOL avatarEndpoint(NSString *input) {
     static NSRegularExpression *allowed;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSString *node = @"(?!api\\.)[a-z0-9][a-z0-9-]{1,30}[a-z0-9]\\.happy-clusters\\.com/v0/(?:node|(?:tasks|bots|sidebar/folders|messaging/channels)/[a-z][a-z0-9]{1,95})/avatar\\?size=64&theme=(?:light|dark)";
+        NSString *node = @"(?!api\\.)[a-z0-9][a-z0-9-]{1,30}[a-z0-9]\\.happy-clusters\\.com/v0/(?:(?:node|(?:tasks|bots|sidebar/folders|messaging/channels)/[a-z][a-z0-9]{1,95})/avatar\\?size=64&theme=(?:light|dark)|users/(?:[a-z][a-z0-9]{1,95}|ext_[a-z0-9]{1,64})/photo)";
         NSString *account = @"api\\.happy-clusters\\.com/v1/servers/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/image\\?v=[0-9a-f]{64}";
         allowed = [NSRegularExpression regularExpressionWithPattern:
             [NSString stringWithFormat:@"\\Ahttps://(?:%@|%@)\\z", node, account] options:0 error:nil];
@@ -57,6 +57,7 @@ static CGImageRef avatarDecode(NSData *data) CF_RETURNS_RETAINED {
 
 @interface HBAvatar : NSObject <NSURLSessionDataDelegate>
 @property (nonatomic) uint32_t number;
+@property (nonatomic) BOOL complete;
 @property (nonatomic, strong) NSURLRequest *request;
 @property (atomic, strong) NSURLSessionDataTask *task;
 @property (atomic) BOOL canceled;
@@ -74,7 +75,8 @@ static void startAvatars(void);
 static void avatarComplete(HBAvatar *op, id image) {
     dispatch_async(dispatch_get_main_queue(), ^{
         activeAvatars--;
-        if (image && avatars[@(op.number)] == op) {
+        if (avatars[@(op.number)] == op && !op.complete) {
+            op.complete = YES;
             op.bitmap = image;
             hb_invalidate();
         }
@@ -166,7 +168,7 @@ static void startAvatars(void) {
 @end
 
 static uint32_t prepareAvatar(NSString *input, const uint8_t *tp, size_t tn, NSArray *name, BOOL onlyLocal) {
-    if (!avatarEndpoint(input) || avatars.count >= 192 || tn > 65536 || (onlyLocal ? tn != 0 : !tn || !tp)) return 0;
+    if (!avatarEndpoint(input) || (!name && [input hasSuffix:@"/photo"]) || avatars.count >= 192 || tn > 65536 || (onlyLocal ? tn != 0 : !tn || !tp)) return 0;
     NSMutableURLRequest *request = nil;
     if (!onlyLocal) {
         for (size_t i = 0; i < tn; i++) if (tp[i] < 33 || tp[i] > 126) return 0;
@@ -227,6 +229,11 @@ void hb_avatar_release(uint32_t number) {
     op.bitmap = nil;
     op.canceled = YES;
     [op.task cancel];
+}
+
+uint32_t hb_avatar_state(uint32_t number) {
+    HBAvatar *op = avatars[@(number)];
+    return op.bitmap ? 2 : op && !op.complete ? 1 : 0;
 }
 
 uint32_t hb_avatar(uint32_t number, double x, double y, double size, double radius) {

@@ -1,7 +1,9 @@
 const limit = 1024 * 1024;
+const rowPath = /^\/v0\/(?:node|(?:tasks|bots|sidebar\/folders|messaging\/channels)\/[a-z][a-z0-9]{1,95})\/avatar\?size=64&theme=(?:light|dark)$/;
+const memberPath = /^\/v0\/users\/(?:[a-z][a-z0-9]{1,95}|ext_[a-z0-9]{1,64})\/photo$/;
 
 export async function downloadAvatar(path, signal) {
-    if (typeof path !== 'string' || !/^\/v0\/(?:node|(?:tasks|bots|sidebar\/folders|messaging\/channels)\/[a-z][a-z0-9]{1,95})\/avatar\?size=64&theme=(?:light|dark)$/.test(path)) throw Error();
+    if (typeof path !== 'string' || !(rowPath.test(path) || memberPath.test(path))) throw Error();
     const response = await fetch(path, {
         method: 'GET', signal, mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
         headers: {Accept: 'image/png,image/jpeg,image/webp'}, referrerPolicy: 'no-referrer',
@@ -54,7 +56,8 @@ export function createAvatars({context, invalidate, capture, current}, read) {
                 } else worker?.terminate();
                 entry.worker = entry.finish = null;
                 loading--;
-                if (bitmap && entries.get(handle) === entry) {
+                if (entries.get(handle) === entry) {
+                    entry.complete = true;
                     entry.bitmap = bitmap;
                     invalidate();
                 } else bitmap?.close();
@@ -97,7 +100,7 @@ export function createAvatars({context, invalidate, capture, current}, read) {
             const input = read(p, n, 1024);
             const value = input.startsWith(location.origin + '/') ? input.slice(location.origin.length) : input;
             if (location.protocol !== 'https:' && !(location.protocol === 'http:' && location.hostname === '127.0.0.1')) return 0;
-            if (!/^\/v0\/(?:node|(?:tasks|bots|sidebar\/folders|messaging\/channels)\/[a-z][a-z0-9]{1,95})\/avatar\?size=64&theme=(?:light|dark)$/.test(value)) return 0;
+            if (!rowPath.test(value) && !(scope && memberPath.test(value))) return 0;
             path = value;
         } catch { return 0; }
         do { sequence = (sequence + 1) >>> 0; } while (!sequence || entries.has(sequence));
@@ -129,6 +132,10 @@ export function createAvatars({context, invalidate, capture, current}, read) {
             } catch { return 0; }
         },
         hb_avatar_release:release,
+        hb_avatar_state(handle) {
+            const entry = entries.get(handle >>> 0);
+            return entry?.bitmap ? 2 : entry && !entry.complete ? 1 : 0;
+        },
         hb_avatar(handle, x, y, size, radius) {
             const bitmap = entries.get(handle >>> 0)?.bitmap;
             if (!bitmap || !Number.isFinite(size) || size <= 0 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius)) return 0;
