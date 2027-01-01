@@ -9,6 +9,7 @@ pub struct State {
     priv recent: Vec<Recent> = [],
     priv visits: VisitIndex = VisitIndex {},
     priv hidden: bool = false,
+    priv panel: Option<(str, bool)> = .None,
     priv focused: bool = true,
     priv scope: happy.workspace.SearchScope = .Everything,
     priv text: str = "",
@@ -64,7 +65,7 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
     } else { s.index.more = Scan {} }
     s.visible += 1
     refresh_visits(mut s, store)
-    s.results = project(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope)
+    s.results = project_context(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope, s.panel)
     s.search_revision = store.search.revision
     s.directory_revision = store.directory_revision
     s.devices = store.devices.available
@@ -91,11 +92,15 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
 }
 
 pub fn open(mut s: State, mut store: happy.workspace.Store, recent: Vec<Recent>, sidebar_hidden: bool) needs { happy.Platform } {
+    open_with_panel(mut s, mut store, recent, sidebar_hidden, .None)
+}
+
+pub fn open_with_panel(mut s: State, mut store: happy.workspace.Store, recent: Vec<Recent>, sidebar_hidden: bool, panel: Option<(str, bool)>) needs { happy.Platform } {
     if !store.restored { s = new(); return }
     if store.search.scope != .Everything || !store.search.query.is_empty() { happy.workspace.search_cancel(mut store) }
     let presence = if same_session(s, store) && exiting(s) { s.presence.clone() } else { Presence {} }
     s = State {
-        presence, field: happy.controls.field(""), recent: recent.slice(0, std.num.min(51, recent.len())), hidden: sidebar_hidden,
+        presence, field: happy.controls.field(""), recent: recent.slice(0, std.num.min(51, recent.len())), hidden: sidebar_hidden, panel: panel.clone(),
         epoch: store.epoch, account: store.account_id.clone(), server: store.server_id.clone(), member: store.user_id.clone(),
     }
     rebuild(mut s, store, happy.ui.Event {}, true)

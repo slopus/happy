@@ -25,6 +25,27 @@ priv fn studio() -> happy.workspace.Store {
     store
 }
 
+priv fn project(store: happy.workspace.Store, index: Index, recent: Vec<Recent>, hidden: bool, native: bool, text: str, scope: happy.workspace.SearchScope) -> Results {
+    project_context(store, index, recent, hidden, native, text, scope, .None)
+}
+
+test "secondary pane commands require an active target and retain its identity" {
+    let store = studio()
+    let s = new()
+    s.text = "secondary pane"
+    rebuild(mut s, store, window(), true)
+    assert s.results.lines.is_empty()
+    for shown in [true, false] {
+        s.panel = .Some(("quest", shown))
+        rebuild(mut s, store, window(), true)
+        assert s.results.lines.len() == 1 && s.results.numbered.is_empty()
+        let choice = s.results.lines[0].choice
+        assert choice.action is .PanelToggle(id) && id == "quest"
+        assert choice.title == (if shown { "Hide secondary pane" } else { "Show secondary pane" })
+        assert choice.shortcut == "⌘J"
+    }
+}
+
 test "visits replace actions and numbered shortcuts skip commands" {
     let store = studio()
     let fresh = project(store, index_for(store), [], false, true, "", .Everything)

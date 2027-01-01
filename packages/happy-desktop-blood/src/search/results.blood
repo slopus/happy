@@ -13,7 +13,7 @@ pub struct Recent {
 
 pub enum Action {
     None, Close, Open(happy.workspace.Hit), Page(str), Settings(happy.settings.Page),
-    SidebarToggle, NewTask,
+    SidebarToggle, PanelToggle(str), NewTask,
 }
 
 priv struct Choice {
@@ -149,7 +149,7 @@ priv fn sorted(mut items: Vec<Ranked>) {
     }
 }
 
-priv fn action_rows(q: Query, hidden: bool) -> Vec<Ranked> {
+priv fn action_rows(q: Query, hidden: bool, panel: Option<(str, bool)>) -> Vec<Ranked> {
     let rows: Vec<Ranked> = []
     offer(mut rows, q, Choice {
         key: "new", title: "New Tab", icon: "tasks", shortcut: "⌘N", action: .NewTask,
@@ -159,6 +159,13 @@ priv fn action_rows(q: Query, hidden: bool) -> Vec<Ranked> {
         icon: if hidden { "sidebar-expand" } else { "sidebar-collapse" },
         shortcut: "⌘S", action: .SidebarToggle,
     }, "fold unfold collapse expand toggle navigation left")
+    if panel is .Some((id, shown)) && !id.is_empty() {
+        offer(mut rows, q, Choice {
+            key: "panel:$id", title: if shown { "Hide secondary pane" } else { "Show secondary pane" },
+            icon: if shown { "panel-collapse" } else { "panel-expand" },
+            shortcut: "⌘J", action: .PanelToggle(id.clone()),
+        }, "fold unfold collapse expand toggle side panel right files terminal changes")
+    }
     offer(mut rows, q, Choice {
         key: "settings", title: "Open settings", icon: "settings", shortcut: "⌘,",
         action: .Settings(.General),
@@ -219,7 +226,7 @@ priv fn visit_hit(r: Recent) -> happy.workspace.Hit {
     }
 }
 
-priv fn suggestions(mut out: Results, store: happy.workspace.Store, recent: Vec<Recent>, hidden: bool) {
+priv fn suggestions(mut out: Results, store: happy.workspace.Store, recent: Vec<Recent>, hidden: bool, panel: Option<(str, bool)>) {
     for r in recent {
         if out.lines.len() >= 50 { break }
         if r.active || r.title.is_empty() || r.id.is_empty() { continue }
@@ -228,5 +235,5 @@ priv fn suggestions(mut out: Results, store: happy.workspace.Store, recent: Vec<
         let caption = next_heading(out, 0, "Recent")
         append(mut out, caption, true, choice_for(hit, r.visited_at))
     }
-    if out.lines.is_empty() { section(mut out, "Actions", action_rows(query(""), hidden), 6, false) }
+    if out.lines.is_empty() { section(mut out, "Actions", action_rows(query(""), hidden, panel), 6, false) }
 }
