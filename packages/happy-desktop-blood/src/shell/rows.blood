@@ -1,0 +1,145 @@
+namespace happy.shell
+
+priv fn elapsed(updated: u64, now: u64) -> str {
+    if updated == 0 { return "" }
+    if now <= updated || now - updated < 60000 { return "now" }
+    let mins = (now - updated) / 60000
+    if mins < 60 { return "${mins}m" }
+    if mins < 1440 { return "${mins / 60}h" }
+    if mins < 10080 { return "${mins / 1440}d" }
+    "${mins / 10080}w"
+}
+
+priv fn route_icon(row: happy.workspace.Row) -> str {
+    match row.kind {
+        .Task => "tasks", .Agent => "branch", .Folder => "folder", .Document => "doc",
+        .Bot => "bot", .Channel => "hash", .Automaton => "zap", .Space => "space",
+        .Quest => "globe", .User => "person", .Split => "sidebar-collapse", .Message => "chat",
+        .Artifact => "doc", .Vault => "vault", .Link => match row.icon {
+            "activity" => "feed", "artifacts" => "doc", "spaces" => "space", "quests" => "globe",
+            "files" => "files", "widgets" => "widget", "memory" => "memory", "handbook" => "book",
+            "calendar" => "calendar", "plugins" => "plugin", "automations" => "zap", "inbox" => "inbox",
+            _ => "link",
+        },
+        _ => "doc",
+    }
+}
+
+priv fn row_face(row: happy.workspace.Row, cx: f64, cy: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    if !row.emoji.is_empty() {
+        happy.controls.center(row.emoji, cx, cy, 14.0, 400, p.text)
+    } else if !row.owner_name.is_empty() && (row.kind == .Task || row.kind == .Agent || row.kind == .User) {
+        happy.controls.tile_initials(row.owner_name, cx, cy, p)
+    } else {
+        happy.controls.icon(route_icon(row), cx, cy, 16.0, p.secondary)
+    }
+}
+
+priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy: f64, w: f64, hot: bool, now: u64, p: happy.controls.Palette) needs { happy.Platform } {
+    let row = store.rows[slot.row]
+    let active = selected(s.tabs, row.id, row.kind)
+    let unread = row.unread > 0 && (store.settings.subtask_unread || (row.parent_kind != .Task && row.parent_kind != .Agent))
+    let color = if active || unread { p.text } else { p.secondary }
+    let fill = if active { p.selected } else if hot { p.hover } else { p.ground }
+    if active || hot { happy.ui.rect(x, cy - 20.0, w, 40.0, 10.0, fill) }
+    let indent = std.num.min(18.0 * row.depth.to_f64(), std.num.max(0.0, w - 145.0))
+    let cx = x + 16.0 + indent
+    if row.depth > 0 {
+        happy.ui.rect(cx - 18.0, cy - 21.0, 1.0, 21.0, 0.0, p.divider)
+        happy.ui.rect(cx - 18.0, cy, 6.0, 1.0, 0.0, p.divider)
+    }
+    row_face(row, cx, cy, p)
+    if unread {
+        happy.ui.rect(cx + 4.5, cy - 14.5, 10.0, 10.0, 5.0, fill)
+        happy.ui.rect(cx + 6.0, cy - 13.0, 7.0, 7.0, 3.5, p.danger)
+    }
+    let right = x + w - 10.0
+    if slot.children {
+        let arrow = if s.side.folded.contains(row.id) { "chevron-right" } else { "chevron-down" }
+        happy.controls.icon(arrow, right - 6.0, cy, 14.0, p.secondary)
+        right -= 22.0
+    }
+    if row.running {
+        happy.controls.icon("ion:contrast-outline", right - 6.0, cy + 0.5, 12.0, p.secondary)
+        right -= 23.0
+    }
+    if !unread && row.updated_at != 0 {
+        let age = elapsed(row.updated_at, now)
+        let width = happy.ui.measure(age, 11.0, 500, 0)
+        happy.ui.text(age, right - width, cy + 1.0, 11.0, 500, p.secondary, 0)
+        right -= width + 8.0
+    }
+    let left = cx + 18.0
+    let weight: u32 = if unread { 700 } else if active { 600 } else { 500 }
+    if right > left {
+        happy.ui.clip(left, cy - 12.0, right - left, 24.0)
+        happy.ui.text(row.title, left, cy - 0.4, 14.0, weight, color, 0)
+        happy.ui.restore()
+    }
+}
+
+priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y: f64, w: f64, now: u64, p: happy.controls.Palette) needs { happy.Platform } {
+    let slot = s.side.slots[index]
+    let hot = (s.hover.control == .Row || s.hover.control == .Fold) && s.hover.index == index
+    let cy = y + slot.height / 2.0
+    match slot.kind {
+        .Search => {
+            let tint = (p.text & 0xffffff00) | if hot { 0x1a } else { 0x0f }
+            happy.ui.rect(x, y, w, 40.0, 10.0, tint)
+            happy.controls.icon("search", x + 16.0, cy, 16.0, p.secondary)
+            happy.ui.text("Search", x + 34.0, cy, 14.0, 400, p.secondary, 0)
+            happy.controls.keycap("⌘K", x + w - 22.25, cy, p)
+        },
+        .Section => {
+            let text = "PINNED"
+            for k in 0..text.len() {
+                happy.ui.text(text[k..k+1].clone(), x + 10.0 + 7.48 * k.to_f64(), cy, 11.0, 700, p.secondary, 3)
+            }
+            if hot || s.side.pinned_closed {
+                happy.controls.icon(if s.side.pinned_closed { "chevron-right" } else { "chevron-down" }, x + w - 16.0, cy, 14.0, p.secondary)
+            }
+        },
+        .Space => {
+            if hot { happy.ui.rect(x, y, w, 32.0, 8.0, p.hover) }
+            happy.controls.icon("space", x + 16.0, cy, 16.0, p.secondary)
+            for space in store.spaces {
+                if space.id == store.space_id {
+                    happy.controls.label(space.name, x + 34.0, cy, w - 68.0, 14.0, 600, p.text)
+                    break
+                }
+            }
+            happy.controls.icon("chevron-down", x + w - 16.0, cy, 14.0, p.secondary)
+        },
+        .Create => {
+            if index > 0 && (s.side.slots[index - 1].kind == .Row || s.side.slots[index - 1].kind == .Section) {
+                happy.ui.rect(x + 6.0, y - 7.0, w - 16.0, 1.0, 0.0, p.divider)
+            }
+            if hot { happy.ui.rect(x, y, w, 40.0, 10.0, p.hover) }
+            happy.controls.icon("plus", x + 16.0, cy - 1.0, 16.0, p.secondary)
+            happy.ui.text("New Tab", x + 34.0, cy - 0.4, 14.0, 500, p.secondary, 0)
+            happy.controls.keycap("⌘N", x + w - 22.25, cy, p)
+        },
+        .Row => row_draw(s, store, slot, x, cy, w, hot, now, p),
+    }
+    if s.focus == .Sidebar && s.keyboard && s.side.focus == index && !s.searching {
+        happy.ui.stroke(x, y, w, slot.height, 10.0, 1.5, p.focus)
+    }
+}
+
+priv fn draw_list(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    let height = viewport(e)
+    let w = sidebar_width(s.preferred, e)
+    let i = first_visible(s.side)
+    let drawn: u64 = 0
+    let now = happy.io.wall_ms()
+    happy.ui.clip(56.0, 40.0, w, height)
+    while i < s.side.slots.len() {
+        let slot = s.side.slots[i]
+        if slot.top - s.side.offset >= height { break }
+        slot_draw(s, store, i, 62.0, 40.0 + slot.top - s.side.offset, w - 12.0, now, p)
+        if slot.kind == .Row { drawn += 1 }
+        i += 1
+    }
+    happy.ui.restore()
+    happy.ui.work(drawn, drawn, 0)
+}
