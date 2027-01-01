@@ -62,11 +62,15 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
     }
     let right = x + w - 10.0
     let mark = s.working.marks.get(slot.row) ?? MotionMark {}
-    if mark.state != .Idle {
+    let remove = hot && can_remove(store, slot, row)
+    if remove {
+        draw_remove(right - 6.0, cy, s.hover.control == .Remove, p)
+        right -= 22.0
+    } else if mark.state != .Idle {
         working_mark(s.working, mark, right - 6.0, cy - 0.6, p)
         right -= 23.0
     }
-    if !unread && row.updated_at != 0 && row.kind != .Task && row.kind != .Agent {
+    if !remove && !unread && row.updated_at != 0 && row.kind != .Task && row.kind != .Agent {
         let age = elapsed(row.updated_at, now)
         let width = happy.ui.measure(age, 11.0, 500, 0)
         happy.ui.text(age, right - width, cy + 1.0, 11.0, 500, p.secondary, 0)
@@ -79,7 +83,7 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
 
 priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y: f64, w: f64, now: u64, p: happy.controls.Palette) needs { happy.Platform } {
     let slot = s.side.slots[index]
-    let hot = (s.hover.control == .Row || s.hover.control == .Fold) && s.hover.index == index
+    let hot = (s.hover.control == .Row || s.hover.control == .Fold || s.hover.control == .Remove) && s.hover.index == index
     if slot.tile != .None {
         tile_draw(s, store, index, slot, x + tile_start(slot, w), y, tile_width(w, slot.columns), hot, p)
         return

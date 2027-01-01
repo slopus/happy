@@ -1,0 +1,58 @@
+namespace happy.shell
+
+test "only the original eighteen point trailing square is a hide control" {
+    assert remove_hit(pointer(313.0, 212.0), 338.0, 221.0)
+    assert remove_hit(pointer(330.99, 229.99), 338.0, 221.0)
+    assert !remove_hit(pointer(331.0, 221.0), 338.0, 221.0)
+    assert !remove_hit(pointer(322.0, 230.0), 338.0, 221.0)
+    let store = drag_store()
+    let s = new()
+    reindex(mut s.side, store)
+    let i = s.side.bands[1].first
+    let y = slot_top(s.side, s.side.slots[i]) + 68.0
+    let point = pointer(322.0, y)
+    let down = target_at(s, store, point)
+    assert down == Target { control: .Remove, index: i }
+    let p = inspect_pickup(s.side, store, down, point) ?? Pickup {}
+    let edit = remove_request(p, s.side, store, down) ?? happy.workspace.SidebarDrop {}
+    assert edit.kind == .Hide && edit.item == store.rows[3].item && edit.space == store.space_id
+    assert edit.widget.is_empty() && edit.after.is_empty() && edit.target.is_empty()
+    assert remove_request(p, s.side, store, Target { control: .Row, index: i }).is_none()
+    assert remove_request(p, s.side, store, Target { control: .Remove, index: i + 1 }).is_none()
+    store.sidebar_revision += 1
+    assert remove_request(p, s.side, store, down).is_none()
+    store.sidebar_revision -= 1
+    store.rows[p.row].item = "task:replacement"
+    assert remove_request(p, s.side, store, down).is_none()
+}
+
+test "no removal on an icon tile, nested conversation, or unfinished edit" {
+    let store = drag_store()
+    let root = Slot { kind: .Row, top: 0.0 }
+    assert can_remove(store, root, store.rows[3])
+    assert !can_remove(store, Slot { kind: .Row, top: 0.0, tile: .Small }, store.rows[3])
+    assert !can_remove(store, Slot { kind: .Row, top: 0.0, depth: 1 }, store.rows[3])
+    store.rows[3].kind = .Agent
+    assert !can_remove(store, root, store.rows[3])
+    store.sidebar_edit.saving = true
+    assert !can_remove(store, root, store.rows[4])
+}
+
+test "split actions can only hide the picked face and leave the peer untouched" {
+    let s = new()
+    let store = nested_store()
+    store.restored = true
+    store.rows[4].item = "split:whole"
+    store.rows[5].item = "task:left"
+    store.rows[6].item = "task:right"
+    reindex(mut s.side, store)
+    let i = s.side.positions.get(4)?
+    let y = slot_top(s.side, s.side.slots[i]) + 68.0
+    let a = target_at(s, store, pointer(184.0, y))
+    let b = target_at(s, store, pointer(322.0, y))
+    assert a.control == .Remove && b.control == .Remove && !a.trailing && b.trailing
+    let p = inspect_pickup(s.side, store, a, pointer(184.0, y)) ?? Pickup {}
+    let edit = remove_request(p, s.side, store, a) ?? happy.workspace.SidebarDrop {}
+    assert edit.kind == .Hide && edit.item == "task:left"
+    assert remove_request(p, s.side, store, b).is_none()
+}

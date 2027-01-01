@@ -25,8 +25,9 @@ priv struct Gesture {
 }
 
 priv fn gesture_begin(mut s: State, store: happy.workspace.Store, down: Target, e: happy.ui.Event) -> bool needs { happy.Platform } {
-    if e.secondary || (down.control != .Row && down.control != .Section) { return false }
+    if e.secondary || (down.control != .Row && down.control != .Section && down.control != .Remove) { return false }
     if inspect_pickup(s.side, store, down, e) is .Some(p) {
+        if down.control == .Remove { s.hover = down; happy.ui.invalidate() }
         s.gesture = Gesture { source: move p, held: true, captured: happy.ui.capture(true), stamp: e.now_ms, x: e.x, y: e.y }
         return true
     }
@@ -129,6 +130,7 @@ priv fn gesture_event(mut s: State, mut store: happy.workspace.Store, e: happy.u
         cancel_gesture(mut s)
         return true
     }
+    if s.gesture.source.down.control == .Remove { remove_event(mut s, mut store, e); return true }
     if e.kind != .Move && e.kind != .Frame && e.kind != .Scroll && e.kind != .Up { return true }
     if e.kind != .Frame { s.gesture.x = e.x; s.gesture.y = e.y }
     if !s.gesture.moving && e.kind == .Scroll { scroll_list(mut s.side, e.dy, viewport(e)) }

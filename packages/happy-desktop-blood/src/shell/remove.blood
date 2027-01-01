@@ -1,0 +1,43 @@
+namespace happy.shell
+
+/// Desktop arranges a hover action on entries in the layout. Subtasks never
+/// inherit the parent control. Grids use their context menu instead.
+priv fn can_remove(store: happy.workspace.Store, slot: Slot, row: happy.workspace.Row) -> bool {
+    slot.kind == .Row && slot.tile == .None && slot.depth == 0 &&
+        row.kind != .Agent && !row.archived && !row.item.is_empty() && store.restored && !store.sidebar_edit.saving
+}
+
+/// The 18 point cell overhangs the row's right padding by 3 points. Its
+/// centre coincides with the spinner. Only this cell consumes a release.
+priv fn remove_hit(e: happy.ui.Event, right: f64, cy: f64) -> bool {
+    happy.controls.hit(e, right - 25.0, cy - 9.0, 18.0, 18.0)
+}
+
+priv fn draw_remove(cx: f64, cy: f64, over: bool, p: happy.controls.Palette) needs { happy.Platform } {
+    if over { happy.ui.rect(cx - 9.0, cy - 9.0, 18.0, 18.0, 4.0, p.hover) }
+    happy.controls.icon("close", cx, cy, 12.0, if over { p.text } else { p.secondary })
+}
+
+priv fn remove_request(p: Pickup, side: Sidebar, store: happy.workspace.Store, release: Target) -> Option<happy.workspace.SidebarDrop> {
+    if release.control != .Remove || release != p.down || !same_pickup(p, side, store) { return .None }
+    if !can_remove(store, side.slots[p.slot], store.rows[p.row]) { return .None }
+    .Some(row_command(.Remove, p))
+}
+
+/// No threshold crossing can turn a button press into a reorder or open.
+/// Cancel immediately on exit, scroll or focus loss, even if it re-enters.
+priv fn remove_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    if e.kind == .Scroll || e.kind == .Key || e.secondary { cancel_gesture(mut s); return }
+    if e.kind != .Move && e.kind != .Up { return }
+    let target = target_at(s, store, e)
+    if target != s.gesture.source.down { cancel_gesture(mut s); return }
+    if e.kind != .Up { return }
+    release_capture(mut s.gesture)
+    let done = std.mem.replace(mut s.gesture, Gesture {})
+    s.hover = Target {}
+    s.gesture.result = .Unchanged
+    if remove_request(done.source, s.side, store, target) is .Some(edit) {
+        if happy.workspace.sidebar_drop(mut store, edit) { s.gesture.result = .Accepted }
+    }
+    happy.ui.invalidate()
+}
