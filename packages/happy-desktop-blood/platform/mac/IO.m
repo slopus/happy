@@ -354,6 +354,7 @@ uint32_t hb_open(const uint8_t *p, size_t n) {
 @property uint32_t number, kind, status;
 @property (nonatomic, strong) NSURLSessionDataTask *task;
 @property (nonatomic, copy) NSString *callback;
+@property (nonatomic, copy) NSString *localAccount, *localScope, *committedRevision;
 @property (nonatomic, strong) NSTimer *timeout;
 @property (nonatomic, strong) NSMutableData *data;
 @property NSUInteger offset, start, line;
@@ -699,3 +700,5 @@ uint32_t hb_authorize(const uint8_t *p, size_t n, const uint8_t *cp, size_t cn) 
     return op.number;
 #endif
 }
+
+#include "Local.h"

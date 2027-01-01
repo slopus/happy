@@ -10,7 +10,7 @@ unset HAPPY_BLOOD_QA_ORIGIN
 if [[ $(uname) == Darwin ]]; then
     for qa in 0 1; do
         clang -std=gnu11 -O2 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=13.0 -DHB_QA="$qa" \
-            -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO \
+            -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO -lsqlite3 \
             platform/mac/IO.m tests/platform/io/native.m -o "$TMPDIR/mac-$qa"
     done
     nm -u "$TMPDIR/mac-1" > "$TMPDIR/imports"
@@ -20,13 +20,20 @@ if [[ $(uname) == Darwin ]]; then
     fi
     echo 'Mac QA binary imports no Keychain item or external browser launch APIs'
     clang -std=gnu11 -O2 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=13.0 -DHB_QA=1 \
-        -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO \
+        -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO -lsqlite3 \
         tests/platform/io/avatar.m -o "$TMPDIR/avatar"
     "$TMPDIR/avatar"
     if [[ ${1:-} == --avatars ]]; then
         node tests/platform/io/avatar-live.mjs
         exit 0
     fi
+    clang -std=gnu11 -O2 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=13.0 -DHB_QA=1 \
+        -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO -lsqlite3 \
+        tests/platform/io/local.m -o "$TMPDIR/local"
+    HAPPY_BLOOD_PROFILE="$TMPDIR/local-one" "$TMPDIR/local" seed
+    HAPPY_BLOOD_PROFILE="$TMPDIR/local-other" "$TMPDIR/local" empty
+    HAPPY_BLOOD_PROFILE="$TMPDIR/local-one" HAPPY_BLOOD_QA_FAIL_COMMIT=1 "$TMPDIR/local" fault
+    HAPPY_BLOOD_PROFILE="$TMPDIR/local-one" "$TMPDIR/local" restore
     "$TMPDIR/mac-0" seed
     HAPPY_BLOOD_PROFILE="$TMPDIR/other" "$TMPDIR/mac-1" empty
     "$TMPDIR/mac-1" restore
