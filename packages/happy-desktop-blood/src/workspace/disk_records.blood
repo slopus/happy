@@ -23,6 +23,7 @@ priv struct DiskHeader {
     priv cards: bool,
     priv sidebar: bool,
     priv target: u64,
+    priv batches: u64 = 0,
 }
 
 priv fn disk_header(s: Store) -> DiskHeader {
@@ -43,7 +44,7 @@ priv fn disk_matches(h: DiskHeader, c: happy.session.Connection) -> bool {
         !h.server.is_empty() && h.server == c.server_id && !h.origin.is_empty() && h.origin == c.base_url &&
         !h.member.is_empty() && (c.user_id.is_empty() || c.user_id == h.member) && !h.instance.is_empty() &&
         valid_cursor(h.cursor) && (h.layout.is_empty() || (valid_cursor(h.layout) && h.layout <= h.cursor)) &&
-        h.rows <= 262144 && h.hits <= 262144 && 3 + disk_pages(h.rows) + disk_pages(h.hits) <= 4096
+        h.rows <= 100000 && h.hits <= 100000 && h.batches <= 48 && 3 + h.batches + disk_pages(h.rows) + disk_pages(h.hits) <= 4096
 }
 
 // Record byte counts and the number of exceptional continuation shards. This
@@ -59,6 +60,9 @@ priv struct DiskIndex {
     priv parts: u64 = 0,
     priv rows: u64 = 0,
     priv hits: u64 = 0,
+    priv covered: DiskDirty = DiskDirty {},
+    priv batches: u64 = 0,
+    priv update_bytes: u64 = 0,
     priv sizes: Map<u64, DiskSize> = Map.new(),
 }
 

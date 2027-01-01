@@ -10,19 +10,23 @@ priv struct DiskRead {
     priv actions: str = "",
     priv keys: Vec<str> = [],
     priv position: u64 = 0,
+    priv update_cursor: str = "",
     priv part: u64 = 0,
     priv buffer: str = "",
 }
 
 priv fn disk_record(r: DiskRead) -> u64 {
     if r.position < 3 + r.index.rows { return r.position }
-    disk_hit_key(r.position - 3 - r.index.rows)
+    let offset = r.position - 3 - r.index.rows
+    if offset < r.index.hits { return disk_hit_key(offset) }
+    disk_update_key(offset - r.index.hits)
 }
 
 priv fn disk_parse(mut r: DiskRead, c: happy.session.Connection, record: u64, move text: str) -> bool {
     if record == 0 {
         let h = std.json.decode<DiskHeader>(text) ?? return false
         if !disk_matches(h, c) { return false }
+        r.index.batches = h.batches
         r.index.rows = disk_pages(h.rows)
         r.index.hits = disk_pages(h.hits)
         r.header = .Some(move h)
@@ -35,6 +39,7 @@ priv fn disk_parse(mut r: DiskRead, c: happy.session.Connection, record: u64, mo
         return true
     }
     if record < 5000 { return offline_read_rows(mut r.pages, record - 3, text) }
+    if record >= 9500 { return disk_merge_updates(mut r, record - 9500, text) }
     offline_read_hits(mut r.pages, record - 5000, text)
 }
 
@@ -43,7 +48,7 @@ priv fn disk_part(mut r: DiskRead, c: happy.session.Connection, packet: str) -> 
     if lf == 0 || lf > 256 || r.keys.len() >= 4096 { return false }
     let key = packet[0..lf].clone()
     r.keys.push(key.clone())
-    if r.invalid || r.position >= 3 + r.index.rows + r.index.hits || packet.len() <= lf + 2 { return false }
+    if r.invalid || r.position >= 3 + r.index.rows + r.index.hits + r.index.batches || packet.len() <= lf + 2 { return false }
     let record = disk_record(r)
     if disk_key(record, r.part) != key || packet.len() - lf - 1 > 1048576 { return false }
     let mark = packet.byte(lf + 1)
@@ -63,7 +68,7 @@ priv fn disk_part(mut r: DiskRead, c: happy.session.Connection, packet: str) -> 
 }
 
 priv fn disk_complete(r: DiskRead) -> bool {
-    !r.invalid && r.part == 0 && r.header.is_some() && r.position == 3 + r.index.rows + r.index.hits
+    !r.invalid && r.part == 0 && r.header.is_some() && r.position == 3 + r.index.rows + r.index.hits + r.index.batches
 }
 
 priv fn disk_install(mut s: Store, mut r: DiskRead, c: happy.session.Connection, e: happy.ui.Event) -> bool needs { happy.Platform } {

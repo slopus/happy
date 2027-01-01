@@ -1,0 +1,100 @@
+namespace happy.workspace
+
+// Event updates change content at an existing position. The identity, parent,
+// order and section stay in the base pages. A structural change replaces those
+// pages and deletes the log in the very same transaction.
+@derive(std.Json)
+priv struct DiskRowUpdate {
+    priv position: u64,
+    priv id: str,
+    priv title: str,
+    @std.Json(omit_empty)
+    priv subtitle: str = "",
+    @std.Json(omit_empty)
+    priv avatar: str = "",
+    @std.Json(omit_empty)
+    priv emoji: str = "",
+    @std.Json(omit_empty)
+    priv icon: str = "",
+    priv time: u64,
+    priv unread: u64,
+    priv mentions: u64,
+    @std.Json(omit_empty)
+    priv fence: str = "",
+    priv marker: bool,
+    priv running: bool,
+}
+
+@derive(std.Json)
+priv struct DiskUpdates {
+    priv scope: OfflineScope,
+    priv batch: u64,
+    priv cursor: str,
+    priv rows: Vec<DiskRowUpdate>,
+}
+
+priv fn disk_update_key(batch: u64) -> u64 { 9500 + batch }
+
+priv fn disk_updates(s: Store, batch: u64) -> str {
+    let updates = DiskUpdates { scope: offline_scope(s), batch, cursor: s.event_cursor.clone(), rows: [] }
+    for position in s.disk.dirty.positions {
+        if position >= s.rows.len() { return "" }
+        let row = s.rows[position]
+        updates.rows.push(DiskRowUpdate {
+            position, id: row.id.clone(), title: row.title.clone(), subtitle: row.subtitle.clone(),
+            avatar: row.avatar.clone(), emoji: row.emoji.clone(), icon: row.icon.clone(),
+            time: row.updated_at, unread: row.unread, mentions: row.mentions,
+            fence: row.mention_cursor.clone(), marker: row.unread_marker, running: row.running,
+        })
+    }
+    std.json.encode(updates)
+}
+
+priv fn disk_merge_updates(mut r: DiskRead, batch: u64, text: str) -> bool {
+    let data = std.json.decode<DiskUpdates>(text) ?? return false
+    let .Some(h) = r.header else { return false }
+    if data.batch != batch || !valid_cursor(data.cursor) || data.cursor > h.cursor ||
+        data.cursor < r.update_cursor || data.rows.is_empty() || data.rows.len() > 1024 ||
+        !offline_bind(mut r.pages, data.scope) { return false }
+    let seen: Set<u64> = Set.new()
+    for item in data.rows {
+        if item.position >= r.pages.rows.len() || !seen.insert(item.position) ||
+            r.pages.rows[item.position].id != item.id ||
+            (!item.fence.is_empty() && !valid_cursor(item.fence)) { return false }
+        disk_apply_row(mut r.pages.rows[item.position], item)
+        disk_mark(mut r.index.covered, disk_row_key(item.position / 64))
+    }
+    r.index.update_bytes += text.len()
+    r.update_cursor = data.cursor.clone()
+    true
+}
+
+priv fn disk_apply_row(mut row: Row, item: DiskRowUpdate) {
+    row.title = item.title.clone()
+    row.subtitle = item.subtitle.clone()
+    row.avatar = item.avatar.clone()
+    row.emoji = item.emoji.clone()
+    row.icon = item.icon.clone()
+    row.updated_at = item.time
+    row.unread = item.unread
+    row.mentions = item.mentions
+    row.mention_cursor = item.fence.clone()
+    row.unread_marker = item.marker
+    row.running = item.running
+}
+
+// The cap bounds both startup work and log growth. Only pages reached by
+// updates are folded back into the base when the cap is reached.
+priv fn disk_compact(d: DiskDirty, index: DiskIndex, rows: u64) -> bool {
+    d.rows || index.rows != rows || d.positions.len() > 1024 ||
+        (!d.positions.is_empty() && (index.batches >= 48 || index.update_bytes >= 1048576 || index.bytes > 31457280))
+}
+
+priv fn disk_update_keys(mut dirty: DiskDirty, index: DiskIndex, rows: u64) {
+    if disk_compact(dirty, index, rows) {
+        for key in index.covered.keys { disk_mark(mut dirty, key) }
+        for batch in 0..index.batches { disk_mark(mut dirty, disk_update_key(batch)) }
+    } else if !dirty.positions.is_empty() {
+        disk_mark(mut dirty, disk_update_key(index.batches))
+    }
+}

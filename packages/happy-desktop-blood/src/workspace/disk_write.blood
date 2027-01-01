@@ -16,10 +16,14 @@ priv struct DiskFlight {
     priv serial: u64 = 0,
     priv actions: str = "",
     priv chained: bool = false,
+    priv batches: u64 = 0,
+    priv update_bytes: u64 = 0,
 }
 
 priv fn disk_rollback(mut index: DiskIndex, flight: DiskFlight) {
     for item in flight.previous { let _ = disk_size(mut index, item.key, item.size) }
+    index.batches = flight.batches
+    index.update_bytes = flight.update_bytes
     index.rows = flight.rows
     index.hits = flight.hits
 }
@@ -64,19 +68,43 @@ priv fn disk_discard_invalid(mut body: str, index: DiskIndex, old: Vec<str>) {
 }
 
 priv fn disk_body(s: Store, mut index: DiskIndex, mut flight: DiskFlight, keys: Vec<u64>) -> Option<str> {
+    let compact = disk_compact(s.disk.dirty, index, disk_pages(s.rows.len()))
+    let appended = !compact && !s.disk.dirty.positions.is_empty()
+    flight.batches = index.batches
+    flight.update_bytes = index.update_bytes
     flight.rows = index.rows
     flight.hits = index.hits
     flight.serial = s.disk.serial
     let body = "["
+    let header = disk_header(s)
+    if compact { header.batches = 0 }
+    else if appended { header.batches = index.batches + 1 }
+    else { header.batches = index.batches }
     for key in keys {
+        if key >= 3 && key < 5000 && appended { continue }
         let old = index.sizes.get(key) ?? DiskSize { bytes: 0, parts: 0 }
         flight.previous.push(DiskUndo { key, size: old })
-        let text = disk_encode(s, key)
+        let text = if key == 0 { std.json.encode(header) }
+            else if key >= 9500 {
+                if compact { "" } else { disk_updates(s, index.batches) }
+            } else { disk_encode(s, key) }
+        if key >= 9500 && !compact && text.is_empty() { return .None }
         if key == 2 { flight.actions = text.clone() }
         if text.is_empty() && key < 3 { return .None }
         if !disk_put(mut body, mut index, key, text) { return .None }
     }
     if index.bytes > 33554432 || index.parts > 4096 { return .None }
+    if compact {
+        index.covered = DiskDirty {}
+        index.update_bytes = 0
+    } else if appended {
+        let .Some(size) = index.sizes.get_view(disk_update_key(index.batches)) else { return .None }
+        index.update_bytes += size.bytes
+        for key in keys {
+            if key >= 3 && key < 5000 { disk_mark(mut index.covered, key) }
+        }
+    }
+    index.batches = header.batches
     index.rows = disk_pages(s.rows.len())
     index.hits = disk_pages(s.directory.len())
     disk_discard_invalid(mut body, index, s.disk.incoming.keys)
@@ -93,13 +121,17 @@ priv fn disk_send(mut s: Store, generation: str) -> bool needs { happy.Platform 
     let index = DiskIndex {}
     std.mem.swap(mut index, mut s.disk.index)
     disk_keys(mut s.disk.dirty, index, rows, hits)
+    disk_update_keys(mut s.disk.dirty, index, rows)
     let flight = DiskFlight {}
     let body = disk_body(s, mut index, mut flight, s.disk.dirty.keys)
     let id: u32 = 0
     if body is .Some(text) { id = happy.io.cache_commit(s.account_id, s.disk.scope, generation, text) }
     if id == 0 { disk_rollback(mut index, flight) }
     std.mem.swap(mut index, mut s.disk.index)
-    if id == 0 { return false }
+    if id == 0 {
+        disk_full(mut s)
+        return false
+    }
     if s.disk.write != 0 {
         flight.chained = true
         if flight.actions.is_empty() { std.mem.swap(mut s.disk.flight.actions, mut flight.actions) }

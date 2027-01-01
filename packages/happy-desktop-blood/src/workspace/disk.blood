@@ -7,6 +7,8 @@ priv struct DiskDirty {
     priv actions: bool = false,
     priv rows: bool = false,
     priv hits: bool = false,
+    priv positions: Vec<u64> = [],
+    priv recorded: Set<u64> = Set.new(),
     priv keys: Vec<u64> = [],
     priv seen: Set<u64> = Set.new(),
 }
@@ -45,7 +47,11 @@ priv fn disk_mark(mut dirty: DiskDirty, key: u64) {
 }
 
 priv fn disk_row(mut s: Store, index: u64) {
-    if !s.disk.dirty.rows { disk_mark(mut s.disk.dirty, disk_row_key(index / 64)) }
+    if s.disk.dirty.rows { return }
+    disk_mark(mut s.disk.dirty, disk_row_key(index / 64))
+    if s.disk.dirty.positions.len() <= 1024 && s.disk.dirty.recorded.insert(index) {
+        s.disk.dirty.positions.push(index)
+    }
 }
 
 priv fn disk_hit(mut s: Store, index: u64) {
