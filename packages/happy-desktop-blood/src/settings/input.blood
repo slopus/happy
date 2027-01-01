@@ -153,6 +153,13 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
 }
 
 pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) -> Action needs { happy.Platform } {
+    if e.kind == .ClipboardResult {
+        if copy_result(mut s, store, e) {
+            happy.ui.wake(1600)
+            happy.ui.invalidate()
+        }
+        return .None
+    }
     if !store.restored { return .None }
     if e.kind == .Frame {
         control_frame(mut s.motion, e)

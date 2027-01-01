@@ -54,10 +54,6 @@ test "Copy is only requested by an intentional keyboard or pointer activation" {
     assert !share_gesture(mut menu, happy.ui.Event { kind: .Key, text: "Escape" }, false)
     assert !menu.visible
     assert !share_gesture(mut menu, happy.ui.Event { kind: .Key, text: "Enter" }, false)
-    assert copy_feedback(true, true) == "Copied"
-    assert copy_feedback(true, false).is_empty()
-    assert copy_feedback(false, true) != "Copied"
-    assert copy_feedback(false, false) != "Copied"
 }
 
 test "Page share hit boxes follow the hosted and Mac header centers" {
@@ -88,4 +84,48 @@ test "Escape from Copy link restores the toolbar target on each explicit page" {
         assert !share_gesture(mut s.share, happy.ui.Event { kind: .Key, text: "Escape" }, false)
         assert !s.share.visible && focus(s, .Share) && s.page == page
     }
+}
+
+test "Clipboard feedback waits for the active host acknowledgement and ignores duplicates" {
+    let store = linked_store()
+    let s = new()
+    bind_view(mut s, store)
+    let reply = happy.ui.Event { kind: .ClipboardResult, status: 1, id: 7, now_ms: 500 }
+    s.share = copy_request(7, true, 100)
+    assert s.share.feedback.is_empty() && s.share.until == 0
+    assert copy_result(mut s, store, reply)
+    assert s.share.feedback == "Copied" && s.share.until == 2100
+    reply.status = 0
+    assert !copy_result(mut s, store, reply) && s.share.feedback == "Copied"
+    s.share = copy_request(8, true, 200)
+    assert !copy_result(mut s, store, reply) && s.share.feedback.is_empty()
+    reply.id = 8
+    assert copy_result(mut s, store, reply) && s.share.feedback == "Couldn’t copy link"
+    assert copy_request(0, true, 100).feedback == "Couldn’t copy link"
+    assert copy_request(1, false, 100).feedback == "Couldn’t copy link"
+}
+
+test "Clipboard completion cannot cross a page, query, epoch or permission change" {
+    let store = linked_store()
+    let s = new()
+    let reply = happy.ui.Event { kind: .ClipboardResult, status: 1, id: 11, now_ms: 350 }
+    store.teams.available = true
+    open(mut s, .Teams)
+    bind_view(mut s, store)
+    s.share = copy_request(11, true, 100)
+    store.teams.available = false
+    assert !copy_result(mut s, store, reply) && s.share.feedback.is_empty()
+    store.teams.available = true
+    s.share = copy_request(11, true, 100)
+    search(mut s)
+    assert !copy_result(mut s, store, reply)
+    open(mut s, .General)
+    bind_view(mut s, store)
+    s.share = copy_request(11, true, 100)
+    open(mut s, .Account)
+    assert !copy_result(mut s, store, reply)
+    bind_view(mut s, store)
+    s.share = copy_request(11, true, 100)
+    store.epoch += 1
+    assert !copy_result(mut s, store, reply) && s.share.feedback.is_empty()
 }
