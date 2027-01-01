@@ -24,5 +24,9 @@ pub struct Connection {
     pub account_name: str = ""
     pub server_name: str = ""
     pub email: str = ""
+    /// Opened connections in persisted rail order.
     pub servers: Vec<Server> = []
+    /// Full eligible membership list, independent of opened connections.
+    pub server_directory: Vec<Server> = []
+    pub roster_revision: u64 = 0
 }

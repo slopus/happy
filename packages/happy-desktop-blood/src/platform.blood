@@ -26,6 +26,7 @@ pub extern service Platform {
     fn capture(active: u32) -> u32 = "hb_capture"
     fn title(value: [u8]) = "hb_title"
     fn ramp_text(value: [u8], x: f64, y: f64, size: f64, weight: u32, color: u32, font: u32, center: f64, radius: f64, highlight: u32, fade_start: f64, fade_end: f64) = "hb_ramp_text"
+    fn preload_pending() -> u32 = "hb_preload_pending"
     fn preload(path: [u8], w: f64, h: f64, scale: f64) = "hb_preload"
     fn shadow(x: f64, y: f64, w: f64, h: f64, radius: f64, dx: f64, dy: f64, blur: f64, color: u32) = "hb_shadow"
     fn gradient(x: f64, y: f64, w: f64, h: f64, x1: f64, y1: f64, x2: f64, y2: f64, from_color: u32, to_color: u32) = "hb_gradient"

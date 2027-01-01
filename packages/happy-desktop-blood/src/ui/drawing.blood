@@ -26,6 +26,9 @@ pub fn preload(path: str, w: f64, h: f64, scale: f64) needs { happy.Platform } {
     if !path.is_empty() && w > 0.0 && h > 0.0 && scale > 0.0 { happy.Platform.preload(path, w, h, scale) }
 }
 
+/// Close this batch and count pending bundled image decodes.
+pub fn preload_pending() -> u32 needs { happy.Platform } { happy.Platform.preload_pending() }
+
 /// Paint only the exterior of the rounded panel, before its opaque fill.
 pub fn shadow(x: f64, y: f64, w: f64, h: f64, radius: f64, dx: f64, dy: f64, blur: f64, color: u32) needs { happy.Platform } {
     happy.Platform.shadow(x, y, w, h, radius, dx, dy, blur, color)
