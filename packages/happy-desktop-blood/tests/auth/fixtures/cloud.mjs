@@ -60,7 +60,11 @@ function barrier() {
     };
 }
 
-export async function startCloud({ workspace, serve, picker = false, webServer, scale, sharedStudio = false, delayMs = 0, avatars = false } = {}) {
+export async function startCloud({ workspace, serve, picker = false, webServer, scale,
+    sharedStudio = false, delayMs = 0, avatars = false, localhostPicker = false, pickerOrigin = '' } = {}) {
+    if (localhostPicker && !picker) throw new Error('Use localhost only for the isolated picker');
+    if (pickerOrigin && (picker || !/^http:\/\/localhost:[1-9][0-9]{0,4}$/.test(pickerOrigin) ||
+        Number(pickerOrigin.split(':').at(-1)) > 65535)) throw new Error('Invalid picker origin');
     if (!Number.isInteger(delayMs) || delayMs < 0 || delayMs > 30000) throw new Error('Invalid delay');
     const latencies = [];
     const stop = new AbortController();
@@ -74,12 +78,17 @@ export async function startCloud({ workspace, serve, picker = false, webServer, 
 
     async function dispatch(req, res) {
         res.setHeader('Cache-Control', 'no-store');
-        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.setHeader('Referrer-Policy', localhostPicker ? 'origin' : 'no-referrer');
+        // Different cookie hosts are required for this navigation. Only the
+        // initial root document may come from the selected, local picker.
+        const arrival = pickerOrigin && req.method === 'GET' && req.url === '/' &&
+            req.headers.referer === `${pickerOrigin}/` && req.headers['sec-fetch-mode'] === 'navigate' &&
+            req.headers['sec-fetch-dest'] === 'document';
         res.setHeader('X-Content-Type-Options', 'nosniff');
         const reject = (status) => res.writeHead(status).end();
         if (`http://${req.headers.host}` !== origin ||
             (req.headers.origin !== undefined && req.headers.origin !== origin) ||
-            req.headers['sec-fetch-site'] === 'cross-site') return reject(403);
+            (req.headers['sec-fetch-site'] === 'cross-site' && !arrival)) return reject(403);
         if (!req.url.startsWith('/') || req.url.startsWith('//') || req.url.includes('\\')) return reject(400);
         const url = new URL(req.url, origin);
         if (url.origin !== origin || url.pathname !== req.url.split('?')[0]) return reject(400);
@@ -155,7 +164,7 @@ export async function startCloud({ workspace, serve, picker = false, webServer, 
     });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    origin = `http://127.0.0.1:${server.address().port}`;
+    origin = `http://${localhostPicker ? 'localhost' : '127.0.0.1'}:${server.address().port}`;
     return {
         origin, select: sessions.select, member: sessions.member, authorize: sessions.authorize,
         expire: sessions.expire, servers: sessions.servers,

@@ -67,6 +67,37 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
         writer.settle();
         writer.ready(mina);
     });
+    for (const stage of ['local', 'fresh', 'denied', 'logout']) {
+        test(`a late ${stage} session reply sees the new shared marker before its queued storage event`, () => {
+            const first = initial();
+            first.settle();
+            const { saved } = first;
+            const active = saved.descriptor;
+            if (stage === 'fresh') saved.descriptor = '';
+            const other = open(saved);
+            other.deliver('localRead');
+            saved.descriptor = active;
+            if (stage !== 'fresh') other.action('reconcile');
+            assert.equal(other.queue[0].name, 'webSession');
+            if (stage === 'logout') {
+                saved.offlineLogout = true;
+                first.action('signOut');
+            } else {
+                replace(first);
+            }
+            const current = saved.signal;
+            const descriptor = saved.descriptor;
+            other.deliver('webSession', stage === 'denied' ? 401 : undefined);
+            assert.ok(saved.signal === current, 'Stale reply invalidated a newer login');
+            assert.ok(saved.descriptor === descriptor, 'Stale reply overwrote the verified descriptor');
+            assert.equal(other.calls.filter(c => c === 'webRefresh').length, 0, 'Stale denial rotated a newer cookie');
+            assert.ok(!other.observe(8) || other.observe(3) || other.observe(4, mina.accountId), 'Avery became available under a changed cookie');
+            other.event(change);
+            other.settle();
+            if (stage === 'logout') assert.equal(other.snapshot(), 'signedOut');
+            else other.ready(mina);
+        });
+    }
     test('a pending browser logout prevents a stale profile from opening on restart', () => {
         const page = initial();
         const { saved } = page;
