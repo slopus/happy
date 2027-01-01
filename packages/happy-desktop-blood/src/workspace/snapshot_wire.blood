@@ -41,7 +41,11 @@ priv struct SidebarCapabilities {
 }
 
 @derive(std.Json)
-priv struct SidebarConfig { priv node: Option<SidebarNode> = .None }
+@std.Json(rename_all: "camelCase")
+priv struct SidebarConfig {
+    priv node: Option<SidebarNode> = .None,
+    priv feature_flags: Vec<str> = [],
+}
 
 @derive(std.Json)
 priv struct SidebarNode {
@@ -51,6 +55,8 @@ priv struct SidebarNode {
 
 @derive(std.Json)
 priv struct SidebarNodeAvatar {
+    priv kind: str = "",
+    priv emoji: Option<str> = .None,
     priv digest: Option<str> = .None,
     priv thumbhash: Option<str> = .None,
 }
@@ -142,7 +148,7 @@ priv struct SidebarMembership {
 priv struct SidebarUnread { priv reason: str = "" }
 
 @derive(std.Json)
-priv struct SidebarAbout { priv kind: str }
+priv struct SidebarAbout { priv kind: str, priv format: u64 = 0 }
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")

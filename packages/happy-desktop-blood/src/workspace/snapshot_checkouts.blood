@@ -38,7 +38,7 @@ priv struct SidebarCheckout {
     priv changes: Option<SidebarChanges>,
 }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 priv struct SidebarChanges { priv insertions: u64, priv deletions: u64 }
 
 /// The optional bulk response lists joined, active tasks only. Each checkout

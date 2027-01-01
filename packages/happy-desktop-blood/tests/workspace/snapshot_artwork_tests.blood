@@ -63,7 +63,7 @@ test "off layout members retain root ownership, read fences and initial mentions
 }
 
 test "checklists retain their content mark and the same task identity across a split lift" {
-    let body = sidebar_example().replace("\"kind\":\"document\"", "\"kind\":\"todo_list\",\"id\":\"noteagent\",\"format\":1")
+    let body = sidebar_example().replace("\"kind\":\"document\"", "\"kind\":\"todo_list\"")
     let .Some(snap) = snapshot_decode(body, "avery") else { assert false; return }
     let restored = offline_faces_snapshot(snap)
     let hit = sidebar_hit(restored.rows[9])

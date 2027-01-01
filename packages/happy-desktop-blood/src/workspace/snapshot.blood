@@ -27,6 +27,7 @@ priv struct Snapshot {
     priv profile_updated_at: u64 = 0,
     priv account_name: str = "",
     priv server_name: str = "",
+    priv node_emoji: str = "",
     priv node_avatar_revision: str = "",
     priv email: str = "",
     priv mentions_after: str = "",
@@ -42,6 +43,9 @@ priv struct Snapshot {
 // Temporary indices are discarded once the placement walk is complete. Keys
 // are the server's typed item names so a bot and a task can share an ID.
 priv struct SidebarItems {
+    priv documents: bool = false,
+    priv quests: bool = false,
+    priv task_artifacts: bool = false,
     priv rows: Map<str, Row> = Map.new(),
     priv children: Map<str, Vec<str>> = Map.new(),
     priv people: Map<str, u64> = Map.new(),
@@ -72,14 +76,8 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
         feed_unread: wire.feed_highlights_unread,
     }
     sidebar_profile(mut result, wire.profile)
-    if wire.config is .Some(config) && config.node is .Some(node) {
-        result.server_name = node.name.clone()
-        if node.avatar is .Some(image) {
-            result.node_avatar_revision = (image.digest ?? "").clone()
-            if result.node_avatar_revision.is_empty() { result.node_avatar_revision = (image.thumbhash ?? "").clone() }
-        }
-    }
     let items = SidebarItems {}
+    if wire.config is .Some(config) { sidebar_config(mut result, mut items, config) }
     if !sidebar_directory(mut result, mut items, wire) { return .None }
     let memberships: Map<str, bool> = Map.new()
     for member in wire.task_memberships {
@@ -209,13 +207,37 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
     return true
 }
 
-priv fn sidebar_task_kind(about: Option<SidebarAbout>) -> Kind {
-    if about is .Some(content) {
-        if content.kind == "document" { return .Document }
-        if content.kind == "quest" { return .Quest }
-        if content.kind == "artifact" { return .Artifact }
+priv fn sidebar_config(mut result: Snapshot, mut items: SidebarItems, config: SidebarConfig) {
+    // Display is controlled by feature flags. taskContentKinds is the
+    // separate list of kinds the server offers to create.
+    for flag in config.feature_flags {
+        if flag == "documents" { items.documents = true }
+        if flag == "quests" { items.quests = true }
+        if flag == "task_artifacts" { items.task_artifacts = true }
     }
-    return .Task
+    if config.node is .Some(node) {
+        result.server_name = node.name.clone()
+        if node.avatar is .Some(image) {
+            if image.kind == "emoji" {
+                result.node_emoji = (image.emoji ?? "").clone()
+            } else {
+                result.node_avatar_revision = (image.digest ?? "").clone()
+                if result.node_avatar_revision.is_empty() { result.node_avatar_revision = (image.thumbhash ?? "").clone() }
+            }
+        }
+    }
+}
+
+priv fn sidebar_content(mut row: Row, items: SidebarItems, content: SidebarAbout) {
+    if content.format != 1 { return }
+    row.kind = match content.kind {
+        "document" if items.documents => .Document,
+        "todo_list" if items.documents => .Task,
+        "quest" if items.quests => .Quest,
+        "artifact" if items.task_artifacts => .Artifact,
+        _ => return,
+    }
+    row.content_kind = content.kind.clone()
 }
 
 priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: SidebarRoot, bot: bool, membership: Option<bool>) -> bool {
@@ -227,11 +249,11 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
         task_version: if bot { "" } else { root.version.clone() },
         group_id: root.id.clone(), draft: !bot && root.draft,
         owner_id: (root.owner_user_id ?? "").clone(),
-        kind: if bot { .Bot } else { sidebar_task_kind(root.about) },
+        kind: if bot { .Bot } else { .Task },
         owner_left: root.owner_left_at.is_some(), system_key: (root.system_key ?? "").clone(),
         joined: bot || membership.is_some(), bot_tree: bot, unread_marker: membership ?? false,
     }
-    if !bot && root.about is .Some(content) { row.content_kind = content.kind.clone() }
+    if !bot && root.about is .Some(content) { sidebar_content(mut row, items, content) }
     sidebar_picture(mut row, root.avatar)
     if root.owner_user_id is .Some(owner) && items.people.lookup(owner) is .Some(index) {
         row.owner_name = directory[index].title.clone()
