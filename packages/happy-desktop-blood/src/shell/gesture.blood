@@ -82,7 +82,18 @@ priv fn join_ready(mut g: Gesture, candidate: Landing, now: u64) -> bool {
 priv fn plan_gesture(mut g: Gesture, side: Sidebar, store: happy.workspace.Store, e: happy.ui.Event, width: f64) -> bool {
     let x = g.x - rail_width(e) - 6.0
     let y = g.y - body_top(e) + side.offset
+    let inside = inside_drop(g, rail_width(e), width + 12.0, body_top(e), viewport(e))
     let probe = destination(side, store, g.source, x, y, width, true)
+    // A tile can overshoot the left and right edges of its own grid during
+    // preview. Clear all other candidates, including the cached validation,
+    // so an outside release is inert and coming back rechecks the same slot.
+    if !inside && !(g.source.radial && e.kind != .Up && g.y >= body_top(e) && g.y < e.height - 40.0 &&
+        probe.mark == .Cell && probe.intent.widget == g.source.widget) {
+        g.valid = false
+        g.destination = Landing {}
+        g.join = .None
+        return false
+    }
     let join = join_ready(mut g, probe, e.now_ms)
     let dwelling = g.join != .None && !join
     let target = if dwelling { destination(side, store, g.source, x, y, width, false) } else { move probe }
@@ -111,12 +122,8 @@ priv fn gesture_preview(mut s: State, store: happy.workspace.Store, e: happy.ui.
     let waiting = false
     let was = s.gesture.destination.mark
     let old = s.gesture.changed
-    if inside || (s.gesture.source.radial && e.kind != .Up && s.gesture.y >= body_top(e) && s.gesture.y < e.height - 40.0) {
+    if inside || s.gesture.source.radial {
         waiting = plan_gesture(mut s.gesture, s.side, store, e, width - 12.0)
-        if !inside && (s.gesture.destination.mark != .Cell || s.gesture.destination.intent.widget != s.gesture.source.widget) {
-            s.gesture.valid = false
-            s.gesture.join = .None
-        }
     } else {
         s.gesture.valid = false
         s.gesture.destination = Landing {}

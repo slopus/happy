@@ -1,0 +1,81 @@
+namespace happy.shell
+
+test "a tile crossing the pane boundary may return to the same list gap but never release outside" {
+    let store = drag_store()
+    let s = new()
+    reindex(mut s.side, store)
+    assert set_pin_height(mut s.side, 0, 3)
+    let e = pointer(90.0, 330.0)
+    let p = inspect_pickup(s.side, store, target_at(s, store, e), e) ?? Pickup {}
+    let g = Gesture { source: move p, x: 116.0, y: 225.0, moving: true, held: true }
+    e.kind = .Move
+    e.now_ms = 20
+    assert !plan_gesture(mut g, s.side, store, e, 276.0)
+    assert g.valid && g.destination.mark == .Line && g.destination.intent.widget == "pin"
+    g.x = 542.0
+    assert !plan_gesture(mut g, s.side, store, e, 276.0)
+    assert !g.valid && g.destination.mark == .None
+    g.x = 116.0
+    e.now_ms = 80
+    assert !plan_gesture(mut g, s.side, store, e, 276.0)
+    assert g.valid && g.changed == 80 && g.destination.intent.widget == "pin"
+    g.y = 330.0
+    g.x = 400.0
+    assert !plan_gesture(mut g, s.side, store, e, 276.0)
+    assert g.valid && g.destination.mark == .Cell && g.destination.intent.widget == "small"
+    e.kind = .Up
+    assert !plan_gesture(mut g, s.side, store, e, 276.0)
+    assert !g.valid && g.destination.mark == .None
+}
+
+test "continuous dwell changes the actual requested folder and split side and a stale source is discarded" {
+    let store = drag_store()
+    store.rows[17].kind = .Folder
+    store.rows[17].item = "folder:plan"
+    store.rows[17].id = "plan"
+    let s = new()
+    reindex(mut s.side, store)
+    assert set_pin_height(mut s.side, 0, 3)
+    let e = pointer(140.0, 284.0)
+    let pickup = inspect_pickup(s.side, store, target_at(s, store, e), e) ?? Pickup {}
+    let g = Gesture { source: move pickup, x: 120.0, y: 474.0, held: true, moving: true }
+    e.kind = .Move
+    e.now_ms = 100
+    assert plan_gesture(mut g, s.side, store, e, 276.0)
+    assert g.destination.intent.kind == .Move
+    e.kind = .Frame
+    e.now_ms = 259
+    assert plan_gesture(mut g, s.side, store, e, 276.0)
+    e.now_ms = 260
+    assert !plan_gesture(mut g, s.side, store, e, 276.0)
+    assert g.valid && g.destination.intent.kind == .SplitLeading && g.destination.intent.target == store.rows[15].item
+    g.x = 260.0
+    e.now_ms = 300
+    assert plan_gesture(mut g, s.side, store, e, 276.0)
+    e.now_ms = 460
+    assert !plan_gesture(mut g, s.side, store, e, 276.0)
+    assert g.valid && g.destination.intent.kind == .SplitTrailing
+    g.y = body_top(e) + s.side.bands[5].top + 20.0
+    e.now_ms = 500
+    assert plan_gesture(mut g, s.side, store, e, 276.0)
+    e.now_ms = 660
+    assert !plan_gesture(mut g, s.side, store, e, 276.0)
+    assert g.valid && g.destination.intent.kind == .Folder && g.destination.intent.target == "plan"
+    store.sidebar_revision += 1
+    assert !same_pickup(g.source, s.side, store) && !happy.workspace.sidebar_can_drop(store, g.destination.intent)
+}
+
+test "the empty grid accepts the canonical item but the entire bottom inset rejects it" {
+    let store = drag_store()
+    let s = new()
+    reindex(mut s.side, store)
+    assert set_pin_height(mut s.side, 0, 3)
+    let e = pointer(140.0, 284.0)
+    let p = inspect_pickup(s.side, store, target_at(s, store, e), e) ?? Pickup {}
+    let empty = destination(s.side, store, p, 102.0, 400.0, 276.0, false)
+    assert empty.intent.widget == "empty" && happy.workspace.sidebar_can_drop(store, empty.intent)
+    for i in 0..226 {
+        let y = s.side.extent - floor_height() + i.to_f64()
+        assert destination(s.side, store, p, 100.0, y, 276.0, true).mark == .None
+    }
+}

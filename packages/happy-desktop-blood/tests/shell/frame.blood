@@ -12,6 +12,9 @@ priv struct ShellFrame {
     priv drag_item: str = ""
     priv drop_widget: str = ""
     priv drop_after: str = ""
+    priv drop_kind: str = ""
+    priv drop_target: str = ""
+    priv drop_style: str = ""
     priv edit_saving: bool = false
     priv pending_sync: bool = false
     priv edit_failed: bool = false
@@ -163,6 +166,7 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
         pointer_held: s.gesture.held, dragging: s.gesture.moving, target_valid: s.gesture.valid,
         drag_widget: s.gesture.source.widget.clone(), drag_item: s.gesture.source.item.clone(),
         drop_widget: s.gesture.destination.intent.widget.clone(), drop_after: s.gesture.destination.intent.after.clone(),
+        drop_target: s.gesture.destination.intent.target.clone(),
         drag_result: match s.gesture.result { .None => "none", .Canceled => "canceled", .Unchanged => "unchanged", .Accepted => "accepted" },
         edit_saving: store.sidebar_edit.saving, pending_sync: store.sidebar_edit.pending_sync, edit_failed: !store.sidebar_edit.error.is_empty(),
         running_slots: s.working.active.len(),
@@ -184,6 +188,16 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
         frame.split_ratio = happy.pane.split_width(s.pair.state)
         frame.leading_panel = happy.pane.split_panel(s.pair.state, false)
         frame.trailing_panel = happy.pane.split_panel(s.pair.state, true)
+    }
+    if s.gesture.moving && s.gesture.destination.mark != .None {
+        let intent = s.gesture.destination.intent
+        frame.drop_kind = match intent.kind {
+            .Move => "move", .Hide => "hide", .Reorder => "reorder", .Pin => "pin", .Folder => "folder",
+            .SplitLeading => "leading", .SplitTrailing => "trailing", .Section => "section", .Subtask => "subtask",
+        }
+        if intent.kind is .Section | .Pin {
+            frame.drop_style = match intent.style { .List => "list", .Icons => "icons", .Avatars => "avatars" }
+        }
     }
     if frame.focus == "sidebar" { frame.focus_key = s.side.focus_id.clone() }
     for index in rail_start(s, e)..rail_end(s, store, e) {
