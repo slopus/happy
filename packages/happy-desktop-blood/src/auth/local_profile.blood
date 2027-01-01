@@ -7,16 +7,24 @@ priv struct LocalProfile {
     version: u32 = 0
     account: Account = Account {}
     servers: Vec<Membership> = []
+    opened: Vec<str> = []
     target: str = ""
     origin: str = ""
     signal: str = ""
+}
+
+// Revocation can leave a candidate selected internally until its first grant.
+// Keep that candidate out of the descriptor used by the next cold launch.
+priv fn profile_for_save(s: State) -> LocalProfile {
+    if s.native && s.saved.server_id != s.target && !s.opened.contains(s.target) { return LocalProfile {} }
+    snapshot_profile(s)
 }
 
 priv fn snapshot_profile(s: State) -> LocalProfile {
     let .Some(member) = selected(s.roster, s.target) else { return LocalProfile {} }
     if member.id != s.target || s.profile.id.is_empty() || s.profile.id != s.saved.account_id { return LocalProfile {} }
     let origin = if s.native { server_origin(member.name) } else { s.origin.clone() }
-    LocalProfile { version: 1, account: s.profile.clone(), servers: s.roster.clone(), target: s.target.clone(), origin: origin }
+    LocalProfile { version: 1, account: s.profile.clone(), servers: s.roster.clone(), opened: s.opened.clone(), target: s.target.clone(), origin: origin }
 }
 
 priv fn install_profile(mut s: State, profile: LocalProfile) -> bool {
@@ -34,6 +42,9 @@ priv fn install_profile(mut s: State, profile: LocalProfile) -> bool {
         if profile.origin != s.origin || profile.target != s.origin || profile.servers.len() != 1 { return false }
         let member = profile.servers[0]
         if member.id != s.origin || member.name != name || member.onboarding_chat_open { return false }
+    }
+    if s.native {
+        s.opened = restored_links(profile.servers, profile.opened, profile.target)
     }
     s.profile = profile.account.clone()
     s.roster = profile.servers.clone()

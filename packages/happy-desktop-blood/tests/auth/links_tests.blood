@@ -1,0 +1,92 @@
+namespace happy.auth
+
+priv fn link_state() -> State {
+    let s = State { native: true, target: "two", profile: Account { id: "owner" } }
+    s.saved.account_id = s.profile.id.clone()
+    s.saved.server_id = "two"
+    s.saved.server_name = "orbit"
+    s.roster = [
+        Membership { id: "one", name: "studio", displayName: .Some("Workspace") },
+        Membership { id: "two", name: "orbit", displayName: .Some("Workspace") },
+        Membership { id: "three", name: "harbor" }
+    ]
+    s
+}
+
+test "Only an issued target joins the rail, without hiding other memberships from the picker" {
+    let s = link_state()
+    s.target = "one"
+    link_target(mut s)
+    assert s.opened.is_empty()
+    s.target = "two"
+    link_target(mut s)
+    link_target(mut s)
+    publish_servers(mut s)
+    assert s.active.servers.len() == 1 && s.active.servers[0].id == "two"
+    assert s.active.server_directory.len() == 3 && s.active.server_directory[0].id == "one"
+    assert s.active.roster_revision == 1
+}
+
+test "Saved link order follows IDs when two server names are equal" {
+    let s = link_state()
+    s.opened = ["three", "two"]
+    let snapshot = snapshot_profile(s)
+    let restored = State { native: true, saved: s.saved.clone() }
+    assert install_profile(mut restored, snapshot)
+    assert restored.target == "two" && restored.opened.len() == 2
+    let rail = linked_servers(restored)
+    assert rail[0].id == "three" && rail[1].id == "two" && rail[1].slug == "orbit"
+    assert preferred_member(restored, "missing") is .Some(m) && m.id == "three"
+}
+
+test "Earlier saved choice proves only the active link and does not leak through logout" {
+    let s = link_state()
+    let profile = snapshot_profile(s)
+    let restored = State { native: true, saved: s.saved.clone() }
+    assert install_profile(mut restored, profile)
+    assert restored.opened.len() == 1 && restored.opened[0] == "two"
+    forget(mut restored)
+    assert restored.opened.is_empty() && restored.active.server_directory.is_empty()
+}
+
+test "A removed membership or a different handle never inherits the old connection" {
+    let s = link_state()
+    s.opened = ["one", "two", "three"]
+    let next: Vec<Membership> = [Membership { id: "two", name: "orbit" }, Membership { id: "one", name: "other" }]
+    retain_links(mut s, next)
+    assert s.opened.len() == 1 && s.opened[0] == "two"
+    let safe = restored_links(s.roster, ["missing", "two", "two"], "two")
+    assert safe.len() == 1 && safe[0] == "two"
+}
+
+test "Linked-only reorders reject stale anchors, self and no-op drops" {
+    let order: Vec<str> = ["one", "two", "three"]
+    assert moved_links(order, "one", "").is_empty()
+    assert moved_links(order, "two", "two").is_empty()
+    assert moved_links(order, "unknown", "one").is_empty()
+    assert moved_links(order, "one", "missing").is_empty()
+    let moved = moved_links(order, "one", "three")
+    assert moved.len() == 3 && moved[0] == "two" && moved[1] == "three" && moved[2] == "one"
+    assert moved_links(moved, "one", "")[0] == "one"
+}
+
+test "Native chooser requires a known matching account and no pending operation" {
+    let s = link_state()
+    s.chooser = Chooser { active: true }
+    assert choosing_server(s)
+    s.operation = .Issue
+    assert !choosing_server(s)
+    s.operation = .Idle
+    s.saved.account_id = "other"
+    assert !choosing_server(s)
+}
+
+test "A queued first visit never becomes the saved offline workspace" {
+    let s = link_state()
+    s.saved.server_id = ""
+    s.saved.server_name = ""
+    s.opened = ["one"]
+    assert profile_for_save(s).target.is_empty()
+    s.target = "one"
+    assert profile_for_save(s).target == "one"
+}

@@ -24,7 +24,7 @@ pub fn open_picker(mut s: State) needs { happy.Platform } {
 }
 
 pub fn choosing_server(s: State) -> bool {
-    s.chooser.active && s.phase == .Boot && s.operation == .Idle && !checking(s) && !s.native && s.origin == PICKER &&
+    s.chooser.active && s.phase == .Boot && s.operation == .Idle && !checking(s) && (if s.native { s.origin.is_empty() } else { s.origin == PICKER }) &&
     !s.roster.is_empty() && !s.profile.id.is_empty() && s.profile.id == s.saved.account_id
 }
 
@@ -34,6 +34,26 @@ priv fn show_chooser(mut s: State) -> bool needs { happy.Platform } {
     s.phase = .Boot
     happy.ui.invalidate()
     true
+}
+
+priv fn show_native_chooser(mut s: State) needs { happy.Platform } {
+    s.chooser = Chooser { active: true }
+    s.target = ""
+    s.phase = .Boot
+    happy.ui.invalidate()
+}
+
+priv fn choose_initial(mut s: State, id: str) needs { happy.Platform } {
+    if !s.native { select_web(mut s, id); return }
+    if !choosing_server(s) || id.is_empty() { return }
+    let .Some(member) = selected(s.roster, id) else { return }
+    if member.id != id { return }
+    s.chooser = Chooser {}
+    s.target = id.clone()
+    s.phase = .Connecting
+    s.attempts = 0
+    happy.ui.invalidate()
+    choose(mut s)
 }
 
 priv fn select_web(mut s: State, id: str) needs { happy.Platform } {
@@ -122,11 +142,11 @@ priv fn chooser_update(mut s: State, e: happy.ui.Event) needs { happy.Platform }
         }
     } else { return }
     if action == count + 1 {
-        let _ = happy.io.tab_remove(SWITCH_HINT)
+        if !s.native { let _ = happy.io.tab_remove(SWITCH_HINT) }
         sign_out(mut s)
     } else if action != 0 && action <= count {
         let id = s.roster[action - 1].id.clone()
-        select_web(mut s, id)
+        choose_initial(mut s, id)
     }
     happy.ui.invalidate()
 }
@@ -141,7 +161,7 @@ priv fn chooser_draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
     let rows = std.num.min(count, chooser_capacity(e.height))
     let first = std.num.min(count - rows, s.chooser.first)
     let top = chooser_top(e.height, rows)
-    view_center("Switch server", center, top - 50.0, 24.0, 700, ink)
+    view_center(if s.native { "Choose a server" } else { "Switch server" }, center, top - 50.0, 24.0, 700, ink)
     let end = first + rows
     if count > rows { view_center("${first + 1}–$end of $count", center, top - 20.0, 13.0, 400, rgb | 0xbe) }
     for i in 0..(rows + 1) {

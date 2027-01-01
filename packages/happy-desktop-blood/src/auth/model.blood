@@ -50,6 +50,9 @@ pub struct State {
     priv origin: str = ""
     priv profile: Account = Account {}
     priv roster: Vec<Membership> = []
+    priv opened: Vec<str> = []
+    priv adding: str = ""
+    priv add_error: str = ""
     priv target: str = ""
     priv saved: Saved = Saved {}
     priv recent: Vec<RecentGrant> = []
@@ -90,6 +93,7 @@ priv enum Operation {
     Identity
     Session
     Directory
+    Add
     Issue
     RefreshAccount
     RefreshServer
@@ -124,6 +128,8 @@ priv fn advance(mut s: State) {
     s.reconciling = false
     s.switching = false
     s.queued_server = ""
+    s.adding = ""
+    s.add_error = ""
     s.reuse = false
     s.active = happy.session.Connection {}
     s.expires_at = 0
@@ -151,6 +157,7 @@ priv fn forget(mut s: State) {
     s.recent.clear()
     s.profile = Account {}
     s.roster.clear()
+    s.opened.clear()
     s.saved = Saved {}
     s.target = ""
     s.recovery = false

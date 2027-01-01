@@ -1,0 +1,100 @@
+namespace happy.auth
+
+// Keep the current authorized workspace in place while an unopened directory
+// entry is checked. Never point an offline profile at a pending destination.
+pub fn adding_server(s: State) -> str {
+    if s.adding.is_empty() || !s.queued_server.is_empty() { return s.queued_server.clone() }
+    s.adding.clone()
+}
+
+pub fn add_failure(s: State) -> str { s.add_error.clone() }
+
+pub fn cancel_add(mut s: State) needs { happy.Platform } {
+    if s.operation != .Add { return }
+    happy.io.cancel(s.request)
+    s.request = 0
+    s.deadline = 0
+    s.operation = .Idle
+    s.adding = ""
+    s.queued_server = ""
+    s.add_error = ""
+    happy.ui.invalidate()
+}
+
+priv fn add_failed(mut s: State, message: str) needs { happy.Platform } {
+    let next = s.queued_server.clone()
+    s.queued_server = ""
+    s.adding = ""
+    s.add_error = message.clone()
+    s.recovery = false
+    if !next.is_empty() { switch_server(mut s, next) }
+    happy.ui.invalidate()
+}
+
+priv fn issue_add(mut s: State) needs { happy.Platform } {
+    let id = happy.io.http("POST", "$ACCOUNTS/v1/servers/${s.adding}/token", s.saved.account.access_token, "")
+    if id == 0 { add_failed(mut s, RETRY_MESSAGE); return }
+    wait_for(mut s, .Add, id)
+}
+
+priv fn request_add(mut s: State, id: str) needs { happy.Platform } {
+    if s.phase != .Ready || !s.native || s.saved.account_id != s.active.account_id { return }
+    if s.active.paused || s.local_wait || s.reconciling || s.operation != .Idle {
+        s.add_error = "Connect to Happy Cloud to open another server."
+        happy.ui.invalidate()
+        return
+    }
+    s.add_error = ""
+    s.adding = id.clone()
+    s.recovery = false
+    if s.saved.account_expires <= happy.io.wall_ms() + 15000 {
+        s.recovery = true
+        refresh(mut s, true)
+    } else { issue_add(mut s) }
+    happy.ui.invalidate()
+}
+
+priv fn reject_add(mut s: State, status: u32) needs { happy.Platform } {
+    if status == 401 && !s.recovery {
+        s.recovery = true
+        refresh(mut s, true)
+        return
+    }
+    if status == 403 || status == 404 {
+        if selected(s.roster, s.adding) is .Some(member) && member.id == s.adding {
+            clear_member(s, member.id, member.name)
+            s.roster = s.roster.filter { item => item.id != s.adding }
+            publish_servers(mut s)
+            s.writing_grant = 0
+            s.stored_grant = 0
+            save_choice(mut s)
+        }
+        add_failed(mut s, "This server is no longer available.")
+        return
+    }
+    add_failed(mut s, RETRY_MESSAGE)
+}
+
+priv fn add_received(mut s: State, text: str) needs { happy.Platform } {
+    let grant = std.json.decode<Grant>(text) catch { std.json.Bad { .. } => { add_failed(mut s, BAD_RESPONSE); return } }
+    let .Some(server) = selected(s.roster, s.adding) else { add_failed(mut s, BAD_RESPONSE); return }
+    if server.id != s.adding || !valid_grant(grant, "${server_origin(server.name)}/", s.saved.account_id) {
+        add_failed(mut s, BAD_RESPONSE)
+        return
+    }
+    if !s.queued_server.is_empty() {
+        revoke(grant.refresh_token)
+        add_failed(mut s, "")
+        return
+    }
+    let now = happy.io.wall_ms()
+    park_server(mut s, now)
+    begin_switch(mut s)
+    s.switching = true
+    s.target = server.id.clone()
+    s.recovery = false
+    s.attempts = 0
+    s.last_refresh = 0
+    let _ = pop_recent(mut s, server.id, now)
+    assign_grant(mut s, .Issue, server, move grant, now)
+}

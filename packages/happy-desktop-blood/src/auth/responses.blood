@@ -1,7 +1,7 @@
 namespace happy.auth
 
 priv fn save(mut s: State) needs { happy.Platform } {
-    s.saved.local = snapshot_profile(s)
+    s.saved.local = profile_for_save(s)
     if s.choice_write != 0 {
         happy.io.cancel(s.choice_write)
         s.choice_write = 0
@@ -13,7 +13,7 @@ priv fn save(mut s: State) needs { happy.Platform } {
     wait_for(mut s, .Save, id)
 }
 
-priv fn connection_servers(s: State) -> Vec<happy.session.Server> {
+priv fn selectable_servers(s: State) -> Vec<happy.session.Server> {
     let servers: Vec<happy.session.Server> = []
     for member in s.roster {
         servers.push(rail_server(member))
@@ -26,7 +26,7 @@ priv fn refresh_display(mut s: State, server: Membership) {
     s.active.account_name = s.profile.name.clone() ?? email.clone()
     s.active.email = email
     s.active.server_name = display_name(server)
-    s.active.servers = connection_servers(s)
+    publish_servers(mut s)
 }
 
 // This runs only on a successful directory reply. Compare the typed public
@@ -48,7 +48,7 @@ priv fn ready(mut s: State, expires: u64) needs { happy.Platform } {
         happy.ui.invalidate()
         return
     }
-    let servers = connection_servers(s)
+    let servers = linked_servers(s)
     let email = s.profile.email.clone() ?? ""
     let name = s.profile.name.clone() ?? email.clone()
     s.epoch += 1
@@ -60,6 +60,8 @@ priv fn ready(mut s: State, expires: u64) needs { happy.Platform } {
         server_id: server.id.clone()
         server_name: display_name(server)
         servers: servers
+        server_directory: selectable_servers(s)
+        roster_revision: 1
         base_url: if s.native { server_origin(server.name) } else { s.origin.clone() }
         token: if s.native && !s.local_wait { s.saved.server.access_token.clone() } else { "" }
         paused: s.local_wait
@@ -95,11 +97,18 @@ priv fn directory_received(mut s: State, text: str) needs { happy.Platform } {
     let list = std.json.decode<Directory>(text) catch { std.json.Bad { .. } => { show_error(mut s, BAD_RESPONSE); return } }
     if list.account.id.is_empty() || list.account.id != s.saved.account_id { show_error(mut s, BAD_RESPONSE); return }
     let updated = eligible(list.servers)
-    if s.native { reconcile_directory(s, updated) }
+    if s.native {
+        reconcile_directory(s, updated)
+        retain_links(mut s, updated)
+    }
     s.profile = list.account.clone()
     s.roster = move updated
     if !s.recent.is_empty() { prune_recent(mut s, happy.io.wall_ms()) }
-    let .Some(server) = selected(s.roster, s.target) else {
+    if s.native && s.target.is_empty() && s.opened.is_empty() && s.roster.len() > 1 {
+        show_native_chooser(mut s)
+        return
+    }
+    let .Some(server) = preferred_member(s, s.target) else {
         if s.native && s.phase == .Ready {
             begin_switch(mut s)
             revoke(s.saved.server.refresh_token)
@@ -114,7 +123,7 @@ priv fn directory_received(mut s: State, text: str) needs { happy.Platform } {
         begin_switch(mut s)
         revoke(s.saved.server.refresh_token)
         discard_server(mut s)
-        s.target = server.id.clone()
+        s.target = if s.opened.is_empty() { "" } else { s.opened[0].clone() }
         s.after_save = .Issue
         save(mut s)
         return
@@ -191,7 +200,12 @@ priv fn grant_received(mut s: State, op: Operation, text: str) needs { happy.Pla
         s.saved.account_id = token_subject(grant.access_token, "$ACCOUNTS/") ?? ""
         s.saved.account_expires = now + grant.expires_in * 1000
         s.saved.account = move grant
-        if op == .Session { read_directory(mut s) } else { s.after_save = .Directory; save(mut s) }
+        if op == .RefreshAccount && !s.adding.is_empty() {
+            s.stored_grant = 0
+            s.writing_grant = 0
+            save_choice(mut s)
+            if s.phase == .Ready { issue_add(mut s) }
+        } else if op == .Session { read_directory(mut s) } else { s.after_save = .Directory; save(mut s) }
         return
     }
     let .Some(server) = selected(s.roster, s.target) else { show_error(mut s, BAD_RESPONSE); return }
@@ -199,6 +213,10 @@ priv fn grant_received(mut s: State, op: Operation, text: str) needs { happy.Pla
         show_error(mut s, BAD_RESPONSE)
         return
     }
+    assign_grant(mut s, op, server, move grant, now)
+}
+
+priv fn assign_grant(mut s: State, op: Operation, server: Membership, move grant: Grant, now: u64) needs { happy.Platform } {
     if op == .Issue && !s.saved.server.refresh_token.is_empty() && s.saved.server.refresh_token != grant.refresh_token {
         revoke(s.saved.server.refresh_token)
     }
@@ -208,6 +226,7 @@ priv fn grant_received(mut s: State, op: Operation, text: str) needs { happy.Pla
     s.saved.server_expires = now + grant.expires_in * 1000
     s.saved.server = move grant
     fresh_grant(mut s)
+    if op == .Issue && s.queued_server.is_empty() { link_target(mut s) }
     if s.switching && op == .Issue {
         if !s.queued_server.is_empty() {
             park_server(mut s, now)

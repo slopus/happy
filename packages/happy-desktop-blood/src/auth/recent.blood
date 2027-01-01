@@ -93,7 +93,7 @@ priv fn save_choice(mut s: State) needs { happy.Platform } {
     s.choice_dirty = false
     if choice_unchanged(s) { return }
     s.writing_grant = s.current_grant
-    s.saved.local = snapshot_profile(s)
+    s.saved.local = profile_for_save(s)
     s.choice_write = happy.io.secret(1, STORAGE_KEY, std.json.encode(s.saved))
     if s.choice_write == 0 { s.previous = .Save; show_error(mut s, STORAGE_FAILURE) }
 }
