@@ -13,14 +13,21 @@ priv struct StatusDraft {
     priv text: happy.controls.Field = happy.controls.field("")
     priv emoji: str = ""
     priv saving: bool = false
+    priv submitted: bool = false
     priv picker: bool = false
     priv index: u64 = 0
     priv pressed: Option<u64> = .None
 }
 
+/// Only a locally committed offline intent can safely be replaced before its
+/// server acknowledgment. A mere in-flight write is not a durable save.
+priv fn status_busy(store: happy.workspace.Store) -> bool {
+    store.status.saving && !(store.status.pending_sync && store.phase != .Ready)
+}
+
 priv fn read_status(store: happy.workspace.Store) -> StatusDraft {
     StatusDraft {
-        loaded: true, epoch: store.epoch, saving: store.status.saving,
+        loaded: true, epoch: store.epoch, saving: status_busy(store),
         text: happy.controls.field(store.status.text), emoji: store.status.emoji.clone(),
         baseline_text: store.status.text.clone(), baseline_emoji: store.status.emoji.clone(),
     }
@@ -43,11 +50,10 @@ priv fn reconcile_status(mut s: State, store: happy.workspace.Store) {
         s.draft = read_status(store)
         return
     }
-    if current.saving { s.draft.saving = true
-        return
-    }
-    let finished = s.draft.saving
-    s.draft.saving = false
+    s.draft.saving = status_busy(store)
+    if s.draft.saving { return }
+    let finished = s.draft.submitted
+    s.draft.submitted = false
     if finished && !current.error.is_empty() { return }
     if !finished && s.draft.baseline_text == current.text && s.draft.baseline_emoji == current.emoji { return }
     let unedited = s.draft.text.value == s.draft.baseline_text && s.draft.emoji == s.draft.baseline_emoji
@@ -60,12 +66,12 @@ priv fn reconcile_status(mut s: State, store: happy.workspace.Store) {
 }
 
 priv fn status_enabled(d: StatusDraft, store: happy.workspace.Store, part: StatusControl) -> bool {
-    if !store.restored || !store.status.available || !d.loaded || d.epoch != store.epoch || store.status.saving { return false }
+    if !store.restored || !store.status.available || !d.loaded || d.epoch != store.epoch || status_busy(store) { return false }
     match part {
         .Emoji => true,
         .Remove => !d.emoji.is_empty(),
-        .Clear => store.phase == .Ready && (!store.status.text.is_empty() || !store.status.emoji.is_empty()),
-        .Save => store.phase == .Ready && status_dirty(d, store.status),
+        .Clear => !store.status.text.is_empty() || !store.status.emoji.is_empty(),
+        .Save => status_dirty(d, store.status),
     }
 }
 
@@ -87,7 +93,8 @@ priv fn status_action(mut s: State, mut store: happy.workspace.Store, part: Stat
             let emoji = if part == .Clear { "" } else { s.draft.emoji.clone() }
             let text = if part == .Clear { "" } else { s.draft.text.value.trim() }
             happy.workspace.profile_status_update(mut store, emoji, text)
-            s.draft.saving = store.status.saving
+            s.draft.saving = status_busy(store)
+            s.draft.submitted = true
             s.focus = .Item(.Status)
         },
     }

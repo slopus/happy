@@ -69,7 +69,7 @@ pub fn available(store: happy.workspace.Store, pref: Preference) -> bool {
     if !offered(store, pref) { return false }
     match pref {
         .ThemeSwitch | .Scrollbars | .UnreadDots => !store.account_id.is_empty() && !store.server_id.is_empty(),
-        _ => store.phase == .Ready,
+        _ => true,
     }
 }
 

@@ -77,11 +77,17 @@ test "Loading, reconnecting, unsaved errors and pending saves remain distinguish
     let store = happy.workspace.new()
     store.restored = true
     store.phase = .Loading
-    assert notice(store) == "Loading preferences…"
+    assert notice(store) == "Syncing…"
     store.phase = .Reconnecting
     assert notice(store) == "Reconnecting…"
     store.phase = .Failed
-    assert notice(store) == "Server preferences unavailable"
+    assert notice(store) == "Offline"
+    store.settings.saving = true
+    assert notice(store) == "Saving…"
+    store.settings.pending_sync = true
+    assert notice(store) == "Saved locally. Waiting to sync."
+    store.settings.pending_sync = false
+    store.settings.saving = false
     store.phase = .Ready
     assert notice(store).is_empty()
     store.settings.saving = true
