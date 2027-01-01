@@ -1,0 +1,125 @@
+namespace happy.auth
+
+priv fn retryable(op: Operation) -> bool {
+    match op {
+        .Directory | .WebSession | .RefreshAccount | .RefreshServer | .WebRefresh => true
+        _ => false
+    }
+}
+
+priv fn failed(mut s: State, op: Operation, status: u32) needs { happy.Platform } {
+    s.previous = op
+    if status == 0 || status == 408 || status == 429 || status >= 500 {
+        if retryable(op) && s.attempts < 2 {
+            let delay: u32 = if s.attempts == 0 { 1000 } else { 4000 }
+            s.attempts += 1
+            s.operation = .Backoff
+            s.deadline = s.now_ms + delay.to_u64()
+            happy.ui.wake(delay)
+        } else {
+            show_error(mut s, RETRY_MESSAGE)
+        }
+        return
+    }
+    if op == .Issue && (status == 404 || status == 403) { remove_target(mut s); return }
+    if op == .RefreshServer && (status == 400 || status == 401) {
+        s.saved.server = Grant {}
+        s.saved.server_expires = 0
+        choose(mut s)
+        return
+    }
+    if status == 401 && s.native && (op == .Issue || op == .Directory) && !s.recovery {
+        s.recovery = true
+        refresh(mut s, true)
+        return
+    }
+    if op == .WebSession && status == 401 { signed_out(mut s); return }
+    if op == .RefreshAccount || op == .WebRefresh || (status == 401 && s.recovery) {
+        sign_out(mut s)
+        return
+    }
+    show_error(mut s, BAD_RESPONSE)
+}
+
+priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    let op = s.operation
+    s.operation = .Idle
+    s.deadline = 0
+    s.request = 0
+    s.previous = op
+    if op == .Authorize || op == .Digest { browser_received(mut s, op, e); return }
+    if e.kind == .Secret {
+        if op == .Load && e.status == 2 { signed_out(mut s); return }
+        if e.status != 1 { show_error(mut s, STORAGE_FAILURE); return }
+        if op == .Load { loaded(mut s, e.text); return }
+        if op == .Erase { signed_out(mut s); return }
+        if s.after_save == .Directory {
+            if s.roster.is_empty() { read_directory(mut s) } else { choose(mut s) }
+        } else {
+            let expires = s.saved.server_expires
+            ready(mut s, expires)
+        }
+        return
+    }
+    if e.status < 200 || e.status >= 300 { failed(mut s, op, e.status); return }
+    s.attempts = 0
+    match op {
+        .Identity => identity_received(mut s, e.text)
+        .Session | .Issue | .RefreshAccount | .RefreshServer => grant_received(mut s, op, e.text)
+        .Directory => directory_received(mut s, e.text)
+        .WebSession => web_received(mut s, e.text)
+        .WebRefresh => {
+            let expiry = std.json.Cursor.new(e.text).u64_or("expiresAt", 0) ?? 0
+            if expiry == 0 || expiry > 9999999999 { show_error(mut s, BAD_RESPONSE); return }
+            ready(mut s, expiry * 1000)
+        }
+        .WebLogout => signed_out(mut s)
+        _ => show_error(mut s, BAD_RESPONSE)
+    }
+}
+
+priv fn on_deadline(mut s: State) needs { happy.Platform } {
+    let op = s.operation
+    happy.io.cancel(s.request)
+    s.operation = .Idle
+    s.request = 0
+    s.deadline = 0
+    if op == .Splash { signed_out(mut s); return }
+    if op == .Backoff {
+        match s.previous {
+            .Directory => read_directory(mut s)
+            .WebSession => restore(mut s)
+            .RefreshAccount => refresh(mut s, true)
+            .RefreshServer | .WebRefresh => refresh(mut s, false)
+            _ => show_error(mut s, RETRY_MESSAGE)
+        }
+        return
+    }
+    if op == .Authorize || op == .Navigation { show_error(mut s, "Sign-in timed out. Try again."); return }
+    failed(mut s, op, 0)
+}
+
+pub fn update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    s.now_ms = e.now_ms
+    if !s.initialized {
+        s.initialized = true
+        s.started_ms = e.now_ms
+        s.native = e.native
+        if !e.reduced_motion { s.splash_until = e.now_ms + 500 }
+        restore(mut s)
+    } else if s.deadline != 0 && s.now_ms >= s.deadline {
+        on_deadline(mut s)
+    } else if response_matches(s, e) {
+        response(mut s, e)
+    } else if s.phase == .Ready && s.refresh_at != 0 && s.now_ms >= s.refresh_at {
+        let epoch = s.epoch
+        unauthorized(mut s, epoch)
+    }
+    // Wake requests coalesce across the whole app. Rearm our deadline after
+    // an earlier one fires. Input events do not create extra timers.
+    if e.kind == .Tick {
+        let at = if s.phase == .Ready { s.refresh_at } else { s.deadline }
+        if at > s.now_ms { happy.ui.wake((at - s.now_ms).to_u32()) }
+    }
+    if s.phase != .Ready { view_update(mut s, e) }
+}

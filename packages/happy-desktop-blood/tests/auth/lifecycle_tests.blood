@@ -1,0 +1,38 @@
+namespace happy.auth
+
+test "A return cannot cross attempts, callback kinds or an invalidation" {
+    let s = State { operation: .Authorize, request: 17, epoch: 4, request_epoch: 4, state: "one", verifier: "verifier" }
+    let event = happy.ui.Event { kind: .Auth, id: 17, status: 1 }
+    assert response_matches(s, event)
+    assert !response_matches(s, happy.ui.Event { kind: .Http, id: 17, status: 1 })
+    assert !response_matches(s, happy.ui.Event { kind: .Auth, id: 16, status: 1 })
+    advance(mut s)
+    assert !response_matches(s, event)
+    assert s.verifier.is_empty() && s.state.is_empty()
+    s.operation = .Authorize
+    s.request = 17
+    assert !response_matches(s, event)
+}
+
+test "Forgetting a signed-in account also forgets cached grants and server choices" {
+    let s = State { phase: .Ready, target: "one", saved: Saved { account_id: "first", account: Grant { refresh_token: "account" }, server: Grant { refresh_token: "server" } } }
+    s.active.token = "scoped"
+    s.roster = [Membership { id: "one", name: "studio" }]
+    s.profile = Account { id: "first" }
+    forget(mut s)
+    assert s.active.token.is_empty()
+    assert s.saved.account.refresh_token.is_empty() && s.saved.server.refresh_token.is_empty()
+    assert s.roster.is_empty() && s.profile.id.is_empty() && s.target.is_empty()
+}
+
+test "Only canonical hosted workspaces can supply a cookie session" {
+    assert workspace_host("https://studio.happybases.com") == .Some("studio")
+    for value in ["http://studio.happybases.com", "https://studio.happybases.com:443", "https://studio.happybases.com/", "https://a.b.happybases.com", "https://api.happy-clusters.com", "https://studio@foreign.happybases.com", "http://127.0.0.1:1234"] {
+        assert workspace_host(value).is_none()
+    }
+}
+
+test "Automatic retry never replays a completed authorization code" {
+    assert !retryable(.Session) && !retryable(.Identity) && !retryable(.Authorize)
+    assert retryable(.Directory) && retryable(.WebSession)
+}

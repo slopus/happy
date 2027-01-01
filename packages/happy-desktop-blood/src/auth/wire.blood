@@ -1,0 +1,122 @@
+namespace happy.auth
+
+@derive(std.Json)
+priv struct Account {
+    id: str = ""
+    name: Option<str> = .None
+    email: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct Grant {
+    access_token: str = ""
+    refresh_token: str = ""
+    expires_in: u64 = 0
+}
+
+@derive(std.Json)
+priv struct Identity {
+    id_token: str = ""
+}
+
+@derive(std.Json)
+priv struct WebSession {
+    signedIn: bool
+    account: Option<Account> = .None
+    expiresAt: Option<u64> = .None
+}
+
+@derive(std.Json)
+priv struct Membership {
+    id: str
+    name: str
+    displayName: Option<str> = .None
+    onboarding_chat_open: bool = false
+}
+
+@derive(std.Json)
+priv struct Directory {
+    account: Account
+    servers: Vec<Membership>
+}
+
+priv fn form(value: str) -> str {
+    let encoded = ""
+    std.enc.push_percent(mut encoded, value, .Form)
+    encoded
+}
+
+priv fn server_slug(name: str) -> bool {
+    if name.len() < 3 || name.len() > 32 || name.starts_with("-") || name.ends_with("-") { return false }
+    for i in 0..name.len() {
+        let b = name.byte(i)
+        if b != 45 && !(b >= 48 && b <= 57) && !(b >= 97 && b <= 122) { return false }
+    }
+    true
+}
+
+priv fn server_origin(name: str) -> str { "https://$name.happy-clusters.com" }
+priv fn web_origin(name: str) -> str { "https://$name.happybases.com" }
+
+priv fn eligible(servers: Vec<Membership>) -> Vec<Membership> {
+    let result: Vec<Membership> = []
+    let ids: Set<str> = Set.new()
+    let slugs: Set<str> = Set.new()
+    for server in servers {
+        if server.onboarding_chat_open || !server_slug(server.name) || server.id.len() > 128 || !url_safe(server.id) { continue }
+        if ids.contains(server.id) || slugs.contains(server.name) { continue }
+        let _ = ids.insert(server.id.clone())
+        let _ = slugs.insert(server.name.clone())
+        result.push(server.clone())
+    }
+    result
+}
+
+priv fn selected(servers: Vec<Membership>, preferred: str) -> Option<Membership> {
+    if !preferred.is_empty() {
+        for server in servers {
+            if server.id == preferred { return .Some(server.clone()) }
+        }
+    }
+    servers.get_cloned(0)
+}
+
+priv fn display_name(server: Membership) -> str {
+    if server.displayName is .Some(name) && !name.trim().is_empty() { return name.clone() }
+    server.name.clone()
+}
+
+// The receiving API authenticates the token. Check its intended recipient here
+// too, before the app can route it to any API or put it in a connection.
+priv fn token_subject(token: str, audience: str) -> Option<str> {
+    if token.len() > 32768 { return .None }
+    let parts = token.split(".")
+    if parts.len() != 3 || !url_safe(parts[0]) || !url_safe(parts[2]) { return .None }
+    let payload = std.enc.base64_decode_vec(parts[1], .UrlNoPad) catch { std.Malformed { .. } => return .None }
+    let claims = std.json.Cursor.new(payload)
+    let aud = claims.field("aud") catch { std.json.Bad { .. } => return .None }
+    let kind = aud.kind() catch { std.json.Bad { .. } => return .None }
+    if kind == .Str {
+        if (aud.as_str() ?? "") != audience { return .None }
+    } else {
+        let values = aud.decode<Vec<str>>() catch { std.json.Bad { .. } => return .None }
+        if !values.contains(audience) { return .None }
+    }
+    let sub = claims.str_or("sub", "") catch { std.json.Bad { .. } => return .None }
+    if audience != "happy" && (sub.is_empty() || sub.len() > 256) { return .None }
+    .Some(sub)
+}
+
+priv fn valid_grant(grant: Grant, audience: str, account_id: str) -> bool {
+    if grant.refresh_token.is_empty() || grant.refresh_token.len() > 8192 || grant.expires_in == 0 || grant.expires_in > 86400 { return false }
+    let .Some(subject) = token_subject(grant.access_token, audience) else { return false }
+    account_id.is_empty() || account_id == subject
+}
+
+priv fn workspace_host(origin: str) -> Option<str> {
+    let pieces = origin.split(".")
+    if pieces.len() != 3 || !pieces[0].starts_with("https://") { return .None }
+    let name = pieces[0][8..pieces[0].len()].clone()
+    if !server_slug(name) || web_origin(name) != origin { return .None }
+    .Some(name)
+}

@@ -1,0 +1,41 @@
+namespace happy.auth
+
+priv const CALLBACK: str = "happy://oauth/callback"
+priv const IDENTITY: str = "https://auth.happy.engineering"
+priv const ACCOUNTS: str = "https://api.happy-clusters.com"
+priv const REDIRECT: str = "happy%3A%2F%2Foauth%2Fcallback"
+
+priv fn authorize_url(provider: Provider, state: str, challenge: str) -> str {
+    let hint = match provider {
+        .Apple => "&provider=apple"
+        .Google => "&provider=google"
+        .GitHub => "&provider=github"
+        .Email => "&provider=email"
+        .Cloud => ""
+    }
+    "$IDENTITY/authorize?response_type=code&client_id=happy&redirect_uri=$REDIRECT&scope=openid&state=$state&code_challenge_method=S256&code_challenge=$challenge$hint"
+}
+
+priv fn alphanumeric(b: u8) -> bool {
+    (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+}
+
+priv fn url_safe(value: str) -> bool {
+    if value.is_empty() { return false }
+    for i in 0..value.len() {
+        let b = value.byte(i)
+        if !alphanumeric(b) && b != 45 && b != 95 { return false }
+    }
+    true
+}
+
+// The issuer returns two unescaped, URL-safe values. Accept only that exact
+// response and never carry arbitrary callback parameters into a token request.
+priv fn callback_code(url: str, state: str) -> Option<str> {
+    if state.is_empty() || url.len() > 4096 || !url.starts_with("$CALLBACK?") { return .None }
+    let query = url[CALLBACK.len() + 1..url.len()].clone().split("&")
+    if query.len() != 2 { return .None }
+    let code = if query[0] == "state=$state" { query[1] } else if query[1] == "state=$state" { query[0] } else { return .None }
+    if !code.starts_with("code=") || !url_safe(code[5..code.len()]) { return .None }
+    .Some(code[5..code.len()].clone())
+}
