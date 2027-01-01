@@ -766,6 +766,22 @@ test('Pipelines opens as a joined channel with empty history and no agent', asyn
   assert.deepEqual(studio.snapshot(), initial);
 });
 
+test('the leading split ratio follows resize, swap and unpair', async t => {
+  const { studio, request } = capture(t, { populated: true, splitRatio: 0.375 });
+  const [pair] = studio.snapshot().sidebar.splits;
+  assert.equal(pair.ratio, 0.375);
+  const path = `sidebar/splits/${pair.id}`;
+  const patch = body => request(path, scopes.Studio, body, 'PATCH');
+  assert.equal((await patch({ ratio: 0.81, mutationId: 'invalid' })).status, 400);
+  const items = [...pair.items].reverse();
+  const swapped = (await patch({ items, ratio: 0.625, mutationId: 'swap' })).json();
+  assert.deepEqual(swapped.splits, [{ ...pair, items, ratio: 0.625 }]);
+  assert.equal((await patch({ ratio: 0.4, mutationId: 'resize' })).json().splits[0].ratio, 0.4);
+  const separated = (await request(path, scopes.Studio, { mutationId: 'unpair' }, 'DELETE')).json();
+  assert.deepEqual(separated.splits, []);
+  assert.deepEqual(separated.entries.filter(e => items.includes(e.item)).map(e => e.item), items);
+});
+
 test('teams list is scope-bound, optional and recoverable', async t => {
   const { request, studio } = capture(t);
   assert.ok(!studio.metrics().operations.teams);

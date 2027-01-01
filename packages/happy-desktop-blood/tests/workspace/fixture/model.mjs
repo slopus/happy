@@ -50,7 +50,7 @@ const pins = [
 ];
 const groups = pins.flatMap(([id, , count]) => Array(count).fill(id));
 
-function populate(sidebar, tasks, userId, nested) {
+function populate(sidebar, tasks, userId, nested, ratio) {
   sidebar.spaces[0].widgets = pins.map(([id, kind], index) => ({ id, kind, orderKey: key(index) }));
   for (let i = 0; i < groups.length; i++) sidebar.entries[i].widgetId = groups[i];
   if (!nested) return;
@@ -61,17 +61,19 @@ function populate(sidebar, tasks, userId, nested) {
   const pairs = sidebar.entries.slice(top, top + 4);
   sidebar.folders.push({ id: folderId, name: 'Release planning', createdBy: userId, revision: 1,
     shared: false, avatar: null, items: pairs.slice(0, 2).map(e => e.item) });
-  sidebar.splits.push({ id: splitId, spaceId: 'home', ratio: 0.5, items: pairs.slice(2).map(e => e.item) });
+  sidebar.splits.push({ id: splitId, spaceId: 'home', ratio, items: pairs.slice(2).map(e => e.item) });
   sidebar.entries.splice(top, 4, { ...pairs[0], item: `folder:${folderId}` }, { ...pairs[2], item: `split:${splitId}` });
 }
 
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
   accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture, pipelines = false, tallProfile, matrix, sharedDocument,
+  splitRatio = 0.5,
 } = {}) {
   const { userId } = tenant ?? scopes[server];
   let { name, email } = tenant ? (scale?.account ?? avery) : scopes[server];
   const studio = server === 'Studio';
+  if (!Number.isFinite(splitRatio) || splitRatio < 0.2 || splitRatio > 0.8) throw Error('Invalid split ratio');
   const rich = populated && (studio || tenant);
   const owners = multiOwner && studio;
   const legacy = pipelines && studio;
@@ -260,7 +262,7 @@ export function createModel(server, {
     });
     tallProfile?.tallLayout(result, sharedDocument);
     matrix?.project(result);
-    if (rich) populate(result.sidebar, result.tasks, userId, studio);
+    if (rich) populate(result.sidebar, result.tasks, userId, studio, splitRatio);
     if (legacy) {
       // A built-in page from a pre-migration list is distinct from the member's
       // URL, task and channel. Only the old navigation key should disappear.
