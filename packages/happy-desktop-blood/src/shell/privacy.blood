@@ -4,7 +4,13 @@ namespace happy.shell
 /// and 6pt gap follow the name and precede change counts or activity.
 priv fn privacy_icon(row: happy.workspace.Row) -> str {
     if !task_family(row.kind) { return "" }
-    match row.privacy { .Public => "", .Private => "lock", .Shared => "users" }
+    // The Cloud catalog's taskProject passes private without sharedWith. Keep
+    // the permission fact intact for the document and sharing surfaces.
+    match row.privacy {
+        .Public => "",
+        .Private => "lock",
+        .Shared => if row.kind == .Task && row.content_kind.is_empty() { "lock" } else { "users" },
+    }
 }
 
 priv fn privacy_end(row: happy.workspace.Row, left: f64, right: f64, cy: f64, weight: u32, p: happy.controls.Palette) -> f64 needs { happy.Platform } {

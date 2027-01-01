@@ -18,3 +18,15 @@ test "title marks follow explicit privacy for the task and no child inherits a l
     row.kind = .Agent
     assert privacy_icon(row).is_empty()
 }
+
+
+test "catalog tasks retain private locks without discarding recipients on shared documents" {
+    let row = happy.workspace.shell_fixture_row("private", .Task, 0, "", .Other)
+    row.privacy = .Private
+    assert privacy_icon(row) == "lock"
+    row.privacy = .Shared
+    assert privacy_icon(row) == "lock" && row.privacy == .Shared
+    row.kind = .Document
+    row.content_kind = "document"
+    assert privacy_icon(row) == "users" && row.privacy == .Shared
+}
