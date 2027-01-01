@@ -19,7 +19,12 @@ priv fn same_workspace(c: happy.session.Connection, store: happy.workspace.Store
 }
 
 priv fn route(session: happy.auth.State, store: happy.workspace.Store, restored: bool) -> Route {
-    if session.phase == .Boot || happy.auth.checking(session) { return .Launch }
+    if happy.auth.checking(session) { return .Launch }
+    if session.phase == .Boot {
+        // A verified account may be waiting for a deliberate server selection.
+        // It has no workspace grant yet, but its chooser must be interactive.
+        return if happy.auth.choosing_server(session) { .Auth } else { .Launch }
+    }
     if session.phase != .Ready { return .Auth }
     if !same_workspace(session.active, store) { return .Launch }
     if restored { return .Workspace }
