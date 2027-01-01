@@ -1,0 +1,362 @@
+#import <AppKit/AppKit.h>
+#import <QuartzCore/CADisplayLink.h>
+#include "../happy.h"
+
+static NSString *utf8(const uint8_t *p, size_t n) {
+    return n ? [[NSString alloc] initWithBytes:p length:n encoding:NSUTF8StringEncoding] ?: @"" : @"";
+}
+
+#include "Graphics.h"
+
+static double clockMS(void) { return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) * 1e-6; }
+static double launched, started;
+static NSDictionary<NSString *, NSString *> *options;
+static NSMutableArray *draws, *inputs;
+static NSUInteger drawCount, eventCount;
+static BOOL insideBlood, requested, dragRequested, capturing;
+static uint32_t cursor;
+static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
+static NSTimer *frameTimer, *alarmTimer;
+static double alarmTime;
+
+enum { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Resize = 11 };
+
+@interface HBSurface : NSView <NSTextInputClient>
+@property uint64_t slot;
+@property NSPoint pointer;
+@property (strong) NSTrackingArea *tracking;
+@property (copy) NSString *marked;
+@property NSRange selection;
+- (void)frameTick;
+@end
+
+static HBSurface *surface;
+
+static uint32_t modifiers(NSEventModifierFlags m) {
+    return (m & NSEventModifierFlagCommand ? 8 : 0) | (m & NSEventModifierFlagShift ? 16 : 0) |
+           (m & NSEventModifierFlagOption ? 32 : 0) | (m & NSEventModifierFlagControl ? 64 : 0);
+}
+
+static uint32_t flags(void) {
+    NSAppearanceName mode = [surface.effectiveAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+    NSString *override = options[@"HAPPY_BLOOD_REDUCED_MOTION"];
+    BOOL reduced = override ? override.boolValue : NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+    return 4 | ([mode isEqual:NSAppearanceNameDarkAqua] ? 1 : 0) | (reduced ? 2 : 0) |
+           (surface.window.styleMask & NSWindowStyleMaskFullScreen ? 128 : 0);
+}
+
+static void deliver(uint32_t kind, double dx, double dy, uint32_t mods, uint32_t identifier,
+                    uint32_t status, const uint8_t *bytes, size_t length) {
+    if (!started || !surface) return;
+    if (insideBlood) {
+        NSData *copy = [NSData dataWithBytes:bytes length:length];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            deliver(kind, dx, dy, mods, identifier, status, copy.bytes, copy.length);
+        });
+        return;
+    }
+    insideBlood = YES;
+    NSSize size = surface.bounds.size;
+    NSPoint p = surface.pointer;
+    eventCount++;
+    hb_event(kind, size.width, size.height, p.x, p.y, dx, dy, clockMS(), flags() | mods,
+             identifier, status, bytes, length);
+    insideBlood = NO;
+}
+
+void hb_receive(uint32_t kind, uint32_t identifier, uint32_t status, const uint8_t *bytes, size_t length) {
+    deliver(kind, 0, 0, 0, identifier, status, bytes, length);
+}
+
+static void input(uint32_t kind, double dx, double dy, uint32_t mods, NSString *value, double scheduled) {
+    if (inputs && inputs.count < 32768) [inputs addObject:@[@(kind), @(scheduled), @(clockMS() - started)]];
+    deliver(kind, dx, dy, mods, 0, 0, (const uint8_t *)value.UTF8String, [value lengthOfBytesUsingEncoding:NSUTF8StringEncoding]);
+}
+
+uint64_t hb_slot(uint64_t value) {
+    if (value) surface.slot = value;
+    return surface.slot;
+}
+
+void hb_wake(uint32_t delay) {
+    double deadline = clockMS() + delay;
+    if (alarmTimer && deadline >= alarmTime) return;
+    [alarmTimer invalidate];
+    alarmTime = deadline;
+    alarmTimer = [NSTimer timerWithTimeInterval:delay / 1000.0 repeats:NO block:^(__unused NSTimer *timer) {
+        alarmTimer = nil;
+        hb_receive(Tick, 0, 0, NULL, 0);
+    }];
+    [NSRunLoop.mainRunLoop addTimer:alarmTimer forMode:NSRunLoopCommonModes];
+}
+
+void hb_invalidate(void) {
+    requested = YES;
+    if (frameTimer || (!capturing && !(surface.window.occlusionState & NSWindowOcclusionStateVisible))) return;
+    if (@available(macOS 14.0, *)) {
+        displayLink.paused = NO;
+    }
+    // Some remote displays never issue display-link callbacks. Race each requested
+    // frame with a single watchdog and cancel the loser. No work is scheduled at idle.
+    if (!frameTimer) {
+        NSInteger hz = surface.window.screen.maximumFramesPerSecond;
+        frameTimer = [NSTimer timerWithTimeInterval:1.0 / (hz ?: 60) repeats:NO block:^(__unused NSTimer *timer) {
+            frameTimer = nil;
+            [surface frameTick];
+        }];
+        [NSRunLoop.mainRunLoop addTimer:frameTimer forMode:NSRunLoopCommonModes];
+    }
+}
+
+void hb_drag(void) { dragRequested = YES; }
+
+void hb_cursor(uint32_t kind) { cursor = kind; }
+
+uint32_t hb_clipboard(const uint8_t *text, size_t len) {
+    if (!len) return 0;
+    NSPasteboard *board = NSPasteboard.generalPasteboard;
+    [board clearContents];
+    return [board setString:utf8(text, len) forType:NSPasteboardTypeString];
+}
+
+@implementation HBSurface
+- (BOOL)isFlipped { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
+- (void)displayLinkFired:(id)sender { [self frameTick]; }
+- (void)frameTick {
+    if (@available(macOS 14.0, *)) displayLink.paused = YES;
+    [frameTimer invalidate];
+    frameTimer = nil;
+    if (!requested || (!capturing && !(self.window.occlusionState & NSWindowOcclusionStateVisible))) return;
+    requested = NO;
+    hb_receive(Tick, 0, 0, NULL, 0);
+    self.needsDisplay = YES;
+    if (capturing && !(self.window.occlusionState & NSWindowOcclusionStateVisible)) [self displayIfNeeded];
+}
+- (void)drawRect:(NSRect)dirtyRect {
+    if (!started || insideBlood) return;
+    insideBlood = YES;
+    double begin = draws ? clockMS() - started : 0;
+    canvas = NSGraphicsContext.currentContext.CGContext;
+    cursor = 0;
+    hb_draw();
+    while (clipDepth) hb_restore();
+    finishImages();
+    canvas = NULL;
+    insideBlood = NO;
+    drawCount++;
+    if (draws && draws.count < 32768) [draws addObject:@[@(begin), @(clockMS() - started)]];
+    if (self.window.keyWindow && NSPointInRect(self.pointer, self.bounds)) {
+        NSCursor *next = cursor == 1 ? NSCursor.pointingHandCursor : cursor == 2 ? NSCursor.IBeamCursor :
+                         cursor == 3 ? NSCursor.resizeLeftRightCursor : NSCursor.arrowCursor;
+        if (next != NSCursor.currentCursor) [next set];
+    }
+}
+- (void)viewDidChangeEffectiveAppearance {
+    [super viewDidChangeEffectiveAppearance];
+    hb_receive(Resize, 0, 0, NULL, 0);
+}
+- (void)updateTrackingAreas {
+    [super updateTrackingAreas];
+    if (_tracking) [self removeTrackingArea:_tracking];
+    _tracking = [[NSTrackingArea alloc] initWithRect:NSZeroRect options:NSTrackingInVisibleRect |
+                 NSTrackingActiveInKeyWindow | NSTrackingMouseMoved | NSTrackingMouseEnteredAndExited
+                 owner:self userInfo:nil];
+    [self addTrackingArea:_tracking];
+}
+- (void)pointerEvent:(NSEvent *)event kind:(uint32_t)kind {
+    _pointer = [self convertPoint:event.locationInWindow fromView:nil];
+    double unit = kind == Scroll ? (event.hasPreciseScrollingDeltas ? -1 : -16) : 0;
+    input(kind, unit ? unit * event.scrollingDeltaX : 0, unit ? unit * event.scrollingDeltaY : 0,
+          modifiers(event.modifierFlags), nil, -1);
+}
+- (void)mouseDown:(NSEvent *)event {
+    dragRequested = NO;
+    [self pointerEvent:event kind:Down];
+    // performWindowDrag may start a nested run loop. Blood must have returned.
+    if (dragRequested) [self.window performWindowDragWithEvent:event];
+}
+- (void)mouseUp:(NSEvent *)event { [self pointerEvent:event kind:Up]; }
+- (void)mouseDragged:(NSEvent *)event { [self pointerEvent:event kind:Move]; }
+- (void)mouseMoved:(NSEvent *)event { [self pointerEvent:event kind:Move]; }
+- (void)mouseEntered:(NSEvent *)event { [self pointerEvent:event kind:Move]; }
+- (void)mouseExited:(NSEvent *)event { [self pointerEvent:event kind:Move]; [NSCursor.arrowCursor set]; }
+- (void)scrollWheel:(NSEvent *)event { [self pointerEvent:event kind:Scroll]; }
+
+static NSString *keyName(NSEvent *event) {
+    switch (event.keyCode) {
+        case 36: case 76: return @"Enter";
+        case 48: return @"Tab";
+        case 51: return @"Backspace";
+        case 53: return @"Escape";
+        case 115: return @"Home";
+        case 116: return @"PageUp";
+        case 117: return @"Delete";
+        case 119: return @"End";
+        case 121: return @"PageDown";
+        case 123: return @"ArrowLeft";
+        case 124: return @"ArrowRight";
+        case 125: return @"ArrowDown";
+        case 126: return @"ArrowUp";
+        default: return event.charactersIgnoringModifiers;
+    }
+}
+- (BOOL)performKeyEquivalent:(NSEvent *)event {
+    if (!(event.modifierFlags & NSEventModifierFlagCommand)) return [super performKeyEquivalent:event];
+    NSString *key = keyName(event).lowercaseString;
+    if ([@[@"q", @"w", @"m", @"h"] containsObject:key]) return NO;
+    if ([key isEqual:@"v"]) [self paste:nil];
+    else [self keyDown:event];
+    return YES;
+}
+- (void)paste:(id)sender {
+    NSString *s = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
+    if (s.length) [self insertText:s replacementRange:NSMakeRange(NSNotFound, 0)];
+}
+- (void)keyDown:(NSEvent *)event {
+    BOOL composing = self.hasMarkedText;
+    uint32_t mods = modifiers(event.modifierFlags);
+    NSString *key = keyName(event);
+    if (!composing && key.length) input(Key, 0, 0, mods, key, -1);
+    if (composing || !(mods & (8 | 64))) [self interpretKeyEvents:@[event]];
+}
+- (void)doCommandBySelector:(SEL)selector { /* Procedural keys already went to Blood. */ }
+- (void)insertText:(id)string replacementRange:(NSRange)range {
+    [self unmarkText];
+    NSString *value = [string isKindOfClass:NSAttributedString.class] ? [string string] : string;
+    if (value.length) input(Text, 0, 0, 0, value, -1);
+}
+- (void)setMarkedText:(id)string selectedRange:(NSRange)selection replacementRange:(NSRange)range {
+    self.marked = [string isKindOfClass:NSAttributedString.class] ? [string string] : string;
+    _selection = selection;
+}
+- (void)unmarkText { _marked = nil; _selection = NSMakeRange(0, 0); }
+- (BOOL)hasMarkedText { return _marked.length > 0; }
+- (NSRange)markedRange { return NSMakeRange(self.hasMarkedText ? 0 : NSNotFound, _marked.length); }
+- (NSRange)selectedRange { return _selection; }
+- (NSArray *)validAttributesForMarkedText { return @[]; }
+- (NSAttributedString *)attributedSubstringForProposedRange:(NSRange)range actualRange:(NSRangePointer)actual {
+    if (!_marked || NSMaxRange(range) > _marked.length) return nil;
+    if (actual) *actual = range;
+    return [[NSAttributedString alloc] initWithString:[_marked substringWithRange:range]];
+}
+- (NSUInteger)characterIndexForPoint:(NSPoint)point { return NSNotFound; }
+- (NSRect)firstRectForCharacterRange:(NSRange)range actualRange:(NSRangePointer)actual {
+    if (actual) *actual = range;
+    NSRect rect = NSMakeRect(MAX(0, _pointer.x), MAX(0, _pointer.y), 1, 16);
+    return [self.window convertRectToScreen:[self convertRect:rect toView:nil]];
+}
+@end
+
+static NSPoint buttonCenter(NSButton *button) {
+    return [surface convertPoint:NSMakePoint(NSMidX(button.bounds), NSMidY(button.bounds)) fromView:button];
+}
+
+static void alignControls(void) {
+    NSWindow *window = surface.window;
+    if (window.styleMask & NSWindowStyleMaskFullScreen) return;
+    for (NSUInteger i = NSWindowCloseButton; i <= NSWindowZoomButton; i++) {
+        NSButton *button = [window standardWindowButton:i];
+        NSPoint center = buttonCenter(button);
+        NSPoint target = [surface convertPoint:NSMakePoint(20 + 20 * i, 20) toView:button.superview];
+        if (center.y != 20 || center.x != 20 + 20 * i) {
+            [button setFrameOrigin:NSMakePoint(target.x - NSWidth(button.frame) / 2, target.y - NSHeight(button.frame) / 2)];
+        }
+    }
+}
+
+#include "Capture.h"
+
+static void installMenus(void) {
+    NSMenu *bar = [NSMenu new];
+    NSMenu *app = [NSMenu new];
+    [bar addItemWithTitle:@"" action:NULL keyEquivalent:@""].submenu = app;
+    NSString *name = NSProcessInfo.processInfo.processName;
+    [app addItemWithTitle:[@"Hide " stringByAppendingString:name] action:@selector(hide:) keyEquivalent:@"h"];
+    [app addItemWithTitle:[@"Quit " stringByAppendingString:name] action:@selector(terminate:) keyEquivalent:@"q"];
+    NSMenu *edit = [[NSMenu alloc] initWithTitle:@"Edit"];
+    [bar addItemWithTitle:@"" action:NULL keyEquivalent:@""].submenu = edit;
+    [edit addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+    NSMenu *window = [[NSMenu alloc] initWithTitle:@"Window"];
+    [bar addItemWithTitle:@"" action:NULL keyEquivalent:@""].submenu = window;
+    [window addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
+    [window addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
+    NSApp.mainMenu = bar;
+}
+
+@interface HBApplication : NSObject <NSApplicationDelegate, NSWindowDelegate>
+@property (strong) NSWindow *window;
+@end
+
+@implementation HBApplication
+- (void)applicationDidFinishLaunching:(NSNotification *)note {
+    installMenus();
+    CGFloat w = options[@"HAPPY_BLOOD_WIDTH"].integerValue ?: 1280;
+    CGFloat h = options[@"HAPPY_BLOOD_HEIGHT"].integerValue ?: 800;
+    NSRect rect = NSMakeRect(0, 0, MIN(MAX(w, 720), 8192), MIN(MAX(h, 500), 8192));
+    NSWindowStyleMask style = NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable |
+                              NSWindowStyleMaskResizable | NSWindowStyleMaskFullSizeContentView;
+    _window = [[NSWindow alloc] initWithContentRect:rect styleMask:style backing:NSBackingStoreBuffered defer:NO];
+    _window.releasedWhenClosed = NO;
+    _window.restorable = NO;
+    _window.tabbingMode = NSWindowTabbingModeDisallowed;
+    _window.title = NSProcessInfo.processInfo.processName;
+    _window.titleVisibility = NSWindowTitleHidden;
+    _window.titlebarAppearsTransparent = YES;
+    _window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+    _window.contentMinSize = NSMakeSize(720, 500);
+    _window.acceptsMouseMovedEvents = YES;
+    NSString *theme = options[@"HAPPY_BLOOD_THEME"];
+    if ([theme isEqual:@"light"]) _window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameAqua];
+    if ([theme isEqual:@"dark"]) _window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    surface = [[HBSurface alloc] initWithFrame:rect];
+    surface.pointer = NSMakePoint(-1, -1);
+    _window.contentView = surface;
+    [_window center];
+    _window.delegate = self;
+    [_window makeFirstResponder:surface];
+    if (@available(macOS 14.0, *)) {
+        displayLink = [surface displayLinkWithTarget:surface selector:@selector(displayLinkFired:)];
+        displayLink.paused = YES;
+        [displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+    }
+    [NSWorkspace.sharedWorkspace.notificationCenter addObserver:self selector:@selector(windowDidResize:)
+         name:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil];
+    prepareCapture();
+    started = clockMS();
+    hb_receive(Resize, 0, 0, NULL, 0);
+    [_window makeKeyAndOrderFront:nil];
+    alignControls();
+    if (@available(macOS 14.0, *)) [NSApp activate];
+    else [NSApp activateIgnoringOtherApps:YES];
+    surface.needsDisplay = YES;
+    scheduleCapture();
+}
+- (void)windowDidResize:(NSNotification *)note {
+    alignControls();
+    hb_receive(Resize, 0, 0, NULL, 0);
+}
+- (void)windowDidChangeBackingProperties:(NSNotification *)note { [self windowDidResize:note]; }
+- (void)windowDidEnterFullScreen:(NSNotification *)note { [self windowDidResize:note]; }
+- (void)windowDidExitFullScreen:(NSNotification *)note { [self windowDidResize:note]; }
+- (void)windowDidBecomeKey:(NSNotification *)note { hb_receive(Focus, 0, 0, NULL, 0); }
+- (void)windowDidResignKey:(NSNotification *)note { hb_receive(Blur, 0, 0, NULL, 0); }
+- (void)windowDidChangeOcclusionState:(NSNotification *)note {
+    if (requested) hb_invalidate();
+}
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return YES; }
+@end
+
+int main(void) {
+    @autoreleasepool {
+        launched = clockMS();
+        options = NSProcessInfo.processInfo.environment;
+        NSApplication *app = NSApplication.sharedApplication;
+        [app setActivationPolicy:NSApplicationActivationPolicyRegular];
+        __attribute__((objc_precise_lifetime)) HBApplication *delegate = [HBApplication new];
+        app.delegate = delegate;
+        [app run];
+    }
+    return 0;
+}
