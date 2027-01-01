@@ -52,6 +52,10 @@ pub struct State {
     priv reuse: bool = false
     priv choice_write: u32 = 0
     priv choice_dirty: bool = false
+    priv next_grant: u64 = 0
+    priv current_grant: u64 = 0
+    priv writing_grant: u64 = 0
+    priv stored_grant: u64 = 0
     priv recovery: bool = false
     priv expires_at: u64 = 0
     priv refresh_at: u64 = 0
@@ -123,6 +127,9 @@ priv fn forget(mut s: State) {
     s.principal_epoch = 0
     s.choice_write = 0
     s.choice_dirty = false
+    s.current_grant = 0
+    s.writing_grant = 0
+    s.stored_grant = 0
     s.recent.clear()
     s.profile = Account {}
     s.roster.clear()

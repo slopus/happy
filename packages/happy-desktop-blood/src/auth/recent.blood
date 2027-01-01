@@ -5,11 +5,23 @@ namespace happy.auth
 priv const RECENT_LIMIT: u32 = 8
 
 priv struct RecentGrant {
+    serial: u64 = 0
     account: str
     id: str
     name: str
     expires: u64
     grant: Grant
+}
+
+// Compare local issuance serials so unchanged credentials can be recognized
+// without copying, serializing or retaining another token for comparison.
+priv fn fresh_grant(mut s: State) {
+    s.next_grant += 1
+    s.current_grant = s.next_grant
+}
+
+priv fn choice_unchanged(s: State) -> bool {
+    s.current_grant != 0 && s.current_grant == s.stored_grant && s.choice_write == 0
 }
 
 priv fn reusable(s: State, entry: RecentGrant, now: u64) -> bool {
@@ -30,6 +42,7 @@ priv fn prune_recent(mut s: State, now: u64) needs { happy.Platform } {
 priv fn park_server(mut s: State, now: u64) needs { happy.Platform } {
     if s.saved.server_id.is_empty() { return }
     let entry = RecentGrant {
+        serial: s.current_grant
         account: s.saved.account_id.clone(), id: s.saved.server_id.clone(), name: s.saved.server_name.clone(),
         expires: s.saved.server_expires, grant: s.saved.server.clone()
     }
@@ -56,6 +69,7 @@ priv fn pop_recent(mut s: State, id: str, now: u64) -> bool needs { happy.Platfo
             s.saved.server_name = entry.name.clone()
             s.saved.server = entry.grant.clone()
             s.saved.server_expires = entry.expires
+            s.current_grant = entry.serial
             hit = true
         } else {
             revoke(entry.grant.refresh_token)
@@ -76,12 +90,16 @@ priv fn pop_recent(mut s: State, id: str, now: u64) -> bool needs { happy.Platfo
 priv fn save_choice(mut s: State) needs { happy.Platform } {
     if s.choice_write != 0 { s.choice_dirty = true; return }
     s.choice_dirty = false
+    if choice_unchanged(s) { return }
+    s.writing_grant = s.current_grant
     s.choice_write = happy.io.secret(1, STORAGE_KEY, std.json.encode(s.saved))
     if s.choice_write == 0 { s.previous = .Save; show_error(mut s, STORAGE_FAILURE) }
 }
 
 priv fn choice_saved(mut s: State, status: u32) needs { happy.Platform } {
     s.choice_write = 0
+    if status == 1 { s.stored_grant = s.writing_grant }
+    s.writing_grant = 0
     if s.phase != .Ready || s.operation != .Idle { s.choice_dirty = false; return }
     if s.choice_dirty { save_choice(mut s); return }
     if status != 1 { s.previous = .Save; show_error(mut s, STORAGE_FAILURE) }
