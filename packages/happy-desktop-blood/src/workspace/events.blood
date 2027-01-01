@@ -68,7 +68,7 @@ priv fn resumed_hello(data: str, after: str) -> bool fails { std.json.Bad } {
 @derive(Copy, Eq)
 priv enum Change {
     Ignore, Layout, Task, Agent, Membership, Mentions, Channel, ChannelRead,
-    InboxCreated, Inbox, Feed, Settings, MemberRemoved, Profile, Config,
+    InboxCreated, Inbox, Feed, Settings, MemberRemoved, Profile, Config, Sidebar,
 }
 
 priv struct ChannelPatch {
@@ -184,7 +184,15 @@ priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str
         d.change = .MemberRemoved
         d.id = p.field("accountId")?.as_str()?
         if d.id.is_empty() { fail event_error() }
-    } else if name == "sidebar.updated" || name == "task.left" || name == "task.joined" ||
+    } else if name == "sidebar.updated" {
+        if p.get_field("revision")?.is_none() {
+            d.change = .Layout
+        } else {
+            d.change = .Sidebar
+            d.count = p.field("revision")?.as_u64()?
+            d.id = p.str_or("mutationId", "")?
+        }
+    } else if name == "task.left" || name == "task.joined" ||
         name == "task.deleted" || name == "bot.updated" || name == "bot.deleted" ||
         name.starts_with("member.") || name.starts_with("team.") ||
         name.starts_with("role.") || name.starts_with("policies.") || name.starts_with("bot.access.") ||

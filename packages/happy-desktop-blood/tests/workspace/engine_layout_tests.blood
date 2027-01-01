@@ -1,0 +1,43 @@
+namespace happy.workspace
+
+test "search owner metadata only comes from the current workspace index" {
+    let s = Store { rows: [Row { id: "task", owner_id: "owner", owner_name: "Ada" }, Row { id: "agent", group_id: "task" }] }
+    s.index.tasks.insert("task", [0])
+    s.index.agents.insert("agent", [1])
+    let own = Hit { id: "task", kind: .Task }
+    hit_owner(s, mut own)
+    assert own.owner_name == "Ada" && own.owner_id == "owner"
+    let child = Hit { id: "agent", kind: .Agent }
+    hit_owner(s, mut child)
+    assert child.owner_name == "Ada" && child.owner_id == "owner"
+    let unknown = Hit { id: "outside", kind: .Task }
+    hit_owner(s, mut unknown)
+    assert unknown.owner_id.is_empty() && unknown.owner_name.is_empty()
+}
+
+test "a newer layout hint supersedes an older hint without changing the published view" {
+    let s = Store { sidebar_revision: 5 }
+    sidebar_hint(mut s, Delta { cursor: "c1", change: .Sidebar, count: 4 }, 10)
+    assert s.engine.sidebar.due == 0
+    sidebar_hint(mut s, Delta { cursor: "c2", change: .Sidebar, count: 6 }, 20)
+    sidebar_hint(mut s, Delta { cursor: "c3", change: .Sidebar, count: 10 }, 25)
+    sidebar_hint(mut s, Delta { cursor: "c4", change: .Sidebar, count: 7 }, 30)
+    assert s.engine.sidebar.due == 270 && s.engine.sidebar_target == 10
+    assert s.engine.sidebar.cursor == "c3" && s.revision == 0
+}
+
+test "a pin reply keeps live fields and changes the indexed order without consuming a cursor" {
+    let s = Store { sidebar_revision: 4, event_cursor: "c7", space_id: "home", rows: [
+        Row { item: "nav:inbox", id: "nav:inbox", kind: .Link },
+        Row { item: "task:t", id: "t", kind: .Task, title: "Latest", unread: 5 },
+    ] }
+    let text = r#"{"revision":5,"spaces":[{"id":"home","name":"Home","widgets":[{"id":"large","kind":"avatars"},{"id":"small","kind":"icons"}]}],"entries":[{"spaceId":"home","item":"task:t","widgetId":"large"},{"spaceId":"home","item":"nav:inbox","widgetId":null}],"hidden":[],"links":[],"splits":[],"folders":[]}"#
+    let .Some(snap) = sidebar_reproject(s.rows, text, 9, 0) else { assert false; return }
+    install_layout(mut s, move snap)
+    assert s.sidebar_revision == 5 && cursor(s) == "c7" && s.rows_revision == 1
+    assert s.rows[0].title == "Latest" && s.rows[0].unread == 5 && s.rows[1].unread == 9
+    assert s.spaces[0].widgets[1].row_start == 1 && s.spaces[0].widgets[1].row_end == 1
+    assert s.spaces[0].recents_start == 1 && s.index.inbox_rows[0] == 1
+    project_delta(mut s, Delta { cursor: "c8", change: .Task, id: "t", title: .Some("After move") }, 10)
+    assert s.rows[0].title == "After move" && s.rows_revision == 1
+}
