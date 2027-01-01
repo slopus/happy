@@ -38,6 +38,44 @@ test "A conflicting or out-of-scope storage record changes nothing" {
     assert actions_encode(local) == original && local.actions.journal.settings == 0
 }
 
+test "Disjoint device choices survive a second window save and a cold reopen" {
+    let base = actions_encode(action_sample())
+    let here = action_sample()
+    let there = action_sample()
+    here.actions.local.title_shimmer = false
+    here.actions.local.subtask_unread = true
+    there.actions.local.scrollbars_always = true
+    there.actions.local.status_bar_theme = false
+    let saved_here = actions_encode(here)
+    let saved_there = actions_encode(there)
+    assert merge_preferences(mut here, base, saved_there)
+    assert merge_preferences(mut there, base, saved_here)
+    assert actions_encode(here) == actions_encode(there)
+    assert !here.settings.title_shimmer && here.settings.scrollbars_always
+    assert !here.settings.status_bar_theme && here.settings.subtask_unread
+    assert here.settings.saving && !here.settings.pending_sync
+    let serial = here.actions.journal.settings
+    // Device-only changes finish at the disk callback and wake no HTTP work.
+    assert !action_commit(mut here, serial) && !here.settings.saving
+    assert here.actions.preferences.edits.is_empty()
+    let restored = action_sample()
+    let .Some(record) = decode_actions(restored, actions_encode(here)) else { assert false; return }
+    assert restore_actions(mut restored, move record)
+    assert here.settings == restored.settings
+}
+
+test "A conflict between two installation identities does not replace a local toggle" {
+    let base = actions_encode(action_sample())
+    let here = action_sample()
+    let there = action_sample()
+    here.actions.local.device = "i-00000000000000000000000000000001"
+    there.actions.local.device = "i-00000000000000000000000000000002"
+    there.actions.local.title_shimmer = false
+    let prior = actions_encode(here)
+    assert !merge_preferences(mut here, base, actions_encode(there))
+    assert actions_encode(here) == prior && here.actions.journal.settings == 0
+}
+
 test "A stale disk acknowledgement cannot authorize a superseding theme edit" {
     let s = action_sample()
     s.actions.preferences.edits = [PreferenceValue {
