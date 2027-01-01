@@ -144,7 +144,13 @@ priv fn working_mark(working: Working, mark: MotionMark, cx: f64, cy: f64, p: ha
     if mark.state == .AwaitingInput { happy.controls.icon("question", cx, cy, 14.0, p.danger); return }
     if mark.state == .Waiting { happy.controls.icon("clock", cx, cy, 14.0, p.secondary); return }
     if mark.state != .Running { return }
-    let elapsed_ms = mark_age(working, mark)
+    running_dots(cx, cy, mark_age(working, mark), false, p)
+}
+
+/// The Desktop braille-2 rule keeps its 800 ms cycle under Reduce Motion.
+/// The preference suppresses the separate sheen, never this status signal.
+pub fn running_dots(cx: f64, cy: f64, elapsed_ms: u64, reduced: bool, p: happy.controls.Palette) needs { happy.Platform } {
+    let _ = reduced
     for i in 0..8 {
         let alpha = pulse_alpha(elapsed_ms, i)
         let x = if i < 4 { cx - 3.0 } else { cx + 1.0 }
