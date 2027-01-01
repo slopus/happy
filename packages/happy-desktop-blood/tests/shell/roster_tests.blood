@@ -7,8 +7,8 @@ test "plus offers every authorized membership independent of linked order" {
     store.server_id = "one"
     let s = new()
     assert rail_target(s, store, pointer(32.0, 100.0)).control == .Add
-    assert menu_count(.Account, store) == 4 && menu_label(.Account, 0, store) == "Available"
-    assert menu_label(.Account, 1, store) == "Linked" && menu_label(.Account, 2, store) == "Account settings"
+    assert menu_count(.Account, store) == 2 && menu_label(.Account, 0, store) == "Available"
+    assert menu_label(.Account, 1, store) == "Linked" && menu_label(.Account, 2, store).is_empty()
     open_account(mut s, store)
     assert take_switch_server(mut s).is_empty()
     select_server_id(mut s, store, store.server_directory[0].id.clone())
@@ -37,7 +37,7 @@ test "stable rail press crosses four points then the adjacent midpoint and cance
     let s = new()
     s.reorder = .Some(move first)
     assert take_reorder(mut s).is_some() && take_reorder(mut s).is_none()
-    assert menu_count(.Account, store) == 19 && menu_label(.Account, 16, store) == "Workspace 16"
+    assert menu_count(.Account, store) == 17 && menu_label(.Account, 16, store) == "Workspace 16"
     select_server_id(mut s, store, store.server_directory[16].id)
     assert take_switch_server(mut s) == "s-16"
 }
@@ -58,4 +58,15 @@ test "chooser keeps its last membership through a cosmetic refresh and rejects I
     store.roster_revision += 1
     store.server_directory[16].id = "different"
     assert !current_directory(mut s, store) && take_switch_server(mut s).is_empty()
+}
+
+test "End in Add Happy can only reach an eligible server" {
+    let store = long_store(1)
+    for count in [0u64, 2, 17, 50] {
+        store.server_directory = []
+        for i in 0..count { store.server_directory.push(happy.session.Server { id: "server-$i", name: "Server $i" }) }
+        assert menu_count(.Account, store) == count
+        assert menu_label(.Account, count, store).is_empty()
+        assert menu_label(.Account, count + 1, store).is_empty()
+    }
 }

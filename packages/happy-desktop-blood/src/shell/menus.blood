@@ -5,7 +5,7 @@ pub fn is_add_open(s: State) -> bool { s.menu == .Account }
 priv fn menu_count(menu: Menu, store: happy.workspace.Store) -> u64 {
     match menu {
         .Theme => 4,
-        .Account => store.server_directory.len() + 2,
+        .Account => store.server_directory.len(),
         .None => 0,
     }
 }
@@ -19,7 +19,7 @@ priv fn menu_label(menu: Menu, index: u64, store: happy.workspace.Store) -> str 
         .Theme => match index { 1 => "Light", 2 => "Dark", 3 => "Midnight", _ => "System" },
         .Account => {
             if index < store.server_directory.len() { return store.server_directory[index].name.clone() }
-            if index == store.server_directory.len() { "Account settings" } else { "Sign out" }
+            ""
         },
         .None => "",
     }
@@ -55,6 +55,7 @@ priv fn menu_contains(s: State, store: happy.workspace.Store, e: happy.ui.Event)
 
 priv fn menu_choose(mut s: State, mut store: happy.workspace.Store, index: u64) needs { happy.Platform } {
     if index >= menu_count(s.menu, store) { return }
+    if s.menu == .Account && (index >= s.menu_servers.len() || s.menu_servers[index].is_empty() || s.menu_servers[index] != store.server_directory[index].id) { return }
     let menu = s.menu
     s.menu = .None
     s.hover = Target {}
@@ -68,8 +69,7 @@ priv fn menu_choose(mut s: State, mut store: happy.workspace.Store, index: u64) 
                 s.join = Join { attempted: store.server_directory[index].id.clone() }
                 select_server_id(mut s, store, store.server_directory[index].id)
             }
-            else if index == store.server_directory.len() { show_settings(mut s, .Account) }
-            else { s.sign_out = true }
+
         },
         .None => {},
     }
@@ -77,6 +77,7 @@ priv fn menu_choose(mut s: State, mut store: happy.workspace.Store, index: u64) 
 
 priv fn open_menu(mut s: State, menu: Menu) {
     s.menu = menu
+    s.menu_pressed = .None
     s.menu_index = 0
     s.menu_offset = 0.0
     s.hover = Target {}
@@ -112,8 +113,16 @@ priv fn menu_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.E
     let count = menu_count(s.menu, store)
     if count == 0 { s.menu = .None; return }
     let height = menu_height(s.menu, store, e.height) - 8.0
+    if e.kind == .Up {
+        let press = std.mem.replace(mut s.menu_pressed, .None)
+        let hit = menu_contains(s, store, e)
+        if press is .Some(index) && !e.secondary && hit.control == .MenuItem && hit.index == index { menu_choose(mut s, mut store, index) }
+        return
+    }
+    if e.kind is .Cancel | .Blur | .Resize | .Scroll | .Key { s.menu_pressed = .None }
     if e.kind == .Key {
         s.keyboard = true
+        s.hover = Target {}
         if e.text == "Escape" { s.menu = .None; return }
         if e.text == "Enter" || e.text == " " { let index = s.menu_index; menu_choose(mut s, mut store, index); return }
         if e.text == "ArrowUp" || (e.text == "Tab" && e.shift) { s.menu_index = (s.menu_index + count - 1) % count }
@@ -129,8 +138,7 @@ priv fn menu_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.E
         let target = menu_contains(s, store, e)
         if target.control == .MenuItem {
             if s.menu_index != target.index || s.hover != target { happy.ui.invalidate() }
-            s.menu_index = target.index
-            if e.kind == .Down { menu_choose(mut s, mut store, target.index); return }
+            if e.kind == .Down && !e.secondary { s.menu_pressed = .Some(target.index) }
         } else if e.kind == .Down { s.menu = .None }
         s.hover = target
     }
@@ -147,13 +155,13 @@ priv fn menu_draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
     while i < menu_count(s.menu, store) {
         let cy = top + 20.0 + i.to_f64() * 32.0 - s.menu_offset
         if cy - 16.0 >= top + height - 4.0 { break }
-        if i == s.menu_index { happy.ui.rect(left + 4.0, cy - 16.0, 200.0, 32.0, 6.0, p.selected) }
+        if i == s.menu_index || (s.hover.control == .MenuItem && i == s.hover.index) { happy.ui.rect(left + 4.0, cy - 16.0, 200.0, 32.0, 6.0, p.selected) }
         let active = match s.menu {
             .Theme => store.settings.theme == menu_theme(i),
             .Account => i < store.server_directory.len() && store.server_directory[i].id == store.server_id,
             .None => false,
         }
-        let color = if s.menu == .Account && i == store.server_directory.len() + 1 { p.danger } else { p.text }
+        let color = p.text
         happy.controls.label(menu_label(s.menu, i, store), left + 14.0, cy, 156.0, 14.0, 500, color)
         if active { happy.controls.icon("check", left + 186.0, cy, 16.0, p.secondary) }
         i += 1
