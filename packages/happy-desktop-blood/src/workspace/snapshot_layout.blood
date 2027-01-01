@@ -7,6 +7,10 @@ priv struct SidebarSection {
 }
 
 priv fn sidebar_layout(mut result: Snapshot, mut items: SidebarItems, layout: SidebarLayout) -> bool {
+    if layout.spaces.is_empty() || layout.spaces.len() > 24 { return false }
+    if layout.entries.len() + layout.hidden.len() > 100000 { return false }
+    result.sidebar_revision = layout.revision
+    result.space_id = layout.spaces[0].id.clone()
     for folder in layout.folders {
         let key = "folder:${folder.id}"
         if folder.items.len() > 96 || folder.id.is_empty() || items.rows.contains(key) { return false }
@@ -47,7 +51,7 @@ priv fn sidebar_layout(mut result: Snapshot, mut items: SidebarItems, layout: Si
     let spaces: Set<str> = Set.new()
     for space in layout.spaces {
         if space.id.is_empty() || space.name.is_empty() || !spaces.insert(space.id.clone()) || space.widgets.len() > 16 { return false }
-        let start = result.rows.len()
+        let group = Space { id: space.id.clone(), name: space.name.clone(), row_start: result.rows.len() }
         let section = SidebarSection { space: space.id.clone() }
         let widgets: Set<str> = Set.new()
         for widget in space.widgets {
@@ -55,14 +59,18 @@ priv fn sidebar_layout(mut result: Snapshot, mut items: SidebarItems, layout: Si
             if widget.kind != "list" && widget.kind != "icons" && widget.kind != "avatars" { return false }
             section.widget = widget.id.clone()
             section.kind = widget.kind.clone()
+            let start = result.rows.len()
             if !sidebar_section(mut result, items, layout, mut entries, hidden, section) { return false }
+            group.widgets.push(Widget {
+                id: widget.id.clone(), kind: widget.kind.clone(), row_start: start, row_end: result.rows.len(),
+            })
         }
         section.widget = ""
         section.kind = ""
+        group.recents_start = result.rows.len()
         if !sidebar_section(mut result, items, layout, mut entries, hidden, section) { return false }
-        result.spaces.push(Space {
-            id: space.id.clone(), name: space.name.clone(), row_start: start, row_end: result.rows.len(),
-        })
+        group.row_end = result.rows.len()
+        result.spaces.push(move group)
     }
     // Any unconsumed section points at a missing space or widget. Reject
     // the replacement instead of silently publishing a partial layout.
@@ -87,6 +95,7 @@ priv fn sidebar_place(mut result: Snapshot, items: SidebarItems, hidden: Set<str
         extra
     }
     if row.kind == .Split && row.space_id != section.space { return false }
+    row.item = key.clone()
     row.space_id = section.space.clone()
     row.widget_kind = section.kind.clone()
     row.section = section.widget.clone()
@@ -96,6 +105,7 @@ priv fn sidebar_place(mut result: Snapshot, items: SidebarItems, hidden: Set<str
     row.depth = depth
     let index = result.rows.len()
     if key.starts_with("task:") { result.tasks.push_entry(row.id.clone(), index) }
+    if key.starts_with("widget:") { result.widget_rows.push_entry(row.id.clone(), index) }
     if row.kind == .Channel { result.channels.push_entry(row.id.clone(), index) }
     if !row.agent_id.is_empty() { result.agents.push_entry(row.agent_id.clone(), index) }
     if key == "nav:activity" {
@@ -114,7 +124,8 @@ priv fn sidebar_place(mut result: Snapshot, items: SidebarItems, hidden: Set<str
     if parent_kind == .Split { return true }
     if items.children.get_view(key) is .Some(children) {
         for child in children {
-            if !sidebar_place(mut result, items, hidden, section, child, id, kind, depth + 1) { return false }
+            let child_key = child.clone()
+            if !sidebar_place(mut result, items, hidden, section, child_key, id, kind, depth + 1) { return false }
         }
     }
     return true
@@ -147,7 +158,7 @@ priv fn sidebar_extra(key: str) -> Option<Row> {
     return match parts[0] {
         "automaton" => .Some(Row { id: move id, kind: .Automaton, title: "Automaton" }),
         "space" => .Some(Row { id: move id, kind: .Space, title: "Space" }),
-        "widget" => .Some(Row { id: move id, kind: .Tool, title: "Widget" }),
+        "widget" => .Some(Row { id: move id, kind: .Widget, title: "Widget" }),
         "artifact" => .Some(Row { id: move id, kind: .Artifact, title: "Artifact" }),
         "vault" => .Some(Row { id: move id, kind: .Vault, title: "Vault" }),
         "surface" => .Some(Row { id: move id, kind: .Other, title: "Surface" }),

@@ -47,6 +47,19 @@ priv fn preference_failed(mut s: Store, transient: bool, now: u64) needs { happy
     preference_finish(mut s, true)
 }
 
+// A server echo or a newer choice may have arrived while transport was
+// suspended. Recheck the current target before allocating or retrying a PUT.
+priv fn preference_still_needed(mut s: Store) -> bool {
+    let p = s.actions.preferences
+    if p.edits.is_empty() { return false }
+    let first = p.edits[0]
+    if preference_saved(p, first.key) == first.value || (!p.write.mutation.is_empty() && p.write.value != first.value) {
+        preference_finish(mut s, false)
+        return false
+    }
+    true
+}
+
 priv fn preference_response(mut s: Store, e: happy.ui.Event, credential_revision: u64) needs { happy.Platform } {
     if e.id == 0 || e.id != s.actions.preferences.write.id || s.actions.preferences.edits.is_empty() { return }
     s.actions.preferences.write.id = 0
@@ -83,13 +96,17 @@ priv fn preference_dispatch(mut s: Store, connection: happy.session.Connection, 
         if s.settings.saving && s.actions.preferences.write.mutation.is_empty() { happy.ui.wake(1) }
         return
     }
+    if !preference_still_needed(mut s) {
+        if s.settings.saving { happy.ui.wake(1) }
+        return
+    }
     let key = s.actions.preferences.edits[0].key
     if s.actions.preferences.write.mutation.is_empty() {
         let value = s.actions.preferences.edits[0].value.clone()
         s.actions.preferences.write = PreferenceWrite {
             value: move value, mutation: happy.io.random_hex(16), updated_at: happy.io.wall_ms(),
         }
-        if s.actions.preferences.write.mutation.is_empty() || preference_saved(s.actions.preferences, key) == s.actions.preferences.write.value {
+        if s.actions.preferences.write.mutation.is_empty() {
             preference_finish(mut s, true)
             if s.settings.saving { happy.ui.wake(1) }
             return

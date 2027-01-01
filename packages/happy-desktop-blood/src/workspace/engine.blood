@@ -25,11 +25,13 @@ priv struct Stream {
 
 priv struct Engine {
     priv base_url: str = "",
+    priv instance_id: str = "",
     priv credential: u64 = 0,
     priv paused: bool = false,
     priv read: Read = Read { kind: .Bootstrap },
     priv stream: Stream = Stream {},
     priv mentions: MentionPages = MentionPages {},
+    priv config: OptionalRead = OptionalRead {},
     priv retry_at: u64 = 0,
     priv delay: u64 = 500,
     priv wake_at: u64 = 0,
@@ -47,6 +49,7 @@ priv fn cancel_reads(engine: Engine) needs { happy.Platform } {
     happy.io.cancel(engine.read.id)
     happy.io.cancel(engine.stream.id)
     happy.io.cancel(engine.mentions.id)
+    happy.io.cancel(engine.config.id)
 }
 
 // A login change in another tab can invalidate the active principal. Keep the
@@ -63,6 +66,7 @@ priv fn pause_reads(mut engine: Engine) {
     engine.refresh = Refresh {}
     engine.mentions.id = 0
     engine.mentions.expires = 0
+    optional_pause(mut engine.config)
     engine.wake_at = 0
 }
 
@@ -73,7 +77,8 @@ pub fn reset(mut s: Store) needs { happy.Platform } {
     let revision = s.revision + 1
     let rows_revision = s.rows_revision + 1
     let directory_revision = s.directory_revision + 1
-    s = Store { revision, rows_revision, directory_revision }
+    let cards_revision = s.cards_revision + 1
+    s = Store { revision, rows_revision, directory_revision, cards_revision }
 }
 
 // Remember only the blocked scope until the auth owner switches away. Late
@@ -133,6 +138,8 @@ priv fn recover(mut s: Store, kind: Fetch, now: u64) needs { happy.Platform } {
     s.engine.refresh = Refresh {}
     s.engine.read = Read { kind }
     if kind == .Bootstrap {
+        happy.io.cancel(s.engine.config.id)
+        s.engine.config = OptionalRead {}
         happy.io.cancel(s.engine.mentions.id)
         s.engine.mentions = MentionPages {}
         s.engine.layout_due = 0
@@ -160,7 +167,6 @@ priv fn dispatch(mut s: Store, c: happy.session.Connection, now: u64) needs { ha
     if s.engine.read.kind == .None {
         if s.engine.layout_due != 0 && s.engine.layout_due <= now {
             s.engine.read = Read { kind: .Bootstrap }
-            s.engine.refresh = Refresh { floor: s.engine.layout_cursor.clone() }
         } else {
             if s.engine.stream.id != 0 { return }
             let id = happy.io.stream(request_url(s), c.token)
@@ -168,6 +174,9 @@ priv fn dispatch(mut s: Store, c: happy.session.Connection, now: u64) needs { ha
             else { s.engine.stream = Stream { id, credential: c.credential_revision, expires: now + 45000 } }
             return
         }
+    }
+    if s.engine.read.kind == .Bootstrap && !s.engine.layout_cursor.is_empty() {
+        begin_refresh(mut s.engine.refresh, s.event_cursor)
     }
     let url = request_url(s)
     let id = happy.io.get_refs(url, c.token)
@@ -185,6 +194,8 @@ priv fn sooner(a: u64, b: u64) -> u64 {
 
 priv fn next_wake(s: Store, suspended: bool) -> u64 {
     let due = sooner(s.dirty.due, s.engine.stream.expires)
+    let optional = !suspended && s.engine.read.kind == .None
+    due = sooner(due, optional_wake(s.engine.config, optional))
     if s.engine.mentions.id != 0 { due = sooner(due, s.engine.mentions.expires) }
     else if !suspended && s.engine.read.kind == .None { due = sooner(due, s.engine.mentions.retry_at) }
     if s.engine.read.id != 0 { return sooner(due, s.engine.read.expires) }
@@ -204,6 +215,7 @@ priv fn wake_delay(mut engine: Engine, now: u64, next: u64, tick: bool) -> u32 {
 }
 
 priv fn pump(mut s: Store, c: happy.session.Connection, now: u64, tick: bool) needs { happy.Platform } {
+    optional_timeout(mut s.engine.config, now)
     if s.engine.stream.id != 0 && s.engine.stream.expires <= now {
         stream_lost(mut s, now)
     }
@@ -220,7 +232,10 @@ priv fn pump(mut s: Store, c: happy.session.Connection, now: u64, tick: bool) ne
     let suspended = c.paused || s.blocked != .Allowed
     if !suspended {
         dispatch(mut s, c, now)
-        if s.engine.read.kind == .None { mention_dispatch(mut s, c, now) }
+        if s.engine.read.kind == .None {
+            mention_dispatch(mut s, c, now)
+            optional_dispatch(mut s.engine.config, c, "/v0/config", now)
+        }
     }
     let next = next_wake(s, suspended)
     let delay = wake_delay(mut s.engine, now, next, tick)
@@ -258,6 +273,8 @@ pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Ev
         read_result(mut s, connection, e)
     } else if e.kind == .Http && e.id != 0 && e.id == s.engine.mentions.id {
         mention_result(mut s, e)
+    } else if e.kind == .Http && e.id != 0 && e.id == s.engine.config.id {
+        config_result(mut s, e)
     } else if e.kind == .Stream && e.id != 0 && e.id == s.engine.stream.id {
         stream_result(mut s, e)
     }

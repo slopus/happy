@@ -1,0 +1,97 @@
+namespace happy.workspace
+
+// Optional metadata never blocks the bootstrap or a resumed stream. Each
+// resource has one active read and a single coalesced successor at most.
+priv struct OptionalRead {
+    priv cursor: str = "",
+    priv id: u32 = 0,
+    priv credential: u64 = 0,
+    priv expires: u64 = 0,
+    priv due: u64 = 0,
+    priv failures: u64 = 0,
+}
+
+priv fn optional_request(mut read: OptionalRead, cursor: str, due: u64) {
+    read.cursor = cursor.clone()
+    if read.due == 0 { read.due = std.num.max(due, 1) }
+}
+
+priv fn optional_wake(read: OptionalRead, enabled: bool) -> u64 {
+    if read.id != 0 { return read.expires }
+    if enabled { read.due } else { 0 }
+}
+
+priv fn optional_pause(mut read: OptionalRead) {
+    if read.id == 0 { return }
+    read.id = 0
+    read.expires = 0
+    read.due = 1
+}
+
+priv fn optional_retry(mut read: OptionalRead, now: u64) {
+    read.id = 0
+    read.expires = 0
+    if read.due != 0 { return }
+    if read.failures >= 2 {
+        read.failures = 0
+        return
+    }
+    read.failures += 1
+    read.due = now + 1000 * read.failures
+}
+
+priv fn optional_timeout(mut read: OptionalRead, now: u64) needs { happy.Platform } {
+    if read.id != 0 && read.expires <= now {
+        happy.io.cancel(read.id)
+        optional_retry(mut read, now)
+    }
+}
+
+priv fn optional_dispatch(mut read: OptionalRead, c: happy.session.Connection, path: str, now: u64) needs { happy.Platform } {
+    if read.id != 0 || read.due == 0 || read.due > now { return }
+    read.due = 0
+    let id = happy.io.http("GET", "${c.base_url}$path", c.token, "")
+    if id == 0 { optional_retry(mut read, now) }
+    else {
+        read.id = id
+        read.credential = c.credential_revision
+        read.expires = now + 30000
+    }
+}
+
+priv fn optional_response(mut read: OptionalRead, e: happy.ui.Event) -> bool {
+    read.id = 0
+    read.expires = 0
+    if e.status == 401 {
+        read.due = 1
+        return false
+    }
+    if read.due != 0 { return false }
+    if e.status != 200 {
+        optional_retry(mut read, e.now_ms)
+        return false
+    }
+    true
+}
+
+priv fn config_revision(text: str) -> str fails { std.json.Bad } {
+    let input = std.json.Cursor.new(text)
+    let node = event_doc(mut input)?.field("config")?.field("node")?
+    let .Some(avatar) = node.opt_field("avatar")? else { return "" }
+    let digest = avatar.str_or("digest", "")?
+    if !digest.is_empty() { return digest }
+    avatar.str_or("thumbhash", "")?
+}
+
+priv fn config_result(mut s: Store, e: happy.ui.Event) {
+    if e.status == 401 && s.engine.config.credential == s.engine.credential { unauthorized(mut s) }
+    if !optional_response(mut s.engine.config, e) { return }
+    let .Ok(revision) = try config_revision(e.text) else {
+        optional_retry(mut s.engine.config, e.now_ms)
+        return
+    }
+    s.engine.config.failures = 0
+    if s.node_avatar_revision == revision { return }
+    s.node_avatar_revision = move revision
+    s.revision += 1
+}
