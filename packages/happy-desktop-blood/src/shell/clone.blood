@@ -1,0 +1,184 @@
+namespace happy.controls
+
+@derive(Copy, Eq)
+priv enum ClonePart { None, Backdrop, Close, Repository, Cancel }
+
+/// A local draft. This client has no Cloud checkout action. The only possible
+/// outcome is dismissal, and the shell restores focus to the command owner.
+pub struct CloneDialog {
+    priv repository: Field = field("")
+    priv focus: ClonePart = .Repository
+    priv hover: ClonePart = .None
+    priv down: ClonePart = .None
+    priv invalid: bool = false
+    priv started: bool = false
+    priv closing: bool = false
+    priv backdrop: Motion = motion(0.0)
+    priv card: Motion = motion(0.0)
+    priv scale: Motion = motion(0.97)
+    priv shift: Motion = motion(-4.0)
+}
+
+pub fn clone_open() -> CloneDialog { CloneDialog {} }
+
+@derive(Copy)
+priv struct CloneBox { priv x: f64, priv y: f64, priv w: f64 }
+
+priv fn clone_box(e: happy.ui.Event) -> CloneBox {
+    let w = std.num.clamp(e.width - 32.0, 0.0, 480.0)
+    CloneBox { x: (e.width - w) * 0.5, y: std.num.max(0.0, (e.height - 245.0) * 0.5), w }
+}
+
+priv fn clone_hit(b: CloneBox, e: happy.ui.Event) -> ClonePart {
+    if !hit(e, b.x, b.y, b.w, 245.0) { return .Backdrop }
+    if hit(e, b.x + b.w - 45.0, b.y + 17.0, 28.0, 28.0) { return .Close }
+    if hit(e, b.x + 21.0, b.y + 87.0, b.w - 42.0, 36.0) { return .Repository }
+    if hit(e, b.x + b.w - 215.0, b.y + 192.0, 73.0, 36.0) { return .Cancel }
+    .None
+}
+
+priv fn clone_next(at: ClonePart, back: bool) -> ClonePart {
+    match at {
+        .Close => if back { .Cancel } else { .Repository },
+        .Cancel => if back { .Repository } else { .Close },
+        _ => if back { .Close } else { .Cancel },
+    }
+}
+
+/// Validate the two displayed GitHub spellings locally, without resolving URLs.
+priv fn clone_repository(value: str) -> bool {
+    let text = value.trim()
+    let pieces = text.split("/")
+    let first: u64 = if pieces.len() == 2 { 0 }
+        else if pieces.len() == 5 && pieces[0] == "https:" && pieces[1].is_empty() && std.text.lower(pieces[2]) == "github.com" { 3 }
+        else { return false }
+    for i in first..pieces.len() {
+        let name = pieces[i]
+        if name.is_empty() || name == "." || name == ".." { return false }
+        if i == first && (name.len() > 39 || name.byte(0) == 45 || name.byte(name.len() - 1) == 45) { return false }
+        for j in 0..name.len() {
+            let c = name.byte(j)
+            if (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 45 { continue }
+            if i != first && (c == 46 || c == 95) { continue }
+            return false
+        }
+    }
+    true
+}
+
+priv fn clone_dismiss(part: ClonePart, key: str) -> bool {
+    key == "Escape" || ((key == "Enter" || key == " ") && (part == .Cancel || part == .Close))
+}
+
+/// The centered dialog uses Desktop ModalOverlay's top-center origin. The
+/// shell calls clone_update on entry and keeps the closing overlay inert.
+priv fn clone_transition(mut d: CloneDialog, closing: bool, e: happy.ui.Event) {
+    d.started = true
+    d.closing = closing
+    let target: f64 = if closing { 0.0 } else { 1.0 }
+    let curve: Curve = if closing { .Bezier(0.4, 0.0, 1.0, 1.0) } else { .Bezier(0.16, 1.0, 0.3, 1.0) }
+    retarget(mut d.backdrop, target, if closing { 100 } else { 120 }, curve, e.now_ms, e.reduced_motion)
+    retarget(mut d.card, target, if closing { 100 } else { 150 }, curve, e.now_ms, e.reduced_motion)
+    retarget(mut d.scale, if closing { 0.98 } else { 1.0 }, if closing { 100 } else { 150 }, curve, e.now_ms, e.reduced_motion)
+    retarget(mut d.shift, 0.0, if closing { 100 } else { 150 }, curve, e.now_ms, e.reduced_motion)
+}
+
+pub fn clone_closing(d: CloneDialog) -> bool { d.closing }
+
+pub fn clone_showing(d: CloneDialog, now: u64) -> bool { !d.closing || moving(d.card, now) }
+
+priv fn clone_finish(mut d: CloneDialog, e: happy.ui.Event) -> bool needs { happy.Platform } {
+    clone_transition(mut d, true, e)
+    if clone_showing(d, e.now_ms) { happy.ui.frame() }
+    true
+}
+
+pub fn clone_update(mut d: CloneDialog, e: happy.ui.Event) -> bool needs { happy.Platform } {
+    let start = !d.started
+    if start || e.reduced_motion {
+        let closing = d.closing
+        clone_transition(mut d, closing, e)
+    }
+    if (start || e.kind == .Frame) && moving(d.card, e.now_ms) { happy.ui.frame() }
+    if d.closing { return true }
+    let b = clone_box(e)
+    if e.kind is .Blur | .Resize | .Cancel {
+        d.down = .None
+        d.hover = .None
+        field_update(mut d.repository, happy.ui.Event { kind: .Blur }, b.x + 34.0, b.y + 105.0, b.w - 68.0, 36.0, 13.0, 400, 320)
+        if e.kind != .Resize { return false }
+    }
+    if e.kind == .Key {
+        if clone_dismiss(d.focus, e.text) { return clone_finish(mut d, e) }
+        if e.text == "Tab" {
+            d.focus = clone_next(d.focus, e.shift)
+            return false
+        }
+        if e.text == "Enter" { return false }
+    }
+    if e.kind is .Down | .Move | .Up {
+        let part = clone_hit(b, e)
+        if e.secondary {
+            d.down = .None
+            return false
+        }
+        if part != d.hover {
+            d.hover = part
+            if e.kind == .Move { happy.ui.invalidate() }
+        }
+        if e.kind == .Down {
+            d.down = part
+            if part is .Repository | .Cancel | .Close { d.focus = part }
+        } else if e.kind == .Up {
+            let down = d.down
+            d.down = .None
+            if down == part && (part is .Backdrop | .Cancel | .Close) { return clone_finish(mut d, e) }
+        }
+    }
+    if d.focus == .Repository && (e.kind is .Key | .Text | .Move | .Down | .Up | .Resize) {
+        let changed = field_update(mut d.repository, e, b.x + 34.0, b.y + 105.0, b.w - 68.0, 36.0, 13.0, 400, 320)
+        if changed { d.invalid = !d.repository.value.trim().is_empty() && !clone_repository(d.repository.value) }
+    }
+    false
+}
+
+pub fn clone_draw(d: CloneDialog, e: happy.ui.Event, p: Palette) needs { happy.Platform } {
+    let b = clone_box(e)
+    let x = b.x + 21.0
+    let right = b.x + b.w
+    let animating = d.started && !e.reduced_motion && moving(d.card, e.now_ms)
+    if d.closing && !animating { return }
+    let y = if animating { b.y + sample(d.shift, e.now_ms) } else { b.y }
+    let room = b.w - 42.0
+    if animating { happy.ui.layer(0.0, 0.0, 1.0, sample(d.backdrop, e.now_ms)) }
+    happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, p.scrim)
+    if animating { happy.ui.layer(b.x + b.w * 0.5, y, sample(d.scale, e.now_ms), sample(d.card, e.now_ms)) }
+    happy.ui.rect(b.x, y, b.w, 245.0, 14.0, p.surface)
+    happy.ui.stroke(b.x + 0.5, y + 0.5, b.w - 1.0, 244.0, 13.5, 1.0, p.modal_border)
+    happy.ui.rect(x, y + 17.0, 28.0, 28.0, 7.0, p.selected)
+    icon("branch", x + 14.0, y + 31.0, 18.0, p.text)
+    label("Clone GitHub project", x + 40.0, y + 31.0, room - 74.0, 15.0, 700, p.text)
+    if d.hover == .Close { happy.ui.rect(right - 45.0, y + 17.0, 28.0, 28.0, 14.0, p.hover) }
+    if d.focus == .Close { happy.ui.stroke(right - 45.0, y + 17.0, 28.0, 28.0, 14.0, 2.0, p.focus) }
+    icon("close", right - 31.0, y + 31.0, 16.0, p.secondary)
+    happy.ui.text("GitHub repository", x, y + 73.0, 13.0, 600, p.text, 0)
+    happy.ui.rect(x, y + 87.0, room, 36.0, 6.0, p.inset)
+    if d.focus == .Repository { happy.ui.stroke(x - 2.0, y + 85.0, room + 4.0, 40.0, 8.0, 2.0, p.focus) }
+    field_draw(d.repository, "owner/repository or https://github.com/owner/repository", x + 13.0, y + 105.0, room - 26.0, 36.0, 13.0, 400, d.focus == .Repository, p)
+    let reason = if d.invalid { "Use owner/repository. Cloning is unavailable here." }
+        else { "This app can’t clone repositories on a Cloud server." }
+    label(reason, x, y + 145.0, room, 13.0, 400, if d.invalid { p.danger } else { p.secondary })
+    happy.ui.rect(b.x, y + 175.0, b.w, 1.0, 0.0, p.divider)
+    if d.hover == .Cancel { happy.ui.rect(right - 215.0, y + 192.0, 73.0, 36.0, 18.0, p.hover) }
+    if d.focus == .Cancel { happy.ui.stroke(right - 215.0, y + 192.0, 73.0, 36.0, 18.0, 2.0, p.focus) }
+    center("Cancel", right - 178.5, y + 210.0, 13.0, 700, p.secondary)
+    happy.ui.rect(right - 134.0, y + 192.0, 113.0, 36.0, 18.0, p.divider)
+    center("Clone project", right - 77.5, y + 210.0, 13.0, 700, 0xffffffff)
+    if animating {
+        happy.ui.restore()
+        happy.ui.restore()
+    }
+    if d.closing { return }
+    if d.hover == .Repository { happy.ui.cursor(2) }
+    else if d.hover is .Cancel | .Close { happy.ui.cursor(1) }
+}
