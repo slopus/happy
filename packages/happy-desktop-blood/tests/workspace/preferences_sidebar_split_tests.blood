@@ -37,6 +37,18 @@ test "Split resizing uses the current pair and sends only changed rounded ratios
     assert !s.sidebar_edit.saving && s.disk.serial == 0
 }
 
+test "Both split ratio limits swap without rejecting a valid complement" {
+    let s = pair_fixture()
+    s.rows[5].split_ratio = 0.8
+    let .Send(left) = split_request(s, pair_edit(.Swap)) else { assert false; return }
+    assert left.share == 200
+    s.rows[5].split_ratio = 0.2
+    let .Send(right) = split_request(s, pair_edit(.Swap)) else { assert false; return }
+    assert right.share == 800
+    s.rows[5].split_ratio = 0.801
+    assert split_request(s, pair_edit(.Swap)) is .Refused(_)
+}
+
 test "Restored swaps send the same ordered faces once and recognize a lost success" {
     let s = pair_fixture()
     let .Send(cmd) = split_request(s, pair_edit(.Swap)) else { assert false; return }
