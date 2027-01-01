@@ -77,3 +77,29 @@ test "a named channel beyond the first batch updates its cached prefixed label" 
     rebuild(mut s, store, happy.ui.Event { kind: .Text, width: 1280.0, height: 800.0 }, true)
     assert active_key(s) == "channel:offscreen" && s.results.lines[0].choice.title == "#Release"
 }
+
+test "a saved link stays out of both queries while the channel survives a matching task reply" {
+    let store = mixed_titles()
+    happy.workspace.search_test_personal_link(mut store)
+    for offered in [true, false] {
+        store.links_offered = offered
+        for hash in [true, false] {
+            let s = new()
+            s.text = if hash { "#Pipelines" } else { "Pipelines" }
+            store.search = happy.workspace.Search { query: s.text.clone(), phase: .Loading }
+            rebuild(mut s, store, window(), true)
+            let target = if hash { "channel:ops" } else { "task:tokens" }
+            assert active_key(s) == target
+            assert s.results.lines.len() == (if hash { 1 } else { 2 })
+            store.search.phase = .Ready
+            store.search.revision += 1
+            store.search.results = [row_hit(store.rows[0]), row_hit(store.rows[2]), row_hit(store.rows[3])]
+            assert needs_results(mut s, store)
+            rebuild(mut s, store, window(), false)
+            assert s.results.lines.len() == 2 && s.results.numbered.len() == 2
+            assert active_key(s) == target && s.results.lines[0].choice.key == target
+            assert s.results.lines[1].choice.key == (if hash { "task:tokens" } else { "channel:ops" })
+            assert store.rows[3].item == "link:external"
+        }
+    }
+}
