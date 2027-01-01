@@ -1,0 +1,20 @@
+namespace happy.shell
+
+/// A standing split has a parent identity but each half is its own destination.
+priv fn draw_pair(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy: f64, w: f64, hot: bool, p: happy.controls.Palette) needs { happy.Platform } {
+    let width = w * 0.5
+    for i in 0..2 {
+        let trailing = i == 1
+        let row = store.rows[if trailing { slot.second_face } else { slot.first_face }]
+        let left = x + width * i.to_f64()
+        let active = selected(s.tabs, row.id, row.kind)
+        if active || (hot && s.hover.trailing == trailing) {
+            happy.ui.rect(left, cy - 20.0, width, 40.0, 10.0, if active { p.selected } else { p.hover })
+        }
+        row_face(s, row, left + 16.0, cy, 20.0, p)
+        happy.ui.clip(left + 34.0, cy - 12.0, std.num.max(1.0, width - 44.0), 24.0)
+        happy.ui.text(row.title, left + 34.0, cy - 0.4, 14.0, if active { 600 } else { 500 }, if active { p.text } else { p.secondary }, 0)
+        happy.ui.restore()
+    }
+    happy.ui.rect(x + width - 0.5, cy - 10.0, 1.0, 20.0, 0.0, p.divider)
+}

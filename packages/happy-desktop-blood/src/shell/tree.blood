@@ -1,0 +1,48 @@
+namespace happy.shell
+
+/// Sidebar.tsx uses a 16 pt inset per level and a 20 pt branch lane
+/// with a -16 pt margin. An iconless child has no second, empty lane.
+priv fn tree_x(slot: Slot, x: f64) -> f64 {
+    x + 16.0 * std.num.max(1, slot.depth).to_f64()
+}
+
+priv fn has_face(row: happy.workspace.Row, slot: Slot) -> bool {
+    slot.depth == 0 || row.kind == .Task || row.kind == .Bot || row.kind == .User || !row.emoji.is_empty() || !row.avatar.is_empty() || !row.icon.is_empty()
+}
+
+priv fn mark_x(row: happy.workspace.Row, slot: Slot, x: f64) -> f64 {
+    tree_x(slot, x) + (if slot.depth > 0 && has_face(row, slot) { 28.0 } else { 0.0 })
+}
+
+priv fn tree_line(cx: f64, cy: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    // Only the lower left quarter of the rounded border and its two legs.
+    let color = (p.secondary & 0xffffff00) | 0x66
+    happy.ui.clip(cx - 0.5, cy - 15.0, 9.0, 16.0)
+    happy.ui.stroke(cx - 0.5, cy - 23.0, 20.0, 24.0, 6.0, 1.0, color)
+    happy.ui.restore()
+}
+
+priv fn tree_mark(s: State, row: happy.workspace.Row, slot: Slot, cx: f64, cy: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    let face = has_face(row, slot)
+    let focused = s.keyboard && s.focus == .Sidebar && !s.searching && s.side.focus < s.side.slots.len() && s.side.slots[s.side.focus].row == slot.row
+    let over = s.hover.control == .Fold && s.hover.index < s.side.slots.len() && s.side.slots[s.hover.index].row == slot.row
+    let show = slot.children && (over || focused)
+    let folded = slot.children && s.side.folded.contains(row_key(row))
+    if slot.depth > 0 && (face || (!show && !folded)) { tree_line(if face { cx - 28.0 } else { cx }, cy, p) }
+    if show { happy.controls.icon(if folded { "chevron-right" } else { "chevron-down" }, cx, cy, 12.0, p.secondary); return }
+    if face {
+        if row.kind == .Folder && row.avatar.is_empty() && row.emoji.is_empty() {
+            happy.controls.icon(if folded { "folder" } else { "folder-open" }, cx, cy, 16.0, p.secondary)
+        } else { row_face(s, row, cx, cy, 20.0, p) }
+    }
+    if folded && slot.child_count > 0 {
+        let value = "${slot.child_count}"
+        let width = happy.ui.measure(value, 8.5, 700, 3)
+        let w = std.num.max(14.0, width + 6.0)
+        let bx = if face { cx + 8.0 } else { cx }
+        let by = if face { cy - 8.0 } else { cy }
+        happy.ui.rect(bx - w / 2.0, by - 7.0, w, 14.0, 7.0, p.inset)
+        happy.ui.stroke(bx - w / 2.0, by - 7.0, w, 14.0, 7.0, 1.0, p.ground)
+        happy.ui.text(value, bx - width / 2.0, by, 8.5, 700, p.secondary, 3)
+    }
+}

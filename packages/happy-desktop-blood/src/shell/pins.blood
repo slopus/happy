@@ -6,8 +6,8 @@ priv fn tile_draw(s: State, store: happy.workspace.Store, index: u64, slot: Slot
     let active = selected(s.tabs, row.id, row.kind)
     let radius = if large { 12.0 } else { 10.0 }
     let tint = (p.text & 0xffffff00) | if hot || active { 0x1a } else { 0x0f }
-    happy.ui.rect(x, y, width, slot.height, radius, tint)
-    if active { happy.ui.stroke(x + 0.5, y + 0.5, width - 1.0, slot.height - 1.0, radius, 1.0, p.tertiary) }
+    happy.ui.rect(x, y, width, slot.height, radius, if active { p.selected } else { tint })
+    if active { happy.ui.stroke(x + 0.5, y + 0.5, width - 1.0, slot.height - 1.0, radius, 1.5, p.text) }
     let cx = x + width * 0.5
     let cy = y + (if large { 32.0 } else { 20.0 })
     let size = if large { 44.0 } else { 20.0 }

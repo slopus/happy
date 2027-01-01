@@ -18,7 +18,7 @@ pub fn tile_path(seed: str) -> str { "avatars/${tile_number(seed)}.png" }
 /// directory data is optional, and the canonical entity ID is the fallback.
 pub fn entity_face(hit: happy.workspace.Hit, cx: f64, cy: f64, size: f64, p: Palette) needs { happy.Platform } {
     if hit.kind == .Task || hit.kind == .Agent || hit.kind == .Bot || hit.kind == .User {
-        let seed = if hit.owner_id.is_empty() { hit.id } else { hit.owner_id }
+        let seed = if hit.kind == .Task && !hit.owner_id.is_empty() { hit.owner_id } else { hit.id }
         happy.ui.image(tile_path(seed), cx - size / 2.0, cy - size / 2.0, size, size, 1.0)
     } else { icon(if hit.kind == .Channel { "hash" } else { "doc" }, cx, cy, size * 0.8, p.secondary) }
 }

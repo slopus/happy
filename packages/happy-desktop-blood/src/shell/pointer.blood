@@ -52,7 +52,13 @@ priv fn sidebar_target(s: State, store: happy.workspace.Store, e: happy.ui.Event
                 let x = 62.0 + tile_start(slot, width)
                 if e.x < x || e.x >= x + tile_width(width, slot.columns) { i += 1; continue }
             }
-            if slot.children && e.x >= edge - 38.0 { return Target { control: .Fold, index: i } }
+            if slot.split {
+                return Target { control: .Row, index: i, trailing: e.x >= (edge + 56.0) * 0.5 }
+            }
+            if slot.children {
+                let mark = mark_x(store.rows[slot.row], slot, 62.0)
+                if e.x >= mark - 10.0 && e.x < mark + 10.0 { return Target { control: .Fold, index: i } }
+            }
             return Target { control: .Row, index: i }
         }
         i += 1
@@ -106,7 +112,10 @@ priv fn slot_activate(mut s: State, mut store: happy.workspace.Store, e: happy.u
         .Search => show_search(mut s, mut store),
         .Create => new_tab(mut s, store, e),
         .Row => {
-            if target.control == .Fold || (slot.children && store.rows[slot.row].kind == .Folder) {
+            if slot.split {
+                let face = if target.trailing { slot.second_face } else { slot.first_face }
+                if face < store.rows.len() { activate_tab(mut s, store, e, row_tab(store.rows[face])) }
+            } else if target.control == .Fold || (slot.children && store.rows[slot.row].kind == .Folder) {
                 fold(mut s, store, e, i)
             } else if !selected(s.tabs, store.rows[slot.row].id, store.rows[slot.row].kind) {
                 activate_tab(mut s, store, e, row_tab(store.rows[slot.row]))
