@@ -2,6 +2,7 @@ namespace happy.settings
 
 test "Theme hit testing follows centered segments and excludes the rest of the row" {
     let store = happy.workspace.new()
+    store.restored = true
     store.phase = .Ready
     let points: Vec<f64> = [959.0, 1037.0, 1114.0, 1192.0]
     for i in 0..points.len() {
@@ -14,6 +15,7 @@ test "Theme hit testing follows centered segments and excludes the rest of the r
 
 test "A switch reads the current setting, including updates from another surface" {
     let store = happy.workspace.new()
+    store.restored = true
     let event = happy.ui.Event { x: 399.0, y: 200.0 }
     assert control_hit(store, .HideSubtasks, 100.0, 200.0, 300.0, event) == .None
     store.phase = .Ready
@@ -24,6 +26,7 @@ test "A switch reads the current setting, including updates from another surface
 
 test "After resize every visible choice maps to its own index and clipped choices have no target" {
     let store = happy.workspace.new()
+    store.restored = true
     store.phase = .Ready
     let event = happy.ui.Event { x: 190.0, y: 20.0 }
     assert control_hit(store, .Theme, 0.0, 20.0, 200.0, event) == .None

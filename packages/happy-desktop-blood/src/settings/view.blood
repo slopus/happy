@@ -156,6 +156,7 @@ priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame
 }
 
 pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) needs { happy.Platform } {
+    if !store.restored { return }
     let f = frame(e, rail_width, sidebar_width)
     let p = happy.controls.palette(store.settings.theme, e.dark)
     happy.ui.rect(f.rail, 0.0, e.width - f.rail, e.height, 0.0, p.ground)

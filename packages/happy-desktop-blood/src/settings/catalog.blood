@@ -5,6 +5,7 @@ namespace happy.settings
 pub enum Page { General, Account, Sharing }
 
 pub fn pages(store: happy.workspace.Store, native: bool) -> Vec<Page> {
+    if !store.restored { return [] }
     [.General, .Account, .Sharing]
 }
 

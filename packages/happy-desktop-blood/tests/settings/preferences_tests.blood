@@ -2,6 +2,7 @@ namespace happy.settings
 
 test "Only changed, valid preference choices request a write" {
     let store = happy.workspace.new()
+    store.restored = true
     store.phase = .Ready
     store.account_id = "a"
     store.server_id = "b"
@@ -24,6 +25,7 @@ test "Only changed, valid preference choices request a write" {
 
 test "Server preferences wait for a connection, scoped device controls keep working" {
     let store = happy.workspace.new()
+    store.restored = true
     assert !available(store, .Scrollbars)
     store.phase = .Reconnecting
     store.account_id = "a"
