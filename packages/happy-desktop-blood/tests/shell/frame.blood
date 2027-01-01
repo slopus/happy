@@ -44,7 +44,7 @@ priv fn inspect_tabs(mut frame: ShellFrame, s: State, e: happy.ui.Event) {
         let tab = s.tabs.items[i]
         frame.tabs.push(tab.id.clone())
         let right = x + tab.width
-        let shown = !frame.settings_visible && x < width && right > 0.0 && tab.width > 0.0
+        let shown = !frame.settings_visible && strip_visible(s.tabs) && x < width && right > 0.0 && tab.width > 0.0
         if shown { frame.workspace_tabs_visible = true }
         if i == s.tabs.active {
             frame.selected_id = tab.id.clone()

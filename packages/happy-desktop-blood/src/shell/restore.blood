@@ -163,6 +163,7 @@ priv fn load_view(mut s: State, store: happy.workspace.Store, e: happy.ui.Event)
     apply_view(mut s, store, saved, viewport(e))
     s.session.last = data
     s.session.loaded = true
+    s.visible_version += 1
     s.session.dirty = false
     s.session.due = 0
     s.revision = store.revision
@@ -197,6 +198,7 @@ pub fn flush(mut s: State) needs { happy.Platform } {
 /// not enumerate tabs, clone row strings, or encode preferences on a click.
 @derive(Copy)
 priv struct ViewStamp {
+    priv route_revision: u64
     priv width: f64
     priv hidden: bool
     priv active: u64
@@ -210,6 +212,7 @@ priv struct ViewStamp {
 
 priv fn view_stamp(s: State) -> ViewStamp {
     ViewStamp {
+        route_revision: s.tabs.route_revision,
         width: s.preferred, hidden: s.hidden, active: s.tabs.active, count: s.tabs.items.len(),
         focus: s.focus, slot: s.side.focus, offset: s.side.offset, pinned_closed: s.side.pinned_closed,
         folded: s.side.folded.len(),
@@ -221,7 +224,7 @@ priv fn viewport_changed(before: ViewStamp, s: State) -> bool {
 }
 
 priv fn view_changed(before: ViewStamp, s: State) -> bool {
-    before.width != s.preferred || before.hidden != s.hidden || before.active != s.tabs.active ||
+    before.route_revision != s.tabs.route_revision || before.width != s.preferred || before.hidden != s.hidden || before.active != s.tabs.active ||
     before.count != s.tabs.items.len() || before.focus != s.focus || before.slot != s.side.focus || viewport_changed(before, s)
 }
 

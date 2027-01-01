@@ -61,6 +61,7 @@ priv fn draw_tabs(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs 
     let w = std.num.max(1.0, e.width - 8.0 - panel)
     happy.ui.rect(panel, 9.0, w, height, 10.0, if p.dark { 0x00000040 } else { 0x0000000b })
     happy.ui.rect(panel, 8.0, w, height, 10.0, p.surface)
+    if !strip_visible(s.tabs) { return }
     happy.ui.clip(left, 8.0, width, 40.0)
     for i in tab_at(s.tabs, s.tabs.offset)..s.tabs.items.len() {
         let item = s.tabs.items[i]
@@ -71,8 +72,8 @@ priv fn draw_tabs(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs 
         let close = s.hover.control == .Close && s.hover.index == i
         let hot = close || (s.hover.control == .Tab && s.hover.index == i)
         if hot && !active { happy.ui.rect(x + 3.0, 12.0, item.width - 6.0, 32.0, 6.0, p.hover) }
-        happy.controls.label(item.title, x + 10.0, 28.0, item.width - 34.0, 13.0, 500, if active { p.text } else { p.secondary })
-        if active || hot {
+        happy.controls.label(item.title, x + 10.0, 28.0, item.width - (if item.id.is_empty() { 16.0 } else { 34.0 }), 13.0, 500, if active { p.text } else { p.secondary })
+        if (active && !item.id.is_empty()) || hot {
             if close { happy.ui.rect(right - 26.0, 19.0, 18.0, 18.0, 4.0, p.selected) }
             happy.controls.icon("close", right - 17.0, 28.0, 12.0, p.secondary)
         }
@@ -98,8 +99,9 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
         draw_tabs(s, e, p)
         let toggle = if s.hidden { "sidebar-expand" } else { "sidebar-collapse" }
         let x = toggle_x(e)
-        icon_button(x, 6.0, toggle, 16.0, s.hover.control == .Toggle, s.keyboard && s.focus == .Toggle && !s.searching, p)
-        if s.hidden { icon_button(x + 32.0, 6.0, "compose", 16.0, s.hover.control == .Create, false, p) }
+        icon_button(x, 14.0, toggle, 16.0, s.hover.control == .Toggle, s.keyboard && s.focus == .Toggle && !s.searching, p)
+        history_buttons(s, e, p)
+        if s.hidden { icon_button(x + 32.0, 14.0, "compose", 16.0, s.hover.control == .Create, false, p) }
         if !s.hidden && (s.resizing || s.hover.control == .Resize) {
             happy.ui.rect(pane_x(s, e) - 5.0, 18.0, 2.0, std.num.max(1.0, e.height - 36.0), 1.0, p.focus)
         }

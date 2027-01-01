@@ -1,0 +1,73 @@
+namespace happy.shell
+
+/// A task click navigates the window, independently of a group's open files.
+/// The empty entry is the home route, distinct from an unsent draft.
+priv struct Route {
+    priv documents: Vec<Tab> = []
+    priv active: u64 = 0
+}
+
+priv fn draft_selected(tabs: Tabs) -> bool {
+    tabs.active < tabs.items.len() && tabs.items[tabs.active].id.is_empty()
+}
+
+priv fn strip_visible(tabs: Tabs) -> bool {
+    tabs.items.len() > 1 || draft_selected(tabs)
+}
+
+priv fn remember_route(mut stack: Vec<Route>, move current: Route) {
+    if stack.len() >= 64 { let _ = stack.remove(0) catch { std.NotFound { .. } => { return } } }
+    stack.push(move current)
+}
+
+priv fn take_route(mut tabs: Tabs) -> Route {
+    let index = tabs.active
+    tabs.active = 0
+    tabs.extent = 0.0
+    tabs.offset = 0.0
+    Route { documents: std.mem.replace(mut tabs.items, []), active: index }
+}
+
+priv fn visit(mut tabs: Tabs, move destination: Tab, now: u64) {
+    if destination.id.is_empty() && draft_selected(tabs) { return }
+    if selected(tabs, destination.id, destination.kind) {
+        if destination.destination is .Some(hit) { tabs.items[tabs.active].destination = .Some(hit.clone()) }
+        return
+    }
+    let current = take_route(mut tabs)
+    remember_route(mut tabs.back, move current)
+    tabs.forward.clear()
+    tabs.route_revision += 1
+    open_tab(mut tabs, move destination, now)
+}
+
+priv fn history_step(mut tabs: Tabs, forward: bool, now: u64) -> bool {
+    let route = try { if forward { tabs.forward.pop()? } else { tabs.back.pop()? } } catch { std.NotFound { .. } => { return false } }
+    let current = take_route(mut tabs)
+    if forward { remember_route(mut tabs.back, move current) }
+    else { remember_route(mut tabs.forward, move current) }
+    tabs.items = std.mem.replace(mut route.documents, [])
+    tabs.route_revision += 1
+    if !tabs.items.is_empty() { select_tab(mut tabs, route.active, now) }
+    true
+}
+
+priv fn navigate_history(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, forward: bool) needs { happy.Platform } {
+    if !history_step(mut s.tabs, forward, happy.io.wall_ms()) { return }
+    geometry_changed(mut s, store, e)
+    s.focus = .Content
+    s.hover = Target {}
+}
+
+priv fn history_x(s: State, e: happy.ui.Event) -> f64 {
+    if s.hidden { toggle_x(e) + 64.0 } else { pane_x(s, e) - 72.0 }
+}
+
+priv fn history_buttons(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    let x = history_x(s, e)
+    let disabled: u32 = if p.dark { 0xffffff47 } else { 0x00000038 }
+    if s.tabs.back.is_empty() { happy.controls.icon("arrow-left", x + 14.0, 28.0, 16.0, disabled) }
+    else { icon_button(x, 14.0, "arrow-left", 16.0, s.hover.control == .Back, false, p) }
+    if s.tabs.forward.is_empty() { happy.controls.icon("arrow-right", x + 46.0, 28.0, 16.0, disabled) }
+    else { icon_button(x + 32.0, 14.0, "arrow-right", 16.0, s.hover.control == .Forward, false, p) }
+}

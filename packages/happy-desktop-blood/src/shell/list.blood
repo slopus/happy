@@ -57,6 +57,22 @@ priv fn row_visible(side: Sidebar, index: u64, height: f64) -> bool {
     slot.top + slot.height > side.offset && slot.top < side.offset + height
 }
 
+pub fn visible_revision(s: State) -> u64 { s.visible_version }
+
+pub fn visible_rows(s: State, e: happy.ui.Event) -> Vec<u64> {
+    let rows: Vec<u64> = []
+    if s.hidden || s.surface == .Settings { return rows }
+    let i = first_visible(s.side)
+    let end = s.side.offset + viewport(e)
+    while i < s.side.slots.len() {
+        let slot = s.side.slots[i]
+        if slot.top >= end { break }
+        if slot.kind == .Row { rows.push(slot.row) }
+        i += 1
+    }
+    rows
+}
+
 priv fn focus_row(mut side: Sidebar, store: happy.workspace.Store, index: u64) {
     if index >= side.slots.len() { return }
     side.focus = index
@@ -215,8 +231,8 @@ priv fn entity_key(kind: happy.workspace.Kind, id: str) -> str {
         .Task => "task", .Agent => "agent", .Bot => "bot", .Automaton => "automation",
         .Channel => "channel", .Folder => "folder", .Document => "document", .Quest => "quest",
         .Link => "link", .Split => "split", .Space => "space", .User => "user", .Message => "message",
-        .Artifact => "artifact", .Page => "page", .Vault => "vault", .VaultFile => "vaultFile",
-        .VaultFolder => "vaultFolder", .Todo => "todo", .CalendarEvent => "event", .Tool => "tool", .Widget => "widget", .Other => "other",
+        .Artifact => "artifact", .Page => "page", .Vault => "vault", .VaultFile => "vaultFile", .Widget => "widget",
+        .VaultFolder => "vaultFolder", .Todo => "todo", .CalendarEvent => "event", .Tool => "tool", .Other => "other",
     }
     "$tag:$id"
 }
