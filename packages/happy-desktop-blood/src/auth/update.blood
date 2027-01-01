@@ -37,7 +37,11 @@ priv fn failed(mut s: State, op: Operation, status: u32) needs { happy.Platform 
         refresh(mut s, true)
         return
     }
-    if op == .WebSession && status == 401 { signed_out(mut s); return }
+    if op == .WebSession && status == 401 {
+        let _ = consume_login()
+        signed_out(mut s)
+        return
+    }
     if op == .RefreshAccount || op == .WebRefresh || (status == 401 && s.recovery) {
         sign_out(mut s)
         return
@@ -51,6 +55,11 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     s.deadline = 0
     s.request = 0
     s.previous = op
+    if op == .WebSession && s.check_again {
+        s.check_again = false
+        restore(mut s)
+        return
+    }
     if op == .Authorize || op == .Digest { browser_received(mut s, op, e); return }
     if e.kind == .Secret {
         if op == .Load && e.status == 2 { signed_out(mut s); return }
@@ -79,7 +88,10 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
             if expiry == 0 || expiry > 9999999999 { show_error(mut s, BAD_RESPONSE); return }
             ready(mut s, expiry * 1000)
         }
-        .WebLogout => signed_out(mut s)
+        .WebLogout => {
+            notify_peers()
+            signed_out(mut s)
+        }
         _ => show_error(mut s, BAD_RESPONSE)
     }
 }
@@ -101,7 +113,11 @@ priv fn on_deadline(mut s: State) needs { happy.Platform } {
         }
         return
     }
-    if op == .Authorize || op == .Navigation { show_error(mut s, "Sign-in timed out. Try again."); return }
+    if op == .Authorize || op == .Navigation {
+        if op == .Navigation { let _ = happy.io.tab_remove(LOGIN_MARK) }
+        show_error(mut s, "Sign-in timed out. Try again.")
+        return
+    }
     failed(mut s, op, 0)
 }
 
@@ -113,6 +129,8 @@ pub fn update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         s.started_ms = e.now_ms
         s.native = e.native
         restore(mut s)
+    } else if signal_event(s, e) {
+        begin_check(mut s)
     } else if s.deadline != 0 && s.now_ms >= s.deadline {
         on_deadline(mut s)
     } else if response_matches(s, e) {

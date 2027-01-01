@@ -127,3 +127,29 @@ test "A denied membership drops just its server family" {
     assert s.saved.server_id.is_empty() && s.saved.server_name.is_empty() && s.saved.server_expires == 0
     assert s.saved.server.access_token.is_empty() && s.saved.server.refresh_token.is_empty()
 }
+
+test "Peer changes are limited to the hosted session signal and persisted resumes" {
+    let s = State { phase: .Ready, origin: "https://studio.happybases.com" }
+    let signal = happy.ui.Event { kind: .Storage, text: "signal.session" }
+    assert signal_event(s, signal)
+    assert signal_event(s, happy.ui.Event { kind: .Resume })
+    assert !signal_event(s, happy.ui.Event { kind: .Focus })
+    assert !signal_event(s, happy.ui.Event { kind: .Storage, text: "layout" })
+    s.native = true
+    assert !signal_event(s, signal)
+    s.native = false
+    s.origin = "http://127.0.0.1:1234"
+    assert !signal_event(s, signal)
+}
+
+test "A verified peer change preserves the same profile but drops a different account before presenting" {
+    let s = State { phase: .Ready, epoch: 3, checking_account: true }
+    s.active = happy.session.Connection { account_id: "first", server_id: "studio", epoch: 3, paused: true }
+    assert checking(s) && connection(s).is_none()
+    confirm_profile(mut s, Account { id: "first" })
+    assert !checking(s) && s.phase == .Ready && s.active.epoch == 3
+    s.checking_account = true
+    confirm_profile(mut s, Account { id: "second" })
+    assert s.phase == .Boot && s.epoch > 3 && s.active.account_id.is_empty()
+    assert s.profile.id == "second" && connection(s).is_none()
+}

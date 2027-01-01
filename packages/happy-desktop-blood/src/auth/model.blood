@@ -27,6 +27,8 @@ pub struct State {
     pub native: bool = false
     pub view: ViewState = ViewState {}
     priv epoch: u64 = 0
+    priv checking_account: bool = false
+    priv check_again: bool = false
     priv initialized: bool = false
     priv now_ms: u64 = 0
     priv operation: Operation = .Idle
@@ -54,7 +56,7 @@ pub struct State {
 pub fn new() -> State { State {} }
 
 pub fn connection(s: State) -> Option<happy.session.Connection> {
-    if s.phase != .Ready { return .None }
+    if s.phase != .Ready || checking(s) { return .None }
     .Some(s.active.clone())
 }
 
@@ -93,6 +95,8 @@ priv struct Saved {
 
 priv fn advance(mut s: State) {
     s.epoch += 1
+    s.checking_account = false
+    s.check_again = false
     s.active = happy.session.Connection {}
     s.expires_at = 0
     s.refresh_at = 0
