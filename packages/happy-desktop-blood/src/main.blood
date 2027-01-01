@@ -69,6 +69,7 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
         }
         return
     }
+    let directory_open = e.native && happy.shell.is_add_open(app.shell)
     if app.screen != .Workspace && app.first_pictures.epoch != app.store.epoch {
         // Do not replay the input or response that completed restoration into
         // the newly mounted workspace. Layout is final before the first draw.
@@ -93,6 +94,9 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
         happy.auth.open_picker(mut app.session)
     } else {
         if e.native && happy.shell.take_cancel_add(mut app.shell) { happy.auth.cancel_add(mut app.session) }
+        if e.native && !directory_open && happy.shell.is_add_open(app.shell) {
+            happy.auth.directory_opened(mut app.session)
+        }
         if e.native && happy.shell.take_reorder(mut app.shell) is .Some(order) {
             happy.auth.reorder(mut app.session, order.id, order.after_id)
             happy.ui.wake(0)
