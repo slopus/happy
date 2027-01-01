@@ -103,13 +103,16 @@ test "scopes use the available directory without a query and failures keep local
     assert pending.lines.is_empty() && pending.notice == "Searching…"
 }
 
-test "recent message revisits retain the channel and exact message target" {
+test "a message retains its exact typed destination without entering empty Recent" {
     let store = studio()
     let hit = happy.workspace.Hit {
         kind: .Message, id: "reply", channel_id: "quiet", message_id: "reply", title: "Old title",
     }
     let visit = Recent { kind: .Message, id: "reply", title: "Updated title", hit: .Some(hit) }
-    let out = project(store, index_for(store), [visit], false, true, "", .Everything)
+    let blank = project(store, index_for(store), [visit.clone()], false, true, "", .Everything)
+    assert blank.lines[0].choice.action is .NewTask && blank.numbered.is_empty()
+    store.search = happy.workspace.Search { phase: .Ready, query: "updated", results: [visit_hit(visit)] }
+    let out = project(store, index_for(store), [visit], false, true, "updated", .Everything)
     let .Open(message) = out.lines[0].choice.action else { assert false; return }
     assert message.channel_id == "quiet" && message.message_id == "reply"
     assert message.title == "Updated title" && out.lines[0].choice.shortcut == "⌘1"

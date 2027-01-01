@@ -71,14 +71,14 @@ priv fn local_rows(store: happy.workspace.Store, index: Index, recent: Vec<Recen
     for entry in index.more.matches { rows.push(entry.clone()) }
     for r in recent {
         let hit = visit_hit(r)
-        if !eligible(store, hit, scope) || !available(store, hit) { continue }
+        if !eligible(store, hit, scope) { continue }
         let score = rank(match_label(hit), "", q)
         if score < 6 { add_hit(mut rows, hit, recent, score, 0) }
     }
     if scope is .Everything | .People | .Channels | .Agents {
         for i in 0..std.num.min(128, store.directory.len()) {
             let hit = store.directory[i]
-            if !eligible(store, hit, scope) || !available(store, hit) { continue }
+            if !eligible(store, hit, scope) { continue }
             let score = rank(match_label(hit), std.text.lower(hit.snippet), q)
             if score < 6 { add_hit(mut rows, hit, recent, score, 0) }
         }
@@ -120,9 +120,6 @@ priv fn remote_rows(mut out: Results, store: happy.workspace.Store, answer: happ
         let hit = resolved_task(store, source)
         if hit.title.is_empty() { continue }
         if !available(store, hit) { continue }
-        if hit.kind == .Link && happy.workspace.search_row_index(store, .Link, hit.id) is .Some(at) {
-            hit = row_hit(store.rows[at])
-        }
         if !in_scope(answer.scope, hit) || out.seen.contains(identity(hit)) { continue }
         let choice = choice_for(hit, visit_time(recent, hit))
         choice.icon = result_icon(hit, true)
@@ -145,7 +142,7 @@ priv fn project_context(store: happy.workspace.Store, index: Index, recent: Vec<
     let out = Results {}
     if !store.restored { return out }
     if text.is_empty() && scope == .Everything {
-        suggestions(mut out, store, recent, hidden, panel)
+        suggestions(mut out, recent, hidden, panel)
         return out
     }
     let q = query(text)
