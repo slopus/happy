@@ -49,7 +49,8 @@ priv fn update_draft_binding(mut side: Sidebar, store: happy.workspace.Store) {
 
 priv fn draft_echo(side: Sidebar, row: happy.workspace.Row, member: str) -> bool {
     side.local_draft && !side.draft_task.is_empty() && row.kind == .Task && row.draft &&
-        row.id == side.draft_task && row.agent_id == side.draft_agent && (row.owner_id.is_empty() || row.owner_id == member)
+        row.id == side.draft_task && row.agent_id == side.draft_agent && !member.is_empty() && row.owner_id == member &&
+        !row.archived && !row.owner_left && row.space_id == side.space
 }
 
 
@@ -58,15 +59,32 @@ priv fn draft_echo(side: Sidebar, row: happy.workspace.Row, member: str) -> bool
 @derive(Copy, Eq)
 priv enum DraftResult { Hold, Discard, Published(u64) }
 
+/// The projection may already contain the publication when its reply arrives.
+/// Sync retires the operation in that case and retains its exact row binding
+/// only until the next explicit open, close or scope change.
+priv fn retired_result(side: Sidebar, store: happy.workspace.Store, position: Option<u64>) -> DraftResult {
+    let .Some(i) = position else { return .Discard }
+    if i >= store.rows.len() { return .Discard }
+    let row = store.rows[i]
+    if row.draft || row.kind != .Task || row.archived || row.owner_left || row.space_id != side.space ||
+        store.user_id.is_empty() || row.owner_id != store.user_id || row.agent_id.is_empty() { return .Discard }
+    if !side.draft_task.is_empty() && (row.id != side.draft_task || row.agent_id != side.draft_agent) { return .Discard }
+    .Published(i)
+}
+
 priv fn draft_result(side: Sidebar, store: happy.workspace.Store) -> DraftResult {
-    if !side.local_draft || side.draft_operation == 0 || side.draft_operation != store.task_draft.operation { return .Hold }
+    if !side.local_draft || side.draft_operation == 0 { return .Hold }
+    if side.draft_operation != store.task_draft.operation {
+        if !happy.workspace.task_draft_retired(store, side.draft_operation) { return .Hold }
+        return retired_result(side, store, happy.workspace.task_draft_row(store, side.draft_operation))
+    }
     if store.task_draft.phase == .Failed { return .Discard }
     if !draft_confirmed(side, store) { return .Hold }
     let .Some(i) = side.draft_row else { return .Hold }
     if i >= store.rows.len() { return .Hold }
     let row = store.rows[i]
     if row.kind != .Task || row.id != side.draft_task || row.space_id != side.space { return .Hold }
-    if row.archived || row.agent_id != side.draft_agent || (!row.owner_id.is_empty() && row.owner_id != store.user_id) { return .Discard }
+    if row.archived || row.owner_left || row.agent_id != side.draft_agent || row.owner_id != store.user_id { return .Discard }
     if !row.draft { return .Published(i) }
     .Hold
 }
