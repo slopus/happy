@@ -1,0 +1,145 @@
+namespace happy.workspace
+
+@derive(std.Json, Eq)
+pub struct RepositorySummary {
+    pub id: str = "",
+    pub name: str = "",
+    pub host: str = "",
+    pub path: str = "",
+    pub default_branch: str = "",
+}
+
+pub struct RepositoryDirectory {
+    pub available: bool = false,
+    pub phase: Phase = .Idle,
+    pub items: Vec<RepositorySummary> = [],
+    pub error: str = "",
+    pub revision: u64 = 0,
+}
+
+// Only GET /v0/repositories supplies authority. Neither a sidebar row nor
+// a repository event can insert an entry into this member's directory.
+@derive(Copy)
+priv struct RepositoryRead {
+    priv known: bool = false,
+    priv watching: bool = false,
+    priv pending: bool = false,
+    priv id: u32 = 0,
+    priv credential_revision: u64 = 0,
+    priv expires: u64 = 0,
+    priv fresh_until: u64 = 0,
+}
+
+pub fn repositories_watch(mut s: Store, visible: bool) needs { happy.Platform } {
+    if !s.repositories.available || visible == s.actions.repositories.watching { return }
+    s.actions.repositories.watching = visible
+    if !visible {
+        happy.io.cancel(s.actions.repositories.id)
+        s.actions.repositories.id = 0
+        if s.repositories.phase == .Loading { s.repositories.phase = .Idle; s.revision += 1 }
+        return
+    }
+    if !s.actions.repositories.known || s.actions.now_ms >= s.actions.repositories.fresh_until {
+        s.actions.repositories.pending = true
+        if !s.actions.repositories.known && s.phase == .Ready {
+            s.repositories.phase = .Loading
+            s.repositories.error = ""
+            s.revision += 1
+        }
+        happy.ui.wake(1)
+    }
+}
+
+// A policy or membership change can hide rows without naming any of them.
+// Evict before the next frame, including when the directory is closed. Only
+// one replacement read may follow an in-flight response from before the hint.
+priv fn repositories_changed(mut s: Store, access_changed: bool) {
+    if !s.repositories.available { return }
+    s.actions.repositories.fresh_until = 0
+    s.actions.repositories.pending = true
+    if !access_changed || !s.actions.repositories.known { return }
+    s.actions.repositories.known = false
+    s.repositories = RepositoryDirectory {
+        available: true, revision: s.repositories.revision + 1,
+        phase: if s.actions.repositories.watching && s.phase == .Ready { .Loading } else { .Idle },
+    }
+    let _ = disk_actions(mut s)
+    s.revision += 1
+}
+
+priv fn repositories_failure(mut s: Store) {
+    s.actions.repositories.id = 0
+    s.actions.repositories.pending = false
+    s.actions.repositories.fresh_until = 0
+    let phase: Phase = if s.actions.repositories.known { .Ready } else { .Failed }
+    let message = "Could not load repositories."
+    if s.repositories.phase == phase && s.repositories.error == message { return }
+    s.repositories.phase = phase
+    s.repositories.error = message
+    s.revision += 1
+}
+
+priv fn repositories_dispatch(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if !s.repositories.available || !s.actions.repositories.watching { return }
+    if s.actions.repositories.id != 0 {
+        if e.now_ms >= s.actions.repositories.expires {
+            happy.io.cancel(s.actions.repositories.id)
+            s.actions.repositories.id = 0
+            if !s.actions.repositories.pending { repositories_failure(mut s); return }
+        } else {
+            if e.kind == .Tick { happy.ui.wake((s.actions.repositories.expires - e.now_ms).to_u32()) }
+            return
+        }
+    }
+    if !s.actions.repositories.pending { return }
+    let id = happy.io.http("GET", "${c.base_url}/v0/repositories", c.token, "")
+    if id == 0 { repositories_failure(mut s); return }
+    s.actions.repositories.id = id
+    s.actions.repositories.credential_revision = c.credential_revision
+    s.actions.repositories.expires = e.now_ms + 15000
+    s.actions.repositories.pending = false
+    if !s.actions.repositories.known && s.repositories.phase != .Loading {
+        s.repositories.phase = .Loading
+        s.repositories.error = ""
+        s.revision += 1
+    }
+    happy.ui.wake(15000)
+}
+
+priv fn repositories_response(mut s: Store, e: happy.ui.Event, credential: u64) {
+    if e.id == 0 || e.id != s.actions.repositories.id || !s.actions.repositories.watching { return }
+    s.actions.repositories.id = 0
+    if credential != s.actions.repositories.credential_revision { repositories_changed(mut s, false); return }
+    if e.status == 401 {
+        repositories_changed(mut s, false)
+        unauthorized(mut s)
+        return
+    }
+    if e.status == 403 || e.status == 404 {
+        let cached = s.actions.repositories.known
+        s.actions.repositories = RepositoryRead {}
+        s.repositories = RepositoryDirectory { revision: s.repositories.revision + 1 }
+        if cached { let _ = disk_actions(mut s) }
+        s.revision += 1
+        return
+    }
+    if s.actions.repositories.pending { return }
+    if e.status != 200 { repositories_failure(mut s); return }
+    let .Some(items) = repository_list(e.text) else {
+        repositories_changed(mut s, true)
+        repositories_failure(mut s)
+        return
+    }
+    let changed = !s.actions.repositories.known || s.repositories.items != items
+    s.actions.repositories.known = true
+    s.actions.repositories.fresh_until = e.now_ms + 60000
+    if !changed && s.repositories.phase == .Ready && s.repositories.error.is_empty() { return }
+    if changed {
+        s.repositories.items = move items
+        s.repositories.revision += 1
+        let _ = disk_actions(mut s)
+    }
+    s.repositories.phase = .Ready
+    s.repositories.error = ""
+    s.revision += 1
+}

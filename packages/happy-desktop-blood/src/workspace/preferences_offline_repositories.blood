@@ -1,0 +1,55 @@
+namespace happy.workspace
+
+// Allowlist display fields only. Never retain the remote URL, credentials,
+// permission hints, processor output, descriptions or last-check details.
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct RepositoryItem {
+    priv id: str,
+    priv name: str,
+    priv host: str,
+    priv path: str,
+    priv default_branch: Option<str> = .None,
+}
+
+@derive(std.Json)
+priv struct RepositoryList { priv repositories: Vec<RepositoryItem> }
+
+priv fn valid_repositories(items: Vec<RepositorySummary>) -> bool {
+    if items.len() > 1024 { return false }
+    let ids: Set<str> = Set.new()
+    for item in items {
+        if item.id.is_empty() || item.id.len() > 256 || !ids.insert(item.id.clone()) ||
+            item.name.is_empty() || item.name.len() > 1024 || item.host.is_empty() || item.host.len() > 512 ||
+            item.path.is_empty() || item.path.len() > 4096 || item.default_branch.len() > 1024 { return false }
+    }
+    std.json.encode(items).len() <= 196608
+}
+
+priv fn repository_list(text: str) -> Option<Vec<RepositorySummary>> {
+    if text.is_empty() || text.len() > 8388608 { return .None }
+    let list = std.json.decode<RepositoryList>(text) ?? return .None
+    if list.repositories.len() > 1024 { return .None }
+    let items: Vec<RepositorySummary> = []
+    for r in list.repositories {
+        items.push(RepositorySummary {
+            id: r.id.clone(), name: r.name.clone(), host: r.host.clone(), path: r.path.clone(),
+            default_branch: r.default_branch.clone() ?? "",
+        })
+    }
+    if !valid_repositories(items) { return .None }
+    .Some(move items)
+}
+
+priv fn saved_repositories(s: Store) -> Option<Vec<RepositorySummary>> {
+    if s.repositories.available && s.actions.repositories.known { return .Some(s.repositories.items.clone()) }
+    .None
+}
+
+priv fn restore_repositories(mut s: Store, move items: Option<Vec<RepositorySummary>>) -> bool {
+    let .Some(rows) = items else { return true }
+    if !valid_repositories(rows) { return false }
+    s.actions.repositories.known = true
+    s.repositories = RepositoryDirectory { available: true, phase: .Ready, items: move rows, revision: s.repositories.revision + 1 }
+    true
+}
