@@ -39,4 +39,27 @@ final class ZZCallSweep: XCTestCase {
     }
     @MainActor func testHome() { sweep(false) }
     @MainActor func testSheet() { sweep(true) }
+    /// The same held drags on UIKit's own scroll view.
+    @MainActor func testPlainScroll() {
+        let app = XCUIApplication(); app.launchArguments = ["-plainScroll"]; app.launch(); sleep(4)
+        let height = app.windows.firstMatch.frame.height, near = 0.6 - max(0.06, 72 / height)
+        for (from, to) in [(0.6, near), (near, 0.6), (0.6, near), (near, 0.6)] {
+            app.point(170, height * from).press(forDuration: 0.05, thenDragTo: app.point(170, height * to), withVelocity: 300, thenHoldForDuration: 0.3)
+            sleep(1)
+        }
+    }
+    /// Held drags whose last move is fast, on both lists, held longer and longer.
+    @MainActor private func held(_ name: String, _ arguments: [String], _ labels: [String]) {
+        let app = XCUIApplication(); app.launchArguments = arguments; app.launch(); sleep(4)
+        let height = app.windows.firstMatch.frame.height
+        for hold in [0.3, 1.0] { for speed in [300, 600, 1000] as [CGFloat] { for round in 0..<2 {
+            func place() -> CGFloat { for l in labels { let e = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", l)).firstMatch; if e.exists { return e.frame.minY } }; return .nan }
+            let before = place()
+            app.point(170, height * (round == 0 ? 0.6 : 0.4)).press(forDuration: 0.05, thenDragTo: app.point(170, height * (round == 0 ? 0.4 : 0.6)), withVelocity: XCUIGestureVelocity(rawValue: speed), thenHoldForDuration: hold)
+            sleep(2)
+            print("[held] \(name) hold \(hold) speed \(speed) finger \(height * (round == 0 ? -0.2 : 0.2)) moved \(place() - before)")
+        } } }
+    }
+    @MainActor func testHeldOurs() { held("ours", ["-screen", "home", "-sessionCount", "40"], ["Session 30", "Session 36"]) }
+    @MainActor func testHeldUIKit() { held("uikit", ["-plainScroll"], ["Row 5"]) }
 }

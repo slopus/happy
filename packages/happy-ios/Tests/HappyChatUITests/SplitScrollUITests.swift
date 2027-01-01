@@ -213,6 +213,7 @@ final class SplitScrollUITests: XCTestCase {
     func testTheSidebarsListFollowsTheFinger() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-screen", "home", "-sessionCount", "40"]
+        if let log = ProcessInfo.processInfo.environment["PAN_LOG"] { app.launchEnvironment["PAN_LOG"] = log } // TEMPORARY
         app.launch()
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 20))

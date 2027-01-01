@@ -31,7 +31,7 @@ final class HarnessAppDelegate: UIResponder, UIApplicationDelegate {
         configurationForConnecting connectingSceneSession: UISceneSession,
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
-        application.isIdleTimerDisabled = true
+        application.isIdleTimerDisabled = true;
         let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
         configuration.delegateClass = HarnessSceneDelegate.self
         return configuration
@@ -103,7 +103,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         let window = HarnessWindow(windowScene: scene)
         window.rootViewController = UIViewController()
         window.makeKeyAndVisible()
-        self.window = window
+        self.window = window; ZZPanLog.shared.start() // TEMPORARY
         let arguments = ProcessInfo.processInfo.arguments
         // Fixture messages from a previous UI test can qualify the harness
         // for a rating prompt on the next return to Home.
@@ -179,6 +179,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
             realArchive = RealArchiveHarness(window: window)
             return
         }
+        if arguments.contains("-plainScroll") { window.rootViewController = ZZPlain(); return } // TEMPORARY
         // The panels as wide as they start, whatever an earlier launch left.
         if arguments.contains("-freshwidths") { for key in ["home", "conversation"] { UserDefaults.standard.removeObject(forKey: "happy.panelWidth." + key) } }
         if let index = arguments.firstIndex(of: "-screen"), arguments.indices.contains(index + 1), arguments[index + 1] == "home" {
@@ -509,7 +510,7 @@ final class ChatScrollProbe: NSObject {
     }
 
     init(window: HarnessWindow, chat: UIViewController) {
-        self.window = window
+        self.window = window; ZZPanLog.shared.start() // TEMPORARY
         self.chat = chat
         super.init()
         element.isAccessibilityElement = true
