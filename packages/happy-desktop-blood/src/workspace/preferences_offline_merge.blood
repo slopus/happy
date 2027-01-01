@@ -69,6 +69,7 @@ priv fn merge_preferences(mut s: Store, base: str, latest: str) -> bool {
         (other.placement != before.placement && other.placement != ours.placement) ||
         (other.teams != before.teams && other.teams != ours.teams) ||
         (other.repositories != before.repositories && other.repositories != ours.repositories) ||
+        (other.skills != before.skills && other.skills != ours.skills) ||
         (other.devices != before.devices && other.devices != ours.devices) { return false }
     let .Some(local) = merge_device(before.local, ours.local, other.local) else { return false }
     let .Some(edits) = merge_edits(before, ours, other) else { return false }
