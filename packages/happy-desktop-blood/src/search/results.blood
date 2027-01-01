@@ -87,7 +87,7 @@ priv fn identity(hit: happy.workspace.Hit) -> str {
         .Space => "space:$id",
         .Artifact => "artifact:$id",
         .Document => "document:$id",
-        .Quest => "quest:$id",
+        .Quest => "task:$id",
         .Vault => "vault:$id",
         .VaultFile => "file:${hit.vault_id}:$id",
         .VaultFolder => "folder:${hit.vault_id}:$id",
@@ -108,6 +108,7 @@ priv fn destination(hit: happy.workspace.Hit) -> Action {
 priv fn choice_for(hit: happy.workspace.Hit, visited_at: u64) -> Choice {
     let detail = if !hit.snippet.is_empty() { hit.snippet.clone() }
         else if hit.archived { "Archived" }
+        else if hit.kind == .Quest || (hit.kind == .Task && hit.content_kind == "quest") { "Quest" }
         else if hit.kind == .Task { "Task" }
         else if hit.kind == .User { "Person" }
         else if hit.kind == .Channel { "Channel" }
