@@ -210,7 +210,8 @@ function createServer(name, options, pause) {
     const path = `${req.method} ${pathname}`;
     const layout = pathname.startsWith('/v0/sidebar/') ? await import('./layout.mjs') : undefined;
     const action = layout?.layoutRoute(path);
-    const operation = action ? 'layout' : routes.get(path);
+    const taskRead = /^POST \/v0\/tasks\/([a-z][a-z0-9]{23})\/read$/.exec(path);
+    const operation = action ? 'layout' : taskRead ? 'read' : routes.get(path);
     if (closed) return res.writeHead(503).end();
     // Never retain query strings, request bodies, credentials or unrecognized paths.
     const key = operation ? path : 'unknown';
@@ -276,6 +277,17 @@ function createServer(name, options, pause) {
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
     switch (operation) {
+      case 'read': {
+        const id = taskRead[1];
+        const change = model().taskRead(id);
+        if (!change) return send(404, { code: 'not_found' });
+        if (change.read) {
+          if (body.mutationId) change.mutationId = body.mutationId;
+          publish([envelope(sequence + 1, 'conversation.read.updated', change)]);
+        }
+        const { tasks, taskMemberships } = snapshot();
+        return send(200, { task: tasks.find(task => task.id === id), membership: taskMemberships.find(m => m.taskId === id) });
+      }
       case 'sidebar': return send(200, snapshot().sidebar);
       case 'layout': {
         const { cursor: _, ...sidebar } = snapshot().sidebar;

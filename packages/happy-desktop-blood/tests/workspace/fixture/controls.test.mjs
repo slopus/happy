@@ -107,6 +107,23 @@ test('denied memberships never reach a workspace', async t => {
   assert.deepEqual(studio.timings(), []);
 });
 
+test('only explicit mark as read clears this member’s mention and emits one event', async t => {
+  const { request, studio } = capture(t);
+  const item = studio.orderedTasks()[2];
+  const stream = await request('events/stream');
+  const path = `tasks/${item.taskId}/read`;
+  const read = scope => request(path, scope, { mutationId: 'readonce' });
+  assert.equal((await read(scopes.Harbor)).status, 404);
+  assert.equal(studio.orderedTasks()[2].unread, 1);
+  const { task, membership } = (await read(scopes.Studio)).json();
+  assert.equal(task.id, item.taskId);
+  assert.equal(membership.unread, null);
+  assert.equal(studio.orderedTasks()[2].unread, 0);
+  assert.match(stream.chunks.at(-1), /"mutationId":"readonce"/);
+  assert.equal((await read(scopes.Studio)).status, 200);
+  assert.equal(stream.chunks.length, 2);
+});
+
 test('server pictures follow configuration changes and stay scoped to a tenant', async t => {
   const { studio, request } = capture(t, { avatars: true });
   const path = 'node/avatar?size=64&theme=light';

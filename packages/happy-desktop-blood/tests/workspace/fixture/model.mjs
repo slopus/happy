@@ -161,6 +161,15 @@ export function createModel(server, {
     return { reads: pending.slice(0, mentionPageSize), complete: pending.length <= mentionPageSize };
   }
 
+  function taskRead(taskId) {
+    const task = tasks.get(taskId);
+    if (!task) return;
+    const agentId = task.agent.id;
+    const existing = reads.get(agentId);
+    if (!existing?.mentions) return {};
+    return { agentId, read: { ...existing, mentions: 0, firstMentionId: null } };
+  }
+
   function snapshot(position) {
     const items = [...home, ...work];
     const page = mentions();
@@ -250,5 +259,5 @@ export function createModel(server, {
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { seedTasks, insertActivity, orderedTasks, snapshot, mentions, apply, search, devices, setStatus };
+  return { seedTasks, insertActivity, orderedTasks, snapshot, mentions, apply, search, devices, setStatus, taskRead };
 }
