@@ -45,6 +45,13 @@ pub struct State {
     priv roster: Vec<Membership> = []
     priv target: str = ""
     priv saved: Saved = Saved {}
+    priv recent: Vec<RecentGrant> = []
+    priv switching: bool = false
+    priv queued_server: str = ""
+    priv principal_epoch: u64 = 0
+    priv reuse: bool = false
+    priv choice_write: u32 = 0
+    priv choice_dirty: bool = false
     priv recovery: bool = false
     priv expires_at: u64 = 0
     priv refresh_at: u64 = 0
@@ -97,6 +104,9 @@ priv fn advance(mut s: State) {
     s.epoch += 1
     s.checking_account = false
     s.check_again = false
+    s.switching = false
+    s.queued_server = ""
+    s.reuse = false
     s.active = happy.session.Connection {}
     s.expires_at = 0
     s.refresh_at = 0
@@ -110,6 +120,10 @@ priv fn advance(mut s: State) {
 
 priv fn forget(mut s: State) {
     advance(mut s)
+    s.principal_epoch = 0
+    s.choice_write = 0
+    s.choice_dirty = false
+    s.recent.clear()
     s.profile = Account {}
     s.roster.clear()
     s.saved = Saved {}

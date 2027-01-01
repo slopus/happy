@@ -1,0 +1,131 @@
+namespace happy.auth
+
+// Only the current grant is serialized. Inactive grants belong to this one
+// signed-in session. Their bound does not affect the selectable directory.
+priv const RECENT_LIMIT: u32 = 8
+
+priv struct RecentGrant {
+    account: str
+    id: str
+    name: str
+    expires: u64
+    grant: Grant
+}
+
+priv fn reusable(s: State, entry: RecentGrant, now: u64) -> bool {
+    if !s.native || s.profile.id.is_empty() || s.profile.id != entry.account || s.saved.account_id != entry.account { return false }
+    if entry.expires <= now + 15000 || s.saved.account_expires <= now + 15000 { return false }
+    let .Some(member) = selected(s.roster, entry.id) else { return false }
+    member.id == entry.id && member.name == entry.name && !member.onboarding_chat_open && server_slug(member.name)
+}
+
+priv fn prune_recent(mut s: State, now: u64) needs { happy.Platform } {
+    let kept: Vec<RecentGrant> = []
+    for entry in s.recent {
+        if reusable(s, entry, now) { kept.push(entry.clone()) } else { revoke(entry.grant.refresh_token) }
+    }
+    s.recent = move kept
+}
+
+priv fn park_server(mut s: State, now: u64) needs { happy.Platform } {
+    if s.saved.server_id.is_empty() { return }
+    let entry = RecentGrant {
+        account: s.saved.account_id.clone(), id: s.saved.server_id.clone(), name: s.saved.server_name.clone(),
+        expires: s.saved.server_expires, grant: s.saved.server.clone()
+    }
+    discard_server(mut s)
+    if s.active.paused || s.operation != .Idle || !reusable(s, entry, now) {
+        revoke(entry.grant.refresh_token)
+        return
+    }
+    s.recent.push(move entry)
+}
+
+priv fn pop_recent(mut s: State, id: str, now: u64) -> bool needs { happy.Platform } {
+    let kept: Vec<RecentGrant> = []
+    // Retain the most recently visited grants. Extract the destination first
+    // so that returning to the oldest valid server is still a cache hit.
+    let hit = false
+    for entry in s.recent {
+        if !reusable(s, entry, now) {
+            revoke(entry.grant.refresh_token)
+        } else if entry.id != id {
+            kept.push(entry.clone())
+        } else if valid_grant(entry.grant, "${server_origin(entry.name)}/", entry.account) {
+            s.saved.server_id = entry.id.clone()
+            s.saved.server_name = entry.name.clone()
+            s.saved.server = entry.grant.clone()
+            s.saved.server_expires = entry.expires
+            hit = true
+        } else {
+            revoke(entry.grant.refresh_token)
+        }
+    }
+    if kept.len() > RECENT_LIMIT {
+        revoke(kept[0].grant.refresh_token)
+        let oldest = kept[0].id.clone()
+        s.recent = kept.filter { item => item.id != oldest }
+    } else {
+        s.recent = move kept
+    }
+    hit
+}
+
+// Credential storage serializes writes. Keep at most one choice in flight
+// and write the latest selection once it settles, even during rapid switches.
+priv fn save_choice(mut s: State) needs { happy.Platform } {
+    if s.choice_write != 0 { s.choice_dirty = true; return }
+    s.choice_dirty = false
+    s.choice_write = happy.io.secret(1, STORAGE_KEY, std.json.encode(s.saved))
+    if s.choice_write == 0 { s.previous = .Save; show_error(mut s, STORAGE_FAILURE) }
+}
+
+priv fn choice_saved(mut s: State, status: u32) needs { happy.Platform } {
+    s.choice_write = 0
+    if s.phase != .Ready || s.operation != .Idle { s.choice_dirty = false; return }
+    if s.choice_dirty { save_choice(mut s); return }
+    if status != 1 { s.previous = .Save; show_error(mut s, STORAGE_FAILURE) }
+}
+
+priv fn finish_switch(mut s: State) needs { happy.Platform } {
+    let expires = s.saved.server_expires
+    s.switching = false
+    s.queued_server = ""
+    s.after_save = .Idle
+    ready(mut s, expires)
+    if s.phase == .Ready { save_choice(mut s) }
+}
+
+priv fn follow_selection(mut s: State) needs { happy.Platform } {
+    let target = s.queued_server.clone()
+    s.queued_server = ""
+    s.target = target
+    s.attempts = 0
+    s.recovery = false
+    choose(mut s)
+}
+
+priv fn supersede_recent(mut s: State, id: str, replacement: str) needs { happy.Platform } {
+    if s.recent.is_empty() { return }
+    let kept: Vec<RecentGrant> = []
+    for entry in s.recent {
+        if entry.id != id {
+            kept.push(entry.clone())
+        } else if entry.grant.refresh_token != replacement {
+            revoke(entry.grant.refresh_token)
+        }
+    }
+    s.recent = move kept
+}
+
+priv fn queue_selection(mut s: State, id: str) {
+    s.queued_server = if id == s.target { "" } else { id.clone() }
+}
+
+/// The rail may reflect a selection while all workspace data stays covered.
+pub fn switching(s: State) -> bool { s.native && s.switching && s.phase == .Boot }
+
+pub fn switch_target(s: State) -> str {
+    if !switching(s) { return "" }
+    if s.queued_server.is_empty() { s.target.clone() } else { s.queued_server.clone() }
+}
