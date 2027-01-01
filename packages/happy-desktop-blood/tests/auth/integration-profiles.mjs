@@ -390,6 +390,52 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             assert.equal(restarted.observe(9), 1n);
         });
     }
+    for (const fault of ['refused', 'ignored']) {
+        test(`Retry blocks all access if direct return marker retirement is ${fault}`, () => {
+            const prior = initial();
+            prior.settle();
+            const { saved } = prior;
+            const other = { ...profile(true), sessions: saved.sessions };
+            other.sessions.select('harbor');
+            const login = open(other);
+            login.settle();
+            login.action('begin');
+            saved.cookie = other.cookie;
+            const { signal, descriptor, cookie, signals } = saved;
+            const tab = new Map([['cloud.return', 'pending']]);
+            saved.retireFailure = fault;
+            const page = open(saved, tab);
+            function closed() {
+                assert.equal(page.snapshot(), 'failed');
+                assert.equal(page.observe(8), 0n);
+                assert.equal(page.binding(), 'none');
+                assert.ok(!page.history.includes('ready'));
+                assert.deepEqual(page.calls, []);
+                assert.equal(page.avatars.length, 0);
+                assert.ok(saved.signal === signal && saved.descriptor === descriptor && saved.cookie === cookie);
+                assert.equal(saved.signals, signals);
+                assert.equal(tab.get('cloud.return'), 'pending');
+            }
+            closed();
+            for (let i = 0; i < 3; i++) {
+                page.action('retry');
+                page.advance(5000);
+                closed();
+            }
+            saved.retireFailure = '';
+            page.action('retry');
+            assert.deepEqual(page.calls, ['webSession']);
+            assert.equal(saved.signal, '');
+            assert.equal(page.observe(8), 0n);
+            page.settle();
+            page.ready(mina);
+            assert.equal(page.binding(), 'online');
+            assert.ok(!tab.has('cloud.return'));
+            assert.deepEqual(page.calls, ['webSession', 'localWrite']);
+            assert.equal(JSON.parse(saved.descriptor).account.id, mina.accountId);
+            assert.equal(saved.signals, signals + 1);
+        });
+    }
     for (const marker of ['pending', 'invalid']) {
         test(`a ${marker} hosted return blocks local restore across interrupted verification`, () => {
             const first = initial();
