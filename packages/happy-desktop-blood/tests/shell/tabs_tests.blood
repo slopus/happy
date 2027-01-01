@@ -1,0 +1,28 @@
+namespace happy.shell
+
+test "revisiting an entity focuses one tab and closing preserves its neighbor" {
+    let tabs = Tabs {}
+    open_tab(mut tabs, Tab { id: "a", title: "First", kind: .Task }, 10)
+    open_tab(mut tabs, Tab { id: "b", title: "Second", kind: .Task }, 20)
+    open_tab(mut tabs, Tab { id: "a", title: "First", kind: .Task }, 30)
+    assert tabs.items.len() == 2 && tabs.active == 0
+    let visits = search_visits(tabs, Sidebar {}, happy.workspace.new())
+    assert visits.len() == 1 && visits[0].id == "b" && visits[0].visited_at == 20
+    close_tab(mut tabs, 0, 40)
+    assert tabs.items.len() == 1 && tabs.items[0].id == "b" && tabs.active == 0
+    close_tab(mut tabs, 0, 50)
+    assert tabs.items.is_empty() && tabs.active == 0
+}
+
+test "new tabs remain distinct and old visits are bounded" {
+    let tabs = Tabs {}
+    open_tab(mut tabs, Tab { id: "", title: "New Tab" }, 0)
+    open_tab(mut tabs, Tab { id: "", title: "New Tab" }, 1)
+    assert tabs.items.len() == 2 && tabs.visits.is_empty()
+    for i in 0..70 {
+        open_tab(mut tabs, Tab { id: "task-$i", title: "Task $i", kind: .Task }, i)
+    }
+    assert tabs.visits.len() == 51
+    let recent = search_visits(tabs, Sidebar {}, happy.workspace.new())
+    assert recent.len() == 50 && recent[0].id == "task-68" && recent[49].id == "task-19"
+}
