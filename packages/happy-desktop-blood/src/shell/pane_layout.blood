@@ -1,0 +1,86 @@
+namespace happy.pane
+
+pub struct Target {
+    pub id: str = ""
+    pub kind: happy.workspace.Kind = .Other
+    pub title: str = ""
+    pub row: Option<u64> = .None
+    pub activity: Option<happy.workspace.SidebarActivity> = .None
+    pub x: f64 = 0.0
+    pub width: f64 = 0.0
+    pub sidebar_width: f64 = 0.0
+    pub focused: bool = false
+}
+
+// Shell keys this by server, member and task. A drag is never in the record.
+@derive(std.Json)
+pub struct Layout {
+    pub activity: bool = false
+    pub collapsed: bool = false
+    pub size: str = "wide"
+    pub side: f64 = 0.0
+}
+
+@derive(Copy, Eq)
+priv enum Size { Wide, Half, Narrow, Sidebar, Fixed }
+
+@derive(Copy)
+priv struct Split {
+    size: Size = .Wide
+    side: f64 = 0.0
+}
+
+priv fn split(value: Layout) -> Split {
+    match value.size {
+        "half" => Split { size: .Half },
+        "narrow" => Split { size: .Narrow },
+        "sidebar" => Split { size: .Sidebar },
+        "fixed" => if value.side >= 120.0 && value.side <= 4096.0 { Split { size: .Fixed, side: value.side } } else { Split {} },
+        _ => Split {},
+    }
+}
+
+priv fn size_name(size: Size) -> str {
+    match size {
+        .Wide => "wide", .Half => "half", .Narrow => "narrow", .Sidebar => "sidebar", .Fixed => "fixed",
+    }
+}
+
+priv fn pixels(v: f64) -> f64 { (v + 0.5).to_u64().to_f64() }
+priv fn distance(a: f64, b: f64) -> f64 { if a >= b { a - b } else { b - a } }
+
+priv fn width_for(t: Target, pick: Split) -> f64 {
+    let room = t.width - 8.0
+    match pick.size {
+        .Narrow => pixels(room / 3.0),
+        .Half => pixels(room / 2.0),
+        .Wide => pixels(room * 2.0 / 3.0),
+        .Sidebar => room - if t.sidebar_width > 0.0 { t.sidebar_width } else { 288.0 },
+        .Fixed => room - pick.side,
+    }
+}
+
+// TaskLayout reserves 420 for main, 280 for side and the 8px card gap. The
+// reader's chosen split survives the narrow window's full-width side pane.
+priv fn main_width(t: Target, pick: Split) -> f64 {
+    if t.width < 708.0 { return 0.0 }
+    std.num.clamp(width_for(t, pick), 420.0, t.width - 288.0)
+}
+
+priv fn nearest(t: Target, at: f64) -> Split {
+    if t.width < 708.0 { return Split {} }
+    let main = std.num.clamp(at, 420.0, t.width - 288.0)
+    let result = Split { size: .Fixed, side: pixels(t.width - 8.0 - main) }
+    let best = 13.0
+    for size in [Size.Narrow, Size.Half, Size.Wide, Size.Sidebar] {
+        let pick = Split { size }
+        let width = width_for(t, pick)
+        if width < 420.0 || width > t.width - 288.0 { continue }
+        let d = distance(main, width)
+        if d <= 12.0 && (d < best || (size == .Sidebar && d == best)) {
+            best = d
+            result = pick
+        }
+    }
+    result
+}

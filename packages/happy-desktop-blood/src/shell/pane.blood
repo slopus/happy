@@ -1,0 +1,128 @@
+namespace happy.pane
+
+@derive(Copy, Eq)
+priv enum Control { None, Share, CopyLink, Toggle, Divider, Agent, Activity, Add, Start, Close }
+
+pub struct State {
+    priv settled: Split = Split {}
+    priv activity: bool = false
+    priv collapsed: bool = false
+    priv revision: u64 = 0
+    priv focus: Control = .None
+    priv hover: Control = .None
+    priv held: Control = .None
+    priv keyboard: bool = false
+    priv sharing: bool = false
+    priv start: bool = false
+    priv front: bool = false
+    priv grab: f64 = 0.0
+    priv preview: Split = Split {}
+    priv last_press: u64 = 0
+    priv last_x: f64 = 0.0
+    priv last_y: f64 = 0.0
+    priv glide: happy.controls.Motion = happy.controls.motion(0.0)
+    priv animating: bool = false
+    priv status_row: Option<u64> = .None
+    priv status_revision: u64 = 0
+    priv status_layout: u64 = 0
+    priv phase: happy.workspace.SidebarActivity = .Idle
+}
+
+pub fn layout(s: State) -> Layout {
+    Layout { activity: s.activity, collapsed: s.collapsed, size: size_name(s.settled.size), side: s.settled.side }
+}
+
+pub fn revision(s: State) -> u64 { s.revision }
+
+pub fn restore(mut s: State, value: Layout) {
+    s = State { settled: split(value), activity: value.activity, collapsed: value.collapsed }
+}
+
+priv fn active(s: State) -> Control {
+    if s.front { .Start } else if s.activity { .Activity } else { .Agent }
+}
+
+priv fn select(mut s: State, tab: Control) {
+    s.focus = tab
+    s.front = tab == .Start
+    if s.front { s.start = true; return }
+    if s.activity != (tab == .Activity) { s.activity = tab == .Activity; s.revision += 1 }
+}
+
+priv fn agent_id(store: happy.workspace.Store, t: Target) -> str {
+    if t.row is .Some(at) && at < store.rows.len() {
+        let row = store.rows[at]
+        if row.kind == .Quest && row.id == t.id { return row.agent_id.clone() }
+    }
+    ""
+}
+
+priv fn status(s: State, store: happy.workspace.Store, t: Target) -> happy.workspace.SidebarActivity {
+    if t.row is .Some(at) && at < store.rows.len() && store.rows[at].id == t.id && store.rows[at].kind == .Quest {
+        if t.activity is .Some(known) { return known }
+        if s.status_row is .Some(row) && row == at && s.status_revision == store.revision && s.status_layout == store.rows_revision { return s.phase }
+        return happy.workspace.sidebar_activity(store.rows, at)
+    }
+    .Idle
+}
+
+priv fn toggle(mut s: State) {
+    s.collapsed = !s.collapsed
+    s.sharing = false
+    s.animating = false
+    s.focus = if s.collapsed { .Toggle } else { active(s) }
+    s.revision += 1
+}
+
+priv fn resize(mut s: State, next: Split, t: Target, e: happy.ui.Event, animate: bool) {
+    if next.size == s.settled.size && next.side == s.settled.side { return }
+    let width = if s.animating { happy.controls.sample(s.glide, e.now_ms) } else { main_width(t, s.settled) }
+    s.settled = next
+    s.revision += 1
+    s.glide = happy.controls.motion(width)
+    happy.controls.retarget(mut s.glide, main_width(t, next), 180, .EaseOut, e.now_ms, e.reduced_motion || !animate)
+    s.animating = happy.controls.moving(s.glide, e.now_ms)
+}
+
+priv struct Frame {
+    x: f64, main: f64, side: f64, width: f64, toggle: f64,
+    tabs: f64, agent: f64, activity: f64, add: f64,
+    share: bool, split: bool, visible: bool,
+}
+
+priv fn frame(s: State, t: Target, e: happy.ui.Event, can_share: bool, indicator: bool) -> Frame {
+    let main = if s.collapsed { t.width }
+        else if t.width < 708.0 { 0.0 }
+        else if s.held == .Divider { main_width(t, s.preview) }
+        else if s.animating && !e.reduced_motion { std.num.clamp(happy.controls.sample(s.glide, e.now_ms), 420.0, t.width - 288.0) }
+        else { main_width(t, s.settled) }
+    let paired = !s.collapsed && main > 0.0
+    let side = if paired { t.x + main + 8.0 } else { t.x }
+    let width = t.x + t.width - side
+    let tabs = std.num.max(0.0, width - if main == 0.0 { 40.0 } else { 0.0 })
+    let add = std.num.max(0.0, tabs - 32.0)
+    let scale = std.num.min(1.0, add / (if s.start { 286.0 } else { 190.0 }))
+    let agent = (if indicator { 79.0 } else { 56.0 }) * scale
+    let activity = 111.0 * scale
+    Frame {
+        x: t.x, main, side, width, tabs, agent, activity,
+        toggle: t.x + (if main == 0.0 { t.width } else { main }) - 20.0,
+        add: side + std.num.min(add, agent + activity + (if s.start { 96.0 * scale } else { 0.0 })),
+        share: can_share && main >= 160.0, split: paired, visible: !s.collapsed,
+    }
+}
+
+priv fn hit(f: Frame, s: State, e: happy.ui.Event) -> Control {
+    if s.sharing && f.share {
+        if happy.controls.hit(e, f.toggle - 162.0, 48.0, 168.0, 32.0) { return .CopyLink }
+        return .None
+    }
+    if f.split && happy.controls.hit(e, f.x + f.main, 8.0, 8.0, e.height - 16.0) { return .Divider }
+    if happy.controls.hit(e, f.toggle - 14.0, 14.0, 28.0, 28.0) { return .Toggle }
+    if f.share && happy.controls.hit(e, f.toggle - 52.0, 14.0, 28.0, 28.0) { return .Share }
+    if !f.visible || !happy.controls.hit(e, f.side, 8.0, f.tabs, 40.0) { return .None }
+    if e.x < f.side + f.agent { return .Agent }
+    if e.x < f.side + f.agent + f.activity { return .Activity }
+    if s.start && e.x < f.add { return if e.x >= f.add - 24.0 { .Close } else { .Start } }
+    if e.x < f.add + 32.0 { .Add } else { .None }
+}
