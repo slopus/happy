@@ -1,0 +1,128 @@
+namespace happy
+
+// Handles never outlive their principal. The active workspace image is bound
+// to a server epoch too, since it uses the scoped server credential. Directory
+// pictures need no additional grants when switching among visible memberships.
+priv struct RailImage {
+    server: str = ""
+    version: str = ""
+    epoch: u64 = 0
+    dark: bool = false
+    handle: u32 = 0
+}
+
+priv struct RailImages {
+    account: str = ""
+    principal: u64 = 0
+    epoch: u64 = 0
+    credential: u64 = 0
+    offset: f64 = 0.0
+    height: f64 = 0.0
+    inset: f64 = 0.0
+    end: u64 = 0
+    start: u64 = 0
+    count: u64 = 0
+    dark: bool = false
+    node_version: str = ""
+    images: Vec<RailImage> = []
+}
+
+priv fn release_rail(mut rail: RailImages) needs { Platform } {
+    for image in rail.images { happy.io.avatar_release(image.handle) }
+    rail = RailImages {}
+}
+
+priv fn same_image(image: RailImage, server: happy.session.Server, connection: happy.session.Connection, node: str, dark: bool) -> bool {
+    if image.server != server.id || image.version.is_empty() { return false }
+    if server.id == connection.server_id && !node.is_empty() {
+        return image.epoch == connection.epoch && image.version == node && image.dark == dark
+    }
+    image.epoch == 0 && image.version == server.image_version
+}
+
+priv fn prepare_image(session: happy.auth.State, server: happy.session.Server, node: str, dark: bool) -> RailImage needs { Platform } {
+    let image = RailImage { server: server.id.clone() }
+    if server.id == session.active.server_id && !node.is_empty() {
+        let theme = if dark { "dark" } else { "light" }
+        let url = "${session.active.base_url}/v0/node/avatar?size=64&theme=$theme"
+        image.epoch = session.active.epoch
+        image.version = node.clone()
+        image.dark = dark
+        image.handle = happy.io.avatar_load(url, session.active.token)
+    } else if !server.image_version.is_empty() {
+        image.version = server.image_version.clone()
+        image.handle = happy.auth.directory_avatar(session, server.id)
+    }
+    image
+}
+
+priv fn rail_images(mut rail: RailImages, mut store: happy.workspace.Store, shell: happy.shell.State, session: happy.auth.State, e: happy.ui.Event) needs { Platform } {
+    if rail.principal != session.active.principal_epoch || rail.account != store.account_id {
+        release_rail(mut rail)
+        rail.principal = session.active.principal_epoch
+        rail.account = store.account_id.clone()
+    }
+    if session.active.paused { return }
+    let offset = happy.shell.rail_offset(shell)
+    let start = happy.shell.rail_start(shell, e)
+    let dark = store.settings.theme == .Dark || store.settings.theme == .Midnight || (store.settings.theme == .System && e.dark)
+    // A collapsed rail and the first visible row both have a start of zero.
+    // Re-evaluate possible visibility changes on discrete navigation events.
+    if rail.epoch == store.epoch && rail.credential == session.active.credential_revision && rail.height == e.height && rail.inset == e.titlebar_height && rail.offset == offset && rail.count == store.servers.len() && rail.start == start && rail.node_version == store.node_avatar_revision && rail.dark == dark {
+        if e.kind != .Down && e.kind != .Key && e.kind != .Resize { return }
+        if rail.end == happy.shell.rail_end(shell, store, e) { return }
+    }
+    rail.epoch = store.epoch
+    rail.credential = session.active.credential_revision
+    rail.height = e.height
+    rail.offset = offset
+    rail.inset = e.titlebar_height
+    rail.count = store.servers.len()
+    rail.start = start
+    rail.dark = dark
+    rail.node_version = store.node_avatar_revision.clone()
+    rail.end = happy.shell.rail_end(shell, store, e)
+    let end = std.num.min(start + 64, rail.end)
+    let retained: Vec<RailImage> = []
+    for image in rail.images {
+        let keep = false
+        for i in start..end {
+            if same_image(image, store.servers[i], session.active, rail.node_version, dark) {
+                retained.push(image.clone())
+                keep = true
+                break
+            }
+        }
+        if !keep { happy.io.avatar_release(image.handle) }
+    }
+    for i in start..end {
+        let handle: u32 = 0
+        for image in retained {
+            if image.server == store.servers[i].id { handle = image.handle; break }
+        }
+        if handle == 0 {
+            let image = prepare_image(session, store.servers[i], rail.node_version, dark)
+            handle = image.handle
+            if handle != 0 { retained.push(move image) }
+        }
+        if store.servers[i].avatar_handle != handle { store.servers[i].avatar_handle = handle }
+    }
+    rail.images = move retained
+}
+
+test "directory avatars are scoped by server and revision, active pictures also by grant epoch and theme" {
+    let server = happy.session.Server { id: "a", image_version: "directory" }
+    let connection = happy.session.Connection { epoch: 9, server_id: "a" }
+    let image = RailImage { server: "a", version: "directory" }
+    assert same_image(image, server, connection, "", true)
+    assert !same_image(image, server, connection, "photo", false)
+    image.version = "photo"
+    image.epoch = 9
+    assert same_image(image, server, connection, "photo", false)
+    assert !same_image(image, server, connection, "photo", true)
+    assert !same_image(image, server, connection, "other", false)
+    connection.epoch = 10
+    assert !same_image(image, server, connection, "photo", false)
+    server.id = "b"
+    assert !same_image(image, server, connection, "photo", false)
+}

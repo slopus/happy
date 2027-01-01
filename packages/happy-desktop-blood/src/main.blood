@@ -7,6 +7,8 @@ priv struct Application {
     shell: happy.shell.State = happy.shell.new()
     screen: Route = .Launch
     workspace_drawn: bool = false
+    rail: RailImages = RailImages {}
+    transition: Transition = Transition {}
     monitor: Monitor = Monitor {}
     session: happy.auth.State = happy.auth.new()
 }
@@ -16,6 +18,7 @@ priv fn clear_workspace(mut app: Application) needs { Platform } {
     happy.shell.flush(mut app.shell)
     happy.workspace.reset(mut app.store)
     app.shell = happy.shell.new()
+    app.workspace_drawn = false
 }
 
 priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64) needs { Platform } {
@@ -62,7 +65,7 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
         happy.auth.sign_out(mut app.session)
     } else {
         let target = happy.shell.take_switch_server(mut app.shell)
-        if !target.is_empty() { happy.auth.switch_server(mut app.session, target) }
+        if !target.is_empty() { begin_change(mut app, target, e) }
     }
 }
 
@@ -114,9 +117,19 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
         let previous = app.session.phase
         let revision = app.store.revision
         happy.auth.update(mut app.session, e)
+        if !app.transition.target.is_empty() { transition_input(mut app, e) }
         if app.session.phase == .Ready { update_workspace(mut app, e, revision) }
         if app.session.phase != .Ready || !same_workspace(app.session.active, app.store) { clear_workspace(mut app) }
         let screen = route(app.session, app.store, app.store.restored)
+        if !app.transition.target.is_empty() && (screen == .Workspace || !transition_allowed(app.transition, app.session)) {
+            app.transition = Transition {}
+            happy.ui.invalidate()
+        }
+        if screen == .Workspace {
+            rail_images(mut app.rail, mut app.store, app.shell, app.session, e)
+        } else if app.transition.target.is_empty() && !app.rail.account.is_empty() {
+            release_rail(mut app.rail)
+        }
         // Navigation, tab selection and text editing are local view changes.
         // They must request a frame even when the server revision stays put.
         let local_input = screen == .Workspace && (e.kind == .Down || e.kind == .Up || e.kind == .Key || e.kind == .Text)
@@ -137,9 +150,9 @@ pub fn draw() needs { Platform } {
     std.hot.with_box_mut<Application, ()>(slot) { mut app =>
         match app.screen {
             .Workspace => happy.shell.draw(app.shell, app.store, app.event),
-            .Launch => happy.auth.draw_launch(app.session, app.event),
+            .Launch => draw_cover(app),
             .Retrying => {
-                happy.auth.draw_launch(app.session, app.event)
+                draw_cover(app)
                 happy.auth.draw_launch_retry(app.event)
             },
             .Auth => happy.auth.draw(app.session, app.event),

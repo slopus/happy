@@ -1,0 +1,88 @@
+namespace happy
+
+// An explicit native switch retains only the public roster within its current
+// authorization scope. No previous workspace rows or controls remain mounted.
+priv struct Transition {
+    account: str = ""
+    principal: u64 = 0
+    target: str = ""
+    servers: Vec<happy.session.Server> = []
+    offset: f64 = 0.0
+    theme: happy.workspace.Theme = .System
+}
+
+priv fn begin_change(mut app: Application, target: str, e: happy.ui.Event) needs { Platform } {
+    if !e.native || target.is_empty() || app.session.phase != .Ready || happy.auth.checking(app.session) { return }
+    let before = app.session.active.epoch
+    let principal = app.session.active.principal_epoch
+    happy.auth.switch_server(mut app.session, target)
+    if !happy.auth.switching(app.session) && app.session.active.epoch == before { return }
+    if app.transition.target.is_empty() {
+        app.transition = Transition {
+            account: app.store.account_id.clone(), principal,
+            servers: app.store.servers.clone(), offset: happy.shell.rail_offset(app.shell),
+            theme: app.store.settings.theme,
+        }
+    }
+    app.transition.target = target.clone()
+    clear_workspace(mut app)
+    // A cached grant has no pending HTTP completion. Begin the new workspace
+    // immediately, without replaying the click or waiting for a second input.
+    if app.session.phase == .Ready {
+        let boot = happy.ui.Event { kind: .Tick, native: e.native, now_ms: e.now_ms, dark: e.dark }
+        happy.workspace.update(mut app.store, app.session.active, boot)
+    }
+    happy.ui.invalidate()
+}
+
+priv fn transition_allowed(change: Transition, session: happy.auth.State) -> bool {
+    if change.target.is_empty() || change.account.is_empty() || change.principal == 0 || happy.auth.checking(session) { return false }
+    if happy.auth.switching(session) { return true }
+    session.phase == .Ready && change.account == session.active.account_id && change.principal == session.active.principal_epoch && change.target == session.active.server_id
+}
+
+priv fn transition_input(mut app: Application, e: happy.ui.Event) needs { Platform } {
+    if !transition_allowed(app.transition, app.session) { return }
+    if e.kind == .Resize || e.kind == .Scroll {
+        let offset = happy.shell.switching_scroll(app.transition.servers.len(), app.transition.offset, e)
+        if offset != app.transition.offset {
+            app.transition.offset = offset
+            happy.ui.invalidate()
+        }
+    }
+    if e.kind != .Down { return }
+    let next = happy.shell.switching_hit(app.transition.servers, app.transition.offset, e)
+    if next.is_empty() || next == app.transition.target { return }
+    if happy.auth.switching(app.session) {
+        happy.auth.switch_server(mut app.session, next)
+        app.transition.target = happy.auth.switch_target(app.session)
+    } else {
+        begin_change(mut app, next, e)
+    }
+}
+
+priv fn draw_cover(app: Application) needs { Platform } {
+    if app.transition.target.is_empty() {
+        happy.auth.draw_launch(app.session, app.event)
+    } else {
+        happy.shell.draw_switching(app.transition.servers, app.transition.target, app.transition.offset, app.event, app.transition.theme)
+    }
+}
+
+test "a pending rail cannot escape its original account and latest destination" {
+    let session = happy.auth.new()
+    session.phase = .Ready
+    session.active = happy.session.Connection { account_id: "home", server_id: "b", principal_epoch: 13 }
+    let change = Transition { target: "b", account: "home", principal: 13 }
+    assert transition_allowed(change, session)
+    session.active.account_id = "second"
+    assert !transition_allowed(change, session)
+    session.active.account_id = "home"
+    session.active.principal_epoch = 15
+    assert !transition_allowed(change, session)
+    session.active.principal_epoch = 13
+    session.active.server_id = "c"
+    assert !transition_allowed(change, session)
+    session.phase = .SignedOut
+    assert !transition_allowed(change, session)
+}
