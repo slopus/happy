@@ -188,6 +188,19 @@ test('the populated layout keeps both pin sizes, grouped entries and a nested ch
   assert.equal(sidebar.folders[0].items.length, 2);
   assert.equal(sidebar.splits[0].items.length, 2);
   assert.equal(tasks[17].agent.subtasks[0].parentAgentId, tasks[17].agent.id);
+  assert.equal(tasks[17].name, 'Record the walkthrough');
+  assert.equal(tasks[17].agent.subtasks[0].managedByAnotherAgent, true);
+  assert.equal(tasks[17].agent.subtasks[0].subtask, true);
+  for (const task of tasks) {
+    assert.equal(task.visibility, 'server');
+    for (const agent of [task.agent, ...task.agent.subtasks]) {
+      assert.equal(agent.lastCursor, sidebar.cursor);
+      assert.equal(agent.creatorUserId, task.ownerUserId);
+      assert.equal(agent.processes.running, 0);
+      assert.equal(agent.subagents.total, 0);
+      assert.equal(agent.titleStatus, 'ready');
+    }
+  }
   const grouped = [...sidebar.entries.map(e => e.item), ...sidebar.folders[0].items, ...sidebar.splits[0].items];
   assert.deepEqual(grouped.filter(item => item.startsWith('task:')).sort(), tasks.map(t => `task:${t.id}`).sort());
 });

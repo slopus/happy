@@ -65,7 +65,8 @@ function populate(sidebar, tasks, userId, nested) {
   sidebar.entries.splice(top, 4, { ...pairs[0], item: `folder:${folderId}` }, { ...pairs[2], item: `split:${splitId}` });
   const parent = tasks[top].agent;
   parent.subtasks = [{ ...parent, id: 'a10000000000000000999999', parentAgentId: parent.id,
-    title: 'Check keyboard shortcuts', status: 'running', subtasks: [] }];
+    title: 'Check keyboard shortcuts', status: 'running', subtasks: [], subtask: true,
+    managedByAnotherAgent: true, subtaskOrderKey: 'a0', creatorUserId: userId }];
 }
 
 export function createModel(server, {
@@ -103,10 +104,17 @@ export function createModel(server, {
     const agent = {
       id: agentId, rootAgentId: agentId, parentAgentId: null, userVisible: true, unread: null,
       title, status: studio && i === 1 ? 'running' : 'idle', version: cursor(1),
+      subtask: false, subtaskOrderKey: null, managedByAnotherAgent: false, canSendMessages: true,
+      titleStatus: 'ready', creatorUserId: userId, createdAt: updatedAt - 60000, orderKey: null,
+      pendingQuestionId: null, processes: { running: 0 }, subagents: { running: 0, total: 0 },
+      wait: null, retrying: null, statusLine: null, compute: { type: 'sandbox' },
+      enforcedCompute: null, repository: null, scope: null,
       updatedAt, lastActivityAt: updatedAt, archivedAt: null, archivingAt: null, subtasks: [],
     };
     const task = {
       id: supplied?.taskId ?? id('t', i), name: title, ownerUserId: userId, agent, status: 'active', version: cursor(1),
+      visibility: 'server', creatorAgentId: null, compute: { type: 'sandbox' }, folderName: supplied?.taskId ?? id('t', i),
+      ownerLeftAt: null, sharedWith: [], selfDestructAt: null,
       createdAt: updatedAt - 60000, updatedAt, archivedAt: null, archivingAt: null,
       draft: false, private: false, avatar: null, canArchive: true,
     };
@@ -219,6 +227,10 @@ export function createModel(server, {
       conversationMentions: page.reads, conversationMentionsComplete: page.complete,
     });
     if (rich) populate(result.sidebar, result.tasks, userId, studio);
+    for (const task of result.tasks) {
+      task.agent.lastCursor = position;
+      for (const child of task.agent.subtasks) child.lastCursor = position;
+    }
     return result;
   }
 
