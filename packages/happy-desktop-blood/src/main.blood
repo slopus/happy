@@ -168,6 +168,13 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
         let revision = app.store.revision
         let adding = if e.native && e.kind == .Http { happy.auth.adding_server(app.session) } else { "" }
         happy.auth.update(mut app.session, e)
+        // Only auth can identify a definitive refusal in this window. Report
+        // the pending bit before releasing the matching store, never its data.
+        if previous == .Ready && app.session.phase != .Ready {
+            let epoch = app.store.epoch
+            let pending = happy.workspace.unsynced(app.store, epoch)
+            happy.auth.note_discarded(mut app.session, epoch, pending)
+        }
         if !adding.is_empty() && app.session.phase == .Ready && app.session.active.server_id == adding &&
             app.store.account_id == app.session.active.account_id && app.store.server_id != adding {
             // The grant arrived while the previous workspace was still usable.
