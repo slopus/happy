@@ -85,6 +85,8 @@ pub fn dismiss(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     // Only the card contents remain for the short inert exit. The shell has
     // already stopped routing inputs here and canceled the remote request.
     s.index = Index {}
+    s.controls = happy.settings.control_motion()
+    s.visible += 1
     s.recent = []
     s.focused = false
     s.pressed = ""

@@ -3,7 +3,7 @@ namespace happy.search
 @derive(Copy)
 priv struct Frame {
     x: f64, y: f64, width: f64, height: f64,
-    body_y: f64, viewport: f64,
+    body_y: f64, viewport: f64, native: bool,
 }
 
 priv fn frame(e: happy.ui.Event, content: f64) -> Frame {
@@ -12,7 +12,7 @@ priv fn frame(e: happy.ui.Event, content: f64) -> Frame {
     let viewport = std.num.max(0.0, std.num.min(std.num.min(content, 365.0), e.height - y - 156.0))
     Frame {
         x: (e.width - w) / 2.0, y, width: w, height: 132.0 + viewport,
-        body_y: y + 94.0, viewport,
+        body_y: y + 94.0, viewport, native: e.native,
     }
 }
 
@@ -39,7 +39,7 @@ priv fn first_line(rows: Vec<Line>, offset: f64) -> u64 {
     let hi = rows.len()
     while lo < hi {
         let mid = (lo + hi) / 2
-        if rows[mid].top + 40.0 <= offset { lo = mid + 1 } else { hi = mid }
+        if rows[mid].top + rows[mid].height <= offset { lo = mid + 1 } else { hi = mid }
     }
     lo
 }

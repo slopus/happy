@@ -118,3 +118,21 @@ test "active space, recent visits and server-only rows all remain reachable" {
     assert s.results.lines[1].choice.key == "task:205"
     assert s.results.lines[2].choice.key == "task:360"
 }
+
+test "setting rows retain their entire compact form height for selection and pointer input" {
+    let s = new()
+    let store = studio()
+    s.text = "theme"
+    rebuild(mut s, store, window(), true)
+    let f = frame(window(), s.results.height)
+    let row = s.results.lines[0]
+    assert row.height == 56.0 && row.choice.detail == "Applies to this window immediately"
+    let at = window()
+    at.x = f.x + 60.0
+    at.y = f.body_y + row.top + 55.5
+    assert line_hit(s.results.lines, f, 0.0, at) == .Some(0)
+    at.y += 1.0
+    assert line_hit(s.results.lines, f, 0.0, at) != .Some(0)
+    assert first_line(s.results.lines, row.top + 55.5) == 0
+    assert first_line(s.results.lines, row.top + 56.0) == 1
+}

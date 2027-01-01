@@ -52,7 +52,7 @@ priv fn result_icon(hit: happy.workspace.Hit, remote: bool) -> str {
         .Agent => if hit.content_kind == "subtask" { "branch" } else { "chat" },
         .Channel => {
             if !hit.avatar_user_id.is_empty() || explicit_face(hit) { return "" }
-            if hit.channel_kind == "dm" { "users" }
+            if hit.channel_kind is "dm" | "group_dm" { "users" }
             else if hit.channel_visibility == "private" { "lock" }
             else { "hash" }
         },
