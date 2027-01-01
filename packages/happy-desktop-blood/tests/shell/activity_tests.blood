@@ -1,0 +1,50 @@
+namespace happy.shell
+
+test "working braille advances round the outside and fades over sixty milliseconds" {
+    for dot in 0..8 {
+        let begin = dot * 100
+        assert dot_opacity(begin, dot, false) == 1.0
+        assert dot_opacity(begin + 30, dot, false) > 0.58 && dot_opacity(begin + 30, dot, false) < 0.60
+        assert dot_opacity(begin + 60, dot, false) == 0.18
+        assert dot_opacity(begin + 99, dot, false) == 0.18
+        assert dot_opacity(begin + 160, dot, false) == 1.0
+        assert dot_opacity(begin + 80, dot, false) == dot_opacity(2 * (begin + 80), dot, true)
+        assert dot_opacity(begin + 800, dot, false) == 1.0
+    }
+}
+
+test "working title and tile phases are independent and stay clipped to their own runs" {
+    assert sheen_x(50.0, 102.0, 0) == 0.0
+    assert sheen_x(50.0, 102.0, 800) == 100.0
+    assert sheen_x(50.0, 102.0, 1600) == 0.0
+    assert tile_center(50.0, 100.0, 900) == 100.0
+    assert tile_center(50.0, 100.0, 1800) == 0.0
+}
+
+test "running marks persist across a rename and leave the scheduler after completion or scroll" {
+    let store = long_store(80)
+    let s = new()
+    let e = pointer(0.0, 0.0)
+    e.now_ms = 42
+    store.rows[0].item = "task:0"
+    store.rows[79].item = "task:79"
+    store.rows[0].running = true
+    store.rows[79].running = true
+    reindex(mut s.side, store)
+    s.working = visible_activity(s, store, e)
+    assert s.working.active.len() == 1 && s.working.marks.get(0)?.started == 42
+    assert !s.working.marks.contains(79)
+    store.rows[0].title = "Renamed"
+    e.now_ms = 522
+    s.working = visible_activity(s, store, e)
+    assert s.working.marks.get(0)?.started == 42
+    store.rows[0].running = false
+    s.working = visible_activity(s, store, e)
+    assert s.working.active.is_empty() && s.working.origins.is_empty()
+    store.rows[0].running = true
+    s.working = visible_activity(s, store, e)
+    assert s.working.marks.get(0)?.started == 522
+    s.side.offset = 1200.0
+    s.working = visible_activity(s, store, e)
+    assert s.working.active.is_empty()
+}

@@ -20,7 +20,7 @@ priv fn draw_rail(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
             let selected = server.id == store.server_id
             server_tile(server, selected, y, p)
             if selected {
-                if store.feed_unread > 0 || store.inbox_unread > 0 {
+                if happy.workspace.server_unread(store) {
                     happy.ui.rect(42.0, y - 4.0, 12.0, 12.0, 6.0, p.ground)
                     happy.ui.rect(44.0, y - 2.0, 8.0, 8.0, 4.0, p.danger)
                 }
