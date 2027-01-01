@@ -100,6 +100,17 @@ test "catchup captures its upper cursor and opens the stream after the last page
     assert request_url(s) == "https://example.test/v0/events/stream?after=c3&toolData=summary&toolView=labels"
 }
 
+test "empty widget order and the recents boundary participate in structural changes" {
+    let a = Widget { id: "a", kind: "icons" }
+    let b = Widget { id: "b", kind: "avatars" }
+    let s = Store { spaces: [Space { id: "work", widgets: [a.clone(), b.clone()] }] }
+    assert same_layout(s, [], [Space { id: "work", name: "Renamed", widgets: [a.clone(), b.clone()] }])
+    assert !same_layout(s, [], [Space { id: "work", widgets: [b.clone(), a.clone()] }])
+    b.kind = "icons"
+    assert !same_layout(s, [], [Space { id: "work", widgets: [a.clone(), b.clone()] }])
+    assert !same_structure(Row { item: "task:t" }, Row { item: "agent:t" })
+}
+
 test "the directory exposes the member prefix independently from channel edits" {
     let s = Store { directory: [Hit { kind: .User }, Hit { kind: .User }, Hit { kind: .Channel, id: "team" }] }
     index_directory(mut s)

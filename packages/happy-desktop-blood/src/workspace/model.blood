@@ -20,24 +20,46 @@ pub enum SearchScope { Everything, Channels, People, Agents, Artifacts }
 pub enum SearchPhase { Idle, Loading, Ready, Failed }
 
 @derive(Eq)
+pub struct SidebarEdit {
+    pub saving: bool = false,
+    pub error: str = "",
+}
+
+/// An ordered sidebar section. An empty section still has a position and ID.
+@derive(Eq)
+pub struct Widget {
+    pub id: str = "",
+    pub kind: str = "",
+    pub row_start: u64 = 0,
+    pub row_end: u64 = 0,
+}
+
+@derive(Eq)
 pub struct Space {
     pub id: str = "",
     pub name: str = "",
     /// Half-open range in Store.rows, in server layout order.
     pub row_start: u64 = 0,
     pub row_end: u64 = 0,
+    pub recents_start: u64 = 0,
+    pub widgets: Vec<Widget> = [],
 }
 
 @derive(Eq)
 pub struct Row {
     pub id: str = "",
+    pub item: str = "",
     pub kind: Kind = .Other,
     pub title: str = "",
     pub subtitle: str = "",
     pub owner_name: str = "",
+    pub owner_id: str = "",
     pub emoji: str = "",
     pub icon: str = "",
     pub avatar: str = "",
+    pub avatar_kind: str = "",
+    pub avatar_source: str = "",
+    pub avatar_color: str = "",
     pub space_id: str = "",
     pub section: str = "",
     pub widget_kind: str = "",
@@ -145,6 +167,8 @@ pub struct Store {
     pub revision: u64 = 0,
     /// Invalidates row indexes only when the layout or row identity changes.
     pub rows_revision: u64 = 0,
+    pub sidebar_revision: u64 = 0,
+    pub sidebar_edit: SidebarEdit = SidebarEdit {},
     /// Complete for a single consecutive revision only. Empty means redraw everything.
     pub changed_rows: Vec<u64> = [],
     pub changed_rows_revision: u64 = 0,
