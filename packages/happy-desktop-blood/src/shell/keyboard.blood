@@ -7,12 +7,12 @@ priv fn next_focus(s: State, e: happy.ui.Event, backwards: bool) -> Focus {
             .Content => if has_tabs { .Tabs } else if s.hidden { .Toggle } else { .Footer },
             .Tabs => if s.hidden { .Toggle } else { .Footer },
             .Footer => if arrow_y(s, e) != 0.0 { .Reveal } else { .Projects }, .Reveal => .Projects, .Projects => .Sidebar, .Sidebar => .Toggle,
-            .Toggle => if s.hidden { .Content } else { .Rail },
+            .Toggle => if s.hidden || !e.native { .Content } else { .Rail },
             .Rail => .Content,
         }
     }
     match s.focus {
-        .Content => if s.hidden { .Toggle } else { .Rail },
+        .Content => if s.hidden || !e.native { .Toggle } else { .Rail },
         .Rail => .Toggle,
         .Toggle => if !s.hidden { .Sidebar } else if has_tabs { .Tabs } else { .Content },
         .Sidebar => .Projects,

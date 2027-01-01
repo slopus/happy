@@ -49,7 +49,7 @@ priv fn draw_footer(s: State, store: happy.workspace.Store, e: happy.ui.Event, p
     }
     if store.phase == .Reconnecting || store.phase == .Failed || store.phase == .Loading {
         let message = if store.phase == .Failed { "Offline" } else if store.phase == .Loading { "Connecting…" } else { "Reconnecting…" }
-        happy.controls.label(message, 72.0, top + 14.0, edge - 180.0, 12.0, 500, p.secondary)
+        happy.controls.label(message, rail_width(e) + 16.0, top + 14.0, edge - rail_width(e) - 124.0, 12.0, 500, p.secondary)
     }
 }
 
@@ -93,9 +93,9 @@ priv fn draw_tabs(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs 
 pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     let p = happy.controls.palette(store.settings.theme, e.dark)
     happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, p.ground)
-    if !s.hidden || s.surface == .Settings { draw_rail(s, store, e, p) }
+    if e.native && (!s.hidden || s.surface == .Settings) { draw_rail(s, store, e, p) }
     if s.surface == .Settings {
-        happy.settings.draw(s.settings, store, e, 56.0, sidebar_width(s.preferred, e))
+        happy.settings.draw(s.settings, store, e, rail_width(e), sidebar_width(s.preferred, e))
     } else {
         if !s.hidden {
             draw_list(s, store, e, p)
@@ -105,9 +105,9 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
         draw_tabs(s, e, p)
         let toggle = if s.hidden { "sidebar-expand" } else { "sidebar-collapse" }
         let x = toggle_x(e)
-        icon_button(x, 14.0, toggle, 16.0, s.hover.control == .Toggle, s.keyboard && s.focus == .Toggle && !s.searching, p)
+        icon_button(x, chrome_y(e), toggle, 16.0, s.hover.control == .Toggle, s.keyboard && s.focus == .Toggle && !s.searching, p)
         history_buttons(s, e, p)
-        if s.hidden { icon_button(x + 32.0, 14.0, "compose", 16.0, s.hover.control == .Create, false, p) }
+        if s.hidden { icon_button(x + 32.0, chrome_y(e), "compose", 16.0, s.hover.control == .Create, false, p) }
         if !s.hidden && (s.resizing || s.hover.control == .Resize) {
             happy.ui.rect(pane_x(s, e) - 5.0, 18.0, 2.0, std.num.max(1.0, e.height - 36.0), 1.0, p.focus)
         }

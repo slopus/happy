@@ -20,15 +20,15 @@ priv fn draw_empty(panel: f64, width: f64, height: f64, p: happy.controls.Palett
     happy.ui.restore()
 }
 
-priv fn draw_projects(s: State, y: f64, w: f64, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn draw_projects(s: State, origin: f64, y: f64, w: f64, p: happy.controls.Palette) needs { happy.Platform } {
     let hot = s.hover.control == .Projects
-    if s.keyboard && s.focus == .Projects && !s.searching { happy.ui.stroke(62.0, y, w - 12.0, 24.0, 6.0, 1.5, p.focus) }
-    if hot { happy.ui.rect(62.0, y, w - 12.0, 24.0, 6.0, p.hover) }
-    happy.ui.text("PROJECTS", 72.0, y + 11.0, 11.0, 600, p.secondary, 3)
+    if s.keyboard && s.focus == .Projects && !s.searching { happy.ui.stroke(origin + 6.0, y, w - 12.0, 24.0, 6.0, 1.5, p.focus) }
+    if hot { happy.ui.rect(origin + 6.0, y, w - 12.0, 24.0, 6.0, p.hover) }
+    happy.ui.text("PROJECTS", origin + 16.0, y + 11.0, 11.0, 600, p.secondary, 3)
     if hot || s.side.projects_closed {
-        happy.controls.icon(if s.side.projects_closed { "chevron-right" } else { "chevron-down" }, w + 34.0, y + 12.0, 12.0, p.secondary)
+        happy.controls.icon(if s.side.projects_closed { "chevron-right" } else { "chevron-down" }, origin + w - 22.0, y + 12.0, 12.0, p.secondary)
     }
     if s.side.projects_closed { return }
-    happy.ui.text("No projects on this server. Open a", 72.0, y + 34.0, 11.0, 400, p.secondary, 0)
-    happy.ui.text("task above to get started.", 72.0, y + 49.0, 11.0, 400, p.secondary, 0)
+    happy.ui.text("No projects on this server. Open a", origin + 16.0, y + 34.0, 11.0, 400, p.secondary, 0)
+    happy.ui.text("task above to get started.", origin + 16.0, y + 49.0, 11.0, 400, p.secondary, 0)
 }

@@ -47,7 +47,7 @@ priv struct Sidebar {
     priv visited: u64 = 0
 }
 
-priv fn viewport(e: happy.ui.Event) -> f64 { std.num.max(0.0, e.height - 88.0) }
+priv fn viewport(e: happy.ui.Event) -> f64 { std.num.max(0.0, e.height - 40.0 - body_top(e)) }
 
 priv fn sidebar_width(preferred: f64, e: happy.ui.Event) -> f64 {
     std.num.clamp(preferred, 220.0, std.num.max(220.0, std.num.min(480.0, e.width - 196.0)))

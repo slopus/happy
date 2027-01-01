@@ -8,6 +8,8 @@ priv struct ShellFrame {
     priv settings_visible: bool = false
     priv sidebar_visible: bool = false
     priv search_visible: bool = false
+    priv search: happy.search.SearchFrame = happy.search.SearchFrame {}
+    priv rail_width: f64 = 0.0
     priv space_bar_visible: bool = false
     priv space_dots_visible: bool = false
     priv extra_footer_actions: bool = false
@@ -69,7 +71,7 @@ priv fn inspect_sidebar(mut frame: ShellFrame, s: State, store: happy.workspace.
             if frame.visible_rows.is_empty() {
                 frame.anchor = row.id.clone()
                 frame.anchor_key = row_key(row)
-                frame.anchor_y = y + 48.0
+                frame.anchor_y = y + body_top(e)
             }
             frame.visible_rows.push(row.id.clone())
         }
@@ -79,7 +81,7 @@ priv fn inspect_sidebar(mut frame: ShellFrame, s: State, store: happy.workspace.
     // the footer's free area as well, to detect unexpected active hit regions.
     let cursor = e.clone()
     cursor.y = e.height - 20.0
-    cursor.x = 62.0
+    cursor.x = rail_width(e) + 6.0
     let edge = pane_x(s, e)
     while cursor.x < edge - 104.0 {
         if sidebar_target(s, store, cursor, edge).control != .None { frame.extra_footer_actions = true; break }
@@ -92,6 +94,7 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
     let theme = match store.settings.theme { .System => "system", .Light => "light", .Dark => "dark", .Midnight => "midnight" }
     let settings = s.surface == .Settings
     let frame = ShellFrame {
+        search: happy.search.inspect(s.search), rail_width: rail_width(e),
         server_id: store.server_id.clone(), rail_focus_id: s.rail_focus_id.clone(),
         rail_offset: s.rail_offset, row_count: s.side.positions.len(),
         settings_visible: settings, sidebar_visible: !settings && !s.hidden, search_visible: s.searching,

@@ -117,16 +117,16 @@ priv fn draw_list(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
     let i = first_visible(s.side)
     let drawn: u64 = 0
     let now = happy.io.wall_ms()
-    happy.ui.clip(56.0, 48.0, w, height)
+    happy.ui.clip(rail_width(e), body_top(e), w, height)
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
         if slot_top(s.side, slot) - s.side.offset >= height { break }
-        slot_draw(s, store, i, 62.0, 48.0 + slot_top(s.side, slot) - s.side.offset, w - 12.0, now, p)
+        slot_draw(s, store, i, rail_width(e) + 6.0, body_top(e) + slot_top(s.side, slot) - s.side.offset, w - 12.0, now, p)
         if slot.kind == .Row { drawn += 1 }
         i += 1
     }
     let projects = s.side.projects_y - s.side.offset
-    if projects < height && projects + 74.0 > 0.0 { draw_projects(s, 48.0 + projects, w, p) }
+    if projects < height && projects + 74.0 > 0.0 { draw_projects(s, rail_width(e), body_top(e) + projects, w, p) }
     happy.ui.restore()
     happy.ui.work(drawn, drawn, 0)
 }

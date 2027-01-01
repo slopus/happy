@@ -64,16 +64,22 @@ pub fn take_switch_server(mut s: State) -> str {
     std.mem.replace(mut s.switch_id, "")
 }
 
+/// The hosted Cloud app is bound to its origin. A Mac window always has a
+/// connection rail, even while only one server is known or in full screen.
+priv fn rail_width(e: happy.ui.Event) -> f64 { if e.native { 56.0 } else { 0.0 } }
+priv fn body_top(e: happy.ui.Event) -> f64 { if e.native { 48.0 } else { 40.0 } }
+priv fn chrome_y(e: happy.ui.Event) -> f64 { body_top(e) - 34.0 }
+
 priv fn rail_top(e: happy.ui.Event) -> f64 {
     if e.native && !e.fullscreen { 52.0 } else { 12.0 }
 }
 
 priv fn toggle_x(e: happy.ui.Event) -> f64 {
-    if e.native && !e.fullscreen { std.num.max(92.0, e.traffic_width + 8.0) } else { 68.0 }
+    if e.native && !e.fullscreen { std.num.max(92.0, e.traffic_width + 8.0) } else { rail_width(e) + 12.0 }
 }
 
 priv fn pane_x(s: State, e: happy.ui.Event) -> f64 {
-    if s.hidden { toggle_x(e) + 136.0 } else { 56.0 + sidebar_width(s.preferred, e) }
+    if s.hidden { toggle_x(e) + 136.0 } else { rail_width(e) + sidebar_width(s.preferred, e) }
 }
 
 priv fn pane_width(s: State, e: happy.ui.Event) -> f64 {
@@ -203,7 +209,7 @@ priv fn search_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui
 
 priv fn settings_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     let width = sidebar_width(s.preferred, e)
-    match happy.settings.update(mut s.settings, mut store, e, 56.0, width) {
+    match happy.settings.update(mut s.settings, mut store, e, rail_width(e), width) {
         .None => {},
         .Close => { s.surface = .Workspace },
         .SignOut => { s.sign_out = true },
