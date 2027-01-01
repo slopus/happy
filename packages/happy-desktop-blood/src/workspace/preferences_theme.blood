@@ -1,0 +1,113 @@
+namespace happy.workspace
+
+@derive(Copy, Eq)
+priv enum ThemeLevel { Default, Desktop, Web, Device }
+
+@derive(Copy)
+priv struct ThemeResolution {
+    priv theme: Theme,
+    priv level: ThemeLevel,
+}
+
+priv fn theme_parse(value: std.json.Value) -> Option<Theme> {
+    match (value.as_str() ?? "") {
+        "system" => .Some(.System),
+        "light" => .Some(.Light),
+        "dark" => .Some(.Dark),
+        _ => .None,
+    }
+}
+
+priv fn theme_value(theme: Theme) -> std.json.Value {
+    match theme {
+        .System => .Str("system"),
+        .Light => .Str("light"),
+        .Dark | .Midnight => .Str("dark"),
+    }
+}
+
+priv fn theme_resolution(p: Preferences, native: bool, device: str) -> ThemeResolution {
+    let overrides = preference_value(p, .Overrides)
+    if !device.is_empty() {
+        let devices = overrides.get("devices") ?? .Null
+        if theme_parse(devices.get(device) ?? .Null) is .Some(theme) {
+            return ThemeResolution { theme: theme, level: .Device }
+        }
+    }
+    let platforms = overrides.get("platforms") ?? .Null
+    if !native {
+        if theme_parse(platforms.get("web") ?? .Null) is .Some(theme) {
+            return ThemeResolution { theme: theme, level: .Web }
+        }
+    }
+    if theme_parse(platforms.get("desktop") ?? .Null) is .Some(theme) {
+        return ThemeResolution { theme: theme, level: .Desktop }
+    }
+    ThemeResolution { theme: theme_parse(preference_value(p, .Theme)) ?? .System, level: .Default }
+}
+
+// Replace just the deciding choice. The server stores the whole override
+// object, including other devices, other platforms and extension fields.
+priv fn theme_replace(obj: std.json.Value, key: str, next: std.json.Value) -> std.json.Value {
+    let result = std.json.object()
+    if obj is .Object { keys, values } {
+        for i in 0..keys.len() {
+            if keys[i] != key { result.push(keys[i], values[i]) }
+        }
+    }
+    if !next.is_null() { result.push(key, next) }
+    result.finish()
+}
+
+priv fn theme_choose(mut p: Preferences, level: ThemeLevel, device: str, choice: std.json.Value) {
+    if level == .Default {
+        preference_queue(mut p, .Theme, choice)
+        return
+    }
+    let overrides = preference_value(p, .Overrides)
+    let group = if level == .Device { "devices" } else { "platforms" }
+    let key = match level {
+        .Device => device.clone(),
+        .Web => "web",
+        _ => "desktop",
+    }
+    let entries = overrides.get(group) ?? .Null
+    if (entries.get(key) ?? .Null) == choice { return }
+    let changed = theme_replace(entries, key, choice)
+    let next = theme_replace(overrides, group, changed)
+    preference_queue(mut p, .Overrides, theme_replace(next, "version", std.json.Value.from_u64(1)))
+}
+
+pub fn theme_update(mut s: Store, theme: Theme) needs { happy.Platform } {
+    if s.settings.theme == theme { return }
+    let local = s.actions.local.clone()
+    local.midnight = theme == .Midnight
+    if !preference_store(mut s, local) { return }
+    let level = theme_resolution(s.actions.preferences, s.actions.native, local.device).level
+    theme_choose(mut s.actions.preferences, level, local.device, theme_value(theme))
+    preference_changed(mut s)
+}
+
+pub fn theme_device_only_update(mut s: Store, value: bool) needs { happy.Platform } {
+    if s.settings.theme_device_only == value || !s.settings.theme_device_available { return }
+    let local = s.actions.local.clone()
+    if value && local.device.is_empty() {
+        let id = happy.io.random_hex(16)
+        if id.is_empty() {
+            s.actions.preferences.error = "Could not identify this device."
+            preferences_publish(mut s)
+            return
+        }
+        local.device = "i-$id"
+        if !preference_store(mut s, local) { return }
+    }
+    let choice = theme_value(s.settings.theme)
+    if value {
+        theme_choose(mut s.actions.preferences, .Device, local.device, choice)
+    } else {
+        let beneath = theme_resolution(s.actions.preferences, s.actions.native, "")
+        theme_choose(mut s.actions.preferences, beneath.level, "", choice)
+        theme_choose(mut s.actions.preferences, .Device, local.device, .Null)
+    }
+    preference_changed(mut s)
+}
