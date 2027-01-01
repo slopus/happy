@@ -92,6 +92,7 @@ priv fn pick_digest(mut s: State, op: Operation, e: happy.ui.Event) needs { happ
             show_error(mut s, PICK_FAILED)
             return
         }
+        if happy.io.tab_get(SWITCH_HINT) == "1" { let _ = happy.io.tab_remove(SWITCH_HINT) }
         navigate(mut s, "${pick.destination}/#pick=$marker")
         return
     }

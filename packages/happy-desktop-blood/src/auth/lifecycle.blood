@@ -196,6 +196,7 @@ priv fn choose(mut s: State) needs { happy.Platform } {
     let .Some(server) = selected(s.roster, s.target) else { no_server(mut s); return }
     s.target = server.id.clone()
     if !s.native {
+        if show_chooser(mut s) { return }
         choose_web(mut s, server)
         return
     }
@@ -273,7 +274,8 @@ pub fn unavailable(mut s: State, epoch: u64) needs { happy.Platform } {
 }
 
 pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
-    if !s.native || (!s.switching && s.phase != .Ready) || id.is_empty() || s.active.server_id == id { return }
+    if !s.native { select_web(mut s, id); return }
+    if (!s.switching && s.phase != .Ready) || id.is_empty() || s.active.server_id == id { return }
     let .Some(server) = selected(s.roster, id) else { return }
     if server.id != id { return }
     if s.switching {
