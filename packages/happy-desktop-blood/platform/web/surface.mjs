@@ -1,0 +1,314 @@
+import { createIO } from './io.mjs'
+
+const families = ['Figtree', 'Ionicons', 'Octicons', 'JetBrainsMono']
+const assets = new URL('./assets/', import.meta.url)
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+
+async function loadFont(family, index) {
+  const weight = index === 0 ? '300 900' : index === 3 ? '100 800' : '400'
+  const source = new URL(`fonts/${family}.ttf`, assets)
+  const face = new FontFace(family, `url("${source}")`, { weight })
+  document.fonts.add(await face.load())
+}
+
+function color(value) {
+  return '#' + (value >>> 0).toString(16).padStart(8, '0')
+}
+
+function drawing(ctx, read, invalidate) {
+  const images = new Map()
+  const cursors = ['default', 'pointer', 'text', 'col-resize']
+  let cursor = 'default'
+
+  function font(size, weight, index) {
+    const fallback = index === 3 ? 'monospace' : 'system-ui'
+    ctx.font = `${weight || 400} ${size}px ${families[index] ?? fallback}, ${fallback}`
+  }
+
+  function box(x, y, w, h, radius) {
+    ctx.beginPath()
+    ctx.roundRect(x, y, w, h, Math.max(0, radius))
+  }
+
+  function finish() {
+    if (ctx.canvas.style.cursor !== cursor) ctx.canvas.style.cursor = cursor
+    cursor = 'default'
+    for (const [path, entry] of images) {
+      if (!entry.used) images.delete(path)
+      entry.used = false
+    }
+  }
+
+  const imports = {
+    hb_rect(x, y, w, h, radius, rgba) {
+      ctx.fillStyle = color(rgba)
+      if (!radius) return ctx.fillRect(x, y, w, h)
+      box(x, y, w, h, radius)
+      ctx.fill()
+    },
+    hb_stroke(x, y, w, h, radius, width, rgba) {
+      box(x, y, w, h, radius)
+      ctx.strokeStyle = color(rgba)
+      ctx.lineWidth = width
+      ctx.stroke()
+    },
+    hb_line(x1, y1, x2, y2, width, rgba) {
+      ctx.beginPath()
+      ctx.moveTo(x1, y1)
+      ctx.lineTo(x2, y2)
+      ctx.strokeStyle = color(rgba)
+      ctx.lineWidth = width
+      ctx.stroke()
+    },
+    hb_text(p, n, x, y, size, weight, rgba, index) {
+      font(size, weight, index)
+      ctx.fillStyle = color(rgba)
+      ctx.fillText(read(p, n), x, y)
+    },
+    hb_measure(p, n, size, weight, index) {
+      font(size, weight, index)
+      return ctx.measureText(read(p, n)).width
+    },
+    hb_image(p, n, x, y, w, h, alpha) {
+      const path = read(p, n)
+      let entry = images.get(path)
+      if (!entry) {
+        // Only bundled images. No absolute, escaped, or parent paths from Wasm.
+        if (!/^(?:[\w-]+\/)*[\w.-]+\.png$/i.test(path)) return
+        if (images.size >= 16) return
+        const image = new Image()
+        entry = { image, ready: false, used: true }
+        images.set(path, entry)
+        image.decoding = 'async'
+        image.src = new URL(path, assets)
+        image.decode().then(() => {
+          entry.ready = true
+          if (images.get(path) === entry) invalidate()
+        }, () => {})
+        return
+      }
+      entry.used = true
+      if (!entry.ready || alpha <= 0) return
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
+      ctx.drawImage(entry.image, x, y, w, h)
+      ctx.globalAlpha = 1
+    },
+    hb_clip(x, y, w, h) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(x, y, w, h)
+      ctx.clip()
+    },
+    hb_restore() { ctx.restore() },
+    hb_cursor(kind) { cursor = cursors[kind] ?? 'default' },
+    hb_invalidate: invalidate,
+  }
+  return { imports, finish }
+}
+
+// A fixed-size sample window, enabled only by the browser QA harness before boot.
+function timings() {
+  const samples = new Float64Array(16384)
+  let count = 0
+  return {
+    record(start) { samples[count++ % samples.length] = performance.now() - start },
+    snapshot(reset) {
+      const sorted = samples.slice(0, count).sort()
+      const at = fraction => sorted[Math.ceil(sorted.length * fraction) - 1] ?? 0
+      const result = { count, p50: at(.5), p95: at(.95), p99: at(.99), max: at(1) }
+      if (reset) count = 0
+      return result
+    },
+  }
+}
+
+async function boot() {
+  const canvas = document.querySelector('#surface')
+  const input = document.querySelector('#input')
+  const ctx = canvas.getContext('2d')
+  const dark = matchMedia('(prefers-color-scheme: dark)')
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const profile = window.happyBloodProfile === true
+  const events = profile && timings()
+  const draws = profile && timings()
+  let wasm, slot = 0n, frame = null, timer, deadline = Infinity
+  let width = 0, height = 0, x = -1, y = -1
+
+  function read(p, n) {
+    return decoder.decode(new Uint8Array(wasm.memory.buffer, p >>> 0, n >>> 0))
+  }
+
+  function send(kind, e, text = '', dx = 0, dy = 0, id = 0, status = 0) {
+    const now = performance.now()
+    const flags = (dark.matches ? 1 : 0) | (reduced.matches ? 2 : 0) |
+      (e?.metaKey ? 8 : 0) | (e?.shiftKey ? 16 : 0) | (e?.altKey ? 32 : 0) |
+      (e?.ctrlKey ? 64 : 0) | (document.fullscreenElement ? 128 : 0)
+    const bytes = text ? encoder.encode(text) : null
+    const len = bytes?.length ?? 0
+    const p = len ? wasm.blood_alloc(len, 16) >>> 0 : 0
+    try {
+      if (len) {
+        if (!p) throw new Error('Wasm allocation failed')
+        new Uint8Array(wasm.memory.buffer, p, len).set(bytes)
+      }
+      wasm.hb_event(kind, width, height, x, y, dx, dy, now, flags, id, status, p, len)
+    } finally {
+      if (p) wasm.blood_free(p, len)
+      if (profile) events.record(now)
+    }
+  }
+
+  function invalidate() {
+    if (frame !== null || document.hidden) return
+    frame = requestAnimationFrame(() => {
+      send(0)
+      frame = null
+      const start = profile && performance.now()
+      ctx.clearRect(0, 0, width, height)
+      wasm.hb_draw()
+      surface.finish()
+      if (profile) draws.record(start)
+    })
+  }
+
+  function wake(delay) {
+    const target = performance.now() + (delay >>> 0)
+    if (target >= deadline) return
+    clearTimeout(timer)
+    deadline = target
+    timer = setTimeout(() => {
+      deadline = Infinity
+      send(0)
+    }, Math.min(delay >>> 0, 0x7fffffff))
+  }
+
+  const surface = drawing(ctx, read, invalidate)
+  const env = {
+    ...surface.imports,
+    ...createIO({
+      memory: () => wasm.memory,
+      receive: (kind, id, status, text) => send(kind, null, text, 0, 0, id, status),
+    }),
+    hb_slot(value) {
+      if (value !== 0n) slot = value
+      return slot
+    },
+    hb_wake: wake,
+    hb_drag() {}, // Native window chrome only.
+    hb_clipboard(p, n) {
+      if (!navigator.clipboard?.writeText || !navigator.userActivation?.isActive) return 0
+      navigator.clipboard.writeText(read(p, n)).catch(() => {})
+      return 1
+    },
+  }
+  const [response] = await Promise.all([
+    fetch(new URL('./happy.wasm', import.meta.url)),
+    Promise.allSettled(families.map(loadFont)),
+  ])
+  if (!response.ok) throw new Error('Could not load happy.wasm')
+  const source = response.headers.get('Content-Type') === 'application/wasm'
+    ? await WebAssembly.instantiateStreaming(response, { env })
+    : await WebAssembly.instantiate(await response.arrayBuffer(), { env })
+  wasm = source.instance.exports
+  wasm.__wasm_call_ctors?.()
+  if (profile) {
+    window.happyBloodProfile = reset => ({
+      event: events.snapshot(reset), draw: draws.snapshot(reset), wasmBytes: wasm.memory.buffer.byteLength,
+    })
+  }
+
+  function resize() {
+    width = canvas.clientWidth
+    height = canvas.clientHeight
+    const scale = window.devicePixelRatio || 1
+    const w = Math.round(width * scale), h = Math.round(height * scale)
+    if (canvas.width !== w) canvas.width = w
+    if (canvas.height !== h) canvas.height = h
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
+    ctx.textBaseline = 'middle'
+    send(11)
+    invalidate()
+  }
+
+  function watchScale() {
+    matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => {
+      watchScale()
+      resize()
+    }, { once: true })
+  }
+
+  window.addEventListener('resize', resize)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      cancelAnimationFrame(frame)
+      frame = null
+    } else invalidate()
+  })
+  document.addEventListener('fullscreenchange', resize)
+  dark.addEventListener('change', resize)
+  reduced.addEventListener('change', resize)
+  watchScale()
+  resize()
+
+  const focus = () => input.focus({ preventScroll: true })
+  window.addEventListener('focus', () => { focus(); send(7) })
+  window.addEventListener('blur', () => send(8))
+  focus()
+
+  function pointer(kind, e, dx, dy) {
+    x = e.clientX
+    y = e.clientY
+    send(kind, e, '', dx, dy)
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button !== 0) return
+    e.preventDefault()
+    focus()
+    canvas.setPointerCapture(e.pointerId)
+    pointer(2, e)
+  })
+  canvas.addEventListener('pointermove', e => { if (e.isPrimary) pointer(1, e) })
+  canvas.addEventListener('pointerup', e => { if (e.isPrimary && e.button === 0) pointer(3, e) })
+  canvas.addEventListener('pointercancel', e => { if (e.isPrimary) pointer(3, e) })
+  canvas.addEventListener('wheel', e => {
+    if (e.ctrlKey) return // Keep browser zoom.
+    e.preventDefault()
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? height : 1
+    pointer(4, e, e.deltaX * unit, e.deltaY * unit)
+  }, { passive: false })
+
+  // The native editor holds only the current IME pre-edit. Blood owns committed text.
+  let composing = false
+  input.addEventListener('keydown', e => {
+    if (composing || e.isComposing || e.keyCode === 229) return
+    send(5, e, e.key)
+    if (e.key === 'Tab' || e.key === 'Enter' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+      e.preventDefault()
+    }
+  })
+  input.addEventListener('compositionstart', () => { composing = true })
+  input.addEventListener('compositionend', e => {
+    composing = false
+    input.value = ''
+    if (e.data) send(6, e, e.data)
+  })
+  input.addEventListener('input', e => {
+    if (composing || e.isComposing) return
+    const text = input.value
+    input.value = ''
+    if (text) send(6, e, text)
+  })
+  input.addEventListener('paste', e => {
+    if (!e.clipboardData) return
+    e.preventDefault()
+    const text = e.clipboardData.getData('text/plain')
+    if (text) send(6, e, text)
+  })
+}
+
+boot().catch(error => {
+  document.body.textContent = 'Happy could not start. Reload to try again.'
+  throw error
+})
