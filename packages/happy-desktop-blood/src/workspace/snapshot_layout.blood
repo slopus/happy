@@ -91,7 +91,7 @@ priv fn sidebar_place(mut result: Snapshot, items: SidebarItems, hidden: Set<str
     let row = if items.rows.lookup(key) is .Some(template) {
         template
     } else {
-        let .Some(extra) = sidebar_extra(key) else { return true }
+        let .Some(extra) = sidebar_extra(key) else { return !items.editing }
         extra
     }
     if row.kind == .Split && row.space_id != section.space { return false }

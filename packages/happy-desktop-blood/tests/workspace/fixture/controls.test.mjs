@@ -7,15 +7,17 @@ import { createWorkspace, envelope, scopes } from './workspace.mjs';
 function capture(t, options) {
   const fixture = createWorkspace(options);
   t.after(() => fixture.close());
-  async function request(path, scope = scopes.Studio) {
+  async function request(path, scope = scopes.Studio, body, method = body ? 'POST' : 'GET') {
     const res = Object.assign(new EventEmitter(), {
       chunks: [],
       writeHead(status, headers) { Object.assign(this, { status, headers }); return this; },
       write(data) { this.chunks.push(data); },
+      destroy() { this.destroyed = true; this.emit('close'); },
       end(data) { this.write(data); this.emit('close'); },
       json() { return JSON.parse(this.chunks[0]); },
     });
-    await fixture.workspace({ method: 'GET', url: `/v0/${path}` }, res, scope);
+    const req = Object.assign(body ? [Buffer.from(JSON.stringify(body))] : [], { method, url: `/v0/${path}` });
+    await fixture.workspace(req, res, scope);
     return res;
   }
   return { fixture, studio: fixture.server('Studio'), request };
@@ -50,6 +52,38 @@ test('blocking every new HTTP request leaves the existing stream silent and conn
   assert.ok(studio.timings()[0].doneMs >= sse.sentMs);
 });
 
+test('sidebar saves survive a snapshot, reject overfull grids and skip unchanged moves', async t => {
+  const { studio, request } = capture(t, { populated: true });
+  const write = (path, body, method) => request(`sidebar/${path}`, scopes.Studio, { mutationId: 'one', ...body }, method);
+  const stream = await request('events/stream');
+  const initial = studio.snapshot().sidebar;
+  const item = initial.entries.at(-1).item;
+  const move = { spaceId: 'home', item, widgetId: 'small', afterItem: null };
+  assert.equal((await write('entries/move', { ...move, widgetId: 'large' })).status, 400);
+  assert.deepEqual(studio.snapshot().sidebar, initial);
+  const saved = (await write('entries/move', move)).json();
+  assert.equal(saved.entries.find(e => e.widgetId === 'small').item, item);
+  assert.equal(saved.cursor, undefined);
+  assert.equal(saved.revision, 2);
+  assert.match(stream.chunks.at(-1), /"mutationId":"one"/);
+  assert.deepEqual((await write('entries/move', move)).json(), saved);
+  assert.equal(stream.chunks.length, 2);
+  const reordered = (await write('widgets/small', { afterWidgetId: null }, 'PATCH')).json();
+  assert.equal(reordered.spaces[0].widgets[0].id, 'small');
+  const created = (await write('spaces/home/widgets', { kind: 'icons' })).json();
+  assert.equal(created.spaces[0].widgets.at(-1).id, created.widgetId);
+  const hidden = (await write('entries/remove', { spaceId: 'home', item })).json();
+  assert.deepEqual(hidden.hidden, [{ item, spaceId: 'home' }]);
+  assert.equal(hidden.entries.some(e => e.item === item), false);
+  assert.equal(hidden.revision, 5);
+  assert.deepEqual((await request('sidebar')).json(), studio.snapshot().sidebar);
+  const { cursor, ...restored } = studio.snapshot().sidebar;
+  assert.deepEqual(restored, hidden);
+  assert.equal((await request('sidebar', scopes.Orbit)).json().revision, 1);
+  const newId = studio.insertActivity();
+  assert.equal(studio.snapshot().sidebar.entries.find(e => e.widgetId === null).item, `task:${newId}`);
+});
+
 test('a scoped delay is applied once per request and timers close cleanly', async t => {
   const { fixture, studio, request } = capture(t);
   studio.delay('bootstrap', 20);
@@ -72,6 +106,54 @@ test('denied memberships never reach a workspace', async t => {
     assert.equal((await request('health', mixed)).status, 401);
   }
   assert.deepEqual(studio.timings(), []);
+});
+
+test('offline conflicts, unrelated settings, replacement and a lost acknowledgment stay scoped', async t => {
+  const { studio, request } = capture(t);
+  const id = studio.orderedTasks().at(-1).taskId;
+  const open = await request('events/stream');
+  studio.offline();
+  assert.equal(studio.metrics().activeStreams, 0);
+  assert.equal((await request('health')).destroyed, true);
+  assert.equal((await request('health', scopes.Orbit)).status, 200);
+  const { removedId, insertedId, before, after } = studio.offlineChanges({ value: false });
+  assert.equal(removedId, id);
+  assert.notEqual(insertedId, removedId);
+  assert.equal(studio.orderedTasks().length, 5);
+  assert.equal(studio.orderedTasks()[1].taskId, insertedId);
+  assert.deepEqual(studio.snapshot().userSettings.map(s => [s.key, s.value]), [['sidebar.hideSubtasks', false], ['receipts.send', false]]);
+  studio.offline(false);
+  const journal = (await request(`events?after=${before}`)).json();
+  assert.equal(journal.cursor, after);
+  assert.equal(journal.events.length, 4);
+  assert.equal(open.chunks.filter(Boolean).length, 1);
+  const entry = { item: `task:${insertedId}`, spaceId: 'home', widgetId: 'pin', mutationId: 'offline-retry-marker' };
+  const move = () => request('sidebar/entries/move', scopes.Studio, entry);
+  studio.loseNextAck('layout');
+  assert.equal((await move()).destroyed, true);
+  assert.equal(studio.snapshot().sidebar.entries.find(e => e.item === entry.item).widgetId, 'pin');
+  assert.equal((await move()).status, 200);
+  const { operations, endpoints } = studio.metrics();
+  assert.deepEqual(operations.layout, { requests: 2, commits: 1, lostAcks: 1, offline: 0 });
+  assert.equal(endpoints['POST /v0/sidebar/entries/move'].distinctMutations, 1);
+  assert.equal(JSON.stringify([studio.timings(), studio.metrics()]).includes(entry.mutationId), false);
+});
+
+test('only explicit mark as read clears this member’s mention and emits one event', async t => {
+  const { request, studio } = capture(t);
+  const item = studio.orderedTasks()[2];
+  const stream = await request('events/stream');
+  const path = `tasks/${item.taskId}/read`;
+  const read = scope => request(path, scope, { mutationId: 'readonce' });
+  assert.equal((await read(scopes.Harbor)).status, 404);
+  assert.equal(studio.orderedTasks()[2].unread, 1);
+  const { task, membership } = (await read(scopes.Studio)).json();
+  assert.equal(task.id, item.taskId);
+  assert.equal(membership.unread, null);
+  assert.equal(studio.orderedTasks()[2].unread, 0);
+  assert.match(stream.chunks.at(-1), /"mutationId":"readonce"/);
+  assert.equal((await read(scopes.Studio)).status, 200);
+  assert.equal(stream.chunks.length, 2);
 });
 
 test('server pictures follow configuration changes and stay scoped to a tenant', async t => {

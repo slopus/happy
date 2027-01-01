@@ -94,7 +94,8 @@ export function createModel(server, {
   let profileVersion = cursor(1);
   let profileUpdatedAt = now;
   let revision = 1;
-  const id = (kind, index) => kind + userId[1] + String(index + 1).padStart(22, '0');
+  const namespace = tenant ? userId.slice(1, 3) : userId[1];
+  const id = (kind, index) => kind + namespace + String(index + 1).padStart(23 - namespace.length, '0');
 
   function addTask(title, updatedAt, supplied) {
     const i = nextId++;
@@ -148,6 +149,16 @@ export function createModel(server, {
     return { taskId: task.id, revision };
   }
 
+  function removeActivity(taskId) {
+    const index = home.findIndex(task => task.id === taskId);
+    if (index === -1) throw Error('Expected an existing Home task');
+    const [removed] = home.splice(index, 1);
+    tasks.delete(removed.id);
+    agents.delete(removed.agent.id);
+    reads.delete(removed.agent.id);
+    return ++revision;
+  }
+
   function orderedTasks(space = 'home') {
     return (space === 'work' ? work : home).map(({ id: taskId, agent, version, name, updatedAt }) => ({
       taskId, name, version, updatedAt, agentId: agent.id, agentVersion: agent.version,
@@ -159,6 +170,15 @@ export function createModel(server, {
     const pending = [...reads.values()].filter(read => read.agentId > after && read.mentions > 0);
     pending.sort((a, b) => a.agentId.localeCompare(b.agentId));
     return { reads: pending.slice(0, mentionPageSize), complete: pending.length <= mentionPageSize };
+  }
+
+  function taskRead(taskId) {
+    const task = tasks.get(taskId);
+    if (!task) return;
+    const agentId = task.agent.id;
+    const existing = reads.get(agentId);
+    if (!existing?.mentions) return {};
+    return { agentId, read: { ...existing, mentions: 0, firstMentionId: null } };
   }
 
   function snapshot(position) {
@@ -250,5 +270,5 @@ export function createModel(server, {
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { seedTasks, insertActivity, orderedTasks, snapshot, mentions, apply, search, devices, setStatus };
+  return { seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, setStatus, taskRead };
 }

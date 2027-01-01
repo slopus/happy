@@ -1,0 +1,29 @@
+namespace happy.workspace
+
+/// An edit returns just the layout, with no stream cursor or replacement
+/// entities. Keep live titles and counters, and rebuild the placement indexes
+/// together. A newly visible entity needs a fresh authenticated snapshot.
+priv fn sidebar_reproject(rows: Vec<Row>, text: str, inbox_unread: u64, feed_unread: u64) -> Option<Snapshot> {
+    if text.len() > 32 * 1024 * 1024 || rows.len() > 100000 { return .None }
+    let layout: SidebarLayout = std.json.decode(text) catch { std.json.Bad { .. } => return .None }
+    let items = SidebarItems { editing: true }
+    let linked: Set<str> = Set.new()
+    for row in rows {
+        // The reply supplies folders, splits and links in full. The only
+        // child relationships that survive from the old rows are subtasks.
+        if row.kind == .Split || row.kind == .Folder || row.kind == .Link { continue }
+        if row.item.is_empty() { continue }
+        if !items.rows.contains(row.item) { items.rows.insert(row.item.clone(), row.clone()) }
+        if row.kind != .Agent || row.parent_id.is_empty() { continue }
+        let parent = match row.parent_kind {
+            .Bot => "bot:${row.parent_id}",
+            .Agent => "agent:${row.parent_id}",
+            .Task | .Document | .Quest | .Artifact => "task:${row.parent_id}",
+            _ => continue,
+        }
+        if linked.insert(row.item.clone()) { items.children.push_entry(move parent, row.item.clone()) }
+    }
+    let result = Snapshot { inbox_unread, feed_unread }
+    if !sidebar_layout(mut result, mut items, layout) { return .None }
+    return .Some(move result)
+}

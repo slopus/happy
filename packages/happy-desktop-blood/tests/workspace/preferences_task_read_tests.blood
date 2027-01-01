@@ -1,0 +1,34 @@
+namespace happy.workspace
+
+test "Read marks require an unread task in this space and only send a mutation ID" {
+    let s = Store {
+        restored: true, space_id: "mine", spaces: [Space { id: "mine", row_end: 3 }],
+        rows: [
+            Row { id: "seen", kind: .Task },
+            Row { id: "channel", kind: .Channel, unread: 1 },
+            Row { id: "active", kind: .Task, unread: 2 },
+            Row { id: "other", kind: .Task, unread: 1 },
+        ],
+    }
+    assert sidebar_plan(s, SidebarCommand { op: .MarkRead, item: "seen" }) is .Unchanged
+    assert sidebar_plan(s, SidebarCommand { op: .MarkRead, item: "channel" }) is .Refused(_)
+    assert sidebar_plan(s, SidebarCommand { op: .MarkRead, item: "other" }) is .Refused(_)
+    let .Send(cmd) = sidebar_plan(s, SidebarCommand { op: .MarkRead, item: "active" }) else { assert false; return }
+    assert sidebar_path(cmd) == "/v0/tasks/active/read"
+    assert sidebar_body(cmd, "m") == "{\"mutationId\":\"m\"}"
+}
+
+test "A receipt cannot undo a newer mention and an interrupted read is never replayed" {
+    let s = Store { rows: [Row { id: "task", kind: .Task, unread: 3 }] }
+    let answer = "{\"task\":{\"id\":\"task\"},\"membership\":null}"
+    assert task_read_ack(answer, "task")? && !task_read_ack(answer, "different")?
+    s.sidebar_edit.saving = true
+    s.actions.layout.command = SidebarCommand { op: .MarkRead, item: "task" }
+    task_read_response(mut s, happy.ui.Event { status: 200, text: answer }, 1)
+    assert !s.sidebar_edit.saving && s.sidebar_edit.error.is_empty() && s.rows[0].unread == 3
+    s.sidebar_edit.saving = true
+    s.actions.layout.command = SidebarCommand { op: .MarkRead, item: "task" }
+    task_read_interrupt(mut s)
+    assert !s.sidebar_edit.saving && !s.sidebar_edit.error.is_empty() && s.rows[0].unread == 3
+    assert s.actions.layout.command.item.is_empty()
+}
