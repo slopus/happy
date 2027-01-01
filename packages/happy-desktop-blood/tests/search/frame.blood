@@ -1,0 +1,24 @@
+namespace happy.search
+
+// Only the isolated QA host loads this observer. It records synthetic result
+// identities and positions, never the query, title, owner or snippet.
+@derive(std.Json)
+pub struct SearchFrame {
+    pub key: str = "",
+    pub selected: u64 = 0,
+    pub count: u64 = 0,
+    pub offset: f64 = 0.0,
+    pub caret: u64 = 0,
+    pub cursor: u64 = 0,
+    pub total: u64 = 0,
+    pub indexed: u64 = 0,
+}
+
+pub fn inspect(s: State) -> SearchFrame {
+    let key = active_key(s)
+    SearchFrame {
+        key: if key.len() <= 128 { key.clone() } else { "" },
+        selected: s.selected, count: s.results.lines.len(), offset: s.offset, caret: s.field.caret,
+        cursor: s.index.more.cursor, total: s.index.more.total, indexed: s.index.labels.len(),
+    }
+}
