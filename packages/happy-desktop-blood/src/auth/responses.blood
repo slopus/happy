@@ -97,12 +97,25 @@ priv fn directory_received(mut s: State, text: str) needs { happy.Platform } {
     let list = std.json.decode<Directory>(text) catch { std.json.Bad { .. } => { show_error(mut s, BAD_RESPONSE); return } }
     if list.account.id.is_empty() || list.account.id != s.saved.account_id { show_error(mut s, BAD_RESPONSE); return }
     let updated = eligible(list.servers)
+    let missing_profile = s.native && s.phase == .Boot && s.roster.is_empty() && !s.saved.server_id.is_empty()
     if s.native {
         reconcile_directory(s, updated)
         retain_links(mut s, updated)
     }
     s.profile = list.account.clone()
     s.roster = move updated
+    if missing_profile {
+        if !confirmed_saved_link(s) {
+            if server_slug(s.saved.server_name) && url_safe(s.saved.server_id) { clear_member(s, s.saved.server_id, s.saved.server_name) }
+            revoke(s.saved.server.refresh_token)
+            discard_server(mut s)
+            s.target = ""
+            s.after_save = .Issue
+            save(mut s)
+            return
+        }
+        link_target(mut s)
+    }
     if !s.recent.is_empty() { prune_recent(mut s, happy.io.wall_ms()) }
     if s.native && s.target.is_empty() && s.opened.is_empty() && s.roster.len() > 1 {
         show_native_chooser(mut s)
