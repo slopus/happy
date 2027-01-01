@@ -12,7 +12,7 @@ priv fn pair_content(s: SplitState, t: SplitTarget, right: bool, x: f64, w: f64,
     let f = panel_tabs(s, t, right)
     panel_strip(s, t, f, right, e, p)
     let cx = f.toggle
-    let open = if right { s.second_open } else { s.first_open }
+    let open = if right { s.trailing.open } else { s.leading.open }
     let part = PairPart.Toggle(right)
     let over = s.hover == part
     panel_button(s, t, part, cx - 16.0, 12.0, 32.0, 32.0, p)

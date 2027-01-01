@@ -2,8 +2,8 @@ namespace happy.pane
 
 priv fn test_pair() -> SplitTarget {
     SplitTarget {
-        leading: happy.workspace.Hit { kind: .Task, id: "one", key: "task:one", owner_id: "member" },
-        trailing: happy.workspace.Hit { kind: .Task, id: "two", key: "task:two", owner_id: "member" },
+        leading: happy.workspace.Hit { kind: .Task, id: "one", key: "task:one", agent_id: "agent-leading", owner_id: "member" },
+        trailing: happy.workspace.Hit { kind: .Task, id: "two", key: "task:two", agent_id: "agent-trailing", owner_id: "member" },
         x: 344.0, width: 928.0, epoch: 2, focused: true,
     }
 }
@@ -56,7 +56,7 @@ test "divider keyboard steps are two percent and escape each end of the focus or
     assert pair_tab(mut s, t, false) == .None
     assert pair_tab(mut s, t, true) == .Focus(true)
     t.selected_trailing = true
-    assert pair_key(mut s, t, happy.ui.Event { text: "Enter" }) == .Handled && s.second_open && !s.first_open
+    assert pair_key(mut s, t, happy.ui.Event { text: "Enter" }) == .Handled && s.trailing.open && !s.leading.open
 }
 
 test "a held split belongs to the ordered pair, owners and active login, even after a rename" {
@@ -79,7 +79,7 @@ test "the layout owner can restore split panels independently across a side swap
     assert split_panel(s, false) == 0 && split_panel(s, true) == 0
     split_restore_panel(mut s, false, 3)
     split_restore_panel(mut s, true, 1)
-    assert s.first_open && s.second_open && s.first_files && !s.second_files
+    assert s.leading.open && s.trailing.open && (s.leading.files == .Active) && s.trailing.files != .Active
     pair_toggle(mut s, false)
     let left = split_panel(s, false)
     let right = split_panel(s, true)
@@ -87,7 +87,7 @@ test "the layout owner can restore split panels independently across a side swap
     split_restore(mut s, 0.6)
     split_restore_panel(mut s, true, left)
     split_restore_panel(mut s, false, right)
-    assert s.first_open && !s.second_open && s.second_files
+    assert s.leading.open && !s.trailing.open && (s.trailing.files == .Active)
     pair_toggle(mut s, true)
     assert split_panel(s, true) == 3
     split_restore_panel(mut s, true, 999)
@@ -138,21 +138,21 @@ test "switching and closing tabs never changes the other task and Escape keeps t
     let shortcut = happy.ui.Event { kind: .Key, cmd: true, text: "j" }
     assert pair_key(mut s, t, shortcut) == .Handled
     assert pair_key(mut s, t, happy.ui.Event { text: "Escape" }) == .None
-    assert s.first_open && !s.second_open
+    assert s.leading.open && !s.trailing.open
     choose_panel(mut s, false, .OpenFiles)
     assert panel_tabs(s, t, false).active == .Files
     assert panel_key(mut s, t, false, .Files, "Home")
     assert panel_tabs(s, t, false).active == .Activity
     assert panel_key(mut s, t, false, .Activity, "ArrowRight")
     assert panel_tabs(s, t, false).active == .Files
-    assert pair_key(mut s, t, shortcut) == .Handled && !s.first_open
-    assert pair_key(mut s, t, shortcut) == .Handled && s.first_open && s.first_files
+    assert pair_key(mut s, t, shortcut) == .Handled && !s.leading.open
+    assert pair_key(mut s, t, shortcut) == .Handled && s.leading.open && (s.leading.files == .Active)
     t.selected_trailing = true
     assert pair_key(mut s, t, shortcut) == .Handled
     assert !panel_key(mut s, t, false, .Files, "Delete")
     choose_panel(mut s, true, .Add)
-    assert panel_tabs(s, t, true).active == .Start
-    assert panel_key(mut s, t, true, .Start, "Delete")
+    assert panel_tabs(s, t, true).active == .Tab(0)
+    assert panel_key(mut s, t, true, .Tab(0), "Delete")
     assert panel_tabs(s, t, true).active == .Activity
     assert panel_tabs(s, t, false).active == .Files
     t.width = 1700.0
@@ -175,10 +175,10 @@ test "closing a new tab selects Activity and keeps Files present through restore
     assert pair_part(s, t, e) == .Panel(false, .Add)
     choose_panel(mut s, false, .Add)
     e.x = 603.0
-    assert pair_part(s, t, e) == .Panel(false, .CloseStart)
+    assert pair_part(s, t, e) == .Panel(false, .Close(0))
     e.y = 37.0
-    assert pair_part(s, t, e) == .Panel(false, .Start)
-    choose_panel(mut s, false, .CloseStart)
+    assert pair_part(s, t, e) == .Panel(false, .Tab(0))
+    choose_panel(mut s, false, .Close(0))
     assert panel_tabs(s, t, false).active == .Activity && panel_tabs(s, t, false).files == 70.0
     assert split_panel(s, false) == 5 && split_panel(s, true) == 0
     pair_toggle(mut s, false)
@@ -195,4 +195,98 @@ test "closing a new tab selects Activity and keeps Files present through restore
         split_restore_panel(mut s, true, value)
         assert split_panel(s, true) == (if value < 6 { value } else { 0 })
     }
+}
+
+
+test "New tab focuses an address and uses the connected Web page, Document and Files positions" {
+    let t = test_pair()
+    let s = split_new()
+    pair_toggle(mut s, false)
+    choose_panel(mut s, false, .Add)
+    assert s.focus == .Panel(false, .Address)
+    let f = panel_tabs(s, t, false)
+    let c = chooser_bounds(f, 800.0)
+    assert c.x == 364.0 && c.width == 420.0 && c.card == 204.0
+    assert distance(c.y, 225.6) < 0.001
+    let e = happy.ui.Event { x: 415.0, y: 250.0, height: 800.0, width: 1280.0 }
+    assert pair_part(s, t, e) == .Panel(false, .Address)
+    e.y = 380.0
+    assert pair_part(s, t, e) == .Panel(false, .Web)
+    e.x = 575.0
+    assert pair_part(s, t, e) == .Body(false)
+    e.x = 650.0
+    assert pair_part(s, t, e) == .Panel(false, .Document)
+    e.x = 480.0
+    e.y = 480.0
+    assert pair_part(s, t, e) == .Panel(false, .PickFiles)
+    t.leading.agent_id = ""
+    assert !panel_tabs(s, t, false).tools
+    assert pair_part(s, t, e) == .Body(false)
+    t.leading.agent_id = "agent-leading"
+    assert pair_tab(mut s, t, false) == .Focus(false) && s.focus == .Panel(false, .Web)
+    assert pair_tab(mut s, t, false) == .Focus(false) && s.focus == .Panel(false, .Document)
+    assert pair_tab(mut s, t, false) == .Focus(false) && s.focus == .Panel(false, .PickFiles)
+    assert panel_key(mut s, t, false, .PickFiles, "Enter")
+    assert panel_tabs(s, t, false).active == .Files && s.leading.pages.is_empty()
+    assert split_panel(s, false) == 3 && split_panel(s, true) == 0
+}
+
+test "a document and browser are distinct local tabs and no address survives a task change" {
+    let t = test_pair()
+    let s = split_new()
+    pair_toggle(mut s, false)
+    choose_panel(mut s, false, .Add)
+    choose_panel(mut s, false, .Document)
+    assert s.leading.pages[0].kind == .Document && current_tab(s.leading) == .Tab(0)
+    choose_panel(mut s, false, .Add)
+    choose_panel(mut s, false, .Web)
+    s.leading.pages[1].address = happy.controls.field("test.example.invalid")
+    assert panel_tabs(s, t, false).page == .Some(.Web)
+    assert s.focus == .Panel(false, .Address)
+    assert split_panel(s, false) == 1 && split_panel(s, true) == 0
+    choose_panel(mut s, false, .Close(0))
+    assert current_tab(s.leading) == .Tab(0) && s.leading.pages[0].address.value == "test.example.invalid"
+    let durable = split_panel(s, false)
+    split_restore(mut s, 0.5)
+    split_restore_panel(mut s, true, durable)
+    assert s.leading.pages.is_empty() && s.trailing.pages.is_empty()
+    assert current_tab(s.trailing) == .Activity && !s.leading.open && s.trailing.open
+}
+
+test "keyboard navigation scrolls a long tab strip to show the active page" {
+    let t = test_pair()
+    let s = split_new()
+    pair_toggle(mut s, false)
+    for i in 0..12 {
+        choose_panel(mut s, false, .Add)
+        let f = panel_tabs(s, t, false)
+        assert f.shown <= 5 && f.first + f.shown == i + 1 && f.active == .Tab(i)
+    }
+    assert panel_key(mut s, t, false, .Tab(11), "Home")
+    assert panel_tabs(s, t, false).first == 0 && current_tab(s.leading) == .Activity
+    assert panel_key(mut s, t, false, .Activity, "ArrowLeft")
+    assert current_tab(s.leading) == .Tab(11)
+    assert panel_key(mut s, t, false, .Tab(11), "Delete")
+    assert current_tab(s.leading) == .Activity && s.leading.pages.len() == 11
+}
+
+test "transient pages stop rendering before an ownership or epoch change can take focus" {
+    let t = test_pair()
+    let s = split_new()
+    pair_toggle(mut s, false)
+    bind_pages(mut s.leading, t.epoch, t.leading)
+    choose_panel(mut s, false, .Add)
+    assert panel_tabs(s, t, false).page == .Some(.Start)
+    t.leading.title = "Another title"
+    assert panel_tabs(s, t, false).page == .Some(.Start)
+    t.leading.agent_id = "changed"
+    assert !accepts_pages(s.leading, t.epoch, t.leading)
+    assert panel_tabs(s, t, false).page.is_none() && panel_tabs(s, t, false).count == 0
+    assert !panel_key(mut s, t, false, .Document, "Enter")
+    t.leading.agent_id = "agent-leading"
+    assert !accepts_pages(s.leading, t.epoch + 1, t.leading)
+    t.leading.owner_left = true
+    assert !accepts_pages(s.leading, t.epoch, t.leading)
+    drop_pages(mut s.leading)
+    assert s.leading.pages.is_empty() && current_tab(s.leading) == .Activity
 }

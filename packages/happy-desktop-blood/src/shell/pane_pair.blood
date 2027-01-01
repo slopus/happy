@@ -39,16 +39,8 @@ pub struct SplitState {
     priv focus: PairPart = .None
     priv keyboard: bool = false
     priv pressed: Option<PairPress> = .None
-    priv first_open: bool = false
-    priv second_open: bool = false
-    priv first_files: bool = false
-    priv second_files: bool = false
-    priv first_start: bool = false
-    priv second_start: bool = false
-    priv first_front: bool = false
-    priv second_front: bool = false
-    priv first_added: bool = false
-    priv second_added: bool = false
+    priv leading: SideTabs = SideTabs {}
+    priv trailing: SideTabs = SideTabs {}
 }
 
 pub fn split_new() -> SplitState { SplitState {} }
@@ -58,19 +50,15 @@ pub fn split_width(s: SplitState) -> f64 { s.ratio }
 // Files is either active (2), retained beside Activity (4), or absent (0).
 // A temporary New tab and its address field never leave this view.
 pub fn split_panel(s: SplitState, right: bool) -> u64 {
-    let open = if right { s.second_open } else { s.first_open }
-    let files = if right { s.second_files } else { s.first_files }
-    let added = if right { s.second_added } else { s.first_added }
-    let value: u64 = if open { 1 } else { 0 }
-    if files { value + 2 } else if added { value + 4 } else { value }
+    if right { saved_panel(s.trailing) } else { saved_panel(s.leading) }
 }
 
 pub fn split_restore_panel(mut s: SplitState, right: bool, panel: u64) {
-    let open = panel == 1 || panel == 3 || panel == 5
-    let files = panel == 2 || panel == 3
-    let added = files || panel == 4 || panel == 5
-    if right { s.second_open = open; s.second_files = files; s.second_added = added }
-    else { s.first_open = open; s.first_files = files; s.first_added = added }
+    let files = match panel {
+        2 | 3 => FilesTab.Active, 4 | 5 => FilesTab.Background, _ => FilesTab.Absent,
+    }
+    let tab = SideTabs { open: panel == 1 || panel == 3 || panel == 5, files }
+    if right { s.trailing = move tab } else { s.leading = move tab }
 }
 
 priv fn stored_share(value: f64) -> f64 {
@@ -115,7 +103,7 @@ priv fn pair_key_ratio(ratio: f64, key: str) -> Option<f64> {
 }
 
 priv fn panel_allowed(hit: happy.workspace.Hit) -> bool {
-    !hit.archived && !hit.id.is_empty() && hit.kind is .Task | .Agent | .Quest | .Document
+    !hit.archived && !hit.owner_left && !hit.id.is_empty() && hit.kind is .Task | .Agent | .Quest | .Document
 }
 
 priv fn has_toggle(t: SplitTarget, right: bool) -> bool {
@@ -136,7 +124,7 @@ priv fn pair_part(s: SplitState, t: SplitTarget, e: happy.ui.Event) -> PairPart 
 }
 
 priv fn pair_toggle(mut s: SplitState, right: bool) {
-    if right { s.second_open = !s.second_open } else { s.first_open = !s.first_open }
+    if right { s.trailing.open = !s.trailing.open } else { s.leading.open = !s.leading.open }
 }
 
 priv fn pair_tab(mut s: SplitState, t: SplitTarget, reverse: bool) -> SplitAction {
@@ -168,7 +156,14 @@ priv fn pair_key(mut s: SplitState, t: SplitTarget, e: happy.ui.Event) -> SplitA
         return .Handled
     }
     if !t.focused || e.cmd || e.ctrl || e.alt { return .None }
-    if e.text == "Tab" { return pair_tab(mut s, t, e.shift) }
+    if e.text == "Tab" {
+        let action = pair_tab(mut s, t, e.shift)
+        if s.focus is .Panel(right, pick) {
+            if right { reveal_tool(mut s.trailing, pick, e.height) }
+            else { reveal_tool(mut s.leading, pick, e.height) }
+        }
+        return action
+    }
     if s.focus is .Panel(right, pick) && panel_key(mut s, t, right, pick, e.text) { s.keyboard = true; return .Handled }
     if s.focus == .Divider && pair_key_ratio(s.ratio, e.text) is .Some(next) {
         s.ratio = next
@@ -194,12 +189,44 @@ priv fn pair_cancel(mut s: SplitState) needs { happy.Platform } {
 }
 
 pub fn split_update(mut s: SplitState, t: SplitTarget, e: happy.ui.Event) -> SplitAction needs { happy.Platform } {
+    let left = !accepts_pages(s.leading, t.epoch, t.leading)
+    let right = !accepts_pages(s.trailing, t.epoch, t.trailing)
+    if left || right {
+        if left { drop_pages(mut s.leading) }
+        if right { drop_pages(mut s.trailing) }
+        if s.focus is .Panel(side, _) && side == right { s.focus = .None }
+        if left && right { s.focus = .None }
+        happy.ui.invalidate()
+    }
+    if e.kind is .Down | .Key {
+        bind_pages(mut s.leading, t.epoch, t.leading)
+        bind_pages(mut s.trailing, t.epoch, t.trailing)
+    }
     let stale = s.pressed is .Some(press) && !matches_pair(press, t)
     if stale || e.kind is .Cancel | .Blur | .Resize || (s.pressed.is_some() && e.kind == .Key && e.text == "Escape") {
         let held = s.pressed.is_some()
         pair_cancel(mut s)
         if held { happy.ui.invalidate(); return .Handled }
         return .None
+    }
+    if e.kind == .Scroll && !s.pressed.is_some() && e.y >= 48.0 && e.y < e.height - 8.0 {
+        let right = e.x >= divider_x(s, t) + 8.0
+        let f = panel_tabs(s, t, right)
+        if f.page == .Some(.Start) && e.x >= f.x && e.x < f.x + f.row_width + 14.0 && address_update(mut s, t, right, e) {
+            return .Handled
+        }
+    }
+    if t.focused && s.focus is .Panel(side, .Address) && t.selected_trailing == side {
+        if (e.kind == .Move || e.kind == .Up) && s.pressed is .Some(held) && held.part == .Panel(side, .Address) {
+            let _ = address_update(mut s, t, side, e)
+            if e.kind == .Up { s.pressed = .None }
+            return .Handled
+        }
+        let edit = e.text is "ArrowLeft" | "ArrowRight" | "Home" | "End" | "Backspace" | "Delete" | "Enter" | " " ||
+            ((e.cmd || e.ctrl) && e.text is "a" | "A" | "c" | "x" | "v")
+        if e.kind == .Text || (e.kind == .Key && edit) {
+            if address_update(mut s, t, side, e) { return .Handled }
+        }
     }
     if e.kind == .Key {
         if s.pressed.is_some() { return .Handled }
@@ -222,6 +249,7 @@ pub fn split_update(mut s: SplitState, t: SplitTarget, e: happy.ui.Event) -> Spl
     let part = pair_part(s, t, e)
     if s.hover != part {
         if part == .Divider { happy.ui.cursor(3) }
+        else if part is .Panel(_, .Address) { happy.ui.cursor(2) }
         else if part is .Toggle(_) | .Panel(_, _) { happy.ui.cursor(1) }
         else if s.hover is .Divider | .Toggle(_) | .Panel(_, _) { happy.ui.cursor(0) }
         s.hover = part
@@ -240,6 +268,7 @@ pub fn split_update(mut s: SplitState, t: SplitTarget, e: happy.ui.Event) -> Spl
     if e.secondary || part == .None { return .None }
     s.keyboard = false
     s.focus = part
+    if part is .Panel(side, .Address) { let _ = address_update(mut s, t, side, e) }
     if part == .Divider {
         if s.last_down != 0 && e.now_ms >= s.last_down && e.now_ms - s.last_down <= 400 &&
             distance(e.x, s.last_x) < 4.0 && distance(e.y, s.last_y) < 4.0 {

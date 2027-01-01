@@ -1,0 +1,113 @@
+namespace happy.pane
+
+@derive(Copy, Eq)
+priv enum FilesTab { Absent, Active, Background }
+
+@derive(Copy, Eq)
+priv enum PageKind { Start, Web, Document }
+
+priv struct SidePage {
+    kind: PageKind = .Start
+    address: happy.controls.Field
+    scroll: f64 = 0.0
+}
+
+// Only the durable Activity/Files choice crosses the shell boundary. Each
+// unsent address belongs to one live tab and is discarded with its task.
+priv struct SideTabs {
+    scope: Option<PageOwner> = .None
+    open: bool = false
+    files: FilesTab = .Absent
+    pages: Vec<SidePage> = []
+    page: Option<u64> = .None
+}
+
+priv fn saved_panel(tabs: SideTabs) -> u64 {
+    let visible: u64 = if tabs.open { 1 } else { 0 }
+    match tabs.files {
+        .Active => visible + 2,
+        .Background => visible + 4,
+        .Absent => visible,
+    }
+}
+
+priv fn current_tab(tabs: SideTabs) -> PanelPart {
+    if tabs.page is .Some(index) && index < tabs.pages.len() { return .Tab(index) }
+    if tabs.files == .Active { .Files } else { .Activity }
+}
+
+priv fn select_activity(mut tabs: SideTabs) {
+    tabs.page = .None
+    if tabs.files == .Active { tabs.files = .Background }
+}
+
+priv fn close_page(mut tabs: SideTabs, index: u64) {
+    if index >= tabs.pages.len() { return }
+    let _ = tabs.pages.remove(index) ?? SidePage { address: happy.controls.field("") }
+    if tabs.page is .Some(current) {
+        if current == index { select_activity(mut tabs) }
+        else if current > index { tabs.page = .Some(current - 1) }
+    }
+}
+
+priv fn select_page(mut tabs: SideTabs, pick: PanelPart) -> PanelPart {
+    match pick {
+        .Activity => select_activity(mut tabs),
+        .Files | .OpenFiles => { tabs.files = .Active; tabs.page = .None },
+        .CloseFiles => { tabs.files = .Absent },
+        .Tab(index) => { if index < tabs.pages.len() { tabs.page = .Some(index) } },
+        .Close(index) => close_page(mut tabs, index),
+        .Add => {
+            tabs.page = .Some(tabs.pages.len())
+            tabs.pages.push(SidePage { address: happy.controls.field("") })
+            return .Address
+        },
+        .Address => { return .Address },
+        .PickFiles | .Web | .Document => {
+            let .Some(index) = tabs.page else { return current_tab(tabs) }
+            if index >= tabs.pages.len() || tabs.pages[index].kind != .Start { return current_tab(tabs) }
+            if pick == .PickFiles {
+                close_page(mut tabs, index)
+                tabs.files = .Active
+            } else if pick == .Document {
+                tabs.pages[index].kind = .Document
+                tabs.pages[index].address = happy.controls.field("")
+            } else {
+                tabs.pages[index].kind = .Web
+                tabs.pages[index].scroll = 0.0
+                return .Address
+            }
+        },
+    }
+    current_tab(tabs)
+}
+
+priv fn choose_panel(mut s: SplitState, right: bool, pick: PanelPart) {
+    let focus = if right { select_page(mut s.trailing, pick) } else { select_page(mut s.leading, pick) }
+    s.focus = .Panel(right, focus)
+}
+
+priv struct PageOwner {
+    epoch: u64
+    kind: happy.workspace.Kind
+    id: str
+    owner: str
+    agent: str
+}
+
+priv fn accepts_pages(tabs: SideTabs, epoch: u64, hit: happy.workspace.Hit) -> bool {
+    let .Some(o) = tabs.scope else { return true }
+    o.epoch == epoch && o.id == hit.id && o.kind == hit.kind && o.owner == hit.owner_id &&
+        o.agent == hit.agent_id && !hit.archived && !hit.owner_left
+}
+
+priv fn bind_pages(mut tabs: SideTabs, epoch: u64, hit: happy.workspace.Hit) {
+    if tabs.scope.is_some() || hit.owner_left || hit.archived { return }
+    tabs.scope = .Some(PageOwner { epoch, kind: hit.kind, id: hit.id.clone(), owner: hit.owner_id.clone(), agent: hit.agent_id.clone() })
+}
+
+priv fn drop_pages(mut tabs: SideTabs) {
+    tabs.scope = .None
+    tabs.pages = []
+    tabs.page = .None
+}
