@@ -24,6 +24,9 @@ const workspace=createWorkspace(restore?{rows:120,populated:true,avatars:uploade
 const cloud=await startCloud({workspace:workspace.workspace,avatars:uploaded});
 const sole=process.env.HB_QA_ROSTER==='single';
 if (sole) cloud.servers('studioOnly');
+// The auth fixture identifies memberships by slug. Resolve it before launch
+// so a bad fixture cannot be mistaken for a failed workspace transition.
+let expectedServer;
 const root=process.env.TMPDIR;
 async function launch(name,events) {
     const snapshot=join(out,`${name}.state.json`);
@@ -55,7 +58,7 @@ async function launch(name,events) {
     assert.ok(first>=0,'the workspace was never visible');
     assert.equal(timing.frames[first].linkedCount,1);
     assert.ok(sole?timing.frames[first].directoryCount===1:timing.frames[first].directoryCount>1);
-    assert.ok(timing.frames[first].server===cloud.member('Studio').serverId);
+    assert.equal(timing.frames[first].server,expectedServer);
     assert.equal(timing.frames[first].pictureDeadlineReached,false,'image gate timed out');
     for(const [index,frame] of timing.frames.entries()) {
         assert.equal(frame.frame,index+1);
@@ -103,6 +106,7 @@ async function launch(name,events) {
     return state;
 }
 try {
+    expectedServer=cloud.member('studio').serverId;
     mkdirSync(out,{recursive:true});
     const events=[{ms:350,kind:'click',x:630,y:582}];
     if (!sole) events.push({ms:820,kind:'key',text:'Enter'});
