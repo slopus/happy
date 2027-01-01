@@ -28,6 +28,9 @@ pub struct State {
     priv phase: happy.workspace.SidebarActivity = .Idle
 }
 
+pub fn new() -> State { State {} }
+
+
 pub fn layout(s: State) -> Layout {
     Layout { activity: s.activity, collapsed: s.collapsed, size: size_name(s.settled.size), side: s.settled.side }
 }
