@@ -97,6 +97,13 @@ priv fn draft_retire(mut s: Store) needs { happy.Platform } {
     s.engine.draft.id = 0
 }
 
+/// Resolve task_draft_row first. If that has no result and the operation
+/// retired, the shell can remove the placeholder. This marker is scoped to
+/// the current view and deliberately expires on another explicit open.
+pub fn task_draft_retired(s: Store, operation: u64) -> bool {
+    operation != 0 && s.engine.draft.previous == operation
+}
+
 /// Closing a tab discards only the local request. A task already accepted by
 /// Cloud remains in the member's normal history and receives no other write.
 pub fn task_draft_close(mut s: Store, operation: u64) needs { happy.Platform } {
