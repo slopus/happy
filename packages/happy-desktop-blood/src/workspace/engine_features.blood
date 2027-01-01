@@ -1,0 +1,62 @@
+namespace happy.workspace
+
+// Old records retained the displayed type alone. Keep that value on the first
+// transition so the same identity can be promoted again after a disable.
+priv fn feature_row(mut row: Row, features: SidebarFeatures) -> bool {
+    if !task_conversation(row.kind) { return false }
+    if row.raw_content.is_empty() && row.content_kind.is_empty() { return false }
+    if row.raw_content.is_empty() { row.raw_content = row.content_kind.clone() }
+    let shown = sidebar_content_shown(features, row.raw_content)
+    let kind = sidebar_content_kind(shown)
+    if shown == row.content_kind && kind == row.kind { return false }
+    row.content_kind = move shown
+    row.kind = kind
+    true
+}
+
+priv fn feature_hit(mut hit: Hit, features: SidebarFeatures) -> bool {
+    if !task_conversation(hit.kind) { return false }
+    if hit.raw_content.is_empty() && hit.content_kind.is_empty() { return false }
+    if hit.raw_content.is_empty() { hit.raw_content = hit.content_kind.clone() }
+    let shown = sidebar_content_shown(features, hit.raw_content)
+    let kind = sidebar_content_kind(shown)
+    if shown == hit.content_kind && kind == hit.kind { return false }
+    hit.content_kind = move shown
+    hit.kind = kind
+    true
+}
+
+// Only a configuration response may change these derived kinds. Keep every
+// placement and index in place, including direct children of a split face.
+priv fn features_apply(mut s: Store, features: SidebarFeatures) -> bool {
+    let rows = false
+    let directory = false
+    let search = false
+    for i in 0..s.rows.len() {
+        let changed = feature_row(mut s.rows[i], features)
+        if s.rows[i].kind == .Agent && task_conversation(s.rows[i].parent_kind) {
+            let id = s.rows[i].parent_id.clone()
+            if task_kind(s, id) is .Some(kind) && kind != s.rows[i].parent_kind {
+                s.rows[i].parent_kind = kind
+                changed = true
+            }
+        }
+        if changed {
+            rows = true
+            if s.restored { disk_layout_range(mut s, i, i + 1) }
+        }
+    }
+    for i in s.member_count..s.directory.len() {
+        if feature_hit(mut s.directory[i], features) {
+            directory = true
+            if s.restored { disk_hit(mut s, i) }
+        }
+    }
+    for i in 0..s.search.results.len() {
+        if feature_hit(mut s.search.results[i], features) { search = true }
+    }
+    if rows { s.rows_revision += 1 }
+    if directory { s.directory_revision += 1 }
+    if search { s.search.revision += 1 }
+    rows || directory || search
+}

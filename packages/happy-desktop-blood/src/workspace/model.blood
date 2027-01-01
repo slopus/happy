@@ -318,6 +318,7 @@ pub struct Store {
     pub account_name: str = "",
     pub server_name: str = "",
     pub node_avatar_revision: str = "",
+    pub node_emoji: str = "",
     pub task_drafts: bool = false,
     pub email: str = "",
     pub avatar: str = "",

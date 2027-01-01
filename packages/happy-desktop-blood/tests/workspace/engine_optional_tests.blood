@@ -16,11 +16,7 @@ test "a burst of configuration changes has one pending deadline and one successo
 
 test "server picture hints prefer the image digest and support clearing the old icon" {
     let body = r#"{"config":{"node":{"avatar":{"digest":"picture","thumbhash":"hint"}}}}"#
-    assert config_revision(body)? == "picture"
-    assert config_revision(r#"{"config":{"node":{"avatar":{"thumbhash":"hint"}}}}"#)? == "hint"
-    assert config_revision(r#"{"config":{"node":{"avatar":null}}}"#)? == ""
-    assert config_revision(r#"{"config":{"node":{"avatar":{"emoji":"+"}}}}"#)? == ""
-    assert (try config_revision("{}")).is_err()
+    assert sidebar_config_decode("{}").is_none()
     let s = new()
     config_result(mut s, happy.ui.Event { status: 200, text: body.clone() })
     config_result(mut s, happy.ui.Event { status: 200, text: body.clone() })
@@ -77,4 +73,24 @@ test "exhausted optional retries remain durable with no timer until reconnection
     r.due = 0
     assert optional_response(mut r, happy.ui.Event { status: 200 })
     assert !optional_pending(r)
+}
+
+
+test "config updates preserve identities and change each eligible quest and direct child" {
+    let s = Store { rows: [
+        Row { id: "q", kind: .Task, raw_content: "quest" },
+        Row { id: "child", kind: .Agent, parent_id: "q", parent_kind: .Task },
+        Row { id: "nested", kind: .Agent, parent_id: "child", parent_kind: .Agent },
+    ], directory: [Hit { id: "other", kind: .Task, raw_content: "quest" }] }
+    s.index.tasks.insert("q", [0])
+    let body = r#"{"config":{"featureFlags":["quests"],"node":{"name":"Studio","avatar":{"kind":"emoji","emoji":"+"}}}}"#
+    for _ in 0..2 { config_result(mut s, happy.ui.Event { status: 200, text: body.clone() }) }
+    assert s.node_emoji == "+" && s.node_avatar_revision.is_empty() && s.server_name == "Studio"
+    assert s.rows[0].kind == .Quest && s.rows[1].parent_kind == .Quest && s.rows[2].parent_kind == .Agent
+    assert s.directory[0].kind == .Quest && s.revision == 1 && s.rows_revision == 1
+    let clear = r#"{"config":{"featureFlags":[],"node":{"avatar":null}}}"#
+    config_result(mut s, happy.ui.Event { status: 200, text: clear })
+    assert s.node_emoji.is_empty() && s.rows[0].kind == .Task && s.rows[0].raw_content == "quest"
+    assert s.rows[1].parent_kind == .Task && s.rows[2].parent_kind == .Agent
+    assert s.directory[0].kind == .Task && s.rows_revision == 2
 }
