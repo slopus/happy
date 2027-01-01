@@ -37,9 +37,9 @@ export function tallLayout(snapshot) {
   sidebar.entries = [...pins, ...sidebar.entries.filter(entry => !pins.includes(entry))];
 }
 
-export function checkouts(tasks, now, initial) {
+export function checkouts(tasks, now, initial, visibleLines = false) {
   const computer = { id: 'ac000000-0000-4000-8000-000000000001', name: 'Test Mac' };
-  const changes = new Map([[2, [110000, 0]], [6, [249, 88]]]);
+  const changes = new Map([[2, [110000, 0]], [visibleLines ? 3 : 6, [249, 88]]]);
   function row(n) {
     const task = tasks[n - 1], agentId = task.agent.id;
     const folder = 'workspace';
@@ -53,7 +53,7 @@ export function checkouts(tasks, now, initial) {
     return { taskId: task.id, agentId, repositories: [repo] };
   }
   function set(n, insertions, deletions, version) {
-    if (![2, 6].includes(n)) throw Error('Select a tracked task');
+    if (![2, 3, 6].includes(n)) throw Error('Select a tracked task');
     const prior = changes.has(n) ? row(n) : null;
     if (insertions === null && prior) {
       changes.delete(n);

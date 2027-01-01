@@ -153,7 +153,7 @@ function createServer(name, options, pause) {
   let repoState;
   function repositories() {
     if (!options.tallProfile) return { tasks: [] };
-    repoState ??= options.tallProfile.checkouts(snapshot().tasks, options.now, sequence);
+    repoState ??= options.tallProfile.checkouts(snapshot().tasks, options.now, sequence, options.visibleLines);
     return repoState.snapshot();
   }
   function lines(ordinal, insertions, deletions) {
@@ -163,6 +163,17 @@ function createServer(name, options, pause) {
     const batch = [envelope(sequence + 1, type, payload)];
     publish(batch);
     return batch;
+  }
+  function readBatch(target, state) {
+    if (!options.readProfile) throw Error('Select the Studio read matrix');
+    const start = sequence + 1;
+    const events = options.readProfile.readEvents(snapshot(), target, state, options.now + start, cursor(start));
+    return events.map(([type, payload], i) => envelope(start + i, type, payload));
+  }
+  function readState(target, state) {
+    const events = readBatch(target, state);
+    publish(events);
+    return events;
   }
   function deepUnread(value = true) {
     if (!options.tallProfile || typeof value !== 'boolean') throw Error('Expected the tall Studio profile');
@@ -510,7 +521,11 @@ function createServer(name, options, pause) {
         const id = taskRead[1];
         const change = model().taskRead(id);
         if (!change) return send(404, { code: 'not_found' });
-        if (change.read) {
+        if (options.readProfile && id === snapshot().tasks[1].id) {
+          const events = readBatch('quest', 'read');
+          if (body.mutationId) for (const e of events) e.payload.mutationId = body.mutationId;
+          if (events.length) commit(events);
+        } else if (change.read) {
           if (body.mutationId) change.mutationId = body.mutationId;
           commit(envelope(sequence + 1, 'conversation.read.updated', change));
         }
@@ -650,7 +665,7 @@ function createServer(name, options, pause) {
     disconnect();
   }
   const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
-    avatar, taskAvatar, staleTaskAvatar, pipelineNav, activity, repositories, lines, deepUnread, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
+    avatar, taskAvatar, staleTaskAvatar, pipelineNav, activity, repositories, lines, deepUnread, readState, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
     orderedTasks: space => model().orderedTasks(space), seedTasks: count => { pictures.clear(); pictureIds.clear(); model().seedTasks(count); }, sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
   function resume(from) {
@@ -662,7 +677,8 @@ function createServer(name, options, pause) {
 
 export function createWorkspace(options = {}) {
   const pause = { current: null };
-  const tall = options.tall ? createRequire(import.meta.url)('./tall.mjs') : null;
+  const tall = options.tall || options.readMatrix ? createRequire(import.meta.url)('./tall.mjs') : null;
+  const readProfile = options.readMatrix ? createRequire(import.meta.url)('./read-matrix.mjs') : null;
   const scale = options.scale;
   const rail = options.rail;
   if (rail && scale) throw Error('Choose one roster');
@@ -686,7 +702,7 @@ export function createWorkspace(options = {}) {
     ...options, now, tenant: scale ? members[name] : undefined,
     ...(rail ? { railEntry: members[name], avatars: true,
       tenant: scopes[name] ? undefined : { ...members[name], rows: 1 } } : {}),
-    ...(tall && name === 'Studio' ? { multiOwner: true, rows: 18, tallProfile: tall,
+    ...(tall && name === 'Studio' ? { multiOwner: true, rows: 18, tallProfile: tall, readProfile, matrix: readProfile?.matrix(),
       settings: { 'ui.theme': 'dark', ...options.settings }, taskPictures: { Studio: [6, 8, 12] } } : {}),
   }, pause)]));
   function holdAll() {
