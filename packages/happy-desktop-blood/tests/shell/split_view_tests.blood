@@ -1,5 +1,44 @@
 namespace happy.shell
 
+test "both split panels, scroll anchor and active face are ready on a scoped cold return" {
+    let store = two_faces()
+    let s = new()
+    s.session.scope = "member"
+    s.session.space = "inbox"
+    reindex(mut s.side, store)
+    visit(mut s.tabs, row_tab(store.rows[2]), 1)
+    scroll_list(mut s.side, 456.0, 712.0)
+    capture_anchor(mut s.side, store, 712.0)
+    load_pair(mut s.pair, store.rows[2].item, store.rows[3].item, 0.375)
+    s.pair.live = true
+    let before = view_stamp(s)
+    happy.pane.split_restore_panel(mut s.pair.state, false, 5)
+    happy.pane.split_restore_panel(mut s.pair.state, true, 3)
+    assert view_changed(before, s) && !viewport_changed(before, s)
+    let record = std.json.encode(save_view(s))
+    assert !record.contains("Task 2") && decode_view(record, "other", "inbox").split_panels.is_empty()
+    let cold = new()
+    apply_view(mut cold, store, decode_view(record, "member", "inbox"), 712.0)
+    assert selected(cold.tabs, store.rows[2].id, .Task) && cold.side.offset == 456.0 && cold.side.anchor == s.side.anchor
+    let pair = selected_pair(cold, store) ?? Slot { kind: .Search, top: 0.0 }
+    load_pair(mut cold.pair, store.rows[pair.first_face].item, store.rows[pair.second_face].item, pair_share(pair, store))
+    assert happy.pane.split_panel(cold.pair.state, false) == 5 && happy.pane.split_panel(cold.pair.state, true) == 3
+    assert happy.pane.split_width(cold.pair.state) == 0.375
+    cold.pair.live = true
+    assert !view_changed(view_stamp(cold), cold)
+}
+
+test "invalid and oversized split preferences cannot select arbitrary controls" {
+    let view = SavedView { scope: "a", space: "b", hidden: true }
+    view.split_panels.push(SidePanel { item: "task:1", flags: 6 })
+    assert !decode_view(std.json.encode(view), "a", "b").hidden
+    view.split_panels = []
+    for i in 0..64 { view.split_panels.push(SidePanel { item: "task:$i", flags: 2 }) }
+    assert decode_view(std.json.encode(view), "a", "b").split_panels.len() == 64
+    view.split_panels.push(SidePanel { item: "task:64", flags: 1 })
+    assert !decode_view(std.json.encode(view), "a", "b").hidden
+}
+
 test "split panels follow their items through resize, swap and a route change" {
     let view = PairView {}
     load_pair(mut view, "task:a", "task:b", 0.5)

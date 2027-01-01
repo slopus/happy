@@ -1,5 +1,6 @@
 namespace happy.shell
 
+@derive(std.Json)
 priv struct SidePanel {
     priv item: str
     priv flags: u64
@@ -25,8 +26,8 @@ priv struct PairView {
     priv panels: Vec<SidePanel> = []
 }
 
-// Keep the two flags with the typed item while navigating this workspace.
-// Only inspect these entries on route, pair or committed width changes.
+// Keep visibility, active tab and Files presence with each typed item.
+// Inspect the bounded list only on route/width changes and a deferred flush.
 priv fn remember_side(mut view: PairView, item: str, flags: u64) {
     if item.is_empty() || item.len() > 512 { return }
     for i in 0..view.panels.len() {
@@ -47,6 +48,20 @@ priv fn remember_pair(mut view: PairView) {
     let right = happy.pane.split_panel(view.state, true)
     remember_side(mut view, a, left)
     remember_side(mut view, b, right)
+}
+
+priv fn split_flags(view: PairView) -> u64 {
+    if !view.live { return 0 }
+    happy.pane.split_panel(view.state, false) + 8 * happy.pane.split_panel(view.state, true)
+}
+
+priv fn saved_sides(view: PairView) -> Vec<SidePanel> {
+    let copy = PairView { panels: view.panels.clone() }
+    if view.live {
+        remember_side(mut copy, view.leading, happy.pane.split_panel(view.state, false))
+        remember_side(mut copy, view.trailing, happy.pane.split_panel(view.state, true))
+    }
+    copy.panels
 }
 
 priv fn load_pair(mut view: PairView, leading: str, trailing: str, ratio: f64) {
@@ -142,7 +157,8 @@ priv fn split_edit(s: State, store: happy.workspace.Store, ratio: f64) -> Option
 priv fn pair_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) -> bool needs { happy.Platform } {
     if !s.pair.live || s.surface != .Workspace || s.searching || s.menu != .None || s.resizing || s.gesture.held ||
         s.project_visible || !s.commands.items.is_empty() || !s.rail_press.id.is_empty() { return false }
-    if !(e.kind is .Down | .Up | .Move | .Key | .Cancel | .Blur | .Resize) { return false }
+    if !(e.kind is .Down | .Up | .Move | .Key | .Text | .Tick | .Cancel | .Blur | .Resize) { return false }
+    if (e.kind is .Text | .Tick) && s.focus != .Content { return false }
     if e.kind == .Down && (e.x < pane_x(s, e) + 2.0 && (!s.hidden || e.y < 48.0)) { cancel_pair(mut s); return false }
     if e.kind == .Key && s.focus != .Content && !s.pair.pressed && !((e.cmd || e.ctrl) && e.text == "j") { return false }
     if e.kind == .Up && !s.pair.pressed { return false }

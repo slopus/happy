@@ -25,6 +25,7 @@ priv struct SavedView {
     priv local_draft: bool = false
     priv draft_operation: u64 = 0
     priv panels: Vec<SavedPanel> = []
+    priv split_panels: Vec<SidePanel> = []
     priv visits: Vec<SavedVisit> = []
     priv back: Vec<str> = []
     priv forward: Vec<str> = []
@@ -103,13 +104,14 @@ priv fn bounded_record(data: str) -> bool {
             if size > 2048 { return false }
         } else if c == 34 {
             strings += 1
-            if strings > 2300 { return false }
+            if strings > 2500 { return false }
             size = 0
             quoted = true
         } else if c == 123 || c == 91 {
             depth += 1
             if c == 123 { objects += 1 }
-            if depth > 3 || objects > 340 { return false }
+            // Root + 256 tabs + 32 quest panels + 64 split panels + 51 visits.
+            if depth > 3 || objects > 404 { return false }
         } else if c == 125 || c == 93 {
             if depth == 0 { return false }
             depth -= 1
@@ -124,7 +126,11 @@ priv fn decode_view(data: str, scope: str, space: str) -> SavedView {
     let view = std.json.decode<SavedView>(data) ?? empty.clone()
     if view.scope != scope || view.space != space || view.version != 1 || view.tabs.len() > 256 || view.folded.len() > 512 { return empty }
     if !view.local_draft || view.draft_operation > 9007199254740991 { view.draft_operation = 0 }
-    if view.panels.len() > 32 || view.visits.len() > 51 { return empty }
+    if view.panels.len() > 32 || view.split_panels.len() > 64 || view.visits.len() > 51 { return empty }
+    for side in view.split_panels {
+        // Files is either selected or retained in the background, never both.
+        if side.item.is_empty() || side.item.len() > 512 || side.flags == 0 || side.flags > 5 { return empty }
+    }
     for seen in view.visits { if seen.id.len() > 512 { return empty } }
     for panel in view.panels { if panel.id.len() > 256 || panel.size.len() > 16 || !(panel.side >= 0.0 && panel.side <= 4096.0) { return empty } }
     if view.scope.len() > 1024 || view.space.len() > 256 || view.anchor.len() > 512 || view.row.len() > 512 { return empty }
@@ -164,7 +170,7 @@ priv fn load_history(mut stack: Vec<Route>, keys: Vec<str>, side: Sidebar, store
 
 priv fn save_view(s: State) -> SavedView {
     let saved = SavedView {
-        panels: s.quest.saved.clone(), local_draft: s.side.local_draft, draft_operation: s.side.draft_operation,
+        panels: s.quest.saved.clone(), split_panels: saved_sides(s.pair), local_draft: s.side.local_draft, draft_operation: s.side.draft_operation,
         scope: s.session.scope.clone(), space: s.session.space.clone(), preferred: s.preferred,
         hidden: s.hidden, active: s.tabs.active, focus: focus_name(s.focus), row: s.side.focus_id.clone(),
         keyboard: s.keyboard, footer: s.footer_index, rail_focus: s.rail_focus_id.clone(),
@@ -230,7 +236,7 @@ priv fn restore_tabs(mut s: State, store: happy.workspace.Store, saved: SavedVie
 }
 
 priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView, height: f64) {
-    s.pair = PairView {}
+    s.pair = PairView { panels: saved.split_panels.clone() }
     s.preferred = saved.preferred
     s.hidden = saved.hidden
     s.keyboard = saved.keyboard
@@ -317,6 +323,7 @@ pub fn flush(mut s: State) needs { happy.Platform } {
 /// not enumerate tabs, clone row strings, or encode preferences on a click.
 priv struct ViewStamp {
     priv pane_revision: u64
+    priv split_flags: u64
     priv route_revision: u64
     priv width: f64
     priv hidden: bool
@@ -332,7 +339,7 @@ priv struct ViewStamp {
 
 priv fn view_stamp(s: State) -> ViewStamp {
     ViewStamp {
-        pane_revision: s.quest.changed, route_revision: s.tabs.route_revision,
+        pane_revision: s.quest.changed, split_flags: split_flags(s.pair), route_revision: s.tabs.route_revision,
         width: s.preferred, hidden: s.hidden, active: s.tabs.active, count: s.tabs.items.len(),
         focus: s.focus, slot: s.side.focus, rail: s.rail_index, footer: s.footer_index,
         offset: s.side.offset,
@@ -345,7 +352,8 @@ priv fn viewport_changed(before: ViewStamp, s: State) -> bool {
 }
 
 priv fn view_changed(before: ViewStamp, s: State) -> bool {
-    before.pane_revision != s.quest.changed || before.route_revision != s.tabs.route_revision || before.width != s.preferred || before.hidden != s.hidden || before.active != s.tabs.active ||
+    before.pane_revision != s.quest.changed || before.split_flags != split_flags(s.pair) ||
+    before.route_revision != s.tabs.route_revision || before.width != s.preferred || before.hidden != s.hidden || before.active != s.tabs.active ||
     before.count != s.tabs.items.len() || before.focus != s.focus || before.slot != s.side.focus ||
     before.rail != s.rail_index || before.footer != s.footer_index || viewport_changed(before, s)
 }
