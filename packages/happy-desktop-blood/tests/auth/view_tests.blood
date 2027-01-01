@@ -80,3 +80,20 @@ test "the sky retains source detail across display changes" {
     assert sky_texture(false, 2.0) == "auth/sky-light-2x.webp"
     assert sky_texture(true, 2.0) == "auth/sky-dark-2x.webp"
 }
+
+test "Apple accepts Enter without a ring until the user navigates" {
+    let v = ViewState {}
+    assert !v.keyboard
+    assert view_key(mut v, 4, "Enter", false) == 1
+    assert !v.keyboard
+    assert view_key(mut v, 4, "Tab", false) == 0
+    assert v.keyboard && v.focus == 2
+    assert view_key(mut v, 4, " ", false) == 2
+    assert view_key(mut v, 4, "Tab", true) == 0
+    assert v.keyboard && v.focus == 1
+    assert view_key(mut v, 4, "Tab", true) == 0
+    assert v.focus == 4
+    assert view_key(mut v, 4, "ArrowDown", false) == 0
+    assert v.focus == 1
+    assert view_key(mut v, 0, "Enter", false) == 0
+}
