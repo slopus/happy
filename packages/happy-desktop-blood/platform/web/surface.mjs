@@ -175,6 +175,7 @@ async function boot() {
   let framesDropped = 0
   let visited = 0, drawn = 0, reindexed = 0, projection
   let wasm, slot = 0n, frame = null, timer, deadline = Infinity
+  let localInput = false, inputFrame = null
   let width = 0, height = 0, scale = 1, x = -1, y = -1
   let contextLost = false
 
@@ -196,25 +197,39 @@ async function boot() {
         if (!p) throw new Error('Wasm allocation failed')
         new Uint8Array(wasm.memory.buffer, p, len).set(bytes)
       }
+      localInput = kind === 2 || kind === 3 || kind === 5 || kind === 6
       wasm.hb_event(kind, width, height, x, y, dx, dy, now, flags, id, status, p, len)
     } finally {
+      localInput = false
       if (p) wasm.blood_free(p, len)
       if (profile) events.record(now)
     }
   }
 
+  function paint() {
+    if (inputFrame !== null) clearTimeout(inputFrame)
+    inputFrame = null
+    if (scale !== window.devicePixelRatio) resize()
+    send(0)
+    frame = null
+    const start = profile && performance.now()
+    ctx.clearRect(0, 0, width, height)
+    wasm.hb_draw()
+    surface.finish()
+    if (profile) draws.record(start)
+  }
+
   function invalidate() {
-    if (frame !== null || document.hidden || contextLost) return
-    frame = requestAnimationFrame(() => {
-      if (scale !== window.devicePixelRatio) resize()
-      send(0)
-      frame = null
-      const start = profile && performance.now()
-      ctx.clearRect(0, 0, width, height)
-      wasm.hb_draw()
-      surface.finish()
-      if (profile) draws.record(start)
-    })
+    if (document.hidden || contextLost) return
+    if (frame === null) frame = requestAnimationFrame(paint)
+    // Coalesce keydown and text insertion in one task. A delayed animation
+    // callback must not hold up a click or edit, even with a sync draw pending.
+    if (localInput && inputFrame === null) {
+      inputFrame = setTimeout(() => {
+        cancelAnimationFrame(frame)
+        paint()
+      }, 0)
+    }
   }
 
   function wake(delay) {
@@ -341,6 +356,8 @@ async function boot() {
   function cancelDraw() {
     cancelAnimationFrame(frame)
     frame = null
+    if (inputFrame !== null) clearTimeout(inputFrame)
+    inputFrame = null
   }
 
   contextLost = ctx.isContextLost?.() ?? false
