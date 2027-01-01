@@ -60,9 +60,13 @@ priv fn placement_waiting(s: Store) -> bool {
 }
 
 priv fn placement_older(s: Store, revision: u64) -> bool {
-    if s.sidebar_revision <= revision { return false }
+    if s.sidebar_revision < revision { return false }
+    let cmd = s.actions.layout.command
+    if cmd.op == .Create || cmd.op == .Section { return s.sidebar_revision > revision }
+    // The engine skips projection for equal revisions. Such a reply may
+    // confirm a cached result only when the installed order really matches.
     for space in s.spaces {
-        if placement_satisfied(s, space, s.actions.layout.command) { return false }
+        if placement_satisfied(s, space, cmd) { return false }
     }
     true
 }

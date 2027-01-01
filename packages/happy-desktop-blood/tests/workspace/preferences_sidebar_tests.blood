@@ -93,9 +93,10 @@ test "Retiring a sidebar request preserves intent and partial failures preserve 
     let s = edit_fixture()
     s.sidebar_edit.saving = true
     s.actions.layout = SidebarWrite { id: 8, previous: "p", confirmed: "c", mutation: "m", created: true }
+    assert layout_echo(s, "m")
     actions_retire(mut s.actions)
     assert s.actions.layout.id == 0 && s.sidebar_edit.saving
-    assert layout_echo(s, "m") && layout_echo(s, "c") && layout_echo(s, "p")
+    assert !layout_echo(s, "m") && layout_echo(s, "c") && layout_echo(s, "p")
     assert !layout_echo(s, "") && !layout_echo(s, "foreign")
     sidebar_finish(mut s, "Failed")
     assert !s.sidebar_edit.saving && !layout_echo(s, "m") && layout_echo(s, "c")
