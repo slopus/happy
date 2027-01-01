@@ -1,0 +1,120 @@
+namespace happy.search
+
+priv fn window() -> happy.ui.Event { happy.ui.Event { width: 1280.0, height: 800.0 } }
+
+test "palette stays anchored and excludes captions, padding and clipped rows from hits" {
+    let store = studio()
+    let out = project(store, index_for(store), [], false, true, "design", .Everything)
+    let f = frame(window(), out.height)
+    assert f.x == 320.0 && f.y == 128.0 && f.width == 640.0 && f.height == 256.0
+    assert f.body_y == 222.0 && f.viewport == 124.0
+    let small = frame(happy.ui.Event { width: 1024.0, height: 720.0 }, 2000.0)
+    assert small.y == 128.0 && small.x == 192.0 && small.viewport == 365.0
+    let tiny = frame(happy.ui.Event { width: 540.0, height: 480.0 }, 2000.0)
+    assert tiny.y == 24.0 && tiny.width == 492.0 && tiny.y + tiny.height == 456.0
+    let e = happy.ui.Event { x: 360.0, y: 250.0 }
+    assert line_hit(out.lines, f, 0.0, e).is_none()
+    e.y = 258.0
+    assert line_hit(out.lines, f, 0.0, e) == .Some(0)
+    e.y = 298.0
+    assert line_hit(out.lines, f, 0.0, e) == .Some(1)
+    e.x = 944.0
+    assert line_hit(out.lines, f, 0.0, e).is_none()
+    e.x = 360.0
+    e.y = 346.0
+    assert line_hit(out.lines, f, 0.0, e).is_none()
+}
+
+test "highlight follows a moved task across replies and loses old sessions" {
+    let store = studio()
+    let s = State {
+        field: happy.controls.field("design"), text: "design", epoch: 1, account: "avery", server: "studio",
+    }
+    rebuild(mut s, store, window(), true)
+    assert same_session(s, store)
+    assert active_key(s) == "task:review"
+    navigate(mut s, true, 124.0)
+    assert active_key(s) == "task:tokens" && s.field.caret == 6
+    store.rows[0].title = "Design tokens"
+    store.rows[0].updated_at = 42
+    store.changed_rows = [0]
+    store.changed_rows_revision += 1
+    store.search.revision += 1
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert active_key(s) == "task:tokens" && s.selected == 0
+    assert !needs_results(mut s, store)
+    store.epoch += 1
+    assert !same_session(s, store)
+    store.epoch -= 1
+    store.server_id = "orbit"
+    assert !same_session(s, store)
+}
+
+test "visible lookup, wrapped arrows and command numbers stay bounded for many results" {
+    let store = studio()
+    for i in 0..1000 {
+        store.rows.push(happy.workspace.search_test_task("$i", "Item $i", "", ""))
+    }
+    let s = State { field: happy.controls.field(""), scope: .Agents }
+    rebuild(mut s, store, window(), true)
+    assert s.index.rows.len() == 128 && s.results.lines.len() == 50
+    assert s.results.numbered.len() == 9 && number_index(s, "9") == .Some(8)
+    assert number_index(s, "0").is_none() && number_index(s, "١").is_none()
+    navigate(mut s, true, 365.0)
+    assert s.selected == 49 && s.offset > 1600.0
+    assert first_line(s.results.lines, s.offset) >= 40
+    navigate(mut s, false, 365.0)
+    assert s.selected == 0 && s.offset == 0.0
+    store.changed_rows = [560]
+    store.changed_rows_revision += 1
+    assert !needs_results(mut s, store)
+}
+
+test "read and activity events do not rebuild search but matching edits do" {
+    let store = studio()
+    let s = State { field: happy.controls.field("design"), text: "design" }
+    rebuild(mut s, store, window(), true)
+    for i in 0..100 {
+        store.changed_rows = [i % 2]
+        store.changed_rows_revision += 1
+        store.rows[i % 2].running = true
+        store.rows[i % 2].unread += 1
+        store.rows[i % 2].updated_at += 1
+        assert !needs_results(mut s, store)
+    }
+    store.rows[0].title = "Retire tokens"
+    store.changed_rows_revision += 2
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert s.results.lines.len() == 1
+    store.rows[0].title = "Another unrelated edit"
+    store.changed_rows = [0]
+    store.changed_rows_revision += 1
+    assert !needs_results(mut s, store)
+    store.rows[0].title = "Design restored"
+    store.changed_rows_revision += 1
+    assert needs_results(mut s, store)
+}
+
+test "active space, recent visits and server-only rows all remain reachable" {
+    let store = studio()
+    for i in 2..400 {
+        store.rows.push(happy.workspace.search_test_task("$i", "Other row $i", "", ""))
+    }
+    store.space_id = "current"
+    store.spaces = [happy.workspace.Space { id: "current", row_start: 200, row_end: 400 }]
+    store.rows[205].title = "Design local"
+    let recent = Recent { id: "visit", kind: .Task, title: "Design visit", visited_at: 1200 }
+    store.search = happy.workspace.Search {
+        scope: .Agents, query: "design", phase: .Ready,
+        results: [happy.workspace.Hit { id: "360", kind: .Task, title: "More design" }],
+    }
+    let s = State { field: happy.controls.field("design"), scope: .Agents, text: "design", recent: [recent] }
+    rebuild(mut s, store, window(), true)
+    assert s.index.first == 200 && s.index.rows.len() == 128
+    assert s.results.lines.len() == 3
+    assert s.results.lines[0].choice.key == "task:visit"
+    assert s.results.lines[1].choice.key == "task:205"
+    assert s.results.lines[2].choice.key == "task:360"
+}

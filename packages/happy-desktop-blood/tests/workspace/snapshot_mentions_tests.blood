@@ -1,0 +1,43 @@
+namespace happy.workspace
+
+test "initial mentions apply to every placement and page past unseen agents" {
+    let rows: Vec<Row> = [Row { agent_id: "aa" }, Row { agent_id: "bb" }, Row { agent_id: "aa" }]
+    let index: Map<str, Vec<u64>> = Map.new()
+    index.insert("aa", [0, 2])
+    let text = """
+        {"cursor":"01a2ce8b-d40a-7000-8000-00000a000000", "complete":false, "reads":[
+          {"userId":"alice","agentId":"aa","mentions":3},
+          {"userId":"alice","agentId":"cc","mentions":2}
+        ]}
+        """
+    let decoded = mentions_decode(text, "alice", "")
+    assert decoded.is_some()
+    let .Some(page) = decoded else { return }
+    assert !page.complete && page.reads.len() == 2
+    assert sidebar_initial_mentions(mut rows, index, page.reads, page.complete, "alice") == .Some("cc")
+    assert rows[0].mentions == 3 && rows[0].unread == 3
+    assert rows[1].unread == 0
+    assert rows[2].unread == 3
+    let end = """
+        {"cursor":"01a2ce8b-d40a-7000-8000-00000a000001", "complete":true, "reads":[]}
+        """
+    assert mentions_decode(end, "alice", "cc").is_some()
+    assert mentions_decode(end.replace("true", "false"), "alice", "cc").is_none()
+    assert mentions_decode(end.replace("01a2ce8b", "xxx"), "alice", "cc").is_none()
+}
+
+test "invalid mention pages and mismatched users never reach live badges" {
+    let text = """
+        {"cursor":"01a2ce8b-d40a-7000-8000-00000a000000", "complete":false, "reads":[
+          {"userId":"alice","agentId":"aa","mentions":3},
+          {"userId":"alice","agentId":"bb&after=xx","mentions":2}
+        ]}
+        """
+    assert mentions_decode(text, "alice", "").is_none()
+    assert mentions_decode(text.replace("bb&after=xx", "aa"), "alice", "").is_none()
+    assert mentions_decode("{}", "alice", "").is_none()
+    let valid = text.replace("bb&after=xx", "bb")
+    assert mentions_decode(valid, "bob", "").is_none()
+    assert mentions_decode(valid, "alice", "aa").is_none()
+    assert mentions_decode(valid, "alice", "a0").is_some()
+}

@@ -1,0 +1,157 @@
+namespace happy.settings
+
+priv fn category_top(index: u64) -> f64 { 92.0 + 34.0 * index.to_f64() }
+
+priv fn thumb_height(f: Frame, content: f64) -> f64 {
+    if content <= f.h { return 0.0 }
+    std.num.min(f.h, std.num.max(28.0, f.h * f.h / content))
+}
+
+priv fn thumb_top(f: Frame, content: f64, scroll: f64) -> f64 {
+    if content <= f.h { return 48.0 }
+    48.0 + (f.h - thumb_height(f, content)) * scroll / (content - f.h)
+}
+
+priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event) -> Hit {
+    if happy.controls.hit(e, f.back, 6.0, 28.0, 28.0) { return Hit { target: .Back } }
+    if e.x < f.left {
+        if happy.controls.hit(e, f.rail + 6.0, 46.0, f.sidebar - 12.0, 40.0) {
+            if s.filtering && !s.query.value.is_empty() && e.x >= f.left - 36.0 { return Hit { target: .Clear } }
+            return Hit { target: .Search }
+        }
+        let list = pages(store, e.native)
+        for i in 0..list.len() {
+            if happy.controls.hit(e, f.rail + 6.0, category_top(i), f.sidebar - 12.0, 32.0) {
+                return Hit { target: .Category(list[i]) }
+            }
+        }
+        return Hit {}
+    }
+    if e.y < 48.0 || e.y >= 48.0 + f.h { return Hit {} }
+    if f.h < s.form.height && happy.controls.hit(e, f.left + f.panel - 8.0, 48.0, 8.0, f.h) {
+        return Hit { target: .Scrollbar }
+    }
+    let x = f.x + 16.0
+    let room = f.w - 32.0
+    let offset = 48.0 - s.scroll
+    for row in s.form.rows {
+        if !happy.controls.hit(e, x, row.top + offset, room, row.height - 1.0) { continue }
+        let cy = row.cy + offset
+        if row.entry is .Preference(pref) {
+            let choice = control_hit(store, pref, x, cy, room, e)
+            if choice.is_some() { return Hit { target: .Item(row.entry), choice: choice } }
+            if !segmented(pref) && available(store, pref) {
+                return Hit { target: .Item(row.entry), choice: .Some(1 - value(store, pref)) }
+            }
+        } else if row.entry != .Identity {
+            let w = entry_width(row.entry)
+            if happy.controls.hit(e, x + room - w, cy - 14.0, w, 28.0) { return Hit { target: .Item(row.entry) } }
+        }
+    }
+    Hit {}
+}
+
+priv fn scroll_to(mut s: State, f: Frame, delta: f64, now: u64) needs { happy.Platform } {
+    let next = happy.controls.scroll(s.scroll, delta, s.form.height, f.h)
+    if next == s.scroll { return }
+    s.scroll = next
+    s.hover = Hit {}
+    if s.scroll_until == 0 { happy.ui.wake(2000) }
+    s.scroll_until = now + 2000
+    happy.ui.invalidate()
+}
+
+priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: happy.ui.Event) -> Action needs { happy.Platform } {
+    if e.kind == .Scroll {
+        if e.x >= f.left { scroll_to(mut s, f, e.dy, e.now_ms) }
+        return .None
+    }
+    let hit = pick(s, store, f, e)
+    if e.kind == .Down {
+        s.keyboard = false
+        s.pressed = hit
+        s.hover = hit
+        if hit.target == .Scrollbar {
+            let top = thumb_top(f, s.form.height, s.scroll)
+            let height = thumb_height(f, s.form.height)
+            if e.y < top || e.y >= top + height {
+                let delta = if e.y < top { -f.h } else { f.h }
+                scroll_to(mut s, f, delta, e.now_ms)
+                s.pressed = Hit {}
+            } else {
+                s.thumb_offset = e.y - top
+            }
+        } else if hit.target == .Search {
+            if !s.filtering { search(mut s) }
+            s.focus = .Search
+            field_input(mut s, f, e)
+        } else if hit.target != .Clear && hit.target != .None {
+            s.focus = hit.target
+        }
+    } else if e.kind == .Move {
+        if s.pressed.target == .Scrollbar {
+            let travel = f.h - thumb_height(f, s.form.height)
+            if travel > 0.0 {
+                let pos = (e.y - 48.0 - s.thumb_offset) * (s.form.height - f.h) / travel
+                let delta = pos - s.scroll
+                scroll_to(mut s, f, delta, e.now_ms)
+            }
+        } else if s.pressed.target == .Search {
+            field_input(mut s, f, e)
+            happy.ui.invalidate()
+        } else if hit != s.hover {
+            s.hover = hit
+            happy.ui.invalidate()
+        }
+    } else if e.kind == .Up {
+        let down = s.pressed
+        s.pressed = Hit {}
+        if down.target == .Search { field_input(mut s, f, e) }
+        else if down == hit && hit.target != .None { return activate(mut s, mut store, hit) }
+    }
+    .None
+}
+
+pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) -> Action needs { happy.Platform } {
+    if !store.restored { return .None }
+    let f = frame(e, rail_width, sidebar_width)
+    prepare(mut s, store, f, e.native)
+    if s.menu { reconcile_server(mut s, store, 8) }
+    if e.kind == .Tick {
+        if s.scroll_until > 0 {
+            if s.scroll_until > e.now_ms { happy.ui.wake((s.scroll_until - e.now_ms).to_u32()) }
+            else {
+                s.scroll_until = 0
+                if !store.settings.scrollbars_always { happy.ui.invalidate() }
+            }
+        }
+        return .None
+    }
+    if e.kind == .Blur || e.kind == .Resize {
+        s.menu = false
+        s.pressed_server = ""
+        s.pressed = Hit {}
+        s.hover = Hit {}
+        s.thumb_offset = 0.0
+        if s.filtering { field_input(mut s, f, happy.ui.Event { kind: .Blur }) }
+        if e.kind == .Blur { return .None }
+    }
+    if !(e.kind is .Move | .Down | .Up | .Key | .Text | .Scroll | .Resize) { return .None }
+    if e.kind == .Resize {
+        if s.filtering { field_input(mut s, f, e) }
+        s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h)
+        if s.keyboard { reveal_focus(mut s, f.h) }
+        return .None
+    }
+    if s.menu { return menu_input(mut s, store, e, f) }
+    let action: Action = match e.kind {
+        .Key => key(mut s, mut store, e, f),
+        .Text => {
+            if s.filtering && s.focus == .Search { field_input(mut s, f, e) }
+            Action.None
+        },
+        _ => pointer(mut s, mut store, f, e),
+    }
+    if action == .None { prepare(mut s, store, f, e.native) }
+    action
+}

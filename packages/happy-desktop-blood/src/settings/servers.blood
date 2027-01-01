@@ -1,0 +1,140 @@
+namespace happy.settings
+
+@derive(Copy)
+priv struct Menu {
+    priv x: f64
+    priv y: f64
+    priv w: f64
+    priv count: u64
+}
+
+priv fn server_menu(s: State, store: happy.workspace.Store, f: Frame) -> Menu {
+    let top = 48.0
+    let anchor = top
+    for row in s.form.rows {
+        if row.entry == .SwitchServer { anchor = top + row.cy - s.scroll }
+    }
+    let count = std.num.min(store.servers.len(), std.num.min(8, (std.num.max(f.h, 36.0) / 36.0).to_u64()))
+    let height = count.to_f64() * 32.0 + 12.0
+    let w = std.num.min(260.0, f.w)
+    let below = anchor + 18.0
+    let y = if below + height <= top + f.h { below } else { std.num.max(top, anchor - height - 18.0) }
+    Menu { x: f.x + f.w - w - 16.0, y: y, w: w, count: count }
+}
+
+priv fn begin_server_menu(mut s: State, store: happy.workspace.Store) {
+    s.menu = true
+    s.server = 0
+    s.first_server = 0
+    s.server_target = store.server_id.clone()
+    reconcile_server(mut s, store, 8)
+}
+
+priv fn show_server(mut s: State, store: happy.workspace.Store, index: u64, visible: u64) {
+    if index >= store.servers.len() || visible == 0 { return }
+    s.server = index
+    s.server_target = store.servers[index].id.clone()
+    if index < s.first_server { s.first_server = index }
+    if index >= s.first_server + visible { s.first_server = index + 1 - visible }
+}
+
+/// A server can change position while the menu is open. Never use that old
+/// position as the identity when confirming a keyboard selection.
+priv fn reconcile_server(mut s: State, store: happy.workspace.Store, visible: u64) {
+    if !s.menu { return }
+    if s.server < store.servers.len() && store.servers[s.server].id == s.server_target { return }
+    for i in 0..store.servers.len() {
+        if store.servers[i].id == s.server_target {
+            show_server(mut s, store, i, visible)
+            return
+        }
+    }
+    s.menu = false
+    s.pressed_server = ""
+}
+
+priv fn server_selected(mut s: State, store: happy.workspace.Store, i: u64) -> Action {
+    s.menu = false
+    s.hover = Hit {}
+    s.pressed = Hit {}
+    s.pressed_server = ""
+    if i >= store.servers.len() || store.servers[i].id.is_empty() || store.servers[i].id == store.server_id { return .None }
+    .SwitchServer(store.servers[i].id.clone())
+}
+
+priv fn menu_input(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, f: Frame) -> Action needs { happy.Platform } {
+    let count = store.servers.len()
+    let m = server_menu(s, store, f)
+    if m.count == 0 || count < 2 {
+        s.menu = false
+        return .None
+    }
+    reconcile_server(mut s, store, m.count)
+    if !s.menu { return .None }
+    s.first_server = std.num.min(s.first_server, count - m.count)
+    if e.kind == .Key {
+        s.keyboard = true
+        if e.text == "Escape" || e.text == "Tab" {
+            s.menu = false
+            s.hover = Hit {}
+        } else if e.text == "ArrowDown" || e.text == "ArrowUp" || e.text == "Home" || e.text == "End" {
+            let index: u64 = match e.text {
+                "Home" => 0,
+                "End" => count - 1,
+                _ => step(s.server, count, e.text == "ArrowUp"),
+            }
+            show_server(mut s, store, index, m.count)
+        } else if e.text == "Enter" || e.text == " " {
+            let current = s.server
+            return server_selected(mut s, store, current)
+        }
+        return .None
+    }
+    if e.kind == .Scroll {
+        let old = s.first_server
+        if e.dy > 0.0 && old + m.count < count { s.first_server += 1 }
+        if e.dy < 0.0 && old > 0 { s.first_server -= 1 }
+        if old != s.first_server { happy.ui.invalidate() }
+        return .None
+    }
+    let inside = happy.controls.hit(e, m.x + 6.0, m.y + 6.0, m.w - 12.0, m.count.to_f64() * 32.0)
+    if !inside {
+        if e.kind == .Down { s.menu = false }
+        if e.kind == .Up || e.kind == .Down { s.pressed_server = "" }
+        return .None
+    }
+    let index = s.first_server + ((e.y - m.y - 6.0) / 32.0).to_u64()
+    if index >= count { return .None }
+    if e.kind == .Move && s.server != index {
+        show_server(mut s, store, index, m.count)
+        s.keyboard = false
+        happy.ui.invalidate()
+    } else if e.kind == .Down {
+        s.pressed_server = store.servers[index].id.clone()
+    } else if e.kind == .Up {
+        if !s.pressed_server.is_empty() && s.pressed_server == store.servers[index].id {
+            return server_selected(mut s, store, index)
+        }
+        s.pressed_server = ""
+    }
+    .None
+}
+
+priv fn draw_menu(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    let m = server_menu(s, store, f)
+    if m.count == 0 { return }
+    let height = m.count.to_f64() * 32.0 + 12.0
+    happy.ui.rect(m.x, m.y + 3.0, m.w, height, 10.0, p.soft_scrim)
+    happy.ui.rect(m.x, m.y, m.w, height, 10.0, p.surface)
+    happy.ui.stroke(m.x, m.y, m.w, height, 10.0, 1.0, p.modal_border)
+    let start = std.num.min(s.first_server, store.servers.len() - m.count)
+    for i in 0..m.count {
+        let index = start + i
+        let y = m.y + 6.0 + 32.0 * i.to_f64()
+        if s.server == index { happy.ui.rect(m.x + 6.0, y, m.w - 12.0, 32.0, 6.0, p.selected) }
+        happy.controls.label(store.servers[index].name, m.x + 14.0, y + 16.0, m.w - 48.0, 13.0, 500, p.text)
+        if store.servers[index].id == store.server_id {
+            happy.controls.icon("check", m.x + m.w - 20.0, y + 16.0, 16.0, p.accent)
+        }
+    }
+}

@@ -47,9 +47,77 @@ static void expect(uint32_t number, uint32_t which, uint32_t code) {
     assert(done && status == code);
 }
 
-int main(void) {
+static void waitForPreferences(void (^start)(void (^ready)(void))) {
+    __block BOOL complete = NO;
+    start(^{ assert(NSThread.isMainThread); complete = YES; });
+    assert(!complete);
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+    while (!complete && deadline.timeIntervalSinceNow > 0) {
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:deadline];
+    }
+    assert(complete);
+}
+
+static void preload(void) {
+    waitForPreferences(^(void (^ready)(void)) { hb_preferences_preload(ready); });
+}
+
+static void flush(void) {
+    waitForPreferences(^(void (^ready)(void)) { hb_preferences_flush(ready); });
+}
+
+static void checkPreferences(const char *phase) {
+    NSString *root = [NSString stringWithUTF8String:getenv("HAPPY_BLOOD_PROFILE")];
+    NSString *folder = [root stringByAppendingPathComponent:@"io"];
+    NSFileManager *files = NSFileManager.defaultManager;
+    uint8_t buf[64];
+    if (!strcmp(phase, "seed")) {
+        assert(!hb_load(0, S("layout"), buf, sizeof buf));
+        const CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+        for (int i = 0; i < 10000; i++) {
+            @autoreleasepool {
+                int n = snprintf((char *)buf, sizeof buf, "tab-%d", i);
+                assert(hb_store(0, S("layout"), buf, n));
+                assert(hb_load(0, S("layout"), buf, sizeof buf) == (uint32_t)n);
+            }
+        }
+        assert([files contentsOfDirectoryAtPath:folder error:nil].count == 0);
+        printf("Mac memory cache handled 10000 updates and reads in %.1f ms before any write\n",
+               (CFAbsoluteTimeGetCurrent() - start) * 1000);
+        waitForPreferences(^(void (^ready)(void)) {
+            hb_preferences_flush(ready);
+            assert(hb_store(0, S("layout"), S("final-tab")));
+        });
+        assert([files contentsOfDirectoryAtPath:folder error:nil].count == 1);
+    } else if (!strcmp(phase, "restore")) {
+        assert(hb_load(0, S("layout"), buf, sizeof buf) == 9 && !memcmp(buf, "final-tab", 9));
+        NSString *file = [folder stringByAppendingPathComponent:[files contentsOfDirectoryAtPath:folder error:nil].firstObject];
+        NSNumber *inode = [files attributesOfItemAtPath:file error:nil][NSFileSystemFileNumber];
+        assert(hb_store(0, S("layout"), S("intermediate")));
+        assert(hb_store(0, S("layout"), S("final-tab")));
+        flush();
+        assert([inode isEqual:[files attributesOfItemAtPath:file error:nil][NSFileSystemFileNumber]]);
+        assert([files removeItemAtPath:file error:nil]);
+        assert(hb_load(0, S("layout"), buf, sizeof buf) == 9 && !memcmp(buf, "final-tab", 9));
+        assert(hb_store(0, S("layout"), S("saved")));
+        flush();
+        assert([files fileExistsAtPath:file]);
+        assert(hb_remove(0, S("layout")));
+        assert([files fileExistsAtPath:file]);
+        flush();
+        assert(![files fileExistsAtPath:file]);
+    } else {
+        assert(!strcmp(phase, "empty"));
+        assert(!hb_load(0, S("layout"), buf, sizeof buf));
+    }
+}
+
+int main(int argc, const char **argv) {
     @autoreleasepool {
         assert(getenv("HAPPY_BLOOD_PROFILE"));
+        assert(!hb_store(0, S("before-ready"), S("denied")));
+        preload();
+        if (argc == 2) { checkPreferences(argv[1]); return 0; }
         assert(hb_wall_ms() > 1700000000000.0);
         uint8_t a[32] = {0}, b[32] = {0};
         assert(hb_random(a, 32) && hb_random(b, 32) && memcmp(a, b, 32));
@@ -62,6 +130,7 @@ int main(void) {
         assert(hb_load(0, S("../pref"), a, 32) == 5 && !memcmp(a, "café", 5));
         assert(!hb_load(1, S("../pref"), a, 32));
         assert(hb_remove(0, S("../pref")) && hb_remove(0, S("../pref")));
+        flush();
         expect(hb_secret(1, S("session"), S("synthetic")), 15, 1);
         NSString *profile = [NSString stringWithUTF8String:getenv("HAPPY_BLOOD_PROFILE")];
         assert(!setenv("HAPPY_BLOOD_PROFILE", [profile stringByAppendingString:@"-second"].fileSystemRepresentation, 1));

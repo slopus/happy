@@ -1,0 +1,81 @@
+namespace happy.workspace
+
+pub fn search_test_task(id: str, title: str, agent: str, owner: str) -> Row {
+    Row { kind: .Task, id: id.clone(), title: title.clone(), agent_id: agent.clone(), owner_name: owner.clone() }
+}
+
+namespace happy.search
+
+priv fn studio() -> happy.workspace.Store {
+    let store = happy.workspace.new()
+    store.restored = true
+    store.epoch = 1
+    store.account_id = "avery"
+    store.server_id = "studio"
+    store.rows = [
+        happy.workspace.search_test_task("tokens", "Update design tokens", "t", "Avery Chen"),
+        happy.workspace.search_test_task("review", "Design review", "r", "Avery Chen"),
+    ]
+    store.directory = [
+        happy.workspace.Hit { id: "general", kind: .Channel, channel_id: "general", title: "general" },
+        happy.workspace.Hit { id: "sam", kind: .User, title: "Sam Rivera" },
+    ]
+    store
+}
+
+test "visits replace actions and numbered shortcuts skip commands" {
+    let store = studio()
+    let fresh = project(store, index_for(store), [], false, true, "", .Everything)
+    assert fresh.lines.len() == 3 && fresh.numbered.is_empty()
+    assert fresh.lines[0].choice.action is .NewTask
+    assert fresh.lines[1].choice.title == "Hide sidebar"
+    assert fresh.lines[2].choice.action is .Settings(.General)
+    let r = Recent { kind: .Task, id: "tokens", title: "Update design tokens", visited_at: 42 }
+    let recent = project(store, index_for(store), [r.clone(), r.clone()], false, true, "", .Everything)
+    assert recent.lines.len() == 1 && recent.lines[0].heading == "Recent"
+    assert recent.lines[0].choice.shortcut == "⌘1"
+    assert recent.lines[0].choice.visited_at == 42
+    store.rows.push(happy.workspace.search_test_task("intro", "A New Tab", "", ""))
+    let mixed = project(store, index_for(store), [], true, true, "new tab", .Everything)
+    assert mixed.lines[0].choice.action is .NewTask
+    assert mixed.numbered.len() == 1 && mixed.numbered[0] == 1
+}
+
+test "local hits arrive immediately and remote matches retain destination identity" {
+    let store = studio()
+    let local = project(store, index_for(store), [], false, true, "design", .Everything)
+    assert local.lines.len() == 2 && local.height == 124.0
+    assert local.lines[0].heading == "Results" && local.lines[0].choice.title == "Design review"
+    assert local.lines[1].choice.shortcut == "⌘2" && local.lines[1].choice.avatar == "Avery Chen"
+    store.search = happy.workspace.Search {
+        phase: .Ready, query: "design", results: [
+            happy.workspace.Hit { id: "tokens", key: "opaque", kind: .Task, title: "Update design tokens" },
+            happy.workspace.Hit { id: "m", kind: .Message, channel_id: "general", message_id: "m", title: "Sam", snippet: "Design idea" },
+            happy.workspace.Hit { id: "p", kind: .Page, title: "Unknown route" },
+        ],
+    }
+    let full = project(store, index_for(store), [], false, true, "design", .Everything)
+    assert full.lines.len() == 3
+    let .Open(message) = full.lines[2].choice.action else { assert false; return }
+    assert message.message_id == "m" && message.channel_id == "general"
+    let stale = project(store, index_for(store), [], false, true, "xyzzy", .Everything)
+    assert stale.lines.is_empty() && stale.notice == "No results"
+    let other_scope = project(store, index_for(store), [], false, true, "design", .Channels)
+    assert other_scope.lines.is_empty()
+}
+
+test "scopes use the available directory without a query and failures keep local work usable" {
+    let store = studio()
+    let persons = project(store, index_for(store), [], false, false, "", .People)
+    assert persons.lines.len() == 1 && persons.lines[0].choice.title == "Sam Rivera"
+    let channels = project(store, index_for(store), [], false, false, "", .Channels)
+    assert channels.lines.len() == 1 && channels.lines[0].choice.title == "general"
+    let artifacts = project(store, index_for(store), [], false, false, "", .Artifacts)
+    assert artifacts.lines.is_empty() && artifacts.notice == "Nothing recent yet"
+    store.search = happy.workspace.Search { query: "design", phase: .Failed, error: "Offline" }
+    let local = project(store, index_for(store), [], false, false, "design", .Everything)
+    assert local.lines.len() == 2 && local.failed && local.detail == "Offline"
+    store.search = happy.workspace.Search { query: "xyzzy", phase: .Loading }
+    let pending = project(store, index_for(store), [], false, false, "xyzzy", .Everything)
+    assert pending.lines.is_empty() && pending.notice == "Searching…"
+}

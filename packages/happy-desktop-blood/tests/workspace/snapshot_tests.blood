@@ -1,0 +1,165 @@
+namespace happy.workspace
+
+priv fn sidebar_example() -> str {
+    return """
+    {
+      "taskScope":"sidebar", "cursor":"01a2ce8b-d40a-7000-8000-00000a000000",
+      "profile":{"userId":"avery","name":"Avery Chen","email":"avery@example.test","photo":{"thumbhash":"self"}},
+      "config":{"node":{"name":"Studio"}},
+      "inboxUnread":4, "feedHighlightsUnread":7,
+      "teammates":[
+        {"id":"avery","name":"Avery Chen","photo":null},
+        {"id":"sam","name":"Sam Rivera","role":"Designer","photo":{"thumbhash":"profile"}}
+      ],
+      "messagingChannels":[
+        {"channel":{"id":"room","kind":"channel","name":"general","visibility":"public","updatedAt":21},
+         "membership":{"hidden":false},"read":{"unread":9,"mentions":2,"markedUnread":false}},
+        {"channel":{"id":"dm","kind":"dm","name":null,"visibility":"private","dmUserIds":["avery","sam"]},
+         "membership":{"hidden":true},"read":{"unread":0,"mentions":0,"markedUnread":true}},
+        {"channel":{"id":"old","kind":"channel","name":"old","visibility":"public","archivedAt":1},
+         "membership":{"hidden":false},"read":{"unread":1,"mentions":1,"markedUnread":false}}
+      ],
+      "tasks":[
+        {"id":"other","name":"Archived","status":"archived","archivedAt":1},
+        {"id":"same","name":"Review","status":"active","updatedAt":24,"ownerUserId":"sam",
+         "avatar":{"kind":"emoji","emoji":"🪴"},
+         "agent":{"id":"root","title":"Agent title","status":"running","lastActivityAt":36,"subtasks":[
+            {"id":"child","title":"Draft","status":"idle","subtasks":[
+                {"id":"leaf","title":"Check","status":"running"}]},
+            {"id":"hidden","title":"Helper","status":"idle","userVisible":false},
+            {"id":"past","title":"Archived","status":"idle","archivedAt":1}
+         ]}},
+        {"id":"notes","name":"Notes","status":"active","about":{"kind":"document"},"agent":null}
+      ],
+      "taskMemberships":[{"taskId":"same","userId":"avery","unread":{"reason":"mention"}}],
+      "bots":[{"id":"same","name":"Helper bot","status":"active","agent":{"id":"botagent","status":"idle","unread":{"reason":"message"}}}],
+      "sidebar":{
+        "cursor":"01a2ce8b-d40a-7000-8000-00000a000000", "revision":1,
+        "spaces":[
+          {"id":"home","name":"Home","widgets":[
+            {"id":"tiles","kind":"icons"},{"id":"heads","kind":"avatars"},{"id":"list","kind":"list"}
+          ]},
+          {"id":"work","name":"Work","widgets":[]},
+          {"id":"empty","name":"Empty","widgets":[]}
+        ],
+        "entries":[
+          {"spaceId":"home","item":"nav:inbox","widgetId":"tiles"},
+          {"spaceId":"home","item":"bot:same","widgetId":"heads"},
+          {"spaceId":"home","item":"folder:docs","widgetId":"list"},
+          {"spaceId":"home","item":"split:pair","widgetId":null},
+          {"spaceId":"home","item":"task:other","widgetId":null},
+          {"spaceId":"home","item":"channel:old","widgetId":null},
+          {"spaceId":"home","item":"task:gone","widgetId":null},
+          {"spaceId":"home","item":"nav:activity","widgetId":null},
+          {"spaceId":"work","item":"task:same","widgetId":null},
+          {"spaceId":"work","item":"nav:inbox","widgetId":null}
+        ],
+        "hidden":[{"spaceId":"work","item":"agent:child"}],
+        "folders":[{"id":"docs","name":"Research","items":["task:same","link:guide"],"avatar":{"kind":"icon","name":"book","thumbhash":"cover"}}],
+        "links":[{"id":"guide","title":"Read me","link":{"type":"web","url":"https://example.test"}}],
+        "splits":[{"id":"pair","spaceId":"home","items":["channel:room","task:notes"],"ratio":0.5}]
+      },
+      "conversationMentions":[{"agentId":"root","userId":"avery","mentions":3}],
+      "conversationMentionsComplete":false,
+      "userSettings":[{"key":"sidebar.hideSubtasks","value":true}]
+    }
+    """
+}
+
+test "ordered placements retain widget and tree semantics across spaces" {
+    let decoded = snapshot_decode(sidebar_example(), "avery")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.space_id == "home"
+    assert s.spaces.len() == 3
+    assert s.spaces[0].row_start == 0 && s.spaces[0].row_end == 11
+    assert s.spaces[1].row_start == 11 && s.spaces[1].row_end == 13
+    assert s.spaces[2].row_start == 13 && s.spaces[2].row_end == 13
+    assert s.rows.len() == 13
+    assert s.rows[0].title == "Inbox" && s.rows[0].widget_kind == "icons" && s.rows[0].unread == 4
+    assert s.rows[1].kind == .Bot && s.rows[1].widget_kind == "avatars" && s.rows[1].unread == 1
+    assert s.rows[2].kind == .Folder && s.rows[2].icon == "book" && s.rows[2].avatar == "cover"
+    assert s.rows[3].kind == .Task && s.rows[3].title == "Review"
+    assert s.rows[3].parent_kind == .Folder && s.rows[3].parent_id == "docs" && s.rows[3].depth == 1
+    assert s.rows[3].owner_name == "Sam Rivera" && s.rows[3].emoji == "🪴"
+    assert s.rows[3].running && s.rows[3].agent_id == "root" && s.rows[3].updated_at == 36
+    assert s.rows[3].unread == 3 && s.rows[3].unread_marker && s.rows[3].mentions == 3
+    assert s.rows[4].kind == .Agent && s.rows[4].parent_kind == .Task && s.rows[4].parent_id == "same"
+    assert s.rows[5].kind == .Agent && s.rows[5].parent_kind == .Agent && s.rows[5].depth == 3
+    assert s.rows[5].pinned && s.rows[5].section == "list" && s.rows[5].title == "Check"
+    assert s.rows[6].kind == .Link && s.rows[6].title == "Read me" && s.rows[6].parent_kind == .Folder
+    assert s.rows[7].kind == .Split && !s.rows[7].pinned
+    assert s.rows[8].kind == .Channel && s.rows[8].parent_kind == .Split && s.rows[8].unread == 9
+    assert s.rows[9].kind == .Document && s.rows[9].parent_kind == .Split
+    assert s.rows[10].id == "nav:activity" && s.rows[10].unread == 7
+    assert s.rows[11].kind == .Task && s.rows[11].depth == 0 && s.rows[11].unread == 3
+    assert s.rows[12].id == "nav:inbox" && !s.rows[12].pinned
+    assert s.mentions_after == "root"
+    assert s.inbox_rows.len() == 2 && s.inbox_rows[1] == 12 && s.feed_rows[0] == 10
+    let task_rows = s.tasks.get("same")?
+    assert task_rows.len() == 2 && task_rows[0] == 3 && task_rows[1] == 11
+    assert s.agents.get("root")? == task_rows
+    assert s.channels.get("room")?[0] == 8
+    assert !s.tasks.contains("other") && !s.tasks.contains("gone") && !s.agents.contains("past")
+}
+
+test "profile and directory come from the server member and all joined channels" {
+    let decoded = snapshot_decode(sidebar_example(), "")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.user_id == "avery" && s.email == "avery@example.test"
+    assert s.account_name == "Avery Chen" && s.server_name == "Studio" && s.avatar == "self"
+    assert s.directory.len() == 4
+    assert s.directory[0].id == "avery" && s.directory[0].kind == .User
+    assert s.directory[1].title == "Sam Rivera" && s.directory[1].role == "Designer"
+    assert s.directory[2].kind == .Channel && s.directory[2].title == "general"
+    assert s.directory[3].title == "Sam Rivera" && s.directory[3].snippet == "Direct message"
+    assert s.directory[3].channel_id == "dm" && s.directory[3].avatar == "profile"
+    assert !s.channels.contains("dm") && !s.channels.contains("old")
+}
+
+test "inconsistent or malformed bootstrap fails as a whole" {
+    let text = sidebar_example()
+    assert snapshot_decode(text, "mina").is_none()
+    assert snapshot_decode(text.replace("\"taskScope\":\"sidebar\"", "\"taskScope\":\"all\""), "avery").is_none()
+    assert snapshot_decode(text.replace("\"userId\":\"avery\"", "\"userId\":null"), "").is_none()
+    assert snapshot_decode(text.replace("\"taskId\":\"same\",\"userId\":\"avery\"", "\"taskId\":\"same\",\"userId\":\"mina\""), "").is_none()
+    assert snapshot_decode(text.replace("\"cursor\"", "\"otherCursor\""), "").is_none()
+    assert snapshot_decode(text.replace("\"mentions\":3", "\"mentions\":-2"), "").is_none()
+    assert snapshot_decode(text.replace("\"channel:room\",\"task:notes\"", "\"split:pair\",\"task:notes\""), "").is_none()
+    assert snapshot_decode(text.replace("\"task:same\",\"link:guide\"", "\"folder:docs\",\"link:guide\""), "").is_none()
+    assert snapshot_decode("{}", "").is_none()
+}
+
+test "split labels stay live and the two halves stay adjacent" {
+    let text = sidebar_example().replace("\"channel:room\",\"task:notes\"", "\"task:same\",\"task:notes\"").replace("\"task:same\",\"link:guide\"", "\"channel:room\",\"link:guide\"")
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.rows[5].kind == .Split
+    assert sidebar_split_title(s.rows, 5) == "Review, Notes"
+    assert s.rows[6].id == "same" && s.rows[7].id == "notes"
+    s.rows[7].title = "Revised"
+    assert sidebar_split_title(s.rows, 5) == "Review, Revised"
+    assert sidebar_split_title(s.rows, 6) == "Review"
+    assert sidebar_split_title(s.rows, s.rows.len()) == ""
+}
+
+test "first frame requires the preferences array and allows fresh member defaults" {
+    let text = sidebar_example()
+    let prefs = "[{\"key\":\"sidebar.hideSubtasks\",\"value\":true}]"
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(saved) = decoded else { return }
+    assert saved.user_settings == prefs && !saved.account_devices
+    assert !saved.mentions_after.is_empty()
+    let fresh = text.replace(prefs, " [ ] ").replace("\"config\":", "\"health\":{\"capabilities\":{\"accountDevices\":true}},\"config\":")
+    let empty = snapshot_decode(fresh, "avery")
+    assert empty.is_some()
+    let .Some(defaults) = empty else { return }
+    assert defaults.account_devices && defaults.user_settings == "[ ]"
+    assert saved.rows == defaults.rows && saved.spaces == defaults.spaces
+    assert snapshot_decode(text.replace(prefs, "null"), "avery").is_none()
+    assert snapshot_decode(text.replace(prefs, "{}"), "avery").is_none()
+    assert snapshot_decode(text.replace("userSettings", "missing"), "avery").is_none()
+}

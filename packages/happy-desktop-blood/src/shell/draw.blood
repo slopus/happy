@@ -1,0 +1,111 @@
+namespace happy.shell
+
+priv fn draw_rail(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    let top = rail_top(e)
+    let n = store.servers.len()
+    happy.ui.clip(0.0, top - 4.0, 56.0, std.num.max(0.0, e.height - top - 36.0))
+    let i = (s.rail_offset / 44.0).to_u64()
+    while i <= n {
+        let y = top + i.to_f64() * 44.0 - s.rail_offset
+        if y >= e.height - 40.0 { break }
+        let plus = i == n
+        let focused = s.focus == .Rail && s.keyboard && i == s.rail_index && !s.searching
+        let hot = s.hover.index == i && (s.hover.control == .Server || s.hover.control == .Add)
+        if plus {
+            if hot { happy.ui.rect(14.0, y, 36.0, 36.0, 10.0, p.hover) }
+            happy.ui.stroke(14.0, y, 36.0, 36.0, 10.0, 1.0, p.divider)
+            happy.controls.icon("plus", 32.0, y + 18.0, 20.0, p.secondary)
+        } else {
+            let server = store.servers[i]
+            happy.ui.image(tile_path(server.id), 14.0, y, 36.0, 36.0, 1.0)
+            if server.id == store.server_id {
+                happy.ui.rect(4.0, y + 15.5, 5.0, 5.0, 2.5, p.text)
+                if store.feed_unread > 0 || store.inbox_unread > 0 {
+                    happy.ui.rect(42.0, y - 4.0, 12.0, 12.0, 6.0, p.ground)
+                    happy.ui.rect(44.0, y - 2.0, 8.0, 8.0, 4.0, p.danger)
+                }
+            } else if hot { happy.ui.rect(4.0, y + 15.5, 5.0, 5.0, 2.5, p.tertiary) }
+        }
+        if focused { happy.ui.stroke(12.0, y - 2.0, 40.0, 40.0, 12.0, 1.5, p.focus) }
+        i += 1
+    }
+    happy.ui.restore()
+}
+
+priv fn icon_button(x: f64, y: f64, name: str, size: f64, hot: bool, focused: bool, p: happy.controls.Palette) needs { happy.Platform } {
+    if hot { happy.ui.rect(x, y, 28.0, 28.0, 6.0, p.hover) }
+    if focused { happy.ui.stroke(x, y, 28.0, 28.0, 6.0, 1.5, p.focus) }
+    happy.controls.icon(name, x + 14.0, y + 14.0, size, if hot { p.text } else { p.secondary })
+}
+
+priv fn draw_footer(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    let edge = pane_x(s, e)
+    let top = e.height - 34.0
+    for i in 0..3 {
+        if i == 1 && !store.settings.status_bar_theme { continue }
+        let icon = if i == 0 { "bug" } else if i == 2 { "settings" } else if p.dark { "moon" } else { "sun" }
+        let focus = s.keyboard && s.focus == .Footer && s.footer_index == i && !s.searching
+        icon_button(edge - 104.0 + i.to_f64() * 32.0, top, icon, 14.0, s.hover == footer_target(i), focus, p)
+    }
+    if store.phase == .Reconnecting || store.phase == .Failed || store.phase == .Loading {
+        let message = if store.phase == .Failed { "Offline" } else if store.phase == .Loading { "Connecting…" } else { "Reconnecting…" }
+        happy.controls.label(message, 72.0, top + 14.0, edge - 180.0, 12.0, 500, p.secondary)
+    }
+}
+
+priv fn draw_tabs(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    let left = pane_x(s, e)
+    let width = pane_width(s, e)
+    let panel = if s.hidden { 8.0 } else { left }
+    let height = std.num.max(1.0, e.height - 16.0)
+    let w = std.num.max(1.0, e.width - 8.0 - panel)
+    happy.ui.rect(panel, 9.0, w, height, 10.0, if p.dark { 0x00000040 } else { 0x0000000b })
+    happy.ui.rect(panel, 8.0, w, height, 10.0, p.surface)
+    let x = left - s.tabs.offset
+    happy.ui.clip(left, 8.0, width, 40.0)
+    for i in 0..s.tabs.items.len() {
+        if x >= left + width { break }
+        let item = s.tabs.items[i]
+        let right = x + item.width
+        if right <= left { x = right; continue }
+        let active = s.tabs.active == i
+        let close = s.hover.control == .Close && s.hover.index == i
+        let hot = close || (s.hover.control == .Tab && s.hover.index == i)
+        if hot && !active { happy.ui.rect(x + 3.0, 12.0, item.width - 6.0, 32.0, 6.0, p.hover) }
+        happy.controls.label(item.title, x + 10.0, 28.0, item.width - 34.0, 13.0, 500, if active { p.text } else { p.secondary })
+        if active || hot {
+            if close { happy.ui.rect(right - 26.0, 19.0, 18.0, 18.0, 4.0, p.selected) }
+            happy.controls.icon("close", right - 17.0, 28.0, 12.0, p.secondary)
+        }
+        if active {
+            happy.ui.rect(x, 46.0, item.width, 2.0, 0.0, p.text)
+            if s.keyboard && s.focus == .Tabs && !s.searching { happy.ui.stroke(x + 2.0, 10.0, item.width - 4.0, 34.0, 6.0, 1.5, p.focus) }
+        }
+        x = right
+    }
+    happy.ui.restore()
+}
+
+pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let p = happy.controls.palette(store.settings.theme, e.dark)
+    happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, p.ground)
+    if !s.hidden || s.surface == .Settings { draw_rail(s, store, e, p) }
+    if s.surface == .Settings {
+        happy.settings.draw(s.settings, store, e, 56.0, sidebar_width(s.preferred, e))
+    } else {
+        if !s.hidden {
+            draw_list(s, store, e, p)
+            draw_footer(s, store, e, p)
+        }
+        draw_tabs(s, e, p)
+        let toggle = if s.hidden { "sidebar-expand" } else { "sidebar-collapse" }
+        let x = toggle_x(e)
+        icon_button(x, 6.0, toggle, 16.0, s.hover.control == .Toggle, s.keyboard && s.focus == .Toggle && !s.searching, p)
+        if s.hidden { icon_button(x + 32.0, 6.0, "compose", 16.0, s.hover.control == .Create, false, p) }
+        if !s.hidden && (s.resizing || s.hover.control == .Resize) {
+            happy.ui.rect(pane_x(s, e) - 5.0, 18.0, 2.0, std.num.max(1.0, e.height - 36.0), 1.0, p.focus)
+        }
+    }
+    if s.menu != .None { menu_draw(s, store, e, p) }
+    if s.searching { happy.search.draw(s.search, store, e) }
+}

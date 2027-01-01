@@ -1,0 +1,147 @@
+namespace happy.settings
+
+test "General filters only supported controls and rejects unavailable search hits" {
+    let store = happy.workspace.new()
+    store.restored = true
+    let rows = entries(store, .General, true, false, "")
+    assert rows.len() == 5
+    assert rows[0] == .Preference(.Theme)
+    assert rows[4] == .Preference(.UnreadDots)
+    assert entries(store, .General, false, true, "only device").is_empty()
+    store.settings.theme_device_available = true
+    assert entries(store, .General, false, true, "only device")[0] == .Preference(.DeviceTheme)
+    assert entries(store, .General, false, true, "JOIN tasks")[0] == .Preference(.JoinTasks)
+    assert entries(store, .General, false, true, "MIDNIGHT")[0] == .Preference(.Theme)
+    for denied in ["policies", "billing", "administration", "danger", "secrets", "voice", "developer", "mcp", "surfaces"] {
+        assert entries(store, .General, false, true, denied).is_empty()
+    }
+}
+
+test "Account exposes switch only in a browser with another eligible server" {
+    let store = happy.workspace.new()
+    store.restored = true
+    store.servers = [happy.session.Server { id: "studio", name: "Studio" }]
+    store.server_id = "studio"
+    assert entries(store, .Account, false, false, "")[0] == .SignOut
+    store.servers.push(happy.session.Server { id: "orbit", name: "Orbit" })
+    assert entries(store, .Account, true, false, "")[0] == .SignOut
+    assert entries(store, .Account, false, false, "")[0] == .SwitchServer
+    let state = new()
+    open(mut state, .Account)
+    assert server_selected(mut state, store, 1) == .SwitchServer("orbit")
+    assert server_selected(mut state, store, 0) == .None
+    assert server_selected(mut state, store, 9) == .None
+}
+
+test "Back, search and category hit bounds respect the rail and native window buttons" {
+    let store = happy.workspace.new()
+    store.restored = true
+    let e = happy.ui.Event { width: 1280.0, height: 800.0, traffic_width: 84.0, native: true, x: 98.0, y: 20.0 }
+    let state = new()
+    let f = frame(e, 56.0, 288.0)
+    assert f.left == 344.0
+    assert f.panel == 928.0
+    assert f.w == 888.0
+    assert f.x == 360.0
+    assert f.h == 744.0
+    assert pick(state, store, f, e).target == .Back
+    e.x = 78.0
+    assert pick(state, store, f, e).target == .None
+    e.y = 66.0
+    assert pick(state, store, f, e).target == .Search
+    e.y = 142.0
+    assert pick(state, store, f, e).target == .Category(.Account)
+    e.x = 32.0
+    assert pick(state, store, f, e).target == .None
+}
+
+test "Opening a page drops transient search, menu, scroll and hover state" {
+    let state = new()
+    search(mut state)
+    state.query = happy.controls.field("quiet")
+    state.menu = true
+    state.scroll = 150.0
+    state.hover = Hit { target: .Back }
+    open(mut state, .Sharing)
+    assert state.focus == .Category(.Sharing)
+    assert !state.filtering && state.query.value.is_empty()
+    assert !state.menu && state.scroll == 0.0
+    assert state.hover.target == .None
+    let store = happy.workspace.new()
+    store.restored = true
+    assert category_next(.Sharing, pages(store, true), false) == .General
+    assert category_next(.General, pages(store, false), true) == .Sharing
+}
+
+test "Loading, reconnecting, unsaved errors and pending saves remain distinguishable" {
+    let store = happy.workspace.new()
+    store.restored = true
+    store.phase = .Loading
+    assert notice(store) == "Loading preferences…"
+    store.phase = .Reconnecting
+    assert notice(store) == "Reconnecting…"
+    store.phase = .Failed
+    assert notice(store) == "Server preferences unavailable"
+    store.phase = .Ready
+    assert notice(store).is_empty()
+    store.settings.saving = true
+    assert notice(store) == "Saving…"
+    store.settings.error = "Could not save your preference."
+    assert notice(store) == store.settings.error
+}
+
+test "Keyboard focus opens search before the first character is committed" {
+    let store = happy.workspace.new()
+    store.restored = true
+    let state = new()
+    focus_step(mut state, store, true, 744.0)
+    assert state.focus == .Search
+    assert state.filtering
+    assert state.query.value.is_empty()
+}
+
+test "A long server menu follows its selection by identity or safely closes" {
+    let store = happy.workspace.new()
+    store.restored = true
+    store.server_id = "ten"
+    for name in ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"] {
+        store.servers.push(happy.session.Server { id: name.clone() })
+    }
+    let state = new()
+    begin_server_menu(mut state, store)
+    assert state.first_server == 2
+    assert state.server == 9
+    show_server(mut state, store, 8, 8)
+    store.servers = [happy.session.Server { id: "nine" }, happy.session.Server { id: "other" }]
+    reconcile_server(mut state, store, 8)
+    assert state.menu && state.server == 0 && state.first_server == 0
+    assert state.server_target == "nine"
+    store.servers = [happy.session.Server { id: "one" }, happy.session.Server { id: "two" }]
+    reconcile_server(mut state, store, 8)
+    assert !state.menu
+}
+
+test "The settings surface and palette expose no defaults until restore completes" {
+    let store = happy.workspace.new()
+    store.account_id = "fixture"
+    store.server_id = "studio"
+    store.phase = .Ready
+    store.settings.theme_device_available = true
+    for tick in 0..100 {
+        assert pages(store, true).is_empty()
+        assert entries(store, .General, false, true, "").is_empty()
+        for pref in preferences() {
+            assert !offered(store, pref)
+            assert !available(store, pref)
+        }
+    }
+    store.settings.theme = .Midnight
+    store.settings.hide_subtasks = true
+    store.restored = true
+    assert pages(store, true)[0] == .General
+    assert value(store, .Theme) == 3
+    assert value(store, .HideSubtasks) == 1
+    store.phase = .Reconnecting
+    assert !entries(store, .General, false, false, "").is_empty()
+    assert value(store, .Theme) == 3
+}

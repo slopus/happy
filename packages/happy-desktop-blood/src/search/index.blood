@@ -1,0 +1,83 @@
+namespace happy.search
+
+// The first rows in the selected space, plus the shell's separately bounded
+// visit list, are immediately available. The server covers every other row.
+priv struct Indexed {
+    hit: happy.workspace.Hit,
+    title: str,
+}
+
+priv struct Index {
+    ready: bool = false,
+    first: u64 = 0,
+    rows: Vec<Indexed> = [],
+    space_id: str = "",
+    layout: u64 = 0,
+    changes: u64 = 0,
+}
+
+priv fn indexed(row: happy.workspace.Row) -> Indexed {
+    Indexed { hit: row_hit(row), title: std.text.lower(row.title) }
+}
+
+priv fn index_for(store: happy.workspace.Store) -> Index {
+    let index = Index {
+        ready: true, space_id: store.space_id.clone(), layout: store.rows_revision,
+        changes: store.changed_rows_revision,
+    }
+    let end = store.rows.len()
+    for space in store.spaces {
+        if space.id == store.space_id {
+            index.first = std.num.min(space.row_start, end)
+            end = std.num.clamp(space.row_end, index.first, end)
+            break
+        }
+    }
+    end = std.num.min(index.first + 128, end)
+    for i in index.first..end { index.rows.push(indexed(store.rows[i])) }
+    index
+}
+
+priv fn eligible(hit: happy.workspace.Hit, scope: happy.workspace.SearchScope) -> bool {
+    local_kind(hit.kind) && !hit.archived && !hit.id.is_empty() && !hit.title.is_empty() && in_scope(scope, hit)
+}
+
+priv fn patch(mut index: Index, store: happy.workspace.Store, row: u64, scope: happy.workspace.SearchScope, text: str) -> bool {
+    if row < index.first || row - index.first >= index.rows.len() { return false }
+    let at = row - index.first
+    let old = index.rows[at].hit
+    let live = store.rows[row]
+    // Unread, activity time and running flags change often. They cannot change
+    // the words, availability or destination of a row already on screen.
+    if live.id == old.id && live.title == old.title && live.owner_name == old.owner_name &&
+        live.kind == old.kind && live.agent_id == old.agent_id && live.archived == old.archived { return false }
+    let q = query(text)
+    let was = eligible(old, scope) && rank(index.rows[at].title, "", q) < 6
+    let next = indexed(live)
+    let visible = eligible(next.hit, scope) && rank(next.title, "", q) < 6
+    index.rows[at] = move next
+    was || visible
+}
+
+priv fn sync_index(mut index: Index, store: happy.workspace.Store, scope: happy.workspace.SearchScope, text: str) -> bool {
+    if !index.ready || index.layout != store.rows_revision || index.space_id != store.space_id ||
+        index.first + index.rows.len() > store.rows.len() {
+        index = index_for(store)
+        return true
+    }
+    if index.changes == store.changed_rows_revision { return false }
+    let complete = index.changes + 1 == store.changed_rows_revision && !store.changed_rows.is_empty()
+    index.changes = store.changed_rows_revision
+    let changed = false
+    if complete && store.changed_rows.len() <= 128 {
+        for at in store.changed_rows {
+            if patch(mut index, store, at, scope, text) { changed = true }
+        }
+    } else {
+        let end = index.first + index.rows.len()
+        for at in index.first..end {
+            if patch(mut index, store, at, scope, text) { changed = true }
+        }
+    }
+    changed
+}

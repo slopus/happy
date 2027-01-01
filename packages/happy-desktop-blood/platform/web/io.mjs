@@ -3,6 +3,69 @@ const maxValue = MiB, maxBody = 16 * MiB, maxFrame = 2 * MiB;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const prefix = 'engineering.happy.desktop.blood.';
+const maxPreferences = 256, maxPreferenceBytes = 4 * MiB;
+
+// Load our namespace once before the first Wasm event. The Web Storage API is
+// synchronous, so defer writes until after input and coalesce by changed key.
+function createPreferences() {
+    const cache = new Map(), saved = new Map(), dirty = new Set();
+    let store, timer, size = 0;
+    try {
+        store = globalThis.localStorage;
+        const count = Math.min(1024, store.length);
+        for (let i = 0; i < count && cache.size < maxPreferences; i++) {
+            const key = store.key(i);
+            if (!key?.startsWith(prefix) || key.length > prefix.length + 1024) continue;
+            const value = store.getItem(key);
+            if (value === null || value.length > maxValue) continue;
+            const data = encoder.encode(value);
+            if (data.length > maxValue || size + data.length > maxPreferenceBytes) continue;
+            cache.set(key, {value, data});
+            saved.set(key, value);
+            size += data.length;
+        }
+    } catch { store = null; }
+
+    function flush() {
+        if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
+        for (const key of dirty) {
+            const entry = cache.get(key);
+            try {
+                if (entry) {
+                    store.setItem(key, entry.value);
+                    saved.set(key, entry.value);
+                } else {
+                    store.removeItem(key);
+                    saved.delete(key);
+                }
+                dirty.delete(key);
+            } catch { /* Retry unsaved keys on a later change or page hide. */ }
+        }
+        return Number(!dirty.size);
+    }
+
+    function update(key, value) {
+        if (!store) return 0;
+        const old = cache.get(key);
+        if (old?.value === value) return 1;
+        if (value === undefined) {
+            cache.delete(key);
+            size -= old.data.length;
+        } else {
+            if (!old && cache.size >= maxPreferences) return 0;
+            const data = encoder.encode(value);
+            const total = size - (old?.data.length ?? 0) + data.length;
+            if (total > maxPreferenceBytes) return 0;
+            cache.set(key, {value, data});
+            size = total;
+        }
+        if (saved.get(key) === value) dirty.delete(key);
+        else dirty.add(key);
+        if (timer === undefined && dirty.size) timer = setTimeout(flush, 100);
+        return 1;
+    }
+    return {read: key => cache.get(key)?.data, update, flush};
+}
 
 function hostedURL(input) {
     if (!input || /[\x00-\x20\\]/.test(input)) throw Error();
@@ -73,15 +136,16 @@ async function readBody(reader) {
 
 export function createIO({memory, receive}) {
     const pending = new Map();
+    const preferences = createPreferences();
     let sequence = 0;
     function bytes(p, n) { return new Uint8Array(memory().buffer, p >>> 0, n >>> 0); }
     function text(p, n, limit) {
         if ((n >>> 0) > limit) throw Error();
         return decoder.decode(bytes(p, n));
     }
-    function storage(secret, p, n) {
+    function preferenceKey(secret, p, n) {
         if (secret || !n) throw Error();
-        return [localStorage, prefix + text(p, n, 1024)];
+        return prefix + text(p, n, 1024);
     }
     function cancel(id) {
         const current = pending.get(id >>> 0);
@@ -110,30 +174,23 @@ export function createIO({memory, receive}) {
     }
     return {
         hb_cancel: cancel,
+        hb_flush_preferences: preferences.flush,
         hb_load(secret, p, n, out, capacity) {
             try {
-                const [store, key] = storage(secret, p, n);
-                const value = store.getItem(key);
-                if (!value || value.length > maxValue) return 0;
-                const data = encoder.encode(value);
-                if (data.length > maxValue) return 0;
+                const data = preferences.read(preferenceKey(secret, p, n));
+                if (!data) return 0;
                 if (data.length <= capacity) bytes(out, data.length).set(data);
                 return data.length;
             } catch { return 0; }
         },
         hb_store(secret, p, n, vp, vn) {
             try {
-                const [store, key] = storage(secret, p, n);
-                const value = text(vp, vn, maxValue);
-                if (store.getItem(key) !== value) store.setItem(key, value);
-                return 1;
+                return preferences.update(preferenceKey(secret, p, n), text(vp, vn, maxValue));
             } catch { return 0; }
         },
         hb_remove(secret, p, n) {
             try {
-                const [store, key] = storage(secret, p, n);
-                store.removeItem(key);
-                return 1;
+                return preferences.update(preferenceKey(secret, p, n), undefined);
             } catch { return 0; }
         },
         hb_random(out, capacity) {

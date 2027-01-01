@@ -1,0 +1,93 @@
+namespace happy.settings
+
+/// The same controls appear in Settings, filtered settings and the command palette.
+@derive(Copy, Eq)
+pub enum Preference { Theme, DeviceTheme, ThemeSwitch, Scrollbars, HideSubtasks, UnreadDots, JoinTasks }
+
+pub fn preferences() -> Vec<Preference> {
+    [.Theme, .DeviceTheme, .ThemeSwitch, .Scrollbars, .HideSubtasks, .UnreadDots, .JoinTasks]
+}
+
+pub fn preference_page(pref: Preference) -> Page {
+    if pref == .JoinTasks { .Sharing } else { .General }
+}
+
+pub fn preference_label(pref: Preference) -> str {
+    match pref {
+        .Theme => "Theme",
+        .DeviceTheme => "Only on this device",
+        .ThemeSwitch => "Theme switch in status bar",
+        .Scrollbars => "Scrollbars",
+        .HideSubtasks => "Hide subtasks",
+        .UnreadDots => "Unread dots on subtasks",
+        .JoinTasks => "Join other people’s tasks",
+    }
+}
+
+priv fn description(pref: Preference) -> str {
+    match pref {
+        .Theme | .ThemeSwitch => "",
+        .DeviceTheme => "Your other devices keep their own theme",
+        .Scrollbars => "Automatic hides them two seconds after scrolling stops",
+        .HideSubtasks => "Leave subtasks out of the sidebar, its folders and Recent. They stay in their task's list, in search and in links. Saved to your account.",
+        .UnreadDots => "Mark subtasks with unread replies in the sidebar.",
+        .JoinTasks => "Except ones you left. Turning this off keeps the ones you joined.",
+    }
+}
+
+pub fn segmented(pref: Preference) -> bool { pref is .Theme | .Scrollbars }
+
+pub fn choice_count(pref: Preference) -> u64 { if pref == .Theme { 4 } else { 2 } }
+
+pub fn choice_label(pref: Preference, index: u64) -> str {
+    if index >= choice_count(pref) { return "" }
+    match pref {
+        .Theme => theme_name(theme_at(index)),
+        .Scrollbars => if index == 0 { "Automatic" } else { "Always visible" },
+        _ => if index == 0 { "Off" } else { "On" },
+    }
+}
+
+pub fn value(store: happy.workspace.Store, pref: Preference) -> u64 {
+    let on = match pref {
+        .Theme => return theme_index(store.settings.theme),
+        .DeviceTheme => store.settings.theme_device_only,
+        .ThemeSwitch => store.settings.status_bar_theme,
+        .Scrollbars => store.settings.scrollbars_always,
+        .HideSubtasks => store.settings.hide_subtasks,
+        .UnreadDots => store.settings.subtask_unread,
+        .JoinTasks => store.settings.auto_join_tasks,
+    }
+    if on { 1 } else { 0 }
+}
+
+pub fn offered(store: happy.workspace.Store, pref: Preference) -> bool {
+    store.restored && (pref != .DeviceTheme || store.settings.theme_device_available)
+}
+
+pub fn available(store: happy.workspace.Store, pref: Preference) -> bool {
+    if !offered(store, pref) { return false }
+    match pref {
+        .ThemeSwitch | .Scrollbars | .UnreadDots => !store.account_id.is_empty() && !store.server_id.is_empty(),
+        _ => store.phase == .Ready,
+    }
+}
+
+priv fn can_select(store: happy.workspace.Store, pref: Preference, index: u64) -> bool {
+    index < choice_count(pref) && available(store, pref) && value(store, pref) != index
+}
+
+/// Sync owns optimistic state, persistence, retries and rejection. Never mirror a choice here.
+pub fn select(mut store: happy.workspace.Store, pref: Preference, index: u64) needs { happy.Platform } {
+    if !can_select(store, pref, index) { return }
+    let on = index == 1
+    match pref {
+        .Theme => happy.workspace.theme_update(mut store, theme_at(index)),
+        .DeviceTheme => happy.workspace.theme_device_only_update(mut store, on),
+        .ThemeSwitch => happy.workspace.status_bar_theme_update(mut store, on),
+        .Scrollbars => happy.workspace.scrollbars_always_update(mut store, on),
+        .HideSubtasks => happy.workspace.hide_subtasks_update(mut store, on),
+        .UnreadDots => happy.workspace.subtask_unread_update(mut store, on),
+        .JoinTasks => happy.workspace.auto_join_tasks_update(mut store, on),
+    }
+}

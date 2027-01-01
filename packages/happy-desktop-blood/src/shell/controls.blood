@@ -105,3 +105,9 @@ pub fn keycap(value: str, cx: f64, cy: f64, p: Palette) needs { happy.Platform }
         at = end
     }
 }
+
+pub fn tile_initials(name: str, cx: f64, cy: f64, p: Palette) needs { happy.Platform } {
+    let bg: u32 = if p.dark { 0xffffff14 } else { 0x00000008 }
+    happy.ui.rect(cx - 10.0, cy - 10.0, 20.0, 20.0, 6.0, bg)
+    center(initials(name), cx, cy, 8.0, 700, p.secondary)
+}

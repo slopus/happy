@@ -1,0 +1,213 @@
+namespace happy.search
+
+pub struct State {
+    priv field: happy.controls.Field,
+    priv recent: Vec<Recent> = [],
+    priv hidden: bool = false,
+    priv focused: bool = true,
+    priv scope: happy.workspace.SearchScope = .Everything,
+    priv text: str = "",
+    priv results: Results = Results {},
+    priv selected: u64 = 0,
+    priv offset: f64 = 0.0,
+    priv pressed: str = "",
+    priv hovered: Option<happy.workspace.SearchScope> = .None,
+    priv epoch: u64 = 0,
+    priv account: str = "",
+    priv server: str = "",
+    priv search_revision: u64 = 0,
+    priv index: Index = Index {},
+    priv directory_revision: u64 = 0,
+}
+
+pub fn new() -> State { State { field: happy.controls.field("") } }
+
+priv fn same_session(s: State, store: happy.workspace.Store) -> bool {
+    s.epoch == store.epoch && s.account == store.account_id && s.server == store.server_id
+}
+
+priv fn active_key(s: State) -> str {
+    if s.selected >= s.results.lines.len() { return "" }
+    s.results.lines[s.selected].choice.key.clone()
+}
+
+priv fn reveal(mut s: State, viewport: f64) {
+    if s.selected >= s.results.lines.len() { return }
+    let top = s.results.lines[s.selected].top
+    let from = if s.selected == 0 { 0.0 } else { top }
+    let next = happy.controls.reveal(s.offset, from, top + 40.0, viewport)
+    s.offset = happy.controls.scroll(next, 0.0, s.results.height, viewport)
+}
+
+priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, reset: bool) {
+    let key = if reset { "" } else { active_key(s) }
+    if !s.text.is_empty() || s.scope != .Everything {
+        let _ = sync_index(mut s.index, store, s.scope, s.text)
+    }
+    s.results = project(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope)
+    s.search_revision = store.search.revision
+    s.directory_revision = store.directory_revision
+    if reset || s.results.lines.is_empty() {
+        s.selected = 0
+        s.offset = 0.0
+        return
+    }
+    let old = s.selected
+    s.selected = std.num.min(old, s.results.lines.len() - 1)
+    for i in 0..s.results.lines.len() {
+        if s.results.lines[i].choice.key == key {
+            s.selected = i
+            break
+        }
+    }
+    let viewport = frame(e, s.results.height).viewport
+    s.offset = happy.controls.scroll(s.offset, 0.0, s.results.height, viewport)
+    if old != s.selected { reveal(mut s, viewport) }
+}
+
+pub fn open(mut s: State, mut store: happy.workspace.Store, recent: Vec<Recent>, sidebar_hidden: bool) needs { happy.Platform } {
+    if store.search.scope != .Everything || !store.search.query.is_empty() { happy.workspace.search_cancel(mut store) }
+    s = State {
+        field: happy.controls.field(""), recent: recent.slice(0, std.num.min(50, recent.len())), hidden: sidebar_hidden,
+        epoch: store.epoch, account: store.account_id.clone(), server: store.server_id.clone(),
+    }
+    rebuild(mut s, store, happy.ui.Event {}, true)
+}
+
+priv fn needs_results(mut s: State, store: happy.workspace.Store) -> bool {
+    if s.scope == .Everything && s.text.is_empty() { return false }
+    let changed = sync_index(mut s.index, store, s.scope, s.text)
+    changed || s.search_revision != store.search.revision || s.directory_revision != store.directory_revision
+}
+
+priv fn scope_change(mut s: State, mut store: happy.workspace.Store, scope: happy.workspace.SearchScope, e: happy.ui.Event) needs { happy.Platform } {
+    if scope == s.scope { return }
+    s.scope = scope
+    happy.workspace.search_scope_update(mut store, scope)
+    rebuild(mut s, store, e, true)
+}
+
+priv fn number_index(s: State, key: str) -> Option<u64> {
+    if key.len() != 1 || key.byte(0) < '1' || key.byte(0) > '9' { return .None }
+    s.results.numbered.get_cloned((key.byte(0) - '1').to_u64())
+}
+
+priv fn navigate(mut s: State, up: bool, viewport: f64) {
+    let count = s.results.lines.len()
+    if count == 0 { return }
+    if up { s.selected = (s.selected + count - 1) % count }
+    else { s.selected = (s.selected + 1) % count }
+    reveal(mut s, viewport)
+}
+
+priv fn commit(s: State, mut store: happy.workspace.Store, index: u64) -> Action needs { happy.Platform } {
+    if index >= s.results.lines.len() { return .None }
+    if s.results.lines[index].choice.more {
+        if store.search.can_load_more { happy.workspace.search_more(mut store) }
+        return .None
+    }
+    s.results.lines[index].choice.action.clone()
+}
+
+priv fn key_press(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, f: Frame) -> Action needs { happy.Platform } {
+    if e.text == "Escape" { return .Close }
+    if (e.cmd || e.ctrl) && !e.shift && !e.alt {
+        if e.text == "k" || e.text == "K" { return .Close }
+        if number_index(s, e.text) is .Some(at) { return commit(s, mut store, at) }
+    }
+    if !e.cmd && !e.ctrl && !e.alt {
+        if e.text == "Tab" {
+            let next = scope_step(s.scope, e.shift)
+            scope_change(mut s, mut store, next, e)
+            return .None
+        }
+        if e.text == "ArrowUp" || e.text == "ArrowDown" {
+            navigate(mut s, e.text == "ArrowUp", f.viewport)
+            return .None
+        }
+        if e.text == "Enter" { return commit(s, mut store, s.selected) }
+    }
+    edit(mut s, mut store, e, f)
+    .None
+}
+
+priv fn edit(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, f: Frame) needs { happy.Platform } {
+    if !happy.controls.field_update(mut s.field, e, f.x + 53.0, f.y + 29.0, f.width - 74.0, 40.0, 16.0, 400, 256) { return }
+    let text = s.field.value.trim()
+    if text == s.text { return }
+    s.text = text.clone()
+    happy.workspace.search_update(mut store, text)
+    rebuild(mut s, store, e, true)
+}
+
+priv fn pointer(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, f: Frame) -> Action needs { happy.Platform } {
+    if e.kind == .Down && !happy.controls.hit(e, f.x, f.y, f.width, f.height) { return .Close }
+    let dragging = s.field.dragging
+    edit(mut s, mut store, e, f)
+    if dragging || s.field.dragging { return .None }
+    let hover = scope_hit(f, e)
+    if s.hovered != hover {
+        s.hovered = hover
+        happy.ui.invalidate()
+    }
+    let hit = line_hit(s.results.lines, f, s.offset, e)
+    if e.kind == .Move {
+        if hit is .Some(at) {
+            if s.selected != at {
+                s.selected = at
+                happy.ui.invalidate()
+            }
+        }
+        return .None
+    }
+    let pressed = s.pressed.clone()
+    s.pressed = ""
+    if hover is .Some(scope) {
+        let key = "scope:${scope_label(scope)}"
+        if e.kind == .Down { s.pressed = key.clone() }
+        else if pressed == key { scope_change(mut s, mut store, scope, e) }
+    } else if hit is .Some(at) {
+        let key = s.results.lines[at].choice.key.clone()
+        if e.kind == .Down { s.pressed = key.clone() }
+        else if pressed == key { return commit(s, mut store, at) }
+    }
+    .None
+}
+
+pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) -> Action needs { happy.Platform } {
+    if !same_session(s, store) {
+        s = new()
+        return .Close
+    }
+    if needs_results(mut s, store) {
+        rebuild(mut s, store, e, false)
+        happy.ui.invalidate()
+    }
+    let f = frame(e, s.results.height)
+    match e.kind {
+        .Key => { if s.focused { return key_press(mut s, mut store, e, f) } },
+        .Text => { if s.focused { edit(mut s, mut store, e, f) } },
+        .Move | .Down | .Up => { return pointer(mut s, mut store, e, f) },
+        .Focus => { s.focused = true },
+        .Blur => {
+            s.focused = false
+            s.pressed = ""
+            edit(mut s, mut store, e, f)
+        },
+        .Resize => {
+            edit(mut s, mut store, e, f)
+            reveal(mut s, f.viewport)
+        },
+        .Scroll => {
+            if happy.controls.hit(e, f.x, f.body_y, f.width, f.viewport) {
+                let next = happy.controls.scroll(s.offset, e.dy, s.results.height, f.viewport)
+                if next != s.offset {
+                    s.offset = next
+                    happy.ui.invalidate()
+                }
+            }
+        },
+        _ => {},
+    }
+    .None
+}

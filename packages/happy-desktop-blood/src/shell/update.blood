@@ -1,0 +1,63 @@
+namespace happy.shell
+
+priv fn reconcile(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let structural = needs_index(s.side, store)
+    if structural {
+        refresh_index(mut s, store)
+        restore_anchor(mut s.side, viewport(e))
+        capture_anchor(mut s.side, store, viewport(e))
+    }
+    if structural || e.kind == .Resize || (s.revision != store.revision && (!exact_rows(store, s.revision) || tab_changed(s.tabs, store))) {
+        geometry_changed(mut s, store, e)
+    }
+    s.revision = store.revision
+}
+
+pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let settings_was_open = s.surface == .Settings
+    restore_session(mut s, store, e)
+    if s.session.space != store.space_id { change_space(mut s, store, e) }
+    reconcile(mut s, store, e)
+    let before = s.side.offset
+    let ending_resize = s.resizing && (e.kind == .Up || e.kind == .Blur)
+    if e.kind == .Blur {
+        finish_resize(mut s)
+        s.hover = Target {}
+        s.menu = .None
+        happy.ui.invalidate()
+    }
+    if s.searching {
+        search_event(mut s, mut store, e)
+    } else if s.menu != .None {
+        menu_event(mut s, mut store, e)
+    } else if s.surface == .Settings && !(e.x < 56.0 && (e.kind == .Down || e.kind == .Up || e.kind == .Scroll)) {
+        settings_event(mut s, mut store, e)
+        if e.kind == .Move && e.x < 56.0 { pointer_move(mut s, store, e) }
+    } else if e.kind == .Key {
+        workspace_key(mut s, mut store, e)
+    } else if e.kind == .Down {
+        s.keyboard = false
+        let target = target_at(s, store, e)
+        activate(mut s, mut store, e, target)
+    } else if e.kind == .Up {
+        finish_resize(mut s)
+    } else if e.kind == .Move {
+        pointer_move(mut s, store, e)
+    } else if e.kind == .Scroll {
+        wheel(mut s, store, e)
+    }
+    let shown = s.surface == .Settings && s.switch_id.is_empty() && !s.sign_out
+    if settings_was_open != shown {
+        happy.settings.visibility(mut s.settings, mut store, shown, e, 56.0, sidebar_width(s.preferred, e))
+    }
+    if s.session.space != store.space_id {
+        change_space(mut s, store, e)
+    } else {
+        if needs_index(s.side, store) { reconcile(mut s, store, e) }
+        if before != s.side.offset || e.kind == .Down || e.kind == .Key || ending_resize {
+            capture_anchor(mut s.side, store, viewport(e))
+            if !s.searching && s.surface == .Workspace && !s.resizing { change_pending(mut s, e) }
+        }
+    }
+    flush_pending(mut s, e)
+}

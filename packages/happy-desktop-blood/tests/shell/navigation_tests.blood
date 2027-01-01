@@ -1,0 +1,79 @@
+namespace happy.shell
+
+priv fn pointer(x: f64, y: f64) -> happy.ui.Event {
+    happy.ui.Event { kind: .Down, x: x, y: y, width: 1280.0, height: 800.0, native: true, traffic_width: 84.0, titlebar_height: 40.0 }
+}
+
+test "pointer targets align with the Desktop rail, rows, tabs and footer" {
+    let store = long_store(5)
+    store.servers = [happy.session.Server { id: "one" }, happy.session.Server { id: "two" }]
+    let s = new()
+    reindex(mut s.side, store)
+    s.tabs.items.push(Tab { id: "task-0", title: "Design review", width: 126.0 })
+    assert target_at(s, store, pointer(32.0, 62.0)).control == .Server
+    assert target_at(s, store, pointer(32.0, 106.0)).index == 1
+    assert target_at(s, store, pointer(32.0, 150.0)).control == .Add
+    assert target_at(s, store, pointer(98.0, 20.0)).control == .Toggle
+    assert target_at(s, store, pointer(116.0, 66.0)) == Target { control: .Row, index: 0 }
+    assert target_at(s, store, pointer(116.0, 138.0)) == Target { control: .Row, index: 2 }
+    assert target_at(s, store, pointer(116.0, 239.0)) == Target { control: .Row, index: 4 }
+    assert target_at(s, store, pointer(318.0, 780.0)).control == .Settings
+    assert target_at(s, store, pointer(344.0, 320.0)).control == .Resize
+    assert target_at(s, store, pointer(453.0, 28.0)).control == .Close
+    assert target_at(s, store, pointer(355.0, 28.0)).control == .Tab
+    assert target_at(s, store, pointer(510.0, 28.0)).control == .Drag
+    assert sidebar_width(0.0, pointer(0.0, 0.0)) == 220.0
+    assert sidebar_width(800.0, pointer(0.0, 0.0)) == 480.0
+}
+
+test "only exact offscreen deltas can skip a paint" {
+    let store = long_store(1000)
+    let s = new()
+    reindex(mut s.side, store)
+    store.revision = 2
+    store.changed_rows_revision = 2
+    store.changed_rows = [900, 998]
+    let e = pointer(0.0, 0.0)
+    assert !store_visible(s, store, e, 1)
+    assert store_visible(s, store, e, 0)
+    store.changed_rows.push(1)
+    assert store_visible(s, store, e, 1)
+    store.changed_rows = [900]
+    open_tab(mut s.tabs, row_tab(store.rows[900]), 100)
+    assert store_visible(s, store, e, 1)
+    store.changed_rows = [800]
+    s.searching = true
+    assert store_visible(s, store, e, 1)
+    s.searching = false
+    store.changed_rows_revision = 0
+    assert store_visible(s, store, e, 1)
+}
+
+test "server selection and sign out consume each intent once" {
+    let s = new()
+    let store = happy.workspace.new()
+    store.server_id = "a"
+    store.servers = [happy.session.Server { id: "a" }, happy.session.Server { id: "b" }]
+    s.surface = .Settings
+    server_select(mut s, store, 0)
+    assert s.surface == .Workspace && take_switch_server(mut s).is_empty()
+    server_select(mut s, store, 1)
+    assert take_switch_server(mut s) == "b" && take_switch_server(mut s).is_empty()
+    s.sign_out = true
+    assert take_sign_out(mut s) && !take_sign_out(mut s)
+}
+
+test "multiple server spaces expose only the active rows and no footer switch controls" {
+    let store = long_store(5)
+    let extra = happy.workspace.shell_fixture_row("hidden", .Task, 0, "", .Other)
+    extra.space_id = "secondary"
+    store.rows.push(move extra)
+    store.spaces.push(happy.workspace.Space { id: "secondary", name: "Work", row_start: 5, row_end: 6 })
+    let s = new()
+    apply_view(mut s, store, SavedView { space: "secondary", tabs: [SavedTab { id: "task:hidden" }] }, 720.0)
+    assert s.side.space == "inbox" && s.side.visited == 5 && s.tabs.items.is_empty()
+    assert !s.side.identities.contains("task:hidden")
+    for x in 66..218 {
+        assert target_at(s, store, pointer(x.to_f64(), 780.0)).control == .None
+    }
+}

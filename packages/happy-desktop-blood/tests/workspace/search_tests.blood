@@ -1,0 +1,113 @@
+namespace happy.workspace
+
+test "Search keeps the fused order, opaque keys and partial results" {
+    let response = """
+        {"results":[
+            {"type":"page","pageId":"spaces","name":"Spaces","key":"first"},
+            {"type":"task","key":"second","taskId":"task1","agentId":"agent1","title":"Design review","archived":true},
+            {"type":"user","key":"third","userId":"person","name":"Sam"}
+        ],"truncated":true,"partial":true}
+        """
+    let page = search_page(response, .Everything, 50) ?? SearchPage {}
+    assert page.partial && page.truncated
+    assert page.results.len() == 3
+    assert page.results[0].id == "spaces"
+    assert page.results[1].key == "second"
+    assert page.results[1].id == "task1"
+    assert page.results[1].agent_id == "agent1"
+    assert page.results[1].archived
+    assert page.results[2].kind == .User
+}
+
+test "Search requests use explicit current types and safely encode the query" {
+    let query = "quote \" / 🌱\nline"
+    let body = search_body(Search { query: query.clone() }, 50)
+    let doc = std.json.Cursor.new(body)
+    assert doc.field("q")?.as_str()? == query
+    assert doc.field("limit")?.as_u64()? == 50
+    let types: Vec<str> = doc.field("types")?.decode()?
+    assert types.contains("task") && types.contains("page") && types.contains("vault")
+    assert search_types(.People) == ["user"]
+    assert search_types(.Channels) == ["channel", "message"]
+    assert search_types(.Agents).contains("task") && !search_types(.Agents).contains("channel")
+    assert search_types(.Artifacts) == ["artifact", "document", "todo", "calendar_event"]
+    let max = ""
+    for _ in 0..256 { max.push("🌱") }
+    assert !search_too_long(max)
+    max.push("x")
+    assert search_too_long(max)
+}
+
+test "Search scopes keep only messages with a unique matching destination" {
+    let response = """
+        {"partial":false,"truncated":false,"results":[
+            {"type":"message","key":"one","agentId":"a","channelId":null,"messageId":"m1","role":"assistant","snippet":"first"},
+            {"type":"message","key":"two","channelId":"c","agentId":null,"messageId":"m2","role":"user","snippet":"second"},
+            {"type":"message","key":"ambiguous","agentId":"a","channelId":"c","messageId":"bad"},
+            {"type":"message","key":"missing","agentId":null,"channelId":null,"messageId":"bad"},
+            {"type":"user","key":"one-user","userId":"sam","name":"Sam"},
+            {"type":"future","key":"ignored"}
+        ]}
+        """
+    let people = search_page(response, .People, 50) ?? SearchPage {}
+    let agents = search_page(response, .Agents, 50) ?? SearchPage {}
+    let channels = search_page(response, .Channels, 50) ?? SearchPage {}
+    assert people.results.len() == 1 && people.results[0].id == "sam"
+    assert agents.results.len() == 1 && agents.results[0].agent_id == "a"
+    assert agents.results[0].snippet == "first" && agents.results[0].role == "assistant"
+    assert channels.results.len() == 1 && channels.results[0].channel_id == "c"
+    assert channels.results[0].message_id == "m2"
+}
+
+test "Search rejects malformed or excessive pages and keeps distinct typed targets" {
+    let response = """
+        {"results":[
+            {"type":"vault_file","key":"x","fileId":"f","vaultId":"v","name":"Notes","path":"dir/Notes"},
+            {"type":"vault_folder","key":"y","folderId":"d","vaultId":"v","name":"dir","path":"dir"},
+            {"type":"todo","key":"z","todoId":"t","artifactId":"b","text":"Choice"},
+            {"type":"calendar_event","key":"e","eventId":"event","artifactId":"a","title":"Morning"},
+            {"type":"calendar_event","key":"e","eventId":"duplicate","artifactId":"a","title":"Repeated"}
+        ],"partial":false,"truncated":false}
+        """
+    let page = search_page(response, .Everything, 50) ?? SearchPage {}
+    assert page.results.len() == 4
+    assert page.results[0].vault_id == "v" && page.results[0].id == "f"
+    assert page.results[1].kind == .VaultFolder && page.results[1].path == "dir"
+    assert page.results[2].kind == .Todo && page.results[2].artifact_id == "b"
+    assert page.results[3].id == "event" && page.results[3].artifact_id == "a"
+    assert search_page(response, .Everything, 2).is_none()
+    assert search_page("$response{}", .Everything, 50).is_none()
+    assert search_page("{}", .Everything, 50).is_none()
+    assert search_page("[", .Everything, 50).is_none()
+}
+
+test "Only the current response may publish, expire auth or change paging" {
+    let s = Store { search: Search { phase: .Loading, query: "design" } }
+    s.actions.search.id = 4
+    let valid = "{\"results\":[],\"truncated\":true,\"partial\":false}"
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 2, status: 200, text: valid.clone() }, 0)
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 3, status: 401 }, 0)
+    assert s.revision == 0 && !take_unauthorized(mut s)
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 4, status: 200, text: valid.clone() }, 0)
+    assert s.search.phase == .Ready && s.search.can_load_more && s.search.revision == 1
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 4, status: 401 }, 0)
+    assert s.revision == 1 && !take_unauthorized(mut s)
+    s.actions.search = SearchRequest { id: 5, limit: 100 }
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 5, status: 200, text: valid.clone() }, 0)
+    assert s.search.truncated && !s.search.can_load_more && s.revision == 2
+    s.actions.search.id = 6
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 6, status: 403, text: "private content" }, 0)
+    assert s.search.phase == .Failed && !s.search.error.contains("private")
+    s.actions.search.id = 7
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 7, status: 401 }, 0)
+    assert take_unauthorized(mut s)
+}
+
+test "A stale authorization failure retains the search without expiring renewed access" {
+    let s = Store { search: Search { phase: .Loading, query: "design" } }
+    s.actions.search = SearchRequest { id: 8, deadline: 3000, credential_revision: 4 }
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 8, status: 401 }, 5)
+    assert !take_unauthorized(mut s)
+    assert s.actions.search.id == 0 && s.actions.search.deadline == 0
+    assert s.search.query == "design" && s.search.phase == .Loading
+}

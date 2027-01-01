@@ -10,6 +10,33 @@ static NSArray<NSDictionary *> *script;
 static NSUInteger scriptIndex;
 static uint64_t visitedRows, drawnRows, reindexedRows;
 static NSMutableArray *workSamples;
+static NSMutableArray<NSData *> *frameData;
+static NSUInteger framesDropped;
+
+uint32_t hb_frame_enabled(void) {
+    return diagnosticPath && [options[@"HAPPY_BLOOD_FRAMES"] isEqual:@"1"];
+}
+
+// Copy on the drawing path and defer parsing until the capture is complete.
+void hb_frame(const uint8_t *json, size_t length) {
+    if (!hb_frame_enabled()) return;
+    if (!length || length > 4096 || frameData.count >= 4096) {
+        framesDropped++;
+        return;
+    }
+    if (!frameData) frameData = [NSMutableArray array];
+    [frameData addObject:[NSData dataWithBytes:json length:length]];
+}
+
+static NSArray *frameMarkers(void) {
+    NSMutableArray *markers = [NSMutableArray arrayWithCapacity:frameData.count];
+    for (NSData *data in frameData) {
+        id marker = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+        if (!marker) framesDropped++;
+        [markers addObject:marker ?: NSNull.null];
+    }
+    return markers;
+}
 
 void hb_work(uint64_t visited, uint64_t drawn, uint64_t reindexed) {
     if (!capturing) return;

@@ -1,0 +1,148 @@
+namespace happy.workspace
+
+priv struct SearchPage {
+    priv results: Vec<Hit> = [],
+    priv partial: bool = false,
+    priv truncated: bool = false,
+}
+
+priv fn search_page(text: str, scope: SearchScope, limit: u64) -> Option<SearchPage> {
+    if text.len() > 2097152 { return .None }
+    let docs = std.json.Cursor.new(text)
+    let .Some(root) = docs.next_doc() ?? .None else { return .None }
+    if !docs.at_end() { return .None }
+    search_read(root, scope, limit) ?? .None
+}
+
+priv fn search_read(root: std.json.Cursor, scope: SearchScope, limit: u64) -> Option<SearchPage> fails { std.json.Bad } {
+    let page = SearchPage {
+        partial: root.field("partial")?.as_bool()?,
+        truncated: root.field("truncated")?.as_bool()?,
+    }
+    let list = root.field("results")?
+    let types = search_types(scope)
+    let keys: Set<str> = Set.new()
+    let count: u64 = 0
+    while list.next_elem()? is .Some(item) {
+        count += 1
+        if count > limit { return .None }
+        let tag = item.field("type")?.as_str()?
+        if !types.contains(tag) { continue }
+        let .Some(hit) = search_hit(item, tag, scope)? else { continue }
+        if hit.key.is_empty() || hit.id.is_empty() || hit.key.len() > 1024 || hit.id.len() > 512 { return .None }
+        if keys.insert(hit.key.clone()) { page.results.push(move hit) }
+    }
+    .Some(move page)
+}
+
+priv fn search_avatar(item: std.json.Cursor) -> str fails { std.json.Bad } {
+    let .Some(avatar) = item.opt_field("avatar")? else { return "" }
+    if avatar.str_or("kind", "")? == "emoji" { return avatar.str_or("emoji", "")? }
+    ""
+}
+
+priv fn search_preview(text: str) -> str {
+    if text.len() <= 1024 { return text.clone() }
+    text[0..text.floor_char_boundary(1024)].clone()
+}
+
+// Every destination uses its own typed server field. Keys are opaque. A matching
+// channel message or conversation message must name exactly one destination.
+priv fn search_hit(item: std.json.Cursor, tag: str, scope: SearchScope) -> Option<Hit> fails { std.json.Bad } {
+    let hit = Hit { key: item.field("key")?.as_str()?, archived: item.bool_or("archived", false)? }
+    match tag {
+        "task" => {
+            hit.kind = .Task
+            hit.id = item.field("taskId")?.as_str()?
+            hit.agent_id = item.field("agentId")?.as_str()?
+            hit.title = item.field("title")?.as_str()?
+        },
+        "agent" => {
+            hit.kind = .Agent
+            hit.id = item.field("agentId")?.as_str()?
+            hit.agent_id = hit.id.clone()
+            hit.title = item.field("title")?.as_str()?
+        },
+        "bot" | "automaton" => {
+            hit.kind = if tag == "bot" { .Bot } else { .Automaton }
+            hit.id = item.field(if tag == "bot" { "botId" } else { "automatonId" })?.as_str()?
+            hit.agent_id = item.str_or("agentId", "")?
+            hit.title = item.field("name")?.as_str()?
+            hit.snippet = item.str_or("username", "")?
+        },
+        "channel" => {
+            hit.kind = .Channel
+            hit.id = item.field("channelId")?.as_str()?
+            hit.channel_id = hit.id.clone()
+            hit.title = item.field("name")?.as_str()?
+        },
+        "message" => {
+            hit.kind = .Message
+            hit.agent_id = item.str_or("agentId", "")?
+            hit.channel_id = item.str_or("channelId", "")?
+            if hit.agent_id.is_empty() == hit.channel_id.is_empty() { return .None }
+            if scope == .Channels && hit.channel_id.is_empty() { return .None }
+            if scope == .Agents && hit.agent_id.is_empty() { return .None }
+            hit.id = item.field("messageId")?.as_str()?
+            hit.message_id = hit.id.clone()
+            hit.role = item.str_or("role", "")?
+        },
+        "user" => {
+            hit.kind = .User
+            hit.id = item.field("userId")?.as_str()?
+            hit.title = item.field("name")?.as_str()?
+        },
+        "artifact" | "document" | "todo" | "calendar_event" => {
+            hit.artifact_id = item.field("artifactId")?.as_str()?
+            match tag {
+                "todo" => {
+                    hit.kind = .Todo
+                    hit.id = item.field("todoId")?.as_str()?
+                    hit.title = item.field("text")?.as_str()?
+                },
+                "calendar_event" => {
+                    hit.kind = .CalendarEvent
+                    hit.id = item.field("eventId")?.as_str()?
+                    hit.title = item.field("title")?.as_str()?
+                },
+                "document" => {
+                    hit.kind = .Document
+                    hit.id = hit.artifact_id.clone()
+                    hit.title = item.field("name")?.as_str()?
+                },
+                _ => {
+                    hit.kind = .Artifact
+                    hit.id = hit.artifact_id.clone()
+                    hit.title = item.field("title")?.as_str()?
+                },
+            }
+        },
+        "vault" | "vault_file" | "vault_folder" => {
+            hit.vault_id = item.field("vaultId")?.as_str()?
+            hit.title = item.field("name")?.as_str()?
+            if tag == "vault" {
+                hit.kind = .Vault
+                hit.id = hit.vault_id.clone()
+            } else {
+                hit.kind = if tag == "vault_file" { .VaultFile } else { .VaultFolder }
+                hit.id = item.field(if tag == "vault_file" { "fileId" } else { "folderId" })?.as_str()?
+                hit.path = item.field("path")?.as_str()?
+            }
+        },
+        "space" => {
+            hit.kind = .Space
+            hit.id = item.field("spaceId")?.as_str()?
+            hit.title = item.field("title")?.as_str()?
+        },
+        "page" => {
+            hit.kind = .Page
+            hit.id = item.field("pageId")?.as_str()?
+            hit.title = item.field("name")?.as_str()?
+        },
+        _ => { return .None },
+    }
+    hit.avatar = search_avatar(item)?
+    hit.title = search_preview(hit.title)
+    if hit.snippet.is_empty() { hit.snippet = search_preview(item.str_or("snippet", "")?) }
+    .Some(move hit)
+}

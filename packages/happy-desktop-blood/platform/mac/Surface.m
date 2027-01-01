@@ -296,9 +296,19 @@ static void installMenus(void) {
 
 @interface HBApplication : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @property (strong) NSWindow *window;
+@property BOOL preferencesReady;
+@property BOOL terminating;
 @end
 
 @implementation HBApplication
+- (void)applicationWillFinishLaunching:(NSNotification *)note {
+    markLaunch(@"willFinish");
+    hb_preferences_preload(^{
+        markLaunch(@"preferencesReady");
+        self.preferencesReady = YES;
+        [self presentWhenReady];
+    });
+}
 - (void)applicationDidFinishLaunching:(NSNotification *)note {
     markLaunch(@"delegate");
     installMenus();
@@ -337,6 +347,12 @@ static void installMenus(void) {
          name:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:nil];
     markLaunch(@"view");
     prepareCapture();
+    [self presentWhenReady];
+}
+- (void)presentWhenReady {
+    // AppKit and the preferences queue may finish in either order. Until both
+    // are ready, leave the window unordered and suppress all Blood callbacks.
+    if (!_preferencesReady || !surface || started || _terminating) return;
     started = clockMS();
     hb_receive(Resize, 0, 0, NULL, 0);
     markLaunch(@"firstEvent");
@@ -360,6 +376,15 @@ static void installMenus(void) {
 - (void)windowDidResignKey:(NSNotification *)note { hb_receive(Blur, 0, 0, NULL, 0); }
 - (void)windowDidChangeOcclusionState:(NSNotification *)note {
     if (requested) hb_invalidate();
+}
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
+    if (!_terminating) {
+        _terminating = YES;
+        if (_window) hb_receive(Blur, 0, 0, NULL, 0);
+        started = 0;
+        hb_preferences_flush(^{ [app replyToApplicationShouldTerminate:YES]; });
+    }
+    return NSTerminateLater;
 }
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)app { return YES; }
 @end

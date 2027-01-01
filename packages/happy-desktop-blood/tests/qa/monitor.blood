@@ -3,13 +3,51 @@ namespace happy
 // This source is admitted only to a separate build whose transport is isolated
 // to the local QA service. It never receives credentials or response content.
 priv struct Monitor {
-    counts: [u64; 16] = [0u64; 16]
+    counts: [u64; 18] = [0u64; 18]
     published: u64 = 0
+    draws: u64 = 0
 }
 
 priv fn record(mut m: Monitor, raw: u32, before: u64, after: u64) {
-    if raw < 16 { m.counts[raw.to_u64()] += 1 }
+    if raw < 18 { m.counts[raw.to_u64()] += 1 }
     if before != after { m.published += 1 }
+}
+
+priv fn draw_route(screen: Route, phase: happy.auth.Phase) -> str {
+    match screen {
+        .Launch => "launch",
+        .Retrying => "retrying",
+        .Workspace => "workspace",
+        .Auth => match phase {
+            .SignedOut => "login",
+            .Authorizing => "authorizing",
+            .Connecting => "connecting",
+            .NoServer => "noServer",
+            .Failed => "error",
+            _ => "launch",
+        },
+    }
+}
+
+// Collect synthetic IDs only on an explicit QA run, after the actual view has
+// drawn. Timed workloads use the aggregate counters and one final projection.
+priv fn record_frame(mut app: Application) needs { Platform } {
+    app.monitor.draws += 1
+    if Platform.frame_enabled() == 0 { return }
+    let workspace = app.screen == .Workspace
+    let name = draw_route(app.screen, app.session.phase)
+    let signed_out = app.session.phase == .SignedOut
+    let frame = "{\"frame\":${app.monitor.draws},\"source\":\"draw\",\"route\":\"$name\","
+    frame.push("\"nowMs\":${app.event.now_ms},\"epoch\":${app.session.active.epoch},")
+    frame.push("\"loginVisible\":$signed_out,\"workspaceVisible\":$workspace,\"settingsReady\":$workspace,")
+    frame.push("\"revision\":${app.store.revision},\"published\":${app.monitor.published}")
+    if workspace {
+        let account = std.json.encode(app.store.account_id)
+        let server = std.json.encode(app.store.server_id)
+        frame.push(",\"account\":$account,\"server\":$server")
+    }
+    frame.push("}")
+    Platform.frame(frame)
 }
 
 @export("hb_dump")
@@ -20,7 +58,7 @@ pub fn dump() needs { Platform } {
         let counts: Vec<u64> = []
         for value in app.monitor.counts { counts.push(value) }
         let totals = std.json.encode(counts)
-        let result = "{\"updates\":$totals,\"published\":${app.monitor.published},"
+        let result = "{\"updates\":$totals,\"published\":${app.monitor.published},\"draws\":${app.monitor.draws},"
         result.push(snapshot[1..snapshot.len()])
         Platform.projection(result)
     }

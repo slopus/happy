@@ -1,0 +1,127 @@
+namespace happy.shell
+
+priv struct Tab {
+    priv id: str
+    priv title: str
+    priv kind: happy.workspace.Kind = .Other
+    priv agent_id: str = ""
+    priv width: f64 = 0.0
+    priv visited_at: u64 = 0
+}
+
+priv struct Tabs {
+    priv items: Vec<Tab> = []
+    priv active: u64 = 0
+    priv offset: f64 = 0.0
+    priv extent: f64 = 0.0
+    priv visits: Vec<Tab> = []
+}
+
+priv fn same(tab: Tab, id: str, kind: happy.workspace.Kind) -> bool {
+    tab.id == id && tab.kind == kind && !id.is_empty()
+}
+
+priv fn selected(tabs: Tabs, id: str, kind: happy.workspace.Kind) -> bool {
+    tabs.active < tabs.items.len() && same(tabs.items[tabs.active], id, kind)
+}
+
+priv fn current_title(tab: Tab, side: Sidebar, store: happy.workspace.Store) -> str {
+    if side.identities.lookup(entity_key(tab.kind, tab.id)) is .Some(i) {
+        if i < store.rows.len() && store.rows[i].kind == tab.kind { return store.rows[i].title.clone() }
+    }
+    tab.title.clone()
+}
+
+priv fn search_visits(tabs: Tabs, side: Sidebar, store: happy.workspace.Store) -> Vec<happy.search.Recent> {
+    let result: Vec<happy.search.Recent> = []
+    let n = tabs.visits.len()
+    while n > 0 && result.len() < 50 {
+        n -= 1
+        let visit = tabs.visits[n]
+        if selected(tabs, visit.id, visit.kind) { continue }
+        result.push(happy.search.Recent {
+            id: visit.id.clone(), kind: visit.kind, title: current_title(visit, side, store),
+            agent_id: visit.agent_id.clone(), visited_at: visit.visited_at,
+        })
+    }
+    result
+}
+
+priv fn select_tab(mut tabs: Tabs, index: u64, now: u64) {
+    if index >= tabs.items.len() { return }
+    tabs.active = index
+    tabs.items[index].visited_at = now
+    let item = tabs.items[index]
+    if item.id.is_empty() || item.kind == .Page { return }
+    for i in 0..tabs.visits.len() {
+        if same(tabs.visits[i], item.id, item.kind) {
+            let _ = tabs.visits.remove(i) catch { std.NotFound { .. } => { return } }
+            break
+        }
+    }
+    if tabs.visits.len() >= 51 { let _ = tabs.visits.remove(0) catch { std.NotFound { .. } => { return } } }
+    tabs.visits.push(item.clone())
+}
+
+priv fn open_tab(mut tabs: Tabs, move item: Tab, now: u64) {
+    for i in 0..tabs.items.len() {
+        if same(tabs.items[i], item.id, item.kind) {
+            select_tab(mut tabs, i, now)
+            return
+        }
+    }
+    let index = tabs.items.len()
+    tabs.items.push(move item)
+    select_tab(mut tabs, index, now)
+}
+
+priv fn close_tab(mut tabs: Tabs, index: u64, now: u64) {
+    if index >= tabs.items.len() { return }
+    let _ = tabs.items.remove(index) catch { std.NotFound { .. } => { return } }
+    if tabs.items.is_empty() {
+        tabs.active = 0
+        tabs.extent = 0.0
+        tabs.offset = 0.0
+    } else if index < tabs.active {
+        tabs.active -= 1
+    } else if index == tabs.active {
+        let next = std.num.min(index, tabs.items.len() - 1)
+        select_tab(mut tabs, next, now)
+    }
+}
+
+priv fn layout_tabs(mut tabs: Tabs, side: Sidebar, store: happy.workspace.Store, width: f64) needs { happy.Platform } {
+    let x: f64 = 0.0
+    let index: u64 = 0
+    for item in mut tabs.items {
+        if side.identities.lookup(entity_key(item.kind, item.id)) is .Some(i) {
+            if store.rows[i].kind == item.kind && store.rows[i].title != item.title {
+                item.title = store.rows[i].title.clone()
+                item.width = 0.0
+            }
+        }
+        if item.width <= 0.0 {
+            let natural = happy.ui.measure(item.title, 13.0, 500, 0) + 44.0
+            item.width = std.num.clamp((natural + 0.5).to_u64().to_f64(), 88.0, 288.0)
+        }
+        if index == tabs.active { tabs.offset = happy.controls.reveal(tabs.offset, x, x + item.width, width) }
+        x += item.width
+        index += 1
+    }
+    tabs.extent = x
+    tabs.offset = happy.controls.scroll(tabs.offset, 0.0, x, width)
+}
+
+priv fn row_tab(row: happy.workspace.Row) -> Tab {
+    Tab { id: row.id.clone(), kind: row.kind, title: row.title.clone(), agent_id: row.agent_id.clone() }
+}
+
+priv fn page_title(page: str) -> str {
+    match page {
+        "spaces" => "Spaces", "plugins" => "Plugins", "automations" => "Automations",
+        "widgets" => "Widgets", "artifacts" => "Artifacts", "activity" => "Activity",
+        "handbook" => "Handbook", "memory" => "Memory", "files" => "Files",
+        "quests" => "Quests", "inbox" => "Inbox", "calendar" => "Calendar",
+        "feedback" => "Report a bug", _ => page.clone(),
+    }
+}

@@ -1,0 +1,54 @@
+namespace happy.workspace
+
+@derive(std.Json, Eq)
+priv struct DevicePreferences {
+    priv device: str = "",
+    priv midnight: bool = false,
+    priv subtask_unread: bool = false,
+    priv status_bar_theme: bool = true,
+    priv scrollbars_always: bool = false,
+}
+
+priv fn preference_storage_key(s: Store) -> str {
+    if s.user_id.is_empty() || s.server_id.is_empty() { return "" }
+    "preferences.${s.account_id.len()}.${s.account_id}.${s.server_id.len()}.${s.server_id}.${s.user_id.len()}.${s.user_id}"
+}
+
+priv fn device_preferences(data: str) -> Option<DevicePreferences> {
+    if data.len() > 1024 { return .None }
+    let local = std.json.decode<DevicePreferences>(data) ?? return .None
+    if !local.device.is_empty() && (!local.device.starts_with("i-") || local.device.len() != 34) { return .None }
+    .Some(move local)
+}
+
+priv fn preference_store(mut s: Store, value: DevicePreferences) -> bool needs { happy.Platform } {
+    if s.actions.local == value { return true }
+    if s.actions.storage_key.is_empty() || !happy.io.set(s.actions.storage_key, std.json.encode(value)) {
+        s.actions.preferences.error = "Could not save settings on this device."
+        preferences_publish(mut s)
+        return false
+    }
+    s.actions.local = value.clone()
+    true
+}
+
+pub fn subtask_unread_update(mut s: Store, value: bool) needs { happy.Platform } {
+    if s.actions.local.subtask_unread == value { return }
+    let next = s.actions.local.clone()
+    next.subtask_unread = value
+    if preference_store(mut s, next) { preference_changed(mut s) }
+}
+
+pub fn status_bar_theme_update(mut s: Store, value: bool) needs { happy.Platform } {
+    if s.actions.local.status_bar_theme == value { return }
+    let next = s.actions.local.clone()
+    next.status_bar_theme = value
+    if preference_store(mut s, next) { preference_changed(mut s) }
+}
+
+pub fn scrollbars_always_update(mut s: Store, value: bool) needs { happy.Platform } {
+    if s.actions.local.scrollbars_always == value { return }
+    let next = s.actions.local.clone()
+    next.scrollbars_always = value
+    if preference_store(mut s, next) { preference_changed(mut s) }
+}

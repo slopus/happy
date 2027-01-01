@@ -5,6 +5,16 @@
 void hb_event(uint32_t kind, double width, double height, double x, double y, double dx, double dy, double now_ms, uint32_t flags, uint32_t id, uint32_t status, const uint8_t *text, size_t len);
 void hb_draw(void);
 
+#ifdef __OBJC__
+void hb_preferences_preload(void (^ready)(void));
+void hb_preferences_flush(void (^done)(void));
+#endif
+
+#if HB_QA
+uint32_t hb_frame_enabled(void);
+void hb_frame(const uint8_t *json, size_t len);
+#endif
+
 void hb_rect(double x, double y, double w, double h, double radius, uint32_t color);
 void hb_stroke(double x, double y, double w, double h, double radius, double line_width, uint32_t color);
 void hb_line(double x1, double y1, double x2, double y2, double line_width, uint32_t color);
