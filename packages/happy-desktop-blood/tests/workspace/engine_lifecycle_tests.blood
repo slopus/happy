@@ -162,3 +162,35 @@ test "short hello loops retain backoff but traffic on an established stream rese
     backoff(mut s, now + 6000)
     assert s.engine.retry_at == now + 6500
 }
+
+
+test "confirmed server access loss is scoped to the active request and grant" {
+    let s = new()
+    s.engine.credential = 2
+    s.engine.read = Read { id: 1, kind: .Catchup, credential: 2 }
+    s.engine.stream = Stream { id: 2, credential: 2 }
+    s.engine.mentions = MentionPages { id: 3, credential: 2 }
+    s.engine.config = OptionalRead { id: 4, credential: 2 }
+    s.engine.cards = OptionalRead { id: 5, credential: 2 }
+    s.engine.sidebar = OptionalRead { id: 6, credential: 2 }
+    let e = happy.ui.Event { kind: .Http, status: 403, text: r#"{"code":"server_banned"}"# }
+    for i in 1..7 {
+        e.kind = if i == 2 { .Stream } else { .Http }
+        e.id = i.to_u32()
+        assert access_lost(s, e)
+    }
+    e.kind = .Http
+    e.id = 2
+    assert !access_lost(s, e)
+    e.id = 0
+    assert !access_lost(s, e)
+    e.id = 1
+    e.text = r#"{"code":"forbidden"}"#
+    assert !access_lost(s, e)
+    e.text = r#"{"code":"server_waitlisted"}{}"#
+    assert !access_lost(s, e)
+    e.text = r#"{"code":"server_waitlisted"}"#
+    assert access_lost(s, e)
+    s.engine.credential = 3
+    assert !access_lost(s, e)
+}

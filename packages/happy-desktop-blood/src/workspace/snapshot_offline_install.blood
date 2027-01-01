@@ -1,0 +1,150 @@
+namespace happy.workspace
+
+// The disk coordinator calls this with a scoped candidate. Validate every
+// relationship and construct all indexes before moving any data into it.
+priv fn offline_install(mut s: Store, move p: OfflinePages, rows: u64, hits: u64) -> bool {
+    if p.rows.len() != rows || p.hits.len() != hits { return false }
+    let .Some(meta) = p.meta else { return false }
+    if meta.scope != offline_scope(s) || meta.members > hits { return false }
+    if p.progress.failed || p.progress.expected != rows { return false }
+    let cards: Map<str, SidebarCard> = Map.new()
+    for card in meta.cards {
+        if !p.index.widget_rows.contains(card.id) || cards.contains(card.id) { return false }
+        if card.name.is_empty() || card.version.is_empty() || card.render.len() > 512 * 1024 { return false }
+        cards.insert(card.id.clone(), card.clone())
+    }
+    s.account_name = meta.name.clone()
+    s.email = meta.email.clone()
+    s.avatar = meta.avatar.clone()
+    s.server_name = meta.server_name.clone()
+    s.node_avatar_revision = meta.node_avatar.clone()
+    s.task_drafts = meta.task_drafts
+    s.sidebar_revision = meta.revision
+    s.member_count = meta.members
+    s.inbox_unread = meta.inbox
+    s.feed_unread = meta.feed
+    s.space_id = meta.active.clone()
+    s.spaces = meta.spaces.clone()
+    s.cards = move cards
+    s.engine.mentions = MentionPages { after: meta.after.clone(), floor: meta.floor.clone() }
+    s.engine.config = offline_optional(meta.config_due)
+    s.engine.sidebar = offline_optional(meta.sidebar_due)
+    s.engine.sidebar_target = meta.sidebar_target
+    s.engine.cards = offline_optional(meta.cards_due)
+    std.mem.swap(mut s.index, mut p.index)
+    std.mem.swap(mut s.rows, mut p.rows)
+    std.mem.swap(mut s.directory, mut p.hits)
+    return true
+}
+
+priv fn offline_optional(cursor: Option<str>) -> OptionalRead {
+    if cursor is .Some(value) { return OptionalRead { cursor: value.clone(), due: 1 } }
+    return OptionalRead {}
+}
+
+priv fn offline_layout(mut scan: OfflineProgress, meta: OfflineMeta) -> bool {
+    let spaces: Set<str> = Set.new()
+    let next: u64 = 0
+    for space in meta.spaces {
+        if space.id.is_empty() || space.name.is_empty() || !spaces.insert(space.id.clone()) || space.widgets.len() > 16 { return false }
+        if space.row_start != next || space.row_end > 100000 || space.recents_start > space.row_end { return false }
+        let ids: Set<str> = Set.new()
+        for widget in space.widgets {
+            if widget.id.is_empty() || !ids.insert(widget.id.clone()) { return false }
+            if widget.kind != "list" && widget.kind != "icons" && widget.kind != "avatars" { return false }
+            if widget.row_start != next || widget.row_end < next || widget.row_end > space.recents_start { return false }
+            if widget.row_end > next {
+                scan.spans.push(OfflineSpan { space: space.id.clone(), section: widget.clone() })
+            }
+            next = widget.row_end
+        }
+        if next != space.recents_start { return false }
+        if next < space.row_end {
+            let loose = Widget { row_start: next, row_end: space.row_end }
+            scan.spans.push(OfflineSpan { space: space.id.clone(), section: move loose })
+        }
+        next = space.row_end
+    }
+    scan.expected = next
+    return spaces.contains(meta.active)
+}
+
+// A page may open partway through a folder. Keep the ancestor positions
+// across page boundaries, and reset only at the next logical section.
+priv fn offline_position(mut scan: OfflineProgress, mut index: RowIndex, rows: Vec<Row>, row: Row) -> bool {
+    let i = rows.len()
+    if scan.span >= scan.spans.len() { return false }
+    let part = scan.spans[scan.span]
+    let widget = part.section
+    if i == widget.row_start { scan.depth = 0 }
+    if i + 1 == widget.row_end { scan.span += 1 }
+    if row.space_id != part.space || row.section != widget.id || row.widget_kind != widget.kind { return false }
+    if row.pinned == widget.id.is_empty() || row.depth > scan.depth || row.depth > 34 || row.id.is_empty() { return false }
+    if row.depth == 0 {
+        if !row.parent_id.is_empty() || row.parent_kind != .Other { return false }
+    } else {
+        let parent = rows[scan.ancestors[row.depth - 1]]
+        if parent.kind != row.parent_kind || parent.id != row.parent_id { return false }
+        if parent.kind != .Folder && parent.kind != .Split && (row.kind != .Agent || row.group_id != parent.group_id) { return false }
+    }
+    scan.ancestors[row.depth] = i
+    scan.depth = row.depth + 1
+    if !offline_item(row) { return false }
+    if row.item.starts_with("task:") { index.tasks.push_entry(row.id.clone(), i) }
+    if row.kind == .Channel { index.channels.push_entry(row.id.clone(), i) }
+    if row.kind == .Widget { index.widget_rows.push_entry(row.id.clone(), i) }
+    if !row.agent_id.is_empty() { index.agents.push_entry(row.agent_id.clone(), i) }
+    // A mention response may be ahead of the resumed event stream.
+    // Rebuild the newest watermark even for repeated placements.
+    if !row.mention_cursor.is_empty() {
+        if row.agent_id.is_empty() || !valid_cursor(row.mention_cursor) { return false }
+        if (index.mention_cursors.lookup(row.agent_id) ?? "") < row.mention_cursor {
+            index.mention_cursors.insert(row.agent_id.clone(), row.mention_cursor.clone())
+        }
+    }
+    if row.item == "nav:inbox" { index.inbox_rows.push(i) }
+    if row.item == "nav:activity" { index.feed_rows.push(i) }
+    return true
+}
+
+priv fn offline_item(row: Row) -> bool {
+    if row.item.starts_with("task:") {
+        if row.group_id != row.id || row.item != "task:${row.id}" { return false }
+        return row.kind == .Task || row.kind == .Quest || row.kind == .Document || row.kind == .Artifact
+    }
+    return match row.kind {
+        .Bot => row.item == "bot:${row.id}" && row.group_id == row.id,
+        .Agent => row.item == "agent:${row.id}" && row.agent_id == row.id && !row.group_id.is_empty(),
+        .Channel => row.item == "channel:${row.id}",
+        .Folder => row.item == "folder:${row.id}",
+        .Split => row.item == "split:${row.id}",
+        .Link => row.item == "link:${row.id}" || (row.item.starts_with("nav:") && row.item == row.id && sidebar_extra(row.item).is_some()),
+        .Automaton => row.item == "automaton:${row.id}",
+        .Space => row.item == "space:${row.id}",
+        .Widget => row.item == "widget:${row.id}",
+        .Artifact => row.item == "artifact:${row.id}",
+        .Vault => row.item == "vault:${row.id}",
+        .Other => row.item == "surface:${row.id}",
+        _ => false,
+    }
+}
+
+priv fn offline_directory_hit(mut scan: OfflineProgress, mut index: RowIndex, i: u64, hit: Hit) -> bool {
+    if hit.id.is_empty() || !scan.keys.insert(hit.key.clone()) || (i < scan.members) != (hit.kind == .User) { return false }
+    if hit.kind == .User {
+        if hit.key != "user:${hit.id}" { return false }
+    } else if hit.kind == .Channel {
+        if scan.summaries || hit.key != "channel:${hit.id}" || hit.channel_id != hit.id { return false }
+        index.directory_channels.insert(hit.id.clone(), i)
+    } else {
+        scan.summaries = true
+        let valid = match hit.kind {
+            .Agent => hit.key == "agent:${hit.id}" && hit.agent_id == hit.id,
+            .Bot => hit.key == "bot:${hit.id}",
+            .Task | .Quest | .Artifact | .Document => hit.key == "task:${hit.id}",
+            _ => false,
+        }
+        if !valid { return false }
+    }
+    return true
+}

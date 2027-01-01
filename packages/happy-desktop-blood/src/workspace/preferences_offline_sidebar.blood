@@ -1,0 +1,106 @@
+namespace happy.workspace
+
+@derive(std.Json, Eq)
+priv struct SavedPlacement {
+    priv operation: str = "",
+    priv space: str = "",
+    priv item: str = "",
+    priv widget: str = "",
+    priv after: str = "",
+    priv kind: str = "",
+    priv revision: u64 = 0,
+    priv mutation: str = "",
+    priv created: bool = false,
+}
+
+priv fn saved_placement(s: Store) -> SavedPlacement {
+    let cmd = s.actions.layout.command
+    if !s.sidebar_edit.saving || cmd.op == .MarkRead { return SavedPlacement {} }
+    let op = match cmd.op {
+        .Move => "move",
+        .Hide => "hide",
+        .Reorder => "order",
+        .Create => "create",
+        .MarkRead | .Pin => "",
+    }
+    SavedPlacement {
+        operation: op, space: cmd.space.clone(), item: cmd.item.clone(),
+        widget: cmd.widget.clone(), after: cmd.after.clone(), kind: pin_name(cmd.style),
+        revision: cmd.revision, mutation: s.actions.layout.mutation.clone(), created: s.actions.layout.created,
+    }
+}
+
+priv fn restore_placement(mut s: Store, record: SavedPlacement) -> bool {
+    if record.operation.is_empty() {
+        return record.mutation.is_empty() && record.item.is_empty() && record.space.is_empty() && !record.created
+    }
+    if !saved_mutation(record.mutation) || !sidebar_segment(record.space) || record.item.len() > 512 || record.after.len() > 512 { return false }
+    if !record.widget.is_empty() && !sidebar_segment(record.widget) { return false }
+    let style: PinKind = match record.kind {
+        "list" => .List,
+        "icons" => .Icons,
+        "avatars" => .Avatars,
+        _ => return false,
+    }
+    let op: SidebarOperation = match record.operation {
+        "move" => .Move,
+        "order" => .Reorder,
+        "hide" => .Hide,
+        "create" => .Create,
+        _ => return false,
+    }
+    if op == .Reorder {
+        if record.widget.is_empty() || !record.item.is_empty() || record.after == record.widget { return false }
+    } else if record.item.is_empty() || record.item == record.after { return false }
+    if (op == .Create || op == .Hide) && (!record.widget.is_empty() || !record.after.is_empty()) { return false }
+    if record.created && (op != .Move || record.widget.is_empty()) { return false }
+    s.actions.layout = SidebarWrite {
+        mutation: record.mutation.clone(), created: record.created, validate: true,
+        command: SidebarCommand {
+            op, style, space: record.space.clone(), item: record.item.clone(),
+            widget: record.widget.clone(), after: record.after.clone(), revision: record.revision,
+        },
+    }
+    s.sidebar_edit = SidebarEdit { saving: true, pending_sync: true }
+    true
+}
+
+// Recheck against the authorized projection once after catch-up. Retry a
+// creation with its original identity so that a lost response finds the
+// existing section. A changed layout can satisfy a move without a second POST.
+priv fn placement_current(mut s: Store) -> bool {
+    let cmd = s.actions.layout.command
+    for space in s.spaces {
+        if space.id != cmd.space { continue }
+        let plan = if cmd.op == .Reorder {
+            sidebar_order(space, cmd)
+        } else {
+            let check = cmd.clone()
+            if check.op == .Create { check.op = .Pin }
+            sidebar_entry(s.rows, space, move check)
+        }
+        if plan is .Unchanged {
+            sidebar_finish(mut s, "")
+            return false
+        }
+        if plan is .Send(_) && (cmd.op == .Create || cmd.revision == s.sidebar_revision) {
+            s.actions.layout.validate = false
+            return true
+        }
+        break
+    }
+    sidebar_finish(mut s, "Your sidebar changed. Try again.")
+    false
+}
+
+priv fn placement_stage(mut s: Store) needs { happy.Platform } {
+    if s.actions.layout.command.op == .MarkRead { return }
+    s.actions.layout.mutation = happy.io.random_hex(16)
+    if s.actions.layout.mutation.is_empty() {
+        sidebar_finish(mut s, "Could not queue your sidebar change.")
+        return
+    }
+    s.sidebar_edit.pending_sync = false
+    let seq = disk_actions(mut s)
+    s.actions.journal.layout = seq
+}

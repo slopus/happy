@@ -1,0 +1,150 @@
+namespace happy.workspace
+
+// Persist a bounded, typed subset of the workspace. Request IDs, transport
+// data, transient errors, queries, results and read marks never enter it.
+@derive(std.Json, Eq)
+priv struct SavedChoice {
+    priv key: str,
+    priv value: str,
+    priv stamp: i64,
+    priv version: str,
+}
+
+@derive(std.Json, Eq)
+priv struct SavedProfile {
+    priv available: bool,
+    priv text: str,
+    priv emoji: str,
+    priv stamp: u64,
+    priv pending: bool,
+    priv next_text: str,
+    priv next_emoji: str,
+    priv mutation: str,
+}
+
+@derive(std.Json)
+priv struct SavedActions {
+    priv format: u64,
+    priv account: str,
+    priv server: str,
+    priv instance: str,
+    priv user: str,
+    priv local: DevicePreferences,
+    priv saved: Vec<SavedChoice>,
+    priv edits: Vec<SavedChoice>,
+    priv profile: SavedProfile,
+    priv placement: SavedPlacement,
+    priv devices: SavedDevices,
+}
+
+priv fn saved_choices(values: Vec<PreferenceValue>) -> Vec<SavedChoice> {
+    let result: Vec<SavedChoice> = []
+    for item in values {
+        result.push(SavedChoice {
+            key: preference_name(item.key), stamp: item.updated_at,
+            value: item.value.encode(), version: item.version.clone(),
+        })
+    }
+    result
+}
+
+priv fn saved_mutation(value: str) -> bool {
+    if value.len() != 32 { return false }
+    for i in 0..32 {
+        let b = value.byte(i)
+        if !(b >= '0' && b <= '9') && !(b >= 'a' && b <= 'f') { return false }
+    }
+    true
+}
+
+priv fn restored_choices(entries: Vec<SavedChoice>, edits: bool) -> Option<Vec<PreferenceValue>> {
+    if entries.len() > 6 { return .None }
+    let values: Vec<PreferenceValue> = []
+    for entry in entries {
+        let .Some(key) = preference_key(entry.key) else { return .None }
+        for seen in values { if key == seen.key { return .None } }
+        if entry.version.is_empty() || entry.version.len() > 128 || entry.value.len() > 65536 { return .None }
+        if edits && (!saved_mutation(entry.version) || entry.stamp <= 0 || entry.stamp > 9007199254740991) { return .None }
+        let docs = std.json.Cursor.new(entry.value)
+        let .Some(doc) = (docs.next_doc() ?? .None) else { return .None }
+        if !docs.at_end() { return .None }
+        let value = doc.decode<std.json.Value>() ?? return .None
+        match key {
+            .Overrides => {
+                if !(value is .Object) && (edits || !value.is_null()) { return .None }
+            },
+            .Theme => { if theme_parse(value).is_none() { return .None } },
+            _ => { if !(value is .Bool(_)) { return .None } },
+        }
+        values.push(PreferenceValue { key, value: move value, version: entry.version.clone(), updated_at: entry.stamp })
+    }
+    .Some(move values)
+}
+
+priv fn actions_encode(s: Store) -> str {
+    let status = s.actions.status
+    let record = SavedActions {
+        format: 1, account: s.account_id.clone(), server: s.server_id.clone(),
+        instance: s.instance_id.clone(), user: s.user_id.clone(),
+        local: s.actions.local.clone(), saved: saved_choices(s.actions.preferences.saved),
+        edits: saved_choices(s.actions.preferences.edits),
+        profile: SavedProfile {
+            available: s.status.available, stamp: status.updated_at,
+            text: status.confirmed_text.clone(), emoji: status.confirmed_emoji.clone(),
+            pending: s.status.saving, next_text: status.text.clone(),
+            next_emoji: status.emoji.clone(), mutation: status.mutation.clone(),
+        },
+        placement: saved_placement(s), devices: saved_devices(s),
+    }
+    std.json.encode(record)
+}
+
+priv fn restore_profile(mut s: Store, profile: SavedProfile) -> bool {
+    if !profile.available && (profile.pending || !profile.emoji.is_empty() || !profile.text.is_empty()) { return false }
+    if !status_validation(profile.emoji, profile.text).is_empty() { return false }
+    if !status_validation(profile.next_emoji, profile.next_text).is_empty() { return false }
+    let setting = !profile.next_emoji.is_empty() || !profile.next_text.is_empty()
+    if !profile.pending && setting { return false }
+    if setting && !saved_mutation(profile.mutation) { return false }
+    if !setting && !profile.mutation.is_empty() { return false }
+    s.actions.status = StatusAction {
+        updated_at: profile.stamp, confirmed_text: profile.text.clone(), confirmed_emoji: profile.emoji.clone(), overlay: profile.pending,
+        text: profile.next_text.clone(), emoji: profile.next_emoji.clone(), mutation: profile.mutation.clone(),
+    }
+    s.status = ProfileStatus {
+        available: profile.available, saving: profile.pending, pending_sync: profile.pending,
+        text: if profile.pending { profile.next_text.clone() } else { profile.text.clone() },
+        emoji: if profile.pending { profile.next_emoji.clone() } else { profile.emoji.clone() },
+    }
+    true
+}
+
+priv fn decode_actions(s: Store, text: str) -> Option<SavedActions> {
+    if text.is_empty() || text.len() > 1048576 || s.server_id.is_empty() || s.user_id.is_empty() || s.instance_id.is_empty() {
+        return .None
+    }
+    let record = std.json.decode<SavedActions>(text) ?? return .None
+    if record.format != 1 || record.account != s.account_id || record.server != s.server_id ||
+        record.instance != s.instance_id || record.user != s.user_id { return .None }
+    if device_preferences(std.json.encode(record.local)).is_none() { return .None }
+    .Some(move record)
+}
+
+priv fn restore_actions(mut s: Store, move record: SavedActions) -> bool {
+    let .Some(saved) = restored_choices(record.saved, false) else { return false }
+    let .Some(edits) = restored_choices(record.edits, true) else { return false }
+    if !restore_profile(mut s, record.profile) || !restore_placement(mut s, record.placement) ||
+        !restore_devices(mut s, record.devices) { return false }
+    s.actions.local = move record.local
+    s.actions.preferences = Preferences { saved: move saved, edits: move edits }
+    preferences_publish(mut s)
+    true
+}
+
+// Disk passes a detached candidate after validating its scope. Check the
+// action record against the same identity before exposing any overlay.
+priv fn actions_restore(mut s: Store, text: str, native: bool) -> bool needs { happy.Platform } {
+    let .Some(record) = decode_actions(s, text) else { return false }
+    actions_begin(mut s, native)
+    restore_actions(mut s, move record)
+}

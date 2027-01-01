@@ -7,6 +7,8 @@ priv extern service Reports {
 
 priv struct Session {
     priv store: happy.workspace.Store,
+    priv first_restore: str = "",
+    priv premature_ready: bool = false,
     priv connection: happy.session.Connection = happy.session.Connection {},
 }
 
@@ -46,6 +48,12 @@ priv struct Summary {
     priv saveError: bool,
     priv theme: str,
     priv devices: u64,
+    priv devicesFailed: bool,
+    priv devicesAvailable: bool,
+    priv avatarRevision: str,
+    priv statusText: str,
+    priv statusSaving: bool,
+    priv statusError: bool,
 }
 
 priv fn summary(s: happy.workspace.Store) -> str {
@@ -68,12 +76,29 @@ priv fn summary(s: happy.workspace.Store) -> str {
         searchPhase: search_phase, query: s.search.query.clone(), hits, truncated: s.search.truncated,
         hideSubtasks: s.settings.hide_subtasks, saving: s.settings.saving,
         saveError: !s.settings.error.is_empty(), theme, devices: s.devices.items.len(),
+        devicesFailed: s.devices.phase == .Failed, devicesAvailable: s.devices.available,
+        avatarRevision: s.node_avatar_revision.clone(), statusText: s.status.text.clone(),
+        statusSaving: s.status.saving, statusError: !s.status.error.is_empty(),
     })
+}
+
+// Record the first observable restored state directly in the event that publishes it.
+priv fn observe(mut session: Session) {
+    if session.store.restored && session.first_restore.is_empty() {
+        session.first_restore = summary(session.store)
+    } else if !session.store.restored && session.store.phase == .Ready {
+        session.premature_ready = true
+    }
 }
 
 priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> str needs { Platform } {
     match command.op {
         "state" => { return summary(session.store) },
+        "first" => {
+            if session.premature_ready { return "false" }
+            if session.first_restore.is_empty() { return "{}" }
+            return session.first_restore.clone()
+        },
         "projection" => { return happy.probe.encode(session.store) },
         "access" => {
             if happy.workspace.take_unauthorized(mut session.store) { return "\"unauthorized\"" }
@@ -82,10 +107,14 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
         },
         "reset" => {
             happy.workspace.reset(mut session.store)
+            session.first_restore = ""
+            session.premature_ready = false
             session.connection = happy.session.Connection {}
             return summary(session.store)
         },
         "connect" => {
+            session.first_restore = ""
+            session.premature_ready = false
             session.connection = happy.session.Connection {
                 account_id: command.account.clone(), server_id: command.server.clone(),
                 user_id: command.user.clone(), token: command.token.clone(), base_url: command.base.clone(),
@@ -98,10 +127,12 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
         "cancel" => happy.workspace.search_cancel(mut session.store),
         "hide" => happy.workspace.hide_subtasks_update(mut session.store, command.value == "true"),
         "theme" => happy.workspace.theme_update(mut session.store, if command.value == "dark" { .Dark } else { .Light }),
-        "space" => happy.workspace.space_select(mut session.store, command.value),
+        "devices" => happy.workspace.devices_watch(mut session.store, command.value == "true"),
+        "status" => happy.workspace.profile_status_update(mut session.store, "", command.value),
         _ => { return "null" },
     }
     happy.workspace.update(mut session.store, session.connection, tick)
+    observe(mut session)
     summary(session.store)
 }
 
@@ -120,6 +151,7 @@ pub fn step(kind: u32, id: u32, status: u32, now: f64, native: u32, raw: [u8]) n
         } else if session.connection.epoch != 0 {
             let event = happy.ui.Event { kind: happy.ui.kind(kind), id, status, text, now_ms: now.to_u64(), native: native != 0 }
             happy.workspace.update(mut session.store, session.connection, event)
+            observe(mut session)
         }
     }
 }

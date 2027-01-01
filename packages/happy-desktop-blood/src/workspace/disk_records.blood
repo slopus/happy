@@ -1,0 +1,123 @@
+namespace happy.workspace
+
+// Numeric positions keep SQLite and IndexedDB in the same order. Row and
+// directory pages have distinct ranges so moving a row never rewrites hits.
+priv fn disk_pages(count: u64) -> u64 { (count + 63) / 64 }
+priv fn disk_row_key(page: u64) -> u64 { 3 + page }
+priv fn disk_hit_key(page: u64) -> u64 { 5000 + page }
+priv fn disk_key(record: u64, part: u64) -> str { "${10000 + record}.${100 + part}" }
+
+@derive(std.Json)
+priv struct DiskHeader {
+    priv schema: u64,
+    priv account: str,
+    priv server: str,
+    priv origin: str,
+    priv member: str,
+    priv instance: str,
+    priv cursor: str,
+    priv rows: u64,
+    priv hits: u64,
+    priv layout: str,
+    priv config: bool,
+    priv cards: bool,
+    priv sidebar: bool,
+    priv target: u64,
+    priv batches: u64 = 0,
+}
+
+priv fn disk_header(s: Store) -> DiskHeader {
+    DiskHeader {
+        schema: 1, account: s.account_id.clone(), server: s.server_id.clone(),
+        origin: s.engine.base_url.clone(), member: s.user_id.clone(), instance: s.instance_id.clone(),
+        cursor: s.event_cursor.clone(), rows: s.rows.len(), hits: s.directory.len(),
+        layout: s.engine.layout_cursor.clone(),
+        cards: optional_pending(s.engine.cards),
+        config: optional_pending(s.engine.config),
+        sidebar: optional_pending(s.engine.sidebar),
+        target: s.engine.sidebar_target,
+    }
+}
+
+priv fn disk_matches(h: DiskHeader, c: happy.session.Connection) -> bool {
+    h.schema == 1 && !h.account.is_empty() && h.account == c.account_id &&
+        !h.server.is_empty() && h.server == c.server_id && !h.origin.is_empty() && h.origin == c.base_url &&
+        !h.member.is_empty() && (c.user_id.is_empty() || c.user_id == h.member) && !h.instance.is_empty() &&
+        valid_cursor(h.cursor) && (h.layout.is_empty() || (valid_cursor(h.layout) && h.layout <= h.cursor)) &&
+        h.rows <= 100000 && h.hits <= 100000 && h.batches <= 48 && 3 + h.batches + disk_pages(h.rows) + disk_pages(h.hits) <= 4096
+}
+
+// Record byte counts and the number of exceptional continuation shards. This
+// is the only bookkeeping retained alongside a fully restored projection.
+@derive(Copy)
+priv struct DiskSize {
+    priv bytes: u64,
+    priv parts: u64,
+}
+
+priv struct DiskIndex {
+    priv bytes: u64 = 0,
+    priv parts: u64 = 0,
+    priv rows: u64 = 0,
+    priv hits: u64 = 0,
+    priv covered: DiskDirty = DiskDirty {},
+    priv batches: u64 = 0,
+    priv update_bytes: u64 = 0,
+    priv sizes: Map<u64, DiskSize> = Map.new(),
+}
+
+priv fn disk_size(mut index: DiskIndex, record: u64, size: DiskSize) -> u64 {
+    let previous = index.sizes.remove(record) ?? DiskSize { bytes: 0, parts: 0 }
+    index.bytes = index.bytes - previous.bytes + size.bytes
+    index.parts = index.parts - previous.parts + size.parts
+    if size.parts > 0 { index.sizes.insert(record, size) }
+    previous.parts
+}
+
+@derive(std.Json)
+priv struct DiskChange {
+    priv key: str,
+    priv value: str,
+    priv remove: bool,
+}
+
+// Reserve one byte for framing. Do not split a multibyte title or emoji.
+priv fn disk_chunk_end(text: str, start: u64) -> u64 {
+    let end = std.num.min(text.len(), start + 1048575)
+    while end < text.len() && text.byte(end) >= 128 && text.byte(end) < 192 { end -= 1 }
+    end
+}
+
+priv fn disk_append(mut body: str, change: DiskChange) {
+    if body.len() > 1 { body.push(",") }
+    body.push(std.json.encode(change))
+}
+
+priv fn disk_put(mut body: str, mut index: DiskIndex, record: u64, text: str) -> bool {
+    if text.len() > 33554432 { return false }
+    let at: u64 = 0
+    let part: u64 = 0
+    while at < text.len() {
+        let end = disk_chunk_end(text, at)
+        let value = if end == text.len() { "=" } else { "+" }
+        value.push(text[at..end])
+        disk_append(mut body, DiskChange { key: disk_key(record, part), value: move value, remove: false })
+        if body.len() >= 41943040 { return false }
+        part += 1
+        at = end
+    }
+    let old = disk_size(mut index, record, DiskSize { bytes: text.len() + part, parts: part })
+    while part < old {
+        disk_append(mut body, DiskChange { key: disk_key(record, part), value: "", remove: true })
+        part += 1
+    }
+    true
+}
+
+priv fn disk_generation(text: str) -> bool {
+    if text.is_empty() || text.len() > 20 { return false }
+    for i in 0..text.len() {
+        if text.byte(i) < '0' || text.byte(i) > '9' { return false }
+    }
+    true
+}

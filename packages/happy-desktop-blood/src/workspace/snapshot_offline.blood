@@ -1,0 +1,179 @@
+namespace happy.workspace
+
+// Every page names its scope and position. A row edit can therefore rewrite
+// a single page without tying any unchanged pages to a new stream cursor.
+@derive(std.Json, Eq)
+priv struct OfflineScope {
+    priv account: str,
+    priv server: str,
+    priv instance: str,
+    priv member: str,
+}
+
+@derive(std.Json)
+priv struct OfflineMeta {
+    priv version: u64,
+    priv scope: OfflineScope,
+    priv spaces: Vec<Space>,
+    priv active: str,
+    priv revision: u64,
+    priv members: u64,
+    priv name: str,
+    priv server_name: str,
+    priv email: str,
+    priv avatar: str,
+    priv node_avatar: str,
+    priv task_drafts: bool,
+    priv inbox: u64,
+    priv feed: u64,
+    priv cards: Vec<SidebarCard>,
+    priv after: str,
+    priv floor: str,
+    priv config_due: Option<str>,
+    priv sidebar_due: Option<str>,
+    priv cards_due: Option<str>,
+    priv sidebar_target: u64,
+}
+
+@derive(std.Json)
+priv struct OfflineRows {
+    priv scope: OfflineScope,
+    priv page: u64,
+    priv rows: Vec<Row>,
+}
+
+@derive(std.Json)
+priv struct OfflineHits {
+    priv scope: OfflineScope,
+    priv page: u64,
+    priv hits: Vec<Hit>,
+}
+
+priv struct OfflineSpan {
+    priv space: str,
+    priv section: Widget,
+}
+
+priv struct OfflineProgress {
+    priv spans: Vec<OfflineSpan> = [],
+    priv span: u64 = 0,
+    priv depth: u64 = 0,
+    priv ancestors: Vec<u64> = [],
+    priv expected: u64 = 0,
+    priv members: u64 = 0,
+    priv keys: Set<str> = Set.new(),
+    priv summaries: bool = false,
+    priv failed: bool = false,
+}
+
+priv struct OfflinePages {
+    priv progress: OfflineProgress = OfflineProgress {},
+    priv index: RowIndex = RowIndex {},
+    priv meta: Option<OfflineMeta> = .None,
+    priv scope: Option<OfflineScope> = .None,
+    priv rows: Vec<Row> = [],
+    priv hits: Vec<Hit> = [],
+}
+
+priv fn offline_scope(s: Store) -> OfflineScope {
+    return OfflineScope {
+        account: s.account_id.clone(), server: s.server_id.clone(),
+        instance: s.instance_id.clone(), member: s.user_id.clone(),
+    }
+}
+
+priv fn offline_bind(mut p: OfflinePages, scope: OfflineScope) -> bool {
+    if p.scope is .Some(first) { return first == scope }
+    if scope.account.is_empty() || scope.server.is_empty() || scope.instance.is_empty() || scope.member.is_empty() { return false }
+    p.scope = .Some(scope.clone())
+    return true
+}
+
+priv fn offline_pending(read: OptionalRead) -> Option<str> {
+    if !optional_pending(read) { return .None }
+    return .Some(read.cursor.clone())
+}
+
+priv fn offline_meta(s: Store) -> str {
+    let cards: Vec<SidebarCard> = []
+    for id in s.cards.keys_view() {
+        if s.index.widget_rows.contains(id) && s.cards.lookup(id) is .Some(card) { cards.push(card.clone()) }
+    }
+    return std.json.encode(OfflineMeta {
+        version: 1, scope: offline_scope(s), spaces: s.spaces.clone(), active: s.space_id.clone(),
+        revision: s.sidebar_revision, members: s.member_count,
+        name: s.account_name.clone(), server_name: s.server_name.clone(), email: s.email.clone(),
+        avatar: s.avatar.clone(), node_avatar: s.node_avatar_revision.clone(), task_drafts: s.task_drafts,
+        inbox: s.inbox_unread, feed: s.feed_unread, cards: move cards,
+        after: s.engine.mentions.after.clone(), floor: s.engine.mentions.floor.clone(),
+        config_due: offline_pending(s.engine.config), sidebar_due: offline_pending(s.engine.sidebar),
+        cards_due: offline_pending(s.engine.cards),
+        sidebar_target: s.engine.sidebar_target,
+    })
+}
+
+priv fn offline_rows(s: Store, page: u64) -> str {
+    if page >= 1563 || page * 64 >= s.rows.len() { return "" }
+    let start = page * 64
+    let end = std.num.min(start + 64, s.rows.len())
+    let rows: Vec<Row> = Vec.with_capacity(end - start)
+    for i in start..end { rows.push(s.rows[i].clone()) }
+    return std.json.encode(OfflineRows { scope: offline_scope(s), page, rows: move rows })
+}
+
+priv fn offline_hits(s: Store, page: u64) -> str {
+    if page >= 1563 || page * 64 >= s.directory.len() { return "" }
+    let start = page * 64
+    let end = std.num.min(start + 64, s.directory.len())
+    let hits: Vec<Hit> = Vec.with_capacity(end - start)
+    for i in start..end { hits.push(s.directory[i].clone()) }
+    return std.json.encode(OfflineHits { scope: offline_scope(s), page, hits: move hits })
+}
+
+priv fn offline_read_meta(mut p: OfflinePages, text: str) -> bool {
+    if p.meta.is_some() || text.len() > 32 * 1024 * 1024 { return false }
+    let meta: OfflineMeta = std.json.decode(text) catch { std.json.Bad { .. } => return false }
+    if meta.version != 1 || meta.spaces.is_empty() || meta.spaces.len() > 24 || meta.cards.len() > 200 { return false }
+    if !meta.after.is_empty() && (!sidebar_agent_id(meta.after) || !valid_cursor(meta.floor)) { return false }
+    for cursor in [meta.floor.clone(), (meta.config_due ?? "").clone(), (meta.sidebar_due ?? "").clone(), (meta.cards_due ?? "").clone()] {
+        if !cursor.is_empty() && !valid_cursor(cursor) { return false }
+    }
+    if !offline_bind(mut p, meta.scope) { return false }
+    let progress = OfflineProgress { members: meta.members, ancestors: Vec.filled(35, 0) }
+    if !offline_layout(mut progress, meta) { return false }
+    p.progress = move progress
+    p.meta = .Some(move meta)
+    return true
+}
+
+priv fn offline_read_rows(mut p: OfflinePages, page: u64, text: str) -> bool {
+    if p.meta.is_none() || !p.hits.is_empty() || page >= 1563 || p.rows.len() != page * 64 || text.len() > 32 * 1024 * 1024 { return false }
+    let block: OfflineRows = std.json.decode(text) catch { std.json.Bad { .. } => return false }
+    if block.page != page || block.rows.is_empty() || block.rows.len() > 64 || p.rows.len() + block.rows.len() > 100000 { return false }
+    if !offline_bind(mut p, block.scope) { return false }
+    if p.progress.failed || p.rows.len() + block.rows.len() > p.progress.expected { return false }
+    for row in block.rows {
+        if !offline_position(mut p.progress, mut p.index, p.rows, row) {
+            p.progress.failed = true
+            return false
+        }
+        p.rows.push(row.clone())
+    }
+    return true
+}
+
+priv fn offline_read_hits(mut p: OfflinePages, page: u64, text: str) -> bool {
+    if p.meta.is_none() || page >= 1563 || p.hits.len() != page * 64 || text.len() > 32 * 1024 * 1024 { return false }
+    let block: OfflineHits = std.json.decode(text) catch { std.json.Bad { .. } => return false }
+    if block.page != page || block.hits.is_empty() || block.hits.len() > 64 || p.hits.len() + block.hits.len() > 100000 { return false }
+    if !offline_bind(mut p, block.scope) { return false }
+    if p.progress.failed || p.rows.len() != p.progress.expected { return false }
+    for hit in block.hits {
+        if !offline_directory_hit(mut p.progress, mut p.index, p.hits.len(), hit) {
+            p.progress.failed = true
+            return false
+        }
+        p.hits.push(hit.clone())
+    }
+    return true
+}

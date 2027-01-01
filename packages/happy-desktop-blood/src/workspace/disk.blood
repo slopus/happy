@@ -1,0 +1,137 @@
+namespace happy.workspace
+
+// The dirty set is distinct from the UI publication batch. Changes to an
+// offscreen row must be durable even if they produce no draw request.
+priv struct DiskDirty {
+    priv meta: bool = false,
+    priv actions: bool = false,
+    priv rows: bool = false,
+    priv hits: bool = false,
+    priv positions: Vec<u64> = [],
+    priv recorded: Set<u64> = Set.new(),
+    priv keys: Vec<u64> = [],
+    priv seen: Set<u64> = Set.new(),
+}
+
+priv struct Disk {
+    priv scope: str = "",
+    priv generation: str = "",
+    priv cursor: str = "",
+    priv read: u32 = 0,
+    priv write: u32 = 0,
+    priv incoming: DiskRead = DiskRead {},
+    priv index: DiskIndex = DiskIndex {},
+    priv dirty: DiskDirty = DiskDirty {},
+    priv flight: DiskFlight = DiskFlight {},
+    priv serial: u64 = 0,
+    priv due: u64 = 0,
+    priv wake: u64 = 0,
+    priv retry: u64 = 0,
+    priv failures: u64 = 0,
+    priv reported: u64 = 0,
+    priv confirmed: u64 = 0,
+    priv baseline: str = "",
+}
+
+priv fn disk_full(mut s: Store) {
+    s.disk.dirty = DiskDirty { meta: true, actions: true, rows: true, hits: true }
+}
+
+priv fn disk_layout(mut s: Store) {
+    s.disk.dirty.meta = true
+    s.disk.dirty.rows = true
+}
+
+priv fn disk_mark(mut dirty: DiskDirty, key: u64) {
+    if dirty.seen.insert(key) { dirty.keys.push(key) }
+}
+
+priv fn disk_row(mut s: Store, index: u64) {
+    if s.disk.dirty.rows { return }
+    disk_mark(mut s.disk.dirty, disk_row_key(index / 64))
+    if s.disk.dirty.positions.len() <= 1024 && s.disk.dirty.recorded.insert(index) {
+        s.disk.dirty.positions.push(index)
+    }
+}
+
+priv fn disk_hit(mut s: Store, index: u64) {
+    if !s.disk.dirty.hits { disk_mark(mut s.disk.dirty, disk_hit_key(index / 64)) }
+}
+
+priv fn disk_meta(mut s: Store) { s.disk.dirty.meta = true }
+
+priv fn disk_actions(mut s: Store) -> u64 {
+    s.disk.serial += 1
+    s.disk.dirty.actions = true
+    s.disk.serial
+}
+
+priv fn disk_changed(s: Store) -> bool {
+    s.disk.dirty.actions || s.disk.dirty.meta || !s.disk.dirty.keys.is_empty() || s.disk.cursor != s.event_cursor
+}
+
+priv fn disk_error(mut s: Store, message: str) {
+    if s.local_error == message { return }
+    s.local_error = message.clone()
+    s.revision += 1
+}
+
+priv fn disk_begin(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    s.disk = Disk { scope: happy.io.cache_scope(c.server_id, c.base_url) }
+    s.disk.read = happy.io.cache_read(c.account_id, s.disk.scope)
+    if s.disk.read == 0 {
+        s.local_checked = true
+        disk_error(mut s, "Offline storage is unavailable.")
+    }
+}
+
+priv fn disk_step(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if e.kind != .Local || e.id == 0 { return }
+    if e.id == s.disk.write {
+        disk_result(mut s, c, e)
+        return
+    }
+    if e.id != s.disk.read { return }
+    if e.status == 4 {
+        if !disk_part(mut s.disk.incoming, c, e.text) { s.disk.incoming.invalid = true }
+        return
+    }
+    s.disk.read = 0
+    let r = DiskRead {}
+    std.mem.swap(mut r, mut s.disk.incoming)
+    s.local_checked = true
+    if (e.status != 1 && e.status != 2) || !disk_generation(e.text) {
+        disk_error(mut s, "Could not read the saved workspace.")
+        return
+    }
+    if s.restored {
+        disk_conflict(mut s, mut r, c, e)
+        return
+    }
+    s.disk.generation = e.text.clone()
+    if e.status == 2 && r.keys.is_empty() && !r.invalid { return }
+    if e.status == 1 && disk_install(mut s, mut r, c, e) { return }
+    // A damaged or foreign generation must never be partially published.
+    // Delete only keys from this exact generation in the next atomic write.
+    std.mem.swap(mut r.keys, mut s.disk.incoming.keys)
+    disk_error(mut s, "The saved workspace could not be opened. Waiting for a fresh copy.")
+}
+
+priv fn disk_revoke(mut s: Store) needs { happy.Platform } {
+    happy.io.cancel(s.disk.read)
+    let _ = happy.io.cache_clear(s.account_id, s.disk.scope)
+    s.disk = Disk {}
+}
+
+priv fn disk_exit(mut s: Store) needs { happy.Platform } {
+    happy.io.cancel(s.disk.read)
+    disk_flush(mut s)
+}
+
+priv fn disk_flush(mut s: Store) needs { happy.Platform } {
+    if !s.restored || s.disk.generation.is_empty() || !disk_changed(s) { return }
+    // The host applies this only after the exact previous write succeeds.
+    // A clear, a newer tab or a failed predecessor invalidates the chain.
+    let generation = if s.disk.write != 0 { "@${s.disk.write}" } else { s.disk.generation.clone() }
+    let _ = disk_send(mut s, generation)
+}

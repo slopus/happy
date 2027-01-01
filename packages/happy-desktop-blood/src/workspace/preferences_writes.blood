@@ -29,6 +29,7 @@ priv fn preference_finish(mut s: Store, failed: bool) {
     }
     if acknowledged || completed { let _ = s.actions.preferences.edits.try_remove(0) }
     s.actions.preferences.write = PreferenceWrite {}
+    let _ = disk_actions(mut s)
     preferences_publish(mut s)
 }
 
@@ -104,7 +105,8 @@ priv fn preference_dispatch(mut s: Store, connection: happy.session.Connection, 
     if s.actions.preferences.write.mutation.is_empty() {
         let value = s.actions.preferences.edits[0].value.clone()
         s.actions.preferences.write = PreferenceWrite {
-            value: move value, mutation: happy.io.random_hex(16), updated_at: happy.io.wall_ms(),
+            value: move value, mutation: s.actions.preferences.edits[0].version.clone(),
+            updated_at: s.actions.preferences.edits[0].updated_at.to_u64(),
         }
         if s.actions.preferences.write.mutation.is_empty() {
             preference_finish(mut s, true)

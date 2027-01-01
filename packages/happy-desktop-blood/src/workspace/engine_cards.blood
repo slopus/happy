@@ -1,0 +1,66 @@
+namespace happy.workspace
+
+// A card can occupy several placements. Keep a single document per visible
+// ID. No catalog read is needed for a workspace without live cards.
+priv fn cards_changed(mut s: Store) {
+    s.cards_revision += 1
+    s.revision += 1
+    disk_meta(mut s)
+}
+
+priv fn cards_reconcile(mut s: Store, now: u64, refresh: bool) needs { happy.Platform } {
+    let removed = false
+    let keys = s.cards.keys()
+    for id in keys {
+        if !s.index.widget_rows.contains(id) {
+            let _ = s.cards.remove(id)
+            removed = true
+        }
+    }
+    if removed { cards_changed(mut s) }
+    if s.index.widget_rows.is_empty() {
+        happy.io.cancel(s.engine.cards.id)
+        s.engine.cards = OptionalRead {}
+    } else if refresh || s.cards.len() < s.index.widget_rows.len() {
+        if s.engine.cards.id == 0 { optional_request(mut s.engine.cards, s.event_cursor, now) }
+    }
+}
+
+priv fn card_hint(mut s: Store, d: Delta, now: u64) {
+    if !s.index.widget_rows.contains(d.id) { return }
+    if d.marker == .Some(true) {
+        if s.cards.remove(d.id).is_some() { cards_changed(mut s) }
+        // An in-flight listing may still include the deleted widget.
+        if s.engine.cards.id == 0 { return }
+    } else if s.cards.get_view(d.id) is .Some(card) && d.title == .Some(card.version.clone()) {
+        return
+    }
+    optional_request(mut s.engine.cards, d.cursor, now + 250)
+    disk_meta(mut s)
+}
+
+priv fn same_cards(a: Map<str, SidebarCard>, b: Map<str, SidebarCard>) -> bool {
+    if a.len() != b.len() { return false }
+    for id in a.keys() {
+        let .Some(old) = a.get_view(id) else { return false }
+        let .Some(current) = b.get_view(id) else { return false }
+        if old != current { return false }
+    }
+    true
+}
+
+priv fn cards_result(mut s: Store, e: happy.ui.Event) {
+    if e.status == 401 && s.engine.cards.credential == s.engine.credential { unauthorized(mut s) }
+    if !optional_response(mut s.engine.cards, e) { return }
+    let .Some(cards) = sidebar_cards_decode(e.text, s.index.widget_rows) else {
+        optional_retry(mut s.engine.cards, e.now_ms)
+        return
+    }
+    s.engine.cards.failures = 0
+    if same_cards(s.cards, cards) {
+        disk_meta(mut s)
+        return
+    }
+    s.cards = move cards
+    cards_changed(mut s)
+}

@@ -1,0 +1,79 @@
+namespace happy.workspace
+
+priv fn with_test_rows() -> Store {
+    let s = disk_test_store()
+    for i in 0..130 {
+        s.rows.push(Row { id: "task-$i", item: "task:task-$i", title: "Original $i", kind: .Task })
+    }
+    s
+}
+
+test "one changed row appends only a compact update and checkpoint header" {
+    let s = with_test_rows()
+    s.rows[65].title = "Changed"
+    s.rows[65].running = true
+    s.rows[65].mentions = 3
+    s.rows[65].unread = 3
+    s.rows[65].mention_cursor = s.event_cursor.clone()
+    s.rows[65].avatar = "new picture"
+    disk_row(mut s, 65)
+    disk_row(mut s, 65)
+    let index = DiskIndex { rows: 3 }
+    disk_keys(mut s.disk.dirty, index, 3, 0)
+    disk_update_keys(mut s.disk.dirty, index, 3)
+    let flight = DiskFlight {}
+    let .Some(body) = disk_body(s, mut index, mut flight, s.disk.dirty.keys) else { assert false
+        return }
+    let changes: Vec<DiskChange> = std.json.decode(body)?
+    assert changes.len() == 2 && changes[0].key == disk_key(0, 0) && changes[1].key == disk_key(9500, 0)
+    assert !body.contains("Original") && !body.contains("task-66")
+    assert index.batches == 1 && index.covered.keys == [4]
+    let check = DiskRead {}
+    let base = with_test_rows()
+    std.mem.swap(mut base.rows, mut check.pages.rows)
+    let c = disk_test_connection()
+    assert disk_part(mut check, c, "${changes[0].key}\n${changes[0].value}")
+    assert check.index.batches == 1
+    assert disk_merge_updates(mut check, 0, changes[1].value[1..changes[1].value.len()])
+    assert check.pages.rows == s.rows
+    assert check.index.covered.keys == [4]
+}
+
+test "row updates reject another scope, a reordered target and an impossible future cursor" {
+    let s = with_test_rows()
+    disk_row(mut s, 1)
+    let r = DiskRead { header: .Some(disk_header(s)) }
+    let base = with_test_rows()
+    std.mem.swap(mut base.rows, mut r.pages.rows)
+    assert offline_bind(mut r.pages, offline_scope(s))
+    assert !disk_merge_updates(mut r, 1, disk_updates(s, 0))
+    s.instance_id = "foreign"
+    assert !disk_merge_updates(mut r, 0, disk_updates(s, 0))
+    s.instance_id = "instance"
+    s.rows[1].id = "other"
+    assert !disk_merge_updates(mut r, 0, disk_updates(s, 0))
+    s.rows[1].id = "task-1"
+    s.event_cursor = "00000000-0002-7000-8000-000000000000"
+    assert !disk_merge_updates(mut r, 0, disk_updates(s, 0))
+}
+
+test "compaction folds only touched pages and removes obsolete log entries atomically" {
+    let s = with_test_rows()
+    let index = DiskIndex { rows: 3, batches: 2, update_bytes: 1048576 }
+    disk_mark(mut index.covered, 3)
+    let _ = disk_size(mut index, 9500, DiskSize { bytes: 524288, parts: 1 })
+    let _ = disk_size(mut index, 9501, DiskSize { bytes: 524288, parts: 1 })
+    disk_row(mut s, 129)
+    disk_keys(mut s.disk.dirty, index, 3, 0)
+    disk_update_keys(mut s.disk.dirty, index, 3)
+    let flight = DiskFlight {}
+    let .Some(body) = disk_body(s, mut index, mut flight, s.disk.dirty.keys) else { assert false
+        return }
+    let changes: Vec<DiskChange> = std.json.decode(body)?
+    assert changes.len() == 5 && !body.contains(disk_key(4, 0))
+    assert changes[3].remove && changes[4].remove
+    assert index.batches == 0 && index.update_bytes == 0
+    disk_rollback(mut index, flight)
+    assert index.batches == 2 && index.update_bytes == 1048576
+    assert index.bytes == 1048576 && index.parts == 2
+}

@@ -8,13 +8,14 @@ import { createWorkspace, cursor, envelope, scopes } from '../fixture/workspace.
 export async function delayed() {
   let wasm, report, slot = 0n, now = 10000;
   const sent = [];
+  const wakes = [];
   const cancelled = new Set();
   const decoder = new TextDecoder();
   const bytes = (p, n) => decoder.decode(new Uint8Array(wasm.memory.buffer, p, n));
   const env = {
     hb_slot(value) { if (value) slot = value; return slot; },
     hb_test_report(p, n) { report = JSON.parse(bytes(p, n)); },
-    hb_wake() {}, hb_invalidate() {}, hb_load: () => 0, hb_store: () => 1, hb_remove: () => 1,
+    hb_wake(delay) { wakes.push(delay); }, hb_invalidate() {}, hb_load: () => 0, hb_store: () => 1, hb_remove: () => 1,
     hb_random: () => 0, hb_wall_ms: () => now,
     hb_request(mode, mp, mn, p, n) {
       const { pathname } = new URL(bytes(p, n));
@@ -91,7 +92,14 @@ export async function delayed() {
   const again = connect('Studio', 7);
   step(9, again, 200, studio.snapshot());
   step(13, sent.length, 0);
-  now += 500;
+  // A timer which fires just before the deadline must not consume the retry.
+  assert.equal(wakes.at(-1), 500);
+  wakes.length = 0;
+  now += 499;
+  step(0);
+  assert.equal(sent.at(-1), 'GET /v0/events/stream');
+  assert.equal(wakes.at(-1), 1);
+  now += 1;
   step(0);
   const count = sent.length;
   for (let i = 1; i <= 128; i++) {

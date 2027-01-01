@@ -6,10 +6,31 @@ priv struct RowIndex {
     priv tasks: Map<str, Vec<u64>> = Map.new(),
     priv agents: Map<str, Vec<u64>> = Map.new(),
     priv channels: Map<str, Vec<u64>> = Map.new(),
+    priv widget_rows: Map<str, Vec<u64>> = Map.new(),
     priv directory_channels: Map<str, u64> = Map.new(),
     priv mention_cursors: Map<str, str> = Map.new(),
     priv inbox_rows: Vec<u64> = [],
     priv feed_rows: Vec<u64> = [],
+}
+
+priv fn matching_row(rows: Vec<Row>, index: Map<str, Vec<u64>>, kind: Kind, id: str) -> Option<u64> {
+    if index.get_view(id) is .Some(positions) {
+        for i in positions {
+            if rows[i].kind == kind && rows[i].id == id { return .Some(i) }
+        }
+    }
+    .None
+}
+
+/// Resolve an existing selection without scanning a newly ordered sidebar.
+pub fn search_row_index(s: Store, kind: Kind, id: str) -> Option<u64> {
+    match kind {
+        .Task | .Document | .Artifact | .Quest => matching_row(s.rows, s.index.tasks, kind, id),
+        .Agent => matching_row(s.rows, s.index.agents, kind, id),
+        .Channel => matching_row(s.rows, s.index.channels, kind, id),
+        .Widget => matching_row(s.rows, s.index.widget_rows, kind, id),
+        _ => .None,
+    }
 }
 
 priv fn hit_owner(s: Store, mut hit: Hit) {
@@ -40,6 +61,9 @@ priv struct Dirty {
     priv due: u64 = 0,
     priv all: bool = false,
     priv positions: Vec<u64> = [],
+    // Reused for one delta. Unlike UI damage, persistence cannot elide
+    // overlapping positions or overflow into a global redraw.
+    priv changed: Vec<u64> = [],
 }
 
 priv fn mark_row(mut dirty: Dirty, index: u64, now: u64) {
@@ -142,7 +166,25 @@ priv fn patch_row(mut row: Row, d: Delta) -> bool {
 
 priv fn patch_positions(mut rows: Vec<Row>, mut dirty: Dirty, positions: Vec<u64>, d: Delta, now: u64) {
     for i in positions {
-        if patch_row(mut rows[i], d) { mark_row(mut dirty, i, now) }
+        let mentions = rows[i].mentions
+        let marker = rows[i].unread_marker
+        let visible = patch_row(mut rows[i], d)
+        if visible { mark_row(mut dirty, i, now) }
+        // Optional pages can observe later data than the global event log.
+        // Keep only the per-row fence needed to avoid replaying an older read.
+        let fence = false
+        if d.change == .Mentions {
+            if d.ahead {
+                rows[i].mention_cursor = d.cursor.clone()
+                fence = true
+            } else if !rows[i].mention_cursor.is_empty() {
+                rows[i].mention_cursor = ""
+                fence = true
+            }
+        }
+        if visible || fence || mentions != rows[i].mentions || marker != rows[i].unread_marker {
+            dirty.changed.push(i)
+        }
     }
 }
 
@@ -167,6 +209,7 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
             if s.index.directory_channels.lookup(d.id) is .Some(at) {
                 if patch_channel_hit(mut s.directory[at], d) {
                     s.directory_revision += 1
+                    if s.restored { disk_hit(mut s, at) }
                     s.dirty.all = true
                     if s.dirty.due == 0 { s.dirty.due = now + 16 }
                 }
@@ -189,11 +232,19 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
                 s.feed_unread = d.count
                 patch_positions(mut s.rows, mut s.dirty, s.index.feed_rows, d, now)
             }
+            if s.restored { disk_meta(mut s) }
             s.dirty.all = true
             if s.dirty.due == 0 { s.dirty.due = now + 16 }
         },
-        .Layout | .Settings | .MemberRemoved | .Profile | .Config | .Sidebar | .Ignore => (),
+        .Layout | .Settings | .MemberRemoved | .Profile | .Config | .Sidebar | .Card | .Ignore => (),
     }
+    if s.restored {
+        for i in 0..s.dirty.changed.len() {
+            let index = s.dirty.changed[i]
+            disk_row(mut s, index)
+        }
+    }
+    s.dirty.changed.clear()
 }
 
 priv fn same_structure(a: Row, b: Row) -> bool {

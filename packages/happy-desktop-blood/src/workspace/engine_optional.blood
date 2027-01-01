@@ -9,10 +9,24 @@ priv struct OptionalRead {
     priv expires: u64 = 0,
     priv due: u64 = 0,
     priv failures: u64 = 0,
+    priv deferred: bool = false,
+}
+
+// Queued, active and deferred work all survive a checkpoint. A deferred
+// request has exhausted its immediate retry budget and owns no timer.
+priv fn optional_pending(read: OptionalRead) -> bool {
+    read.id != 0 || read.due != 0 || read.deferred
+}
+
+priv fn optional_resume(mut read: OptionalRead, now: u64) {
+    if !read.deferred { return }
+    read.deferred = false
+    read.due = std.num.max(1, now)
 }
 
 priv fn optional_request(mut read: OptionalRead, cursor: str, due: u64) {
     read.cursor = cursor.clone()
+    read.deferred = false
     if read.due == 0 { read.due = std.num.max(due, 1) }
 }
 
@@ -34,6 +48,7 @@ priv fn optional_retry(mut read: OptionalRead, now: u64) {
     if read.due != 0 { return }
     if read.failures >= 2 {
         read.failures = 0
+        read.deferred = true
         return
     }
     read.failures += 1
@@ -91,6 +106,7 @@ priv fn config_result(mut s: Store, e: happy.ui.Event) {
         return
     }
     s.engine.config.failures = 0
+    disk_meta(mut s)
     if s.node_avatar_revision == revision { return }
     s.node_avatar_revision = move revision
     s.revision += 1

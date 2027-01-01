@@ -68,7 +68,7 @@ priv fn resumed_hello(data: str, after: str) -> bool fails { std.json.Bad } {
 @derive(Copy, Eq)
 priv enum Change {
     Ignore, Layout, Task, Agent, Membership, Mentions, Channel, ChannelRead,
-    InboxCreated, Inbox, Feed, Settings, MemberRemoved, Profile, Config, Sidebar,
+    InboxCreated, Inbox, Feed, Settings, MemberRemoved, Profile, Config, Sidebar, Card,
 }
 
 priv struct ChannelPatch {
@@ -90,6 +90,7 @@ priv struct Delta {
     priv running: Option<bool> = .None,
     priv marker: Option<bool> = .None,
     priv count: u64 = 0,
+    priv ahead: bool = false,
     priv settings: str = "",
     priv channel: ChannelPatch = ChannelPatch {},
 }
@@ -175,6 +176,11 @@ priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str
         d.id = p.field("channelId")?.as_str()?
         d.count = std.num.max(read.u64_or("unread", 0)?, read.u64_or("mentions", 0)?)
         if d.count == 0 && read.bool_or("markedUnread", false)? { d.count = 1 }
+    } else if name == "widget.updated" {
+        d.change = .Card
+        d.id = p.field("widgetId")?.as_str()?
+        d.title = p.opt_str("version")?
+        d.marker = .Some(p.bool_or("deleted", false)?)
     } else if name == "config.updated" {
         d.change = .Config
     } else if name == "profile.updated" {

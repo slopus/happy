@@ -1,0 +1,18 @@
+namespace happy.workspace
+
+test "Only active actions of the current credential can revoke access" {
+    let s = Store {}
+    assert !action_current(s, 0)
+    s.actions.search.id = 1
+    s.actions.preferences.write.id = 2
+    s.actions.status.id = 3
+    s.actions.devices.id = 4
+    s.actions.layout.id = 5
+    for i in 1..6 { assert action_current(s, i.to_u32()) }
+    s.engine.credential = 1
+    for i in 1..6 { assert !action_current(s, i.to_u32()) }
+    s.actions.layout.credential_revision = 1
+    assert action_current(s, 5) && !action_current(s, 6)
+    actions_retire(mut s.actions)
+    assert !action_current(s, 5)
+}

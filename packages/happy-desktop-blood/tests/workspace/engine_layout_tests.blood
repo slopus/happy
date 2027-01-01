@@ -41,3 +41,15 @@ test "a pin reply keeps live fields and changes the indexed order without consum
     project_delta(mut s, Delta { cursor: "c8", change: .Task, id: "t", title: .Some("After move") }, 10)
     assert s.rows[0].title == "After move" && s.rows_revision == 1
 }
+
+test "search revalidates both row identity and kind after a structural change" {
+    let s = Store { rows: [Row { id: "a", kind: .Task, agent_id: "agent" }, Row { id: "a", kind: .Channel }] }
+    s.index.tasks.insert("a", [0])
+    s.index.agents.insert("agent", [0])
+    s.index.channels.insert("a", [1])
+    assert search_row_index(s, .Task, "a") == .Some(0)
+    assert search_row_index(s, .Channel, "a") == .Some(1)
+    assert search_row_index(s, .Agent, "agent").is_none()
+    assert search_row_index(s, .Task, "missing").is_none()
+    assert search_row_index(s, .Document, "a").is_none()
+}

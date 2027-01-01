@@ -98,9 +98,49 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
         if !sidebar_root(mut items, result.directory, bot, true, false) { return .None }
     }
     if !sidebar_layout(mut result, mut items, wire.sidebar) { return .None }
+    if !sidebar_unplaced(mut result, items, wire) { return .None }
     let .Some(after) = sidebar_initial_mentions(mut result.rows, result.agents, wire.conversation_mentions, wire.conversation_mentions_complete, result.user_id) else { return .None }
     result.mentions_after = move after
     return .Some(move result)
+}
+
+/// Only actual, readable entity bodies contribute to local search. A hidden
+/// placement key by itself says nothing about present access. The directory
+/// starts with people and joined channels, then these off-layout summaries.
+priv fn sidebar_unplaced(mut result: Snapshot, items: SidebarItems, wire: SidebarBootstrap) -> bool {
+    for task in wire.tasks {
+        let key = "task:${task.id}"
+        if !sidebar_summary(mut result, items, key, result.tasks.contains(task.id)) { return false }
+    }
+    if wire.bots.is_empty() { return true }
+    let placed: Set<str> = Set.new()
+    for row in result.rows {
+        if row.kind == .Bot { let _ = placed.insert(row.id.clone()) }
+    }
+    for bot in wire.bots {
+        if !sidebar_summary(mut result, items, "bot:${bot.id}", placed.contains(bot.id)) { return false }
+    }
+    return true
+}
+
+priv fn sidebar_summary(mut result: Snapshot, items: SidebarItems, key: str, placed: bool) -> bool {
+    if !placed && items.rows.get_view(key) is .Some(row) {
+        if result.directory.len() >= 100000 { return false }
+        result.directory.push(Hit {
+            key: key.clone(), id: row.id.clone(), kind: row.kind, title: row.title.clone(),
+            agent_id: row.agent_id.clone(), owner_id: row.owner_id.clone(), owner_name: row.owner_name.clone(),
+            avatar: row.avatar.clone(),
+        })
+    }
+    if items.children.get_view(key) is .Some(children) {
+        for child in children {
+            let child_key = child.clone()
+            let .Some(row) = items.rows.get_view(child) else { return false }
+            let visible = result.agents.contains(row.agent_id)
+            if !sidebar_summary(mut result, items, child_key, visible) { return false }
+        }
+    }
+    return true
 }
 
 priv fn sidebar_thumbhash(picture: Option<SidebarPicture>) -> str {
@@ -148,6 +188,12 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
                     if id != result.user_id && items.people.lookup(id) is .Some(index) {
                         row.title = result.directory[index].title.clone()
                         row.avatar = result.directory[index].avatar.clone()
+                        row.avatar_user_id = id.clone()
+                        row.avatar_kind = ""
+                        row.avatar_source = ""
+                        row.avatar_color = ""
+                        row.icon = ""
+                        row.emoji = ""
                         break
                     }
                 }
@@ -159,6 +205,7 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
         result.directory.push(Hit {
             key: key.clone(), id: row.id.clone(), kind: .Channel, title: row.title.clone(),
             snippet: row.subtitle.clone(), avatar: row.avatar.clone(), channel_id: row.id.clone(),
+            owner_id: row.avatar_user_id.clone(),
         })
         items.rows.insert(move key, move row)
     }

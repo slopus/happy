@@ -1,0 +1,166 @@
+namespace happy.workspace
+
+priv fn offline_test_identity() -> Store {
+    return Store { account_id: "owner", server_id: "studio", instance_id: "studio000000000000000001", user_id: "avery" }
+}
+
+priv fn offline_test_store() -> Store {
+    let s = offline_test_identity()
+    let .Some(source) = snapshot_decode(sidebar_example().replace("task:gone", "widget:today"), s.user_id) else { assert false; return s }
+    s.rows = source.rows.clone()
+    s.directory = source.directory.clone()
+    s.spaces = source.spaces.clone()
+    s.member_count = 2
+    s.sidebar_revision = source.sidebar_revision
+    s.space_id = "work"
+    s.account_name = source.account_name.clone()
+    s.server_name = source.server_name.clone()
+    s.email = source.email.clone()
+    s.avatar = source.avatar.clone()
+    s.task_drafts = source.task_drafts
+    s.node_avatar_revision = "node"
+    s.feed_unread = source.feed_unread
+    s.inbox_unread = source.inbox_unread
+    s.cards.insert("today", SidebarCard { id: "today", name: "Today", version: "v1", render: "{}" })
+    s.index.widget_rows = source.widget_rows.clone()
+    s.engine.mentions.after = source.mentions_after.clone()
+    s.engine.mentions.floor = source.cursor.clone()
+    s.engine.sidebar = OptionalRead { cursor: source.cursor.clone(), id: 91 }
+    s.engine.sidebar_target = 2
+    s.engine.cards.due = 20
+    return s
+}
+
+priv fn offline_test_pages(s: Store) -> OfflinePages {
+    let p = OfflinePages {}
+    assert offline_read_meta(mut p, offline_meta(s))
+    for i in 0..((s.rows.len() + 63) / 64) { assert offline_read_rows(mut p, i, offline_rows(s, i)) }
+    for i in 0..((s.directory.len() + 63) / 64) { assert offline_read_hits(mut p, i, offline_hits(s, i)) }
+    return p
+}
+
+test "restore preserves every placement and index plus pending reads without old host handles" {
+    let source = offline_test_store()
+    let s = offline_test_identity()
+    let p = offline_test_pages(source)
+    assert offline_install(mut s, move p, source.rows.len(), source.directory.len())
+    assert s.rows == source.rows && s.directory == source.directory && s.spaces == source.spaces
+    assert s.space_id == "work" && s.member_count == 2 && s.sidebar_revision == 1
+    assert s.account_name == source.account_name && s.server_name == "Studio" && s.email == source.email
+    assert s.avatar == "self" && s.node_avatar_revision == "node" && s.task_drafts
+    assert s.rows[3].mentions == 3 && s.rows[3].unread_marker
+    assert s.index.tasks.get("same")?.len() == 2 && s.index.agents.get("root")?[1] == 12
+    assert s.index.channels.get("room")?[0] == 8 && s.index.directory_channels.get("dm")? == 3
+    assert s.index.inbox_rows[1] == 13 && s.index.feed_rows[0] == 11
+    assert s.index.widget_rows.get("today")?[0] == 10 && s.cards.get("today")?.render == "{}"
+    assert s.engine.mentions.after == "root" && s.engine.mentions.floor == source.engine.mentions.floor
+    assert s.engine.sidebar.due == 1 && s.engine.sidebar.id == 0 && s.engine.sidebar_target == 2
+    assert s.engine.cards.due == 1 && s.engine.cards.cursor.is_empty() && s.engine.config.due == 0
+}
+
+test "the second page alone changes when a long multibyte title changes at row 64" {
+    let s = offline_test_identity()
+    let title = ""
+    for i in 0..40 { title.push("東京 ${i} 🧩 Café — release planning\n") }
+    s.spaces = [Space { id: "home", name: "Home", row_end: 129 }]
+    s.space_id = "home"
+    s.member_count = 129
+    for i in 0..129 {
+        s.rows.push(Row { kind: .Task, item: "task:t$i", id: "t$i", group_id: "t$i", agent_id: "a$i", title: title.clone(), space_id: "home" })
+        s.directory.push(Hit { kind: .User, id: "u$i", key: "user:u$i", title: "Avery $i" })
+    }
+    let first = offline_rows(s, 0)
+    let second = offline_rows(s, 1)
+    let last = offline_rows(s, 2)
+    s.rows[64].title.push("✓")
+    assert offline_rows(s, 0) == first && offline_rows(s, 1) != second && offline_rows(s, 2) == last
+    assert offline_rows(s, 3).is_empty() && offline_hits(s, 3).is_empty()
+    let p = offline_test_pages(s)
+    let target = offline_test_identity()
+    assert offline_install(mut target, move p, 129, 129)
+    assert target.rows == s.rows && target.directory == s.directory
+    assert target.index.tasks.get("t64")?[0] == 64 && target.index.agents.get("a128")?[0] == 128
+}
+
+test "missing duplicate out of order and cross scope pages fail before installation" {
+    let s = offline_test_store()
+    let p = OfflinePages {}
+    let text = offline_meta(s)
+    let rows = offline_rows(s, 0)
+    assert !offline_read_rows(mut p, 0, rows)
+    assert !offline_read_meta(mut p, "{}")
+    assert offline_read_meta(mut p, text) && !offline_read_meta(mut p, text)
+    assert !offline_read_rows(mut p, 1, rows)
+    assert !offline_read_rows(mut p, 0, rows.replace("owner", "another"))
+    assert !offline_read_rows(mut p, 0, rows.replace("studio000000000000000001", "another"))
+    assert !offline_read_rows(mut p, 0, rows.replace("avery", "another"))
+    assert offline_read_rows(mut p, 0, rows) && !offline_read_rows(mut p, 0, rows)
+    assert !offline_read_hits(mut p, 0, rows)
+    let target = offline_test_identity()
+    assert !offline_install(mut target, move p, s.rows.len(), s.directory.len())
+    assert target.rows.is_empty() && target.account_name.is_empty()
+}
+
+test "invalid parents and stale identities leave the current candidate unchanged" {
+    let s = offline_test_store()
+    let before = offline_test_identity()
+    before.account_name = "Keep"
+    let a = OfflinePages {}
+    assert offline_read_meta(mut a, offline_meta(s))
+    s.rows[3].parent_id = "missing"
+    assert !offline_read_rows(mut a, 0, offline_rows(s, 0))
+    assert !offline_install(mut before, move a, 3, 0)
+    s.rows[3].parent_id = "docs"
+    let b = OfflinePages {}
+    assert offline_read_meta(mut b, offline_meta(s))
+    assert offline_read_rows(mut b, 0, offline_rows(s, 0))
+    s.directory[0].kind = .Channel
+    assert !offline_read_hits(mut b, 0, offline_hits(s, 0))
+    s.directory[0].kind = .User
+    let c = OfflinePages {}
+    assert offline_read_meta(mut c, offline_meta(s))
+    s.rows[0].section = "other"
+    assert !offline_read_rows(mut c, 0, offline_rows(s, 0))
+    s.rows[0].section = "tiles"
+    let d = offline_test_pages(s)
+    before.instance_id = "other"
+    assert !offline_install(mut before, move d, s.rows.len(), s.directory.len())
+    assert before.account_name == "Keep" && before.spaces.is_empty() && before.directory.is_empty()
+}
+
+test "restart keeps the latest mention cursor across repeated placements" {
+    let source = offline_test_store()
+    source.rows[3].mention_cursor = "01a2ce8b-d40a-7000-8000-00000a000009"
+    source.rows[12].mention_cursor = "01a2ce8b-d40a-7000-8000-00000a000006"
+    let s = offline_test_identity()
+    let p = offline_test_pages(source)
+    assert offline_install(mut s, move p, source.rows.len(), source.directory.len())
+    assert s.index.mention_cursors.len() == 1
+    assert s.index.mention_cursors.get("root")? == source.rows[3].mention_cursor
+    let bad = OfflinePages {}
+    assert offline_read_meta(mut bad, offline_meta(source))
+    source.rows[3].mention_cursor = "invalid"
+    assert !offline_read_rows(mut bad, 0, offline_rows(source, 0))
+    assert s.index.mention_cursors.get("root")? == "01a2ce8b-d40a-7000-8000-00000a000009"
+}
+
+test "nested placements retain their ancestors when an offline page ends inside a folder" {
+    let s = offline_test_identity()
+    s.spaces = [Space { id: "home", name: "Home", row_end: 66 }]
+    s.space_id = "home"
+    for i in 0..63 {
+        s.rows.push(Row { kind: .Task, item: "task:t$i", id: "t$i", group_id: "t$i", agent_id: "a$i", space_id: "home" })
+    }
+    s.rows.push(Row { kind: .Folder, item: "folder:docs", id: "docs", space_id: "home" })
+    s.rows.push(Row { kind: .Task, item: "task:notes", id: "notes", group_id: "notes", agent_id: "root", space_id: "home", depth: 1, parent_id: "docs", parent_kind: .Folder })
+    s.rows.push(Row { kind: .Agent, item: "agent:child", id: "child", group_id: "notes", agent_id: "child", space_id: "home", depth: 2, parent_id: "notes", parent_kind: .Task })
+    let p = OfflinePages {}
+    assert offline_read_meta(mut p, offline_meta(s))
+    assert offline_read_rows(mut p, 0, offline_rows(s, 0))
+    assert p.index.tasks.len() == 63 && !p.index.agents.contains("child")
+    assert offline_read_rows(mut p, 1, offline_rows(s, 1))
+    assert p.index.tasks.get("notes")?[0] == 64 && p.index.agents.get("child")?[0] == 65
+    let restored = offline_test_identity()
+    assert offline_install(mut restored, move p, 66, 0)
+    assert restored.rows == s.rows && restored.index.agents.get("child")?[0] == 65
+}
