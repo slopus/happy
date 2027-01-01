@@ -37,7 +37,10 @@ static void endPaintCapture(void);
 #endif
 static BOOL insideBlood, requested, dragRequested, capturing;
 static BOOL animationRequested, preparingFrame, fullDamage;
-static NSRect damaged;
+// Keep disjoint regions separate until AppKit applies its display clip. Bound
+// storage and collapse excess requests, including repeated animation damage.
+static NSRect damageRects[8];
+static NSUInteger damageCount;
 static uint32_t cursor;
 static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
 static NSTimer *frameTimer, *alarmTimer;
@@ -164,7 +167,20 @@ void hb_damage(double x, double y, double width, double height) {
         width <= 0 || height <= 0) return;
     NSRect rect = NSIntersectionRect(surface.bounds, NSMakeRect(x, y, width, height));
     if (NSIsEmptyRect(rect)) return;
-    damaged = NSUnionRect(damaged, NSIntegralRect(rect));
+    rect = NSIntegralRect(rect);
+    for (NSUInteger i = 0; i < damageCount;) {
+        if (NSContainsRect(damageRects[i], rect)) return;
+        if (NSContainsRect(rect, damageRects[i])) {
+            damageRects[i] = damageRects[--damageCount];
+        } else {
+            i++;
+        }
+    }
+    if (damageCount == sizeof damageRects / sizeof damageRects[0]) {
+        for (NSUInteger i = 0; i < damageCount; i++) rect = NSUnionRect(rect, damageRects[i]);
+        damageCount = 0;
+    }
+    damageRects[damageCount++] = rect;
     requested = YES;
     scheduleFrame();
 }
@@ -234,10 +250,10 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     preparingFrame = NO;
     if (animationRequested) scheduleFrame();
     if (!requested && !animate) return;
-    if (fullDamage || NSIsEmptyRect(damaged)) self.needsDisplay = YES;
-    else [self setNeedsDisplayInRect:damaged];
+    if (fullDamage || !damageCount) self.needsDisplay = YES;
+    else for (NSUInteger i = 0; i < damageCount; i++) [self setNeedsDisplayInRect:damageRects[i]];
     requested = fullDamage = NO;
-    damaged = NSZeroRect;
+    damageCount = 0;
     if (capturing && !(self.window.occlusionState & NSWindowOcclusionStateVisible)) [self displayIfNeeded];
 }
 - (void)drawRect:(NSRect)dirtyRect {
@@ -253,6 +269,13 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     hb_draw();
     checkExport();
     while (clipDepth) hb_restore();
+    // An undamaged image remains visible even when the app skips its draw call.
+    if (previousImages.count) {
+        const NSRect *regions = NULL;
+        NSInteger count = 0;
+        [self getRectsBeingDrawn:&regions count:&count];
+        if (count > 1 || !NSContainsRect(dirtyRect, self.bounds)) retainUndamagedImages();
+    }
     finishImages();
     canvas = NULL;
 #if HB_QA
