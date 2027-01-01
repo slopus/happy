@@ -8,12 +8,15 @@ priv fn visit_time(recent: Vec<Recent>, hit: happy.workspace.Hit) -> u64 {
 }
 
 priv fn row_hit(row: happy.workspace.Row) -> happy.workspace.Hit {
-    happy.workspace.Hit {
-        id: row.id.clone(), kind: row.kind, title: row.title.clone(),
-        agent_id: row.agent_id.clone(), archived: row.archived, owner_name: row.owner_name.clone(),
-        avatar: row.avatar.clone(), owner_id: row.owner_id.clone(),
-        channel_id: if row.kind == .Channel { row.id.clone() } else { "" },
-    }
+    let hit = happy.workspace.sidebar_hit(row)
+    // Activity and unread state do not change the search destination.
+    hit.snippet = ""
+    hit.unread = 0
+    hit.mentions = 0
+    hit.marked_unread = false
+    hit.mention_cursor = ""
+    hit.unread_marker = false
+    return move hit
 }
 
 priv fn local_kind(kind: happy.workspace.Kind) -> bool {
@@ -84,9 +87,12 @@ priv fn remote_rows(mut out: Results, answer: happy.workspace.Search, recent: Ve
     for hit in answer.results {
         if hit.kind is .Page | .Other || hit.id.is_empty() || hit.title.is_empty() { continue }
         if !in_scope(answer.scope, hit) || out.seen.contains(identity(hit)) { continue }
-        if hit.archived { add_hit(mut archived, hit, recent, 0, 0) }
-        else if hit.kind is .Message | .Document { add_hit(mut mentions, hit, recent, 0, 0) }
-        else { add_hit(mut more, hit, recent, 0, 0) }
+        let choice = choice_for(hit, visit_time(recent, hit))
+        choice.icon = result_icon(hit, true)
+        let ranked = Ranked { choice: move choice, score: 0, order: 0 }
+        if hit.archived { archived.push(move ranked) }
+        else if hit.kind is .Message | .Document { mentions.push(move ranked) }
+        else { more.push(move ranked) }
     }
     section(mut out, "Archived", archived, 100, true)
     section(mut out, "More results", more, 100, true)

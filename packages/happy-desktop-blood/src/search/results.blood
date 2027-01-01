@@ -21,7 +21,6 @@ priv struct Choice {
     title: str,
     action: Action,
     icon: str = "",
-    avatar: str = "",
     detail: str = "",
     shortcut: str = "",
     visited_at: u64 = 0,
@@ -72,27 +71,6 @@ priv fn notice(mut out: Results, title: str, detail: str, failed: bool) {
     out.height += 40.0
 }
 
-priv fn icon_for(kind: happy.workspace.Kind) -> str {
-    match kind {
-        .Task => "tasks",
-        .Agent => "chat",
-        .Bot => "bot",
-        .Automaton => "zap",
-        .Channel => "hash",
-        .User => "person",
-        .Message => "chat",
-        .Folder => "folder",
-        .Quest => "folder",
-        .Vault => "vault",
-        .VaultFolder => "folder",
-        .VaultFile => "doc",
-        .CalendarEvent => "calendar",
-        .Todo => "tasks",
-        .Space => "space",
-        _ => "doc",
-    }
-}
-
 priv fn identity(hit: happy.workspace.Hit) -> str {
     let id = hit.id
     match hit.kind {
@@ -125,7 +103,6 @@ priv fn destination(hit: happy.workspace.Hit) -> Action {
 }
 
 priv fn choice_for(hit: happy.workspace.Hit, visited_at: u64) -> Choice {
-    let avatar = if hit.kind == .User { hit.title.clone() } else { hit.owner_name.clone() }
     let detail = if !hit.snippet.is_empty() { hit.snippet.clone() }
         else if hit.archived { "Archived" }
         else if hit.kind == .Task { "Task" }
@@ -135,7 +112,7 @@ priv fn choice_for(hit: happy.workspace.Hit, visited_at: u64) -> Choice {
         else { "" }
     Choice {
         key: identity(hit), title: hit.title.clone(), action: destination(hit),
-        icon: icon_for(hit.kind), avatar, detail, visited_at,
+        icon: result_icon(hit, false), detail, visited_at,
     }
 }
 

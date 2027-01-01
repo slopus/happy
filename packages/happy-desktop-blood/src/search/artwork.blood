@@ -1,0 +1,81 @@
+namespace happy.search
+
+// Empty names delegate to the shared 20px entity renderer. All other results
+// use Desktop's 16px house icon, including selected and unselected tints.
+priv fn page_icon(id: str) -> str {
+    match id {
+        "spaces" => "space",
+        "plugins" => "plugin",
+        "automations" => "zap",
+        "widgets" => "widget",
+        "activity" => "feed",
+        "handbook" => "book",
+        "memory" => "memory",
+        "files" => "vault",
+        "quests" => "folder",
+        _ => "doc",
+    }
+}
+
+priv fn artifact_icon(kind: str) -> str {
+    match kind {
+        "markdown" | "rich_document" => "doc",
+        "html" => "globe",
+        "image" | "image_series" => "image",
+        "video" => "play",
+        "model" => "model",
+        "document" => "files",
+        "todo" => "tasks",
+        "calendar" => "calendar",
+        "gen_ui" => "braces",
+        _ => "package",
+    }
+}
+
+priv fn explicit_face(hit: happy.workspace.Hit) -> bool {
+    !hit.avatar.is_empty() || !hit.avatar_source.is_empty() || !hit.emoji.is_empty() || !hit.icon.is_empty()
+}
+
+priv fn result_icon(hit: happy.workspace.Hit, remote: bool) -> str {
+    match hit.kind {
+        .Task => {
+            if explicit_face(hit) { return "" }
+            match hit.content_kind {
+                "document" => "doc",
+                "todo_list" => "tasks",
+                "quest" => "folder",
+                "artifact" => "spark",
+                _ => if remote { "tasks" } else { "" },
+            }
+        },
+        .Bot | .User | .Automaton => "",
+        .Agent => if hit.content_kind == "subtask" { "branch" } else { "chat" },
+        .Channel => {
+            if !hit.avatar_user_id.is_empty() || explicit_face(hit) { return "" }
+            if hit.channel_kind == "dm" { "users" }
+            else if hit.channel_visibility == "private" { "lock" }
+            else { "hash" }
+        },
+        .Message => if hit.channel_id.is_empty() { "chat" } else { "hash" },
+        .Quest | .Folder => "folder",
+        .Vault => "vault",
+        .VaultFolder => "files",
+        .VaultFile => if hit.file_kind == "artifact" { "globe" } else { "doc" },
+        .Artifact => artifact_icon(hit.artifact_kind),
+        .CalendarEvent => "calendar",
+        .Todo => "check",
+        .Space => if explicit_face(hit) { "" } else { "space" },
+        .Page => page_icon(hit.id),
+        _ => "doc",
+    }
+}
+
+priv fn same_result(row: happy.workspace.Row, hit: happy.workspace.Hit) -> bool {
+    row.kind == hit.kind && row.id == hit.id && row.title == hit.title && row.archived == hit.archived &&
+        row.agent_id == hit.agent_id && row.owner_name == hit.owner_name && row.owner_id == hit.owner_id &&
+        row.owner_left == hit.owner_left && row.avatar == hit.avatar && row.avatar_kind == hit.avatar_kind &&
+        row.avatar_source == hit.avatar_source && row.avatar_color == hit.avatar_color &&
+        row.avatar_dark_color == hit.avatar_dark_color && row.avatar_user_id == hit.avatar_user_id &&
+        row.icon == hit.icon && row.emoji == hit.emoji && row.channel_kind == hit.channel_kind &&
+        row.channel_visibility == hit.channel_visibility && row.system_key == hit.system_key && row.content_kind == hit.content_kind
+}

@@ -1,0 +1,55 @@
+namespace happy.search
+
+test "task artwork precedes content glyphs and local owner placeholders" {
+    let task = happy.workspace.Hit { kind: .Task, id: "review", owner_id: "owner", owner_name: "Avery Chen" }
+    assert result_icon(task, false).is_empty()
+    assert result_icon(task, true) == "tasks"
+    task.content_kind = "document"
+    assert result_icon(task, false) == "doc"
+    task.content_kind = "artifact"
+    assert result_icon(task, true) == "spark"
+    task.avatar = "explicit"
+    assert result_icon(task, true).is_empty()
+    assert result_icon(task, false).is_empty()
+    let choice = choice_for(task, 320)
+    assert choice.visited_at == 320
+    if choice.action is .Open(dest) { assert dest == task } else { assert false }
+}
+
+test "private channels, group DMs and messages keep different faces" {
+    let hit = happy.workspace.Hit { kind: .Channel, id: "engineering", channel_visibility: "private" }
+    assert result_icon(hit, false) == "lock"
+    hit.channel_kind = "dm"
+    assert result_icon(hit, false) == "users"
+    hit.avatar_user_id = "peer"
+    assert result_icon(hit, false).is_empty()
+    assert result_icon(happy.workspace.Hit { kind: .Message, channel_id: "channel" }, true) == "hash"
+    assert result_icon(happy.workspace.Hit { kind: .Message, agent_id: "agent" }, true) == "chat"
+    assert result_icon(happy.workspace.Hit { kind: .Agent, content_kind: "subtask" }, true) == "branch"
+}
+
+test "files and artifacts use provider type independent of a title or extension" {
+    let file = happy.workspace.Hit { kind: .VaultFile, title: "task.jpg", file_kind: "artifact" }
+    assert result_icon(file, true) == "globe"
+    file.file_kind = ""
+    assert result_icon(file, true) == "doc"
+    assert result_icon(happy.workspace.Hit { kind: .VaultFolder }, true) == "files"
+    assert result_icon(happy.workspace.Hit { kind: .Todo }, true) == "check"
+    assert artifact_icon("image_series") == "image" && artifact_icon("markdown") == "doc"
+    assert artifact_icon("video") == "play" && artifact_icon("model") == "model"
+    assert artifact_icon("gen_ui") == "braces" && artifact_icon("unknown") == "package"
+}
+
+test "only visible artwork and identity changes invalidate a task result" {
+    let row = happy.workspace.search_test_task("design", "Design review", "a", "Avery Chen")
+    let hit = row_hit(row)
+    row.running = true
+    row.updated_at = 143
+    assert same_result(row, hit) && row_hit(row) == hit
+    row.emoji = "⚡"
+    assert !same_result(row, hit)
+    assert row_hit(row).emoji == row.emoji
+    row.emoji = ""
+    row.owner_left = true
+    assert !same_result(row, hit)
+}
