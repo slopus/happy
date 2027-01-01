@@ -19,7 +19,8 @@ function serve(req, res, initial) {
   const file = new Map([
     ['/', ['text/html', `<!doctype html><html data-logical="${logical}"><script type="module" src="/web.mjs"></script></html>`]],
     ['/web.mjs', ['text/javascript', new URL('./web.mjs', import.meta.url)]],
-    ['/io.mjs', ['text/javascript', new URL('../../../platform/web/io.mjs', import.meta.url)]],
+    ['/io.mjs', ['text/javascript', new URL('../../platform/io/qa.mjs', import.meta.url)]],
+    ['/io-base.mjs', ['text/javascript', new URL('../../../platform/web/io.mjs', import.meta.url)]],
     ...['local.mjs', 'local-worker.mjs', 'avatar.mjs', 'avatar-worker.mjs'].map(file =>
       [`/${file}`, ['text/javascript', new URL(`../../../platform/web/${file}`, import.meta.url)]]),
     ['/store.wasm', ['application/wasm', join(build, 'store.wasm')]],
@@ -39,6 +40,10 @@ async function nativeHost(cloud, profile) {
   await once(proc, 'spawn');
   const lines = createInterface({ input: proc.stdout });
   const pending = [];
+  // The driver observes the whole pipe round trip, including any time spent
+  // queued ahead of the native main thread. It cannot observe presentation.
+  const responses = process.env.WORKSPACE_TEST_TIMINGS === '1' ? [] : undefined;
+  let submitted = 0;
   const stopped = once(proc, 'exit').then(([status]) => {
     for (const waiter of pending.splice(0)) {
       clearTimeout(waiter.timer);
@@ -52,6 +57,9 @@ async function nativeHost(cloud, profile) {
     try {
       const result = JSON.parse(line);
       if (result === null) throw Error();
+      if (responses && waiter.op && responses.length < 20000) {
+        responses.push({ op: waiter.op, queued: waiter.queued, ms: performance.now() - waiter.start });
+      }
       waiter.resolve(result);
     } catch { waiter.reject(Error('Invalid workspace response')); }
   });
@@ -61,7 +69,12 @@ async function nativeHost(cloud, profile) {
       if (proc.exitCode !== null || proc.signalCode) throw Error('Test host stopped');
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => { reject(Error('Workspace command timed out')); proc.kill(); }, 10000);
-        pending.push({ resolve, reject, timer });
+        const waiter = { resolve, reject, timer };
+        if (responses && input.op) {
+          submitted++;
+          Object.assign(waiter, { op: input.op, queued: pending.length, start: performance.now() });
+        }
+        pending.push(waiter);
         proc.stdin.write((input === 'metrics' ? input : JSON.stringify(input)) + '\n');
       });
     },
@@ -73,14 +86,21 @@ async function nativeHost(cloud, profile) {
       return { baseUrl, token: grant.token };
     },
     async close() {
-      proc.stdin.end();
-      const timeout = setTimeout(() => proc.kill(), 3000);
-      try { await stopped; } finally { clearTimeout(timeout); }
+      try {
+        if (responses?.length && proc.exitCode === null && !proc.signalCode) {
+          const host = await this.invoke('metrics');
+          console.log(JSON.stringify({ nativeCommands: responses, submitted, host }));
+        }
+      } finally {
+        proc.stdin.end();
+        const timeout = setTimeout(() => proc.kill(), 3000);
+        try { await stopped; } finally { clearTimeout(timeout); }
+      }
     },
   };
 }
 
-async function browserHost(cloud) {
+async function browserHost(cloud, initial) {
   const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_ROOT ?? 'playwright');
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_PREINSTALLED,
     args: ['--disable-background-networking', '--disable-sync', '--no-first-run', '--disable-default-apps',
@@ -95,33 +115,47 @@ async function browserHost(cloud) {
     });
     await context.routeWebSocket('**/*', socket => { failed = true; return socket.close(); });
     const page = await context.newPage();
+    const draftFetches = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url() === `${cloud.origin}/v0/tasks`) draftFetches.push(performance.now());
+    });
     page.on('pageerror', () => { failed = true; });
     page.on('popup', popup => { failed = true; void popup.close(); });
+    page.setDefaultTimeout(5000);
+    async function invoke(input) {
+      if (failed) throw Error('Unexpected browser request or runtime error');
+      return page.evaluate(value => window.command(value), input);
+    }
+    async function authorization() {
+      await page.waitForFunction(() => typeof window.command === 'function' && window.command({ op: 'authorization' }) !== 'checking');
+      return invoke({ op: 'authorization' });
+    }
     async function load() {
       await page.goto(cloud.origin);
-      await page.waitForFunction(() => typeof window.command === 'function', null, { timeout: 10000 });
+      return authorization();
     }
-    await load();
+    assert.equal(await load(), 'signedOut');
     let signedIn = false;
     async function logout() {
       if (!signedIn) return;
-      const response = await context.request.post(`${cloud.origin}/auth/logout`, { headers: { Origin: cloud.origin }, maxRedirects: 0 });
-      assert.equal(response.status(), 200);
+      assert.ok(await invoke({ op: 'logout' }));
+      await page.waitForFunction(() => window.command({ op: 'authorization' }) === 'signedOut');
       signedIn = false;
     }
     return {
-      async invoke(input) {
-        if (failed) throw Error('Unexpected browser request or runtime error');
-        return page.evaluate(value => window.command(value), input);
-      },
+      invoke,
+      draftFetches: () => draftFetches.slice(),
       async connect(name) {
         await logout();
         cloud.select(name);
-        const response = await context.request.get(`${cloud.origin}/auth/login`);
-        assert.equal(response.status(), 200);
+        const [response] = await Promise.all([
+          page.waitForNavigation({ waitUntil: 'load' }), invoke({ op: 'login' }),
+        ]);
+        assert.equal(response?.status(), 200);
         assert.equal(response.url(), `${cloud.origin}/`);
+        assert.equal(await authorization(), 'online', 'controller must confirm the hosted session before bootstrap');
         signedIn = true;
-        return { baseUrl: cloud.origin, token: '' };
+        return { baseUrl: `https://${initial.toLowerCase()}.happybases.com`, token: '' };
       },
       logout,
       load,
@@ -133,18 +167,18 @@ async function browserHost(cloud) {
   }
 }
 
-export async function runStore({ target, initial = 'Studio', holdInitialMentions = false, ...options }, run) {
+export async function runStore({ target, initial = 'Studio', holdInitialMentions = false, holdRepositories = false, ...options }, run) {
   assert.ok(target === 'mac' || target === 'web');
   assert.ok(build, 'Use the integration build script');
   const profile = mkdtempSync(join(build, 'profile-'));
   const fixture = createWorkspace(options);
   const studio = fixture.server('Studio');
-  const cloud = await startCloud({ workspace: fixture.workspace, webServer: initial.toLowerCase(), sharedStudio: options.sharedStudio,
+  const cloud = await startCloud({ workspace: fixture.workspace, webServer: initial.toLowerCase(), sharedStudio: options.sharedStudio, persistentSession: true,
     serve: (req, res) => serve(req, res, initial) });
   let host;
   try {
     assert.match(cloud.origin, /^http:\/\/127\.0\.0\.1:[1-9]\d*$/);
-    host = target === 'mac' ? await nativeHost(cloud, profile) : await browserHost(cloud);
+    host = target === 'mac' ? await nativeHost(cloud, profile) : await browserHost(cloud, initial);
     let epoch = 0, active;
     const command = (op, value = '') => host.invoke({ op, value: String(value) });
     const state = () => command('state');
@@ -170,8 +204,10 @@ export async function runStore({ target, initial = 'Studio', holdInitialMentions
       // the activation between restarts, exactly as a session owner would.
       async function activate({ paused = false } = {}) {
         active = activate;
-        return host.invoke({ op: 'connect', paused, account: accountId, server: serverId, user: '',
+        const result = await host.invoke({ op: 'connect', paused, account: accountId, server: serverId, user: '',
           label: shared ? 'Studio' : label, name, email, token, base: baseUrl, epoch: ++epoch });
+        assert.ok(result, 'controller must authorize the requested account and server');
+        return result;
       }
       return activate;
     }
@@ -192,14 +228,29 @@ export async function runStore({ target, initial = 'Studio', holdInitialMentions
       return active(options);
     }
     const client = { command, state, connect, reset, until, relaunch, restored, committed,
+      draftFetches: host.draftFetches,
+      holdSession: target === 'web' ? () => {
+        const { reached, release } = cloud.hold('webSession');
+        return { entered: reached, release };
+      } : undefined,
       prepare: target === 'mac' ? prepare : undefined, get pid() { return host.pid; },
       projection: () => command('projection'), metrics: () => host.invoke('metrics') };
     const server = fixture.server(initial);
     const initialMentions = holdInitialMentions ? server.holdNext('mentions') : undefined;
+    const repositories = holdRepositories ? server.holdNext('repositories') : undefined;
+    const stream = holdRepositories ? server.holdNext('stream') : undefined;
     await connect(initial);
+    if (stream) {
+      try {
+        await until(s => s.restored && server.timings().some(t => t.op === 'stream' && t.readyMs !== null),
+          'stream request before first hello', 4000);
+        assert.equal((await state()).activityCurrent, false);
+        assert.equal(server.metrics().operations.repositories, undefined, 'batch started before stream hello');
+      } finally { stream.release(); }
+    }
     await until(s => s.restored && s.phase === 'Ready' && s.cursor === server.metrics().cursor && server.metrics().activeStreams === 1,
       'initial workspace stream');
-    return await run({ studio, fixture, client, initialMentions });
+    return await run({ studio, fixture, client, initialMentions, repositories });
   } finally {
     try { await host?.close(); } finally {
       fixture.close();

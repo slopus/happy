@@ -12,12 +12,17 @@ export async function delayed() {
   const cancelled = new Set();
   const decoder = new TextDecoder();
   const bytes = (p, n) => decoder.decode(new Uint8Array(wasm.memory.buffer, p, n));
+  function unexpectedAuth() { throw Error('Unexpected authentication in the cancellation-only probe'); }
   const env = {
     hb_slot(value) { if (value) slot = value; return slot; },
     hb_test_report(p, n) { report = JSON.parse(bytes(p, n)); },
     hb_wake(delay) { wakes.push(delay); }, hb_invalidate() {}, hb_load: () => 0, hb_store: () => 1, hb_remove: () => 1,
     // The cancellation probe runs without a store. Platform runs use actual storage.
     hb_local: () => 0, hb_profile_patch() { throw Error('Unexpected profile write during cancellation test'); },
+    hb_bind_signal: unexpectedAuth, hb_origin: unexpectedAuth, hb_digest: unexpectedAuth,
+    hb_authorize: unexpectedAuth, hb_secret: unexpectedAuth, hb_navigate: unexpectedAuth,
+    hb_avatar_release: unexpectedAuth, hb_avatar_prepare_scoped: unexpectedAuth,
+    hb_damage() {}, hb_frame_next() {}, hb_drag() {},
     hb_random: () => 0, hb_wall_ms: () => now,
     hb_request(mode, mp, mn, p, n) {
       const { pathname } = new URL(bytes(p, n));

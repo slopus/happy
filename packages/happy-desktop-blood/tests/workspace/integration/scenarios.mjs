@@ -5,6 +5,8 @@ import { delayed } from './delayed.mjs';
 import { recovery, search, verifyProjection } from './recovery.mjs';
 import { continuity, devices, preload, profile, sessions, settings, sharedOrigin } from './sessions.mjs';
 import { conditionalProfile, stoppedActivity, targetedPictures, legacyPage } from './changes.mjs';
+import { lineRestore, staleLines, readMatrix, pendingProof } from './hierarchy.mjs';
+import { closeEarly, existingDraft, newDraft, interruptedDraft, teamDirectory } from './drafts.mjs';
 import { portraits, revoked } from './access.mjs';
 import { interrupted, placements } from './placements.mjs';
 import { checkpoint, journal, remoteChanges, switches } from './offline.mjs';
@@ -14,10 +16,25 @@ await test('Wasm delayed delivery, early wake and catch-up bounds', delayed);
 for (const target of ['mac', 'web']) {
   const run = (label, options, scenario) => test(`${target} ${label}`, () => runStore({ target, ...options }, scenario));
   const saved = { settings: { 'ui.theme': 'dark' } };
+  const tall = { tall: true, visibleLines: true };
+  await run('empty draft reuse and local reopen', { drafts: 'both' }, existingDraft);
+  await run('new draft creation and dormant restart', { drafts: 'none' }, newDraft);
+  await run('closing a new draft before its created response', { drafts: 'nonempty' }, closeEarly);
+  await run('lost draft acknowledgment keeps one operation', { drafts: 'none' }, interruptedDraft);
+  await run('partial draft acknowledgment requires explicit retry', { drafts: 'none' }, bundle => interruptedDraft(bundle, true));
+  await run('team directory reads only while watched', {}, teamDirectory);
+  await run('checkout totals and offline deletion', tall, lineRestore);
+  await run('deleted checkout before delayed batch', { ...tall, holdRepositories: true }, staleLines);
+  await run('independent task, mention and channel marks', { readMatrix: true }, readMatrix);
+  await run('authorize one pending edit after catch-up', saved, pendingProof);
+  for (const mismatch of ['health', 'profile']) {
+    await run(`suppress pending edit after ${mismatch} mismatch`, saved, bundle => pendingProof(bundle, mismatch));
+  }
   await run('conditional profile edit and local shimmer', saved, conditionalProfile);
   await run('running child finishes offline before stale delivery', { multiOwner: true }, stoppedActivity);
   await run('visible and last picture in a 5,000-task server', { rows: 5000, taskPictures: { Studio: [6, 5000] } }, targetedPictures);
   await run('legacy page and distinct same-name items', { pipelines: true }, legacyPage);
+  await run('legacy page with live links offered', { pipelines: true, linksEnabled: true }, legacyPage);
   await run('local restore and suppression of remote search', { ...saved, rows: 1000 }, checkpoint);
   await run('pending settings, status and pin', saved, journal);
   await run('conflicting and unrelated edits', saved, remoteChanges);
@@ -51,7 +68,7 @@ for (const initial of ['Orbit', 'Harbor']) {
   await test(`hosted ${initial} projection`, () => runStore({ target: 'web', initial }, async ({ client, fixture }) => {
     const state = await client.state();
     assert.equal(state.account, initial === 'Orbit' ? 'Avery Chen' : 'Mina Park');
-    assert.equal(state.server, initial);
+    assert.equal(state.server, initial.toLowerCase());
     verifyProjection(await client.projection(), fixture.server(initial));
   }));
 }

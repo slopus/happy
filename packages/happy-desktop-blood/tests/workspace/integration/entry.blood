@@ -7,6 +7,9 @@ priv extern service Reports {
 
 priv struct Session {
     priv store: happy.workspace.Store,
+    priv auth: happy.auth.State,
+    priv hosted: bool = false,
+    priv reconcile: bool = false,
     priv first_restore: str = "",
     priv premature_ready: bool = false,
     priv connection: happy.session.Connection = happy.session.Connection {},
@@ -67,6 +70,8 @@ priv struct Summary {
     priv sidebarRevision: u64,
     priv titleShimmer: bool,
     priv activityCurrent: bool,
+    priv serverUnread: bool,
+    priv subtaskUnread: bool,
     priv profileName: str,
     priv profileVersion: str,
     priv profileSaving: bool,
@@ -103,6 +108,7 @@ priv fn summary(s: happy.workspace.Store) -> str {
         sidebarSaving: s.sidebar_edit.saving, sidebarPending: s.sidebar_edit.pending_sync,
         sidebarError: !s.sidebar_edit.error.is_empty(), sidebarRevision: s.sidebar_revision,
         titleShimmer: s.settings.title_shimmer, activityCurrent: happy.workspace.activity_current(s),
+        serverUnread: happy.workspace.server_unread(s), subtaskUnread: s.settings.subtask_unread,
         profileName: s.profile.name.clone(), profileVersion: s.profile.version.clone(),
         profileSaving: s.profile.saving, profilePending: s.profile.pending_sync, profileError: !s.profile.error.is_empty(),
     })
@@ -120,6 +126,19 @@ priv fn observe(mut session: Session) {
 priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> str needs { Platform } {
     match command.op {
         "state" => { return summary(session.store) },
+        "draft" => { return std.json.encode(session.store.task_draft) },
+        "teams" => { return std.json.encode(session.store.teams.items) },
+        "teamsAvailable" => { return std.json.encode(session.store.teams.available) },
+        "teamsFailed" => { return std.json.encode(!session.store.teams.error.is_empty()) },
+        "teamsWatch" => happy.workspace.teams_watch(mut session.store, command.value == "true"),
+        "draftOpen" => {
+            let operation = happy.workspace.task_draft_open(mut session.store)
+            return std.json.encode(operation)
+        },
+        "draftClose" => {
+            let operation = std.num.parse_u64(command.value) ?? 0
+            happy.workspace.task_draft_close(mut session.store, operation)
+        },
         "first" => {
             if session.premature_ready { return "false" }
             if session.first_restore.is_empty() { return "{}" }
@@ -127,11 +146,38 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
         },
         "projection" => { return happy.probe.encode(session.store) },
         "rows" => { return std.json.encode(session.store.rows) },
+        "linkReady" => {
+            for i in 0..session.store.rows.len() {
+                if session.store.rows[i].item == command.value {
+                    return std.json.encode(happy.workspace.web_link_at(session.store, i).is_some())
+                }
+            }
+            return "false"
+        },
         "row" => {
             for row in session.store.rows {
                 if row.id == command.value { return std.json.encode(row) }
             }
             return "null"
+        },
+        "privacy" => {
+            for row in session.store.rows {
+                if row.id == command.value {
+                    if row.privacy == .Shared { return "\"shared\"" }
+                    if row.privacy == .Private { return "\"private\"" }
+                    return "\"public\""
+                }
+            }
+            return "\"missing\""
+        },
+        "indicators" => {
+            for row in session.store.rows {
+                if row.id == command.value || row.agent_id == command.value {
+                    let values: Vec<bool> = [happy.workspace.mentioned(row), happy.workspace.muted(session.store, row)]
+                    return std.json.encode(values)
+                }
+            }
+            return "[]"
         },
         "spaces" => { return std.json.encode(session.store.spaces) },
         "preview" | "drop" => {
@@ -147,27 +193,65 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
             if happy.workspace.take_unavailable(mut session.store) { return "\"unavailable\"" }
             return "\"allowed\""
         },
+        "hosted" => {
+            if tick.native || session.hosted { return "false" }
+            session.hosted = true
+            happy.auth.update(mut session.auth, tick)
+            return "true"
+        },
+        "authorization" => {
+            if happy.auth.connection(session.auth) is .Some(verified) {
+                return if verified.paused { "\"local\"" } else { "\"online\"" }
+            }
+            if session.auth.phase == .SignedOut { return "\"signedOut\"" }
+            if session.auth.phase == .Failed { return "\"failed\"" }
+            return "\"checking\""
+        },
+        "login" => {
+            if !session.hosted { return "false" }
+            happy.auth.begin(mut session.auth, .Cloud)
+            return "true"
+        },
+        "logout" => {
+            if !session.hosted { return "false" }
+            happy.auth.sign_out(mut session.auth)
+            return "true"
+        },
         "reset" => {
             happy.workspace.reset(mut session.store)
             session.first_restore = ""
             session.premature_ready = false
             session.connection = happy.session.Connection {}
+            session.reconcile = false
             return summary(session.store)
         },
         "connect" => {
             session.first_restore = ""
             session.premature_ready = false
-            session.connection = happy.session.Connection {
-                account_id: command.account.clone(), server_id: command.server.clone(),
-                user_id: command.user.clone(), token: command.token.clone(), base_url: command.base.clone(),
-                epoch: command.epoch, account_name: command.name.clone(), email: command.email.clone(),
-                server_name: command.label.clone(), paused: command.paused,
+            if session.hosted {
+                let .Some(verified) = happy.auth.connection(session.auth) else { return "false" }
+                if verified.account_id != command.account || verified.base_url != command.base ||
+                    !verified.token.is_empty() || (command.paused && !verified.paused) { return "false" }
+                session.reconcile = verified.paused && !command.paused
+                session.connection = move verified
+            } else {
+                session.connection = happy.session.Connection {
+                    account_id: command.account.clone(), server_id: command.server.clone(),
+                    user_id: command.user.clone(), token: command.token.clone(), base_url: command.base.clone(),
+                    epoch: command.epoch, account_name: command.name.clone(), email: command.email.clone(),
+                    server_name: command.label.clone(), paused: command.paused,
+                }
             }
         },
         "pause" => { session.connection.paused = true },
         "resume" => {
-            session.connection.credential_revision += 1
-            session.connection.paused = false
+            if session.hosted && session.auth.active.paused {
+                session.reconcile = true
+                happy.auth.reconcile(mut session.auth, session.connection.epoch)
+            } else {
+                session.connection.credential_revision += 1
+                session.connection.paused = false
+            }
         },
         "search" => happy.workspace.search_update(mut session.store, command.value),
         "more" => happy.workspace.search_more(mut session.store),
@@ -177,6 +261,7 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
         "devices" => happy.workspace.devices_watch(mut session.store, command.value == "true"),
         "pin" => happy.workspace.sidebar_move(mut session.store, command.value, "pin", ""),
         "read" => happy.workspace.task_mark_read(mut session.store, command.value),
+        "subtaskUnread" => happy.workspace.subtask_unread_update(mut session.store, command.value == "true"),
         "shimmer" => happy.workspace.title_shimmer_update(mut session.store, command.value == "true"),
         "profile" => {
             let version = session.store.profile.version.clone()
@@ -194,7 +279,7 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
 @export("hb_test_step")
 pub fn step(kind: u32, id: u32, status: u32, now: f64, native: u32, raw: [u8]) needs { Platform, Reports } {
     let slot = Platform.slot(0)
-    if slot == 0 { slot = Platform.slot(std.hot.box_new(Session { store: happy.workspace.new() })) }
+    if slot == 0 { slot = Platform.slot(std.hot.box_new(Session { store: happy.workspace.new(), auth: happy.auth.new() })) }
     std.hot.with_box_mut<Session, ()>(slot) { mut session =>
         let text = std.text.from_utf8_slice(raw) ?? ""
         if kind == 100 {
@@ -203,10 +288,22 @@ pub fn step(kind: u32, id: u32, status: u32, now: f64, native: u32, raw: [u8]) n
             if decoded is .Ok(command) {
                 Reports.send(action(mut session, command, tick))
             } else { Reports.send("null") }
-        } else if session.connection.epoch != 0 {
+        } else if session.hosted || session.connection.epoch != 0 {
             let event = happy.ui.Event { kind: happy.ui.kind(kind), id, status, text, now_ms: now.to_u64(), native: native != 0 }
-            happy.workspace.update(mut session.store, session.connection, event)
-            observe(mut session)
+            if session.hosted { happy.auth.update(mut session.auth, event) }
+            if session.connection.epoch != 0 {
+                if session.reconcile && happy.auth.connection(session.auth) is .Some(verified) {
+                    if !verified.paused && verified.epoch == session.connection.epoch {
+                        session.connection = move verified
+                        session.reconcile = false
+                    }
+                }
+                happy.workspace.update(mut session.store, session.connection, event)
+                observe(mut session)
+                if session.reconcile && session.store.local_checked {
+                    happy.auth.reconcile(mut session.auth, session.connection.epoch)
+                }
+            }
         }
     }
 }

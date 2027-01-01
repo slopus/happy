@@ -89,10 +89,13 @@ export async function sessions({ studio, fixture, client }, target) {
   if (target === 'mac') verifyProjection(await client.projection(), fixture.server('Orbit'));
   else assertEmpty(after);
 
-  // Studio now has a checkpoint. Delay its catch-up, not a new bootstrap.
-  const read = studio.holdNext('events');
+  // A native server switch retains the checkpoint. Explicit hosted logout
+  // revokes it, so a new hosted login must start with a fresh bootstrap.
+  const operation = target === 'mac' ? 'events' : 'bootstrap';
+  const read = studio.holdNext(operation);
   await client.connect('Studio');
-  await entered(read, 'delayed catch-up');
+  await entered(read, `delayed ${operation}`);
+  if (target === 'web') assertEmpty(await client.state());
   assertEmpty(await client.reset());
   if (target === 'mac') {
     await client.connect('Harbor');
@@ -117,7 +120,7 @@ export async function preload({ studio, client, initialMentions: next }) {
   assert.equal(first.hideSubtasks, true);
   assert.equal(first.rowCount, 83);
   assert.equal(first.account, 'Avery Chen');
-  assert.equal(first.server, 'Studio');
+  assert.equal(first.server, client.holdSession ? 'studio' : 'Studio');
   assert.equal(first.space, 'home');
   assert.equal(first.devicesAvailable, true);
   assert.equal(studio.metrics().endpoints['GET /v0/me/devices'], undefined);
@@ -183,7 +186,8 @@ export async function sharedOrigin({ client, fixture, studio }) {
   await client.until(s => s.restored, 'Mina on the same host');
   const first = await client.command('first');
   assert.equal(first.account, 'Mina Park');
-  assert.equal(first.server, 'Studio');
+  // The hosted controller identifies a server by its origin's lower-case handle.
+  assert.equal(first.server, 'studio');
   assert.equal(first.theme, 'system');
   assert.deepEqual(first.hits, []);
   verifyProjection(await client.projection(), mine);
