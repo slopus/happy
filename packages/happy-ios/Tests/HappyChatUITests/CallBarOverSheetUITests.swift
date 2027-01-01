@@ -75,9 +75,13 @@ final class CallBarOverSheetUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(card.minY, bar.maxY, "the sheet's card starts below the bar")
         XCTAssertGreaterThanOrEqual(sheetTop, bar.maxY, "the sheet's bar starts below the call's")
         print("[call-sheet] bar \(bar) card \(card) sheetNavTop \(sheetTop)")
-        // A tap on End (in the row under the status bar, whose touches are
-        // the system's) reaches the bar above the sheet.
-        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: end.midX, dy: bar.maxY - 22)).tap()
+        // Taps on the icons themselves, in the row under the status bar,
+        // whose touches are the system's, reach the bar above the sheet.
+        func tap(_ button: CGRect) { app.point(button.midX, bar.maxY - 12).tap() }
+        tap(mute)
+        let muted = NSPredicate(format: "label CONTAINS 'Muted'")
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: muted, evaluatedWith: echo)], timeout: 5), .completed, "Mute's icon: \(echo.label)")
+        tap(end)
         XCTAssertTrue(echo.waitForNonExistence(timeout: 5))
         sleep(1)
         keep("sheet-after-hang-up")
