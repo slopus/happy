@@ -66,8 +66,8 @@ priv fn history_x(s: State, e: happy.ui.Event) -> f64 {
 priv fn history_buttons(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
     let x = history_x(s, e)
     let disabled: u32 = if p.dark { 0xffffff47 } else { 0x00000038 }
-    if s.tabs.back.is_empty() { happy.controls.icon("arrow-left", x + 14.0, 28.0, 16.0, disabled) }
-    else { icon_button(x, 14.0, "arrow-left", 16.0, s.hover.control == .Back, false, p) }
-    if s.tabs.forward.is_empty() { happy.controls.icon("arrow-right", x + 46.0, 28.0, 16.0, disabled) }
-    else { icon_button(x + 32.0, 14.0, "arrow-right", 16.0, s.hover.control == .Forward, false, p) }
+    if s.tabs.back.is_empty() { happy.controls.icon("arrow-left", x + 14.0, chrome_y(e) + 14.0, 16.0, disabled) }
+    else { icon_button(x, chrome_y(e), "arrow-left", 16.0, s.hover.control == .Back, false, p) }
+    if s.tabs.forward.is_empty() { happy.controls.icon("arrow-right", x + 46.0, chrome_y(e) + 14.0, 16.0, disabled) }
+    else { icon_button(x + 32.0, chrome_y(e), "arrow-right", 16.0, s.hover.control == .Forward, false, p) }
 }

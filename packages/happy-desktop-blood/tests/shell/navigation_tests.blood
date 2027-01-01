@@ -105,3 +105,40 @@ test "split halves refresh the one painted parent and its open document" {
     open_tab(mut s.tabs, move tab, 50)
     assert store_visible(s, store, e, 1)
 }
+
+test "first hosted Cloud frame never uses the native roster or its keyboard stops" {
+    let store = long_store(8)
+    let s = new()
+    reindex(mut s.side, store)
+    let e = pointer(26.0, 20.0)
+    e.native = false
+    assert rail_width(e) == 0.0 && pane_x(s, e) == 288.0 && body_top(e) == 40.0
+    assert target_at(s, store, e).control == .Toggle && next_focus(s, e, false) == .Toggle
+    assert rail_start(s, e) == 0 && rail_end(s, store, e) == 0
+    e.x = 6.0
+    e.y = 46.0
+    assert target_at(s, store, e).index == 0 && target_at(s, store, e).control == .Row
+    e.y = 92.0
+    assert target_at(s, store, e).index == 1
+    e.x = 288.0
+    assert target_at(s, store, e).control == .Resize
+    e.x = 262.0
+    e.y = 780.0
+    assert target_at(s, store, e).control == .Settings
+    assert switching_hit(store.servers, 0.0, e).is_empty()
+    e.native = true
+    e.fullscreen = true
+    assert rail_width(e) == 56.0 && pane_x(s, e) == 344.0 && body_top(e) == 48.0
+}
+
+test "Desktop uses a 16 point step and no face on a plain nested session" {
+    let child = happy.workspace.shell_fixture_row("nested", .Agent, 2, "task", .Task)
+    let parent = happy.workspace.shell_fixture_row("task", .Task, 1, "folder", .Folder)
+    let first = Slot { kind: .Row, top: 0.0, depth: 1 }
+    let next = Slot { kind: .Row, top: 42.0, depth: 2 }
+    assert mark_x(parent, first, 62.0) - 10.0 == 96.0
+    assert !has_face(child, next) && mark_x(child, next, 62.0) + 18.0 == 112.0
+    assert tree_x(next, 62.0) - tree_x(first, 62.0) == 16.0
+    child.emoji = "🌿"
+    assert has_face(child, next)
+}

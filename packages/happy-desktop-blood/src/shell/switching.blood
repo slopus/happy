@@ -18,13 +18,14 @@ priv fn server_tile(server: happy.session.Server, selected: bool, y: f64, p: hap
 pub fn rail_offset(s: State) -> f64 { s.rail_offset }
 
 pub fn switching_scroll(count: u64, offset: f64, e: happy.ui.Event) -> f64 {
+    if !e.native { return 0.0 }
     let delta = if e.kind == .Scroll && e.x >= 0.0 && e.x < 56.0 { e.dy } else { 0.0 }
     let height = std.num.max(0.0, e.height - rail_top(e) - 40.0)
     happy.controls.scroll(offset, delta, (count + 1).to_f64() * 44.0, height)
 }
 
 pub fn switching_hit(servers: Vec<happy.session.Server>, offset: f64, e: happy.ui.Event) -> str {
-    if e.kind != .Down || e.x < 14.0 || e.x >= 50.0 || e.y < rail_top(e) - 4.0 || e.y >= e.height - 40.0 { return "" }
+    if !e.native || e.kind != .Down || e.x < 14.0 || e.x >= 50.0 || e.y < rail_top(e) - 4.0 || e.y >= e.height - 40.0 { return "" }
     let distance = e.y - rail_top(e) + offset
     if distance < 0.0 { return "" }
     let i = (distance / 44.0).to_u64()
@@ -36,6 +37,7 @@ pub fn draw_switching(servers: Vec<happy.session.Server>, selected_id: str, offs
     let p = happy.controls.palette(theme, e.dark)
     let top = rail_top(e)
     happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, p.ground)
+    if !e.native { return }
     happy.ui.clip(0.0, top - 4.0, 56.0, std.num.max(0.0, e.height - top - 36.0))
     let i = ((std.num.max(0.0, offset) + 4.0) / 44.0).to_u64()
     while i < servers.len() {
