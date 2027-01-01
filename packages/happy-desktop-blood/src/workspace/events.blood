@@ -162,9 +162,10 @@ priv struct CatchupPage {
 
 // Decode the complete page before any cursor or projection changes. The page
 // cursor is the last entry examined, even when zero events were visible.
-priv fn catchup_page(text: str, user_id: str, after: str, upper: str) -> CatchupPage fails { std.json.Bad } {
+priv fn catchup_page(text: str, s: Store, upper: str) -> CatchupPage fails { std.json.Bad } {
     let input = std.json.Cursor.new(text)
     let doc = event_doc(mut input)?
+    let after = s.event_cursor
     let cursor = doc.field("cursor")?.as_str()?
     let latest = doc.field("latestCursor")?.as_str()?
     if !valid_cursor(cursor) || !valid_cursor(latest) { fail event_error() }
@@ -176,7 +177,7 @@ priv fn catchup_page(text: str, user_id: str, after: str, upper: str) -> Catchup
     let result = CatchupPage { cursor: move cursor, until: move until }
     while array.next_elem()? is .Some(item) {
         if result.deltas.len() >= 100 { fail event_error() }
-        let delta = decode_delta(item, user_id, "", "")?
+        let delta = decode_delta(item, s.user_id, "", "")?
         if delta.cursor > result.cursor { fail event_error() }
         result.deltas.push(move delta)
     }

@@ -22,8 +22,10 @@ test "reject mismatched event identities and trailing JSON" {
 
 test "an empty filtered page advances toward a fixed inclusive bound" {
     let text = r#"{"events":[],"cursor":"00000000-0002-7000-8000-000000000000","latestCursor":"00000000-0009-7000-8000-000000000000"}"#
-    let page = catchup_page(text, "u", "00000000-0001-7000-8000-000000000000", "00000000-0005-7000-8000-000000000000")?
+    let s = Store { user_id: "u", event_cursor: "00000000-0001-7000-8000-000000000000" }
+    let page = catchup_page(text, s, "00000000-0005-7000-8000-000000000000")?
     assert page.deltas.is_empty() && page.cursor == "00000000-0002-7000-8000-000000000000"
     assert page.until == "00000000-0005-7000-8000-000000000000"
-    assert (try catchup_page(text, "u", page.cursor, page.until)).is_err()
+    s.event_cursor = page.cursor.clone()
+    assert (try catchup_page(text, s, page.until)).is_err()
 }
