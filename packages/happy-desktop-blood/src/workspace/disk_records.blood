@@ -24,9 +24,15 @@ priv struct DiskHeader {
     priv profile: bool = false,
     @std.Json(omit_empty)
     priv task_gaps: Vec<str> = [],
+    priv task_repositories: Option<bool> = .None,
     priv sidebar: bool,
     priv target: u64,
     priv batches: u64 = 0,
+}
+
+priv fn disk_repositories(s: Store) -> Option<bool> {
+    if s.engine.repositories_unknown { return .None }
+    .Some(s.engine.task_repositories)
 }
 
 priv fn disk_header(s: Store) -> DiskHeader {
@@ -38,6 +44,7 @@ priv fn disk_header(s: Store) -> DiskHeader {
         cards: optional_pending(s.engine.cards),
         profile: optional_pending(s.engine.profile),
         task_gaps: s.engine.task_gaps.clone(),
+        task_repositories: disk_repositories(s),
         config: optional_pending(s.engine.config),
         sidebar: optional_pending(s.engine.sidebar),
         target: s.engine.sidebar_target,

@@ -1,0 +1,36 @@
+namespace happy.workspace
+
+test "older saves preserve the distinction between an unknown and disabled repository route" {
+    let s = with_test_rows()
+    s.engine.repositories_unknown = true
+    assert disk_header(s).task_repositories.is_none()
+    s.engine.repositories_unknown = false
+    assert disk_header(s).task_repositories == .Some(false)
+    s.engine.task_repositories = true
+    let text = std.json.encode(disk_header(s))
+    let header: DiskHeader = std.json.decode(text)?
+    assert header.task_repositories == .Some(true)
+}
+
+test "saving checkout additions and deletions also persists zero when a checkout disappears" {
+    let s = with_test_rows()
+    let r = DiskRead { header: .Some(disk_header(s)) }
+    let old = with_test_rows()
+    std.mem.swap(mut old.rows, mut r.pages.rows)
+    assert offline_bind(mut r.pages, offline_scope(s))
+    s.rows[5].insertions = 110000
+    s.rows[6].insertions = 249
+    s.rows[6].deletions = 88
+    disk_row(mut s, 5)
+    disk_row(mut s, 6)
+    assert disk_merge_updates(mut r, 0, disk_updates(s, 0))
+    assert r.pages.rows == s.rows
+    s.disk.dirty = DiskDirty {}
+    s.rows[6].insertions = 0
+    s.rows[6].deletions = 0
+    disk_row(mut s, 6)
+    let cleared = disk_updates(s, 1)
+    assert !cleared.contains("insertions") && !cleared.contains("deletions")
+    assert disk_merge_updates(mut r, 1, cleared)
+    assert r.pages.rows == s.rows && r.pages.rows[5].insertions == 110000
+}
