@@ -1349,9 +1349,9 @@ final class UITests: XCTestCase {
     }
 
     /// A phone held sideways with the keyboard up leaves the full card a
-    /// sliver of transcript: the card goes to one row, the chips behind its
-    /// options button, and the navigation bar goes (Steve's OK, 2026-10-30).
-    /// The bar is back as the keyboard goes down and upright, and the draft
+    /// sliver of transcript: the card goes to one row, without the chips, and
+    /// the navigation bar goes (Steve's OK, 2026-10-30).
+    /// The bar and the full card are back as the keyboard goes down and upright, and the draft
     /// and the keyboard carry across the turns. Actual native swipe-back
     /// cancellation and completion are covered by `testNativeSwipeBackCancelsAndCompletesWithTheKeyboard`.
     /// The transcript's room sideways is read off the
@@ -1397,7 +1397,7 @@ final class UITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         pause(2.5)
         XCTAssertTrue(app.keyboards.firstMatch.exists, "the keyboard went with the turn")
-        XCTAssertTrue(options.waitForExistence(timeout: 3) && options.isHittable, "no options button sideways")
+        XCTAssertFalse(options.exists && options.isHittable, "an options button in the one row sideways")
         XCTAssertFalse(model.exists && model.isHittable, "the chips still in the row sideways")
         XCTAssertTrue(app.buttons["Send"].isHittable)
         XCTAssertFalse(barShows(), "the bar sideways with the keyboard up")
@@ -1405,31 +1405,15 @@ final class UITests: XCTestCase {
         XCTAssertGreaterThan(room("landscape empty"), 60, "the transcript's room sideways without the bar")
         capture("compact-1-landscape-empty")
 
-        // Who has the keys, and where the composer stands, with the menu up.
+        // Who has the keys, and where the composer stands, with the model list up.
         func focus(_ name: String) {
             let keyboard = app.keyboards.firstMatch
             print("HAPPY_COMPACT_FOCUS \(name) composerFocus \(String(describing: composer.value(forKey: "hasKeyboardFocus"))) "
                 + "keyboard exists \(keyboard.exists) hittable \(keyboard.exists && keyboard.isHittable) frame \(keyboard.exists ? keyboard.frame : .zero) composer \(composer.frame)")
         }
-        focus("before menu")
-        options.tap()
-        let modelRow = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Model: ")).firstMatch
-        XCTAssertTrue(modelRow.waitForExistence(timeout: 3), "the options menu has no model")
-        pause(0.5)
-        focus("menu up")
-        capture("compact-2-options")
-        modelRow.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["picker-models"].waitForExistence(timeout: 5), "the model list didn't open")
-        focus("picker up")
-        capture("compact-3-picker")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
-        pause(1)
-
-        if !app.keyboards.firstMatch.exists { composer.tap() }
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         composer.typeText("first line\nsecond line\nthird line")
         pause(1.5)
-        XCTAssertTrue(options.isHittable, "no options button with three lines")
+        XCTAssertFalse(model.exists && model.isHittable, "the chips over the keyboard with three lines")
         XCTAssertTrue(app.buttons["Send"].isHittable)
         XCTAssertGreaterThan(room("landscape three lines", scrolled: true), 40, "the transcript's room sideways with three lines")
         capture("compact-4-landscape-three-lines")
@@ -1444,6 +1428,15 @@ final class UITests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.exists && app.keyboards.firstMatch.isHittable, "the keyboard stayed up")
         XCTAssertTrue(barShows(), "no bar sideways with the keyboard down")
         capture("compact-5-landscape-keyboard-down")
+        // And with it the full card: the model is a tap away, the draft kept.
+        XCTAssertTrue(model.waitForExistence(timeout: 3) && model.isHittable, "no model chip sideways with the keyboard down")
+        model.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["picker-models"].waitForExistence(timeout: 5), "the model list didn't open")
+        focus("picker up")
+        capture("compact-3-picker")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        pause(1)
+        XCTAssertEqual(composer.value as? String, "first line\nsecond line\nthird line", "the model list took the draft")
         composer.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         pause(1)

@@ -49,8 +49,9 @@ final class ComposeTrace: NSObject {
     private var pushKeyboardFrames = 0
     private var swipeFrames = 0
     private var swipeDrops = 0
-    /// How far right a swipe back has drawn the screen, at most.
+    /// How far right of its rest a swipe back has drawn the screen, at most.
     private var swipeX: CGFloat = 0
+    private var restX: CGFloat = 0
     /// From the push's start until it has ended (the keyboard is up by
     /// then): each frame's gap after the one before, against the display's
     /// own frame time, the keyboard and the composer as drawn, the screen's
@@ -124,8 +125,12 @@ final class ComposeTrace: NSObject {
         }
         if coordinator?.isInteractive == true, hasAppeared {
             swipeFrames += 1
-            swipeX = max(swipeX, x)
             if !onScreen || responder == "none" { swipeDrops += 1 }
+        }
+        // In the window: an open iPhone Duo's stands turned on its display.
+        if let root = window.layer.presentation() {
+            let left = layer.convert(CGPoint.zero, to: root).x
+            if coordinator == nil { restX = left } else if coordinator?.isInteractive == true, hasAppeared { swipeX = max(swipeX, left - restX) }
         }
         // As shown, in the screen: the composer may sit in a dock.
         let composer = screen.traceComposer.map { view in
