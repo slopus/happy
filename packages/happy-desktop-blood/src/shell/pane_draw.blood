@@ -1,10 +1,5 @@
 namespace happy.pane
 
-priv fn surface(x: f64, width: f64, h: f64, p: happy.controls.Palette) needs { happy.Platform } {
-    happy.ui.shadow(x, 8.0, width, h, 10.0, 0.0, 1.0, 3.0, if p.dark { 0x00000033 } else { 0x00000014 })
-    happy.ui.rect(x, 8.0, width, h, 10.0, p.surface)
-}
-
 priv fn button(s: State, c: Control, cx: f64, name: str, p: happy.controls.Palette, native: bool) needs { happy.Platform } {
     let over = s.hover == c
     if over { happy.ui.rect(cx - 14.0, 14.0, 28.0, 28.0, 6.0, if s.held == c { p.selected } else { p.hover }) }
@@ -66,25 +61,29 @@ pub fn draw(s: State, store: happy.workspace.Store, t: Target, e: happy.ui.Event
     let phase = status(s, store, t)
     let f = frame(s, t, e, !agent_id(store, t).is_empty(), phase != .Idle)
     let h = e.height - 16.0
+    let toggle_icon = if s.collapsed { "panel-expand" } else { "panel-collapse" }
     if f.main > 0.0 {
-        surface(f.x, f.main, h, p)
-        happy.ui.clip(f.x, 8.0, f.main, 40.0)
+        happy.controls.pane_surface(f.x, f.main, h, p)
+        happy.controls.pane_clip(f.x, f.main, h)
         if t.picture == 0 || !happy.ui.avatar(t.picture, f.x + 16.0, 14.0, 28.0, 7.0) {
             happy.ui.rect(f.x + 16.0, 14.0, 28.0, 28.0, 7.0, ripple(p))
             happy.controls.icon("folder", f.x + 30.0, 28.0, 16.0, p.secondary)
         }
         happy.controls.label(t.title, f.x + 56.0, if e.native { 27.0 } else { 28.0 }, f.main - if f.share { 140.0 } else { 100.0 }, 15.0, 600, p.text)
         if f.share { button(s, .Share, f.toggle - 38.0, "share", p, e.native) }
-        happy.ui.restore()
+        button(s, .Toggle, f.toggle, toggle_icon, p, e.native)
         sections(s, f, e, p)
+        happy.ui.restore()
     }
     if f.visible {
-        surface(f.side, f.width, h, p)
+        happy.controls.pane_surface(f.side, f.width, h, p)
+        happy.controls.pane_clip(f.side, f.width, h)
         strip(s, f, phase, p, e)
+        if f.main == 0.0 { button(s, .Toggle, f.toggle, toggle_icon, p, e.native) }
+        happy.ui.restore()
     }
     if f.split && (s.hover == .Divider || s.held == .Divider || (s.focus == .Divider && s.keyboard)) {
         happy.ui.rect(f.side - 5.0, 10.0, 2.0, h - 4.0, 1.0, p.focus)
     }
-    button(s, .Toggle, f.toggle, if s.collapsed { "panel-expand" } else { "panel-collapse" }, p, e.native)
     if s.sharing && f.share && s.gesture is .Some(g) && valid(g, store, t) { share_menu(s, f, p) }
 }
