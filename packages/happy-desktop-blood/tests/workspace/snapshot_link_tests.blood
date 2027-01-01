@@ -1,5 +1,13 @@
 namespace happy.workspace
 
+test "a missing link description cannot resurrect an old placement" {
+    let .Some(initial) = snapshot_decode(sidebar_example(), "avery") else { assert false; return }
+    let .Some(stale) = snapshot_decode(sidebar_example().replace("\"title\":\"Read me\"", "\"removed\":true"), "avery") else { assert false; return }
+    assert stale.rows.len() == 12 && stale.web_links.len() == 0 && stale.rows[6].kind == .Split
+    let .Some(edit) = sidebar_reproject(initial.rows, sidebar_move_reply().replace("widget:today", "link:guide"), 0, 0) else { assert false; return }
+    assert edit.rows.len() == 8 && edit.rows[6].kind == .Folder && edit.web_links.len() == 0
+}
+
 test "a personal link needs the links flag while its saved position remains stable" {
     let body = sidebar_example().replace("Read me", "Pipelines").replace("Review", "Pipelines").replace("general", "Pipelines")
     let .Some(off) = snapshot_decode(body, "avery") else { assert false; return }

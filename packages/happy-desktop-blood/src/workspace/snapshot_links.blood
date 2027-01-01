@@ -4,7 +4,7 @@ namespace happy.workspace
 // kind and computer identity. One bad target must not lose the whole layout.
 priv fn sidebar_personal_link(mut urls: Map<str, str>, link: SidebarLink) -> Row {
     let row = Row {
-        id: link.id.clone(), kind: .Link, title: link.title.clone(), icon: "globe",
+        id: link.id.clone(), kind: .Link, title: (link.title ?? "").clone(), icon: "globe",
         archived: true, link_target: .Unsupported,
     }
     let target: SidebarLinkTarget = std.json.decode(link.link) catch { std.json.Bad { .. } => return move row }
