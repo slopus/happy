@@ -41,6 +41,16 @@ priv fn link_target(mut s: State) {
     s.opened.push(s.target.clone())
 }
 
+// A saved grant can outlive a missing profile. It identifies one previous
+// link only if the fresh account directory still names the exact resource.
+priv fn confirmed_saved_link(s: State) -> bool {
+    if !s.native || s.saved.server_id.is_empty() || s.saved.server_id != s.target { return false }
+    if s.profile.id.is_empty() || s.profile.id != s.saved.account_id { return false }
+    let .Some(member) = selected(s.roster, s.target) else { return false }
+    if member.id != s.target || member.name != s.saved.server_name { return false }
+    valid_grant(s.saved.server, "${server_origin(member.name)}/", s.saved.account_id)
+}
+
 priv fn linked_servers(s: State) -> Vec<happy.session.Server> {
     if !s.native { return selectable_servers(s) }
     let result: Vec<happy.session.Server> = []

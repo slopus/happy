@@ -59,6 +59,22 @@ test "A removed membership or a different handle never inherits the old connecti
     assert safe.len() == 1 && safe[0] == "two"
 }
 
+test "Recover only a matching link when a saved grant has no local roster" {
+    let s = link_state()
+    let claims = r#"{"sub":"owner","aud":"https://orbit.happy-clusters.com/","happy_server":"https://orbit.happy-clusters.com/"}"#
+    let payload = std.enc.base64_str(claims, .UrlNoPad)
+    s.saved.server = Grant { access_token: "fixture.$payload.signature", refresh_token: "fixture", expires_in: 3600 }
+    assert confirmed_saved_link(s)
+    s.profile.id = "another"
+    assert !confirmed_saved_link(s)
+    s.profile.id = "owner"
+    s.saved.server_name = "studio"
+    assert !confirmed_saved_link(s)
+    s.saved.server_name = "orbit"
+    s.roster = s.roster.filter { item => item.id != "two" }
+    assert !confirmed_saved_link(s)
+}
+
 test "Linked-only reorders reject stale anchors, self and no-op drops" {
     let order: Vec<str> = ["one", "two", "three"]
     assert moved_links(order, "one", "").is_empty()
