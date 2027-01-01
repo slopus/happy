@@ -1,5 +1,6 @@
 import { createIO } from './io.mjs'
 import { createGrain } from './grain.mjs'
+import { createGenerated } from './generated.mjs'
 
 const families = ['Figtree', 'Ionicons', 'Octicons', 'JetBrainsMono']
 const assets = new URL('./assets/', import.meta.url)
@@ -40,6 +41,7 @@ function primaryLanguage() {
 
 function drawing(ctx, read, invalidate) {
   const grain = createGrain()
+  let generated
   const images = new Map()
   const used = new Set()
   let preloading = new Set(), waiting = null
@@ -195,6 +197,7 @@ function drawing(ctx, read, invalidate) {
   function finish() {
     while (clips.length > 1) restore()
     grain.finish()
+    generated?.finish()
     if (!usedLayer) spare = null
     usedLayer = false
     if (ctx.canvas.style.cursor !== cursor) ctx.canvas.style.cursor = cursor
@@ -243,6 +246,13 @@ function drawing(ctx, read, invalidate) {
   }
 
   const imports = {
+    hb_generated_enabled(enabled) {
+      if (enabled) generated ??= createGenerated(invalidate)
+      generated?.enable(enabled)
+    },
+    hb_generated(index, x, y, side) {
+      return generated?.draw(ctx, clips.at(-1), index, x, y, side) ?? 0
+    },
     hb_grain(...args) { return grain.draw(ctx, ...args) },
     hb_shadow: shadow,
     hb_gradient: gradientRect,
