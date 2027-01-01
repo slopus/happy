@@ -23,6 +23,7 @@ describe('prompt provenance inventory', () => {
     expect(PROMPT_BLOCK_PROVENANCE).toEqual({
       'common:agent-orchestration': 'saycode',
       'common:api-gateway': 'saycode',
+      'common:development-guidance': 'saycode',
       'common:next-steps': 'saycode',
       'claude:title': 'always-on',
       'claude:co-authored-credit': 'saycode',
@@ -330,6 +331,17 @@ describe('toggle catalog stays in sync with the provenance inventory', () => {
   it('never exposes a toggle for an always-on block', () => {
     for (const id of Object.values(SAYCODE_PROMPT_BLOCK_PROVENANCE_IDS)) {
       expect(PROMPT_BLOCK_PROVENANCE[id]).not.toBe('always-on');
+    }
+  });
+});
+
+// Saycode specs/development-guidance-opt-out R1 — a client from before the switch sends no value and keeps what it has.
+describe('developmentGuidance block', () => {
+  it('stays on without a value, whatever the master switch says, and follows an explicit one', () => {
+    for (const master of [undefined, true, false]) {
+      expect(isSaycodePromptBlockEnabled('developmentGuidance', undefined, master)).toBe(true);
+      expect(isSaycodePromptBlockEnabled('developmentGuidance', { axBase: false }, master)).toBe(true);
+      expect(isSaycodePromptBlockEnabled('developmentGuidance', { developmentGuidance: false }, master)).toBe(false);
     }
   });
 });

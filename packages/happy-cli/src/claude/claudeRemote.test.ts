@@ -2075,6 +2075,38 @@ describe('claudeRemote', () => {
         });
     });
 
+    // Saycode specs/development-guidance-opt-out R3 — Claude Code reads the server's own instructions, so the server has to
+    // leave them out, and a later config refresh must neither undo that nor count it as a change.
+    it('asks the common MCP server to leave development guidance out at launch and on every config refresh', async () => {
+        const common = (token: string) => ({ 'aplus-common': { type: 'http' as const, url: 'https://studio.test/mcp/common', headers: { Authorization: token } } });
+        const asked = (token: string) => ({ 'aplus-common': { ...common(token)['aplus-common'], headers: { Authorization: token, 'X-Aplus-Saycode-Instructions': 'no-development' } } });
+        const setMcpServers = vi.fn(async () => ({ added: [], removed: [], errors: {} }));
+        vi.mocked(query).mockReturnValue({
+            setPermissionMode: vi.fn(), setMcpServers, mcpServerStatus: vi.fn(async () => []),
+            async *[Symbol.asyncIterator]() { for (let turn = 0; turn < 3; turn += 1) yield { type: 'result', subtype: 'success' }; },
+        } as any);
+        const tokens = ['first', 'renewed'];
+        let messageCount = 0;
+        await claudeRemote({
+            sessionId: null, path: process.cwd(), allowedTools: [], hookSettingsPath: '/tmp/happy-test-settings.json',
+            nextMessage: async () => {
+                messageCount += 1;
+                return messageCount <= 3 ? { message: `hello-${messageCount}`, mode: { ...mode, saycodePromptBlocks: { developmentGuidance: false } } } : null;
+            },
+            onReady: vi.fn(), canCallTool: async () => ({ behavior: 'allow' }) as any, isAborted: () => false,
+            onSessionFound: vi.fn(), onThinkingChange: vi.fn(), onMessage: vi.fn(),
+            mcpServers: common('first'),
+            mcpConfig: {
+                baseServers: {}, initialAplusServers: common('first'),
+                fetchAplusServers: vi.fn(async () => ({ ok: true as const, servers: common(tokens.shift() ?? 'renewed') })),
+            },
+        });
+
+        expect(vi.mocked(query).mock.lastCall![0].options!.mcpServers).toEqual(asked('first'));
+        await vi.waitFor(() => expect(setMcpServers).toHaveBeenCalled());
+        expect(setMcpServers.mock.calls).toEqual([[asked('renewed')]]);
+    });
+
     // aplus-dev-studio specs/platform-speed-optimization V1-4(b) — a config apply may have fixed a broken server.
     it('forgets MCP recovery failures when a changed MCP config is applied', async () => {
         const forgetFailures = vi.spyOn(McpRuntimeRecovery.prototype, 'forgetFailures');

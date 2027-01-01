@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASE_PROMPT } from './assets';
+import { basePrompt } from './assets';
 import { AGENT_ORCHESTRATION_SYSTEM_PROMPT } from '@/prompt/agentOrchestrationPrompt';
 
 // specs/cli-agent-spawn-context-files R6 (aplus-dev-studio-desktop).
@@ -14,7 +14,7 @@ import { AGENT_ORCHESTRATION_SYSTEM_PROMPT } from '@/prompt/agentOrchestrationPr
 // feature rather than documentation about it.
 describe('common prompt — child session capability', () => {
     it('moves discovery out of the AX-only base prompt', () => {
-        expect(BASE_PROMPT).not.toContain('agent spawn');
+        expect(basePrompt(true)).not.toContain('agent spawn');
         expect(AGENT_ORCHESTRATION_SYSTEM_PROMPT).toContain('happy agent spawn');
     });
 

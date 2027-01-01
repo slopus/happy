@@ -14,6 +14,7 @@ import { projectPath } from "@/projectPath";
 import { CHAT_TITLE_SYSTEM_PROMPT, saycodeOwnedSystemPrompt } from "./utils/systemPrompt";
 import { SAYCODE_API_GATEWAY_PROMPT } from '@/prompt/saycodeApiGatewayPrompt';
 import { isSaycodePromptBlockEnabled, type SaycodePromptBlockOverrides } from "@/prompt/promptProvenance";
+import { withDevelopmentGuidance } from "@/aplus/mergeAplusMcpServers";
 import { AGENT_ORCHESTRATION_SYSTEM_PROMPT } from '@/prompt/agentOrchestrationPrompt';
 import type { SandboxConfig } from "@/persistence";
 import { initializeSandbox, wrapCommand } from "@/sandbox/manager";
@@ -297,7 +298,11 @@ export async function claudeLocal(opts: {
             args.push('--append-system-prompt', localSystemPrompt);
 
             if (opts.mcpServers && Object.keys(opts.mcpServers).length > 0) {
-                args.push('--mcp-config', JSON.stringify({ mcpServers: opts.mcpServers }));
+                args.push('--mcp-config', JSON.stringify({
+                    mcpServers: withDevelopmentGuidance(opts.mcpServers, isSaycodePromptBlockEnabled(
+                        'developmentGuidance', opts.saycodePromptBlocks, opts.saycodeSystemPromptEnabled,
+                    )),
+                }));
             }
 
             if (opts.allowedTools && opts.allowedTools.length > 0) {

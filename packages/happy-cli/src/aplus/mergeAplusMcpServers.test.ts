@@ -4,8 +4,34 @@ import {
     bridgeAplusMcpServers,
     mergeAplusMcpServers,
     mergeMcpServers,
+    withDevelopmentGuidance,
     type StdioMcpServerEntry,
 } from './mergeAplusMcpServers'
+
+// Saycode specs/development-guidance-opt-out R3
+describe('withDevelopmentGuidance', () => {
+    const servers = {
+        happy: { command: 'happy-mcp' },
+        'aplus-common': { type: 'http' as const, url: 'https://studio/mcp/common', headers: { Authorization: 'Bearer token' } },
+        'aplus-company': { type: 'http' as const, url: 'https://studio/mcp/company/c1', headers: { Authorization: 'Bearer token' } },
+    }
+
+    it('asks only the common server to leave the development guidance out', () => {
+        expect(withDevelopmentGuidance(servers, false)).toEqual({
+            ...servers,
+            'aplus-common': {
+                ...servers['aplus-common'],
+                headers: { Authorization: 'Bearer token', 'X-Aplus-Saycode-Instructions': 'no-development' },
+            },
+        })
+    })
+
+    it('takes the request back when it is on again, and changes nothing otherwise', () => {
+        expect(withDevelopmentGuidance(withDevelopmentGuidance(servers, false), true)).toEqual(servers)
+        expect(withDevelopmentGuidance(servers, true)).toBe(servers)
+        expect(withDevelopmentGuidance({ happy: servers.happy }, false)).toEqual({ happy: servers.happy })
+    })
+})
 
 describe('mergeAplusMcpServers', () => {
     it('keeps the agent bridge and appends A+ MCP servers', () => {

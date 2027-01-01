@@ -23,6 +23,7 @@ export type PromptProvenance =
 export const PROMPT_BLOCK_PROVENANCE = {
   'common:agent-orchestration': 'saycode',
   'common:api-gateway': 'saycode',
+  'common:development-guidance': 'saycode',
   'common:next-steps': 'saycode',
   'claude:title': 'always-on',
   'claude:co-authored-credit': 'saycode',
@@ -263,6 +264,7 @@ export type SaycodePromptBlockName =
   | 'coAuthoredCredit'
   | 'workerDelegation'
   | 'axBase'
+  | 'developmentGuidance'
   | 'nextSteps';
 
 /**
@@ -292,6 +294,7 @@ export const SAYCODE_PROMPT_BLOCK_PROVENANCE_IDS = {
   coAuthoredCredit: 'claude:co-authored-credit',
   workerDelegation: 'claude:worker-delegation',
   axBase: 'claude:ax-base',
+  developmentGuidance: 'common:development-guidance',
   nextSteps: 'common:next-steps',
 } as const satisfies Record<SaycodePromptBlockName, PromptBlockId>;
 
@@ -299,7 +302,8 @@ export const SAYCODE_PROMPT_BLOCK_PROVENANCE_IDS = {
  * Resolves whether one Saycode-owned block should render, given an optional
  * per-block override and the legacy on/off value. A per-block override always
  * wins. Delegation blocks are product capabilities and default on independently
- * from the master switch; the remaining blocks inherit the legacy value.
+ * from the master switch, and development guidance stays on without a value because a
+ * client from before its switch sends none; the remaining blocks inherit the legacy value.
  * Missing legacy value defaults to enabled, matching the existing wire
  * compatibility rule for older clients/runtimes.
  */
@@ -313,7 +317,7 @@ export function isSaycodePromptBlockEnabled(
   // draws the card, and still under the master switch (specs/desktop-next-steps-card).
   if (blockName === 'nextSteps') return override === true && saycodeSystemPromptEnabled !== false;
   if (override !== undefined) return override;
-  if (blockName === 'agentOrchestration' || blockName === 'workerDelegation') return true;
+  if (blockName === 'agentOrchestration' || blockName === 'workerDelegation' || blockName === 'developmentGuidance') return true;
   return saycodeSystemPromptEnabled !== false;
 }
 

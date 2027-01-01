@@ -59,6 +59,7 @@ import { isConnectorPlatformConfigured, readExpectedConnectors, readExpectedMcpS
 import { buildConnectorToolGuidance, integrationPolicyChangeGuidance, listExpectedMcpServices } from '@/aplus/connectorToolGuidance';
 import { buildAgentEnvKeyGuidance } from '@/aplus/agentEnvKeyGuidance';
 import { readEnvKeyReport } from '@/aplus/envKeyReport';
+import { withDevelopmentGuidance } from '@/aplus/mergeAplusMcpServers';
 import { sanitizeChildEnv } from '@/utils/childEnv';
 import { buildClaudeSystemPromptOptions } from './claudePrompt';
 import { AGENT_ORCHESTRATION_SYSTEM_PROMPT } from '@/prompt/agentOrchestrationPrompt';
@@ -541,8 +542,9 @@ async function runClaudeRemote(
     // different key after the approval was made. The empty list is explicit —
     // the SDK's default is to load every source Claude Code would.
     const settingSources = managedSettingSources(opts.managedSettingsLockdown, skillGovernance.settingSources);
+    const developmentGuidance = isSaycodePromptBlockEnabled('developmentGuidance', initial.mode.saycodePromptBlocks, initial.mode.saycodeSystemPromptEnabled);
     const mergedMcpServers = {
-        ...opts.mcpServers,
+        ...withDevelopmentGuidance(opts.mcpServers ?? {}, developmentGuidance),
         ...(opts.orchestratorMode ? opts.orchestratorMcpServers : {}),
     };
     const integrationRule = currentIntegrationRule();
@@ -993,6 +995,12 @@ function readTurnText(content: unknown): string {
     const mcpConfigSynchronizer = opts.mcpConfig
         ? new McpConfigSynchronizer(response, {
             ...opts.mcpConfig,
+            // As the launch was given them: otherwise the first refresh would read as a change and undo the request.
+            initialAplusServers: withDevelopmentGuidance(opts.mcpConfig.initialAplusServers, developmentGuidance),
+            fetchAplusServers: async (measure) => {
+                const result = await opts.mcpConfig!.fetchAplusServers(measure);
+                return result.ok ? { ...result, servers: withDevelopmentGuidance(result.servers, developmentGuidance) } : result;
+            },
             onStatus: opts.onMcpStatus,
             onApplied: (servers, aplusServers) => {
                 mcpRecovery.forgetFailures();

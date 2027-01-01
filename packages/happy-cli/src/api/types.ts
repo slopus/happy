@@ -601,6 +601,8 @@ export const MessageMetaSchema = z.object({
     coAuthoredCredit: z.boolean().optional(),
     workerDelegation: z.boolean().optional(),
     axBase: z.boolean().optional(),
+    // TDD, commit rules and the development skills (Saycode specs/development-guidance-opt-out). Missing = on.
+    developmentGuidance: z.boolean().optional(),
     // Not a preference: "the client sending this turn draws the next-steps card"
     // (specs/desktop-next-steps-card). Holds for its own message only — see
     // resolveMessagePromptBlocks.

@@ -52,6 +52,8 @@ describe('MessageMetaSchema saycodePromptBlocks resilience', () => {
   // has always stripped keys it does not know, which is what lets a daemon released
   // before that key keep the other overrides and the message (new Desktop + old daemon).
   it('keeps nextSteps and strips a key it does not know without touching the rest', () => {
+    expect(MessageMetaSchema.parse({ saycodePromptBlocks: { developmentGuidance: false } }).saycodePromptBlocks)
+      .toEqual({ developmentGuidance: false });
     expect(MessageMetaSchema.parse({ saycodePromptBlocks: { axBase: false, nextSteps: true } }).saycodePromptBlocks)
       .toEqual({ axBase: false, nextSteps: true });
     // Saycode specs/automation-result-channel-delivery R9: a top-level key, outside the user's block overrides —
