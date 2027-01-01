@@ -111,6 +111,7 @@ priv fn disk_install(mut s: Store, mut r: DiskRead, c: happy.session.Connection,
     fresh.disk.cursor = h.cursor.clone()
     std.mem.swap(mut fresh.disk.baseline, mut r.actions)
     if discarded { disk_layout(mut fresh) }
+    draft_reconcile(mut fresh, false)
     disk_resumed(mut fresh, e.now_ms)
     s = move fresh
     true

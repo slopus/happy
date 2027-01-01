@@ -172,6 +172,10 @@ priv fn patch_row(mut row: Row, d: Delta) -> bool {
     if d.change == .Channel { return patch_channel(mut row, d) }
     let changed = false
     if d.change == .Task || d.change == .Agent {
+        if d.change == .Task && d.task_draft is .Some(draft) && row.draft != draft {
+            row.draft = draft
+            changed = true
+        }
         if d.change == .Task && (d.task_private.is_some() || d.has_shares.is_some()) {
             let next = privacy_after(row.privacy, d)
             if next != row.privacy {
@@ -365,6 +369,9 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
     }
     project_directory_conversation(mut s, d, now)
     let privacy = d.task_private.is_some() || d.has_shares.is_some()
+    if s.restored && d.task_draft == .Some(false) && s.task_draft.task_id == d.id {
+        draft_published(mut s)
+    }
     if privacy && task_kind(s, d.id).is_some() { privacy_search(mut s, d, now) }
     if s.dirty.pictures {
         s.picture_revision += 1
@@ -384,7 +391,7 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
         if spoke != server_unread(s) { mark_global(mut s.dirty, now) }
         for i in 0..s.dirty.changed.len() {
             let index = s.dirty.changed[i]
-            if privacy { disk_layout_range(mut s, index, index + 1) }
+            if privacy || d.task_draft.is_some() { disk_layout_range(mut s, index, index + 1) }
             else { disk_row(mut s, index) }
         }
     }

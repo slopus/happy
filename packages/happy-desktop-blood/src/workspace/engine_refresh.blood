@@ -168,6 +168,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     s.engine.mentions = MentionPages { after: snap.mentions_after.clone(), floor: snap.cursor.clone() }
     s.restored = true
     if verified { proof_snapshot(mut s) }
+    draft_reconcile(mut s, snap.cursor >= s.event_cursor)
     sibling_observed(mut s)
     unread_rebuild(mut s)
     sync_phase(mut s, .Ready)
