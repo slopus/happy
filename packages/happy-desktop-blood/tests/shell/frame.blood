@@ -54,6 +54,15 @@ priv struct ShellFrame {
     priv settings_ready: bool = false
     priv saved_prefs_applied: bool = false
     priv local_draft: bool = false
+    priv draft_operation: u64 = 0
+    priv draft_task: str = ""
+    priv draft_agent: str = ""
+    priv draft_slots: u64 = 0
+    priv draft_duplicate: bool = false
+    priv add_open: bool = false
+    priv add_focus_id: str = ""
+    priv add_pressed_id: str = ""
+    priv add_count: u64 = 0
     priv draft_selected: bool = false
     priv draft_pending: bool = false
     priv draft_dormant: bool = false
@@ -81,6 +90,22 @@ priv fn inspect_tabs(mut frame: ShellFrame, s: State, e: happy.ui.Event) {
 }
 
 priv fn inspect_sidebar(mut frame: ShellFrame, s: State, store: happy.workspace.Store, e: happy.ui.Event) {
+    // The local draft lives directly before the recents band. Inspect its
+    // materialized slots even when they are offscreen or the sidebar is hidden.
+    if !s.side.bands.is_empty() {
+        let pos = s.side.bands[s.side.bands.len() - 1].first
+        while pos > 0 && pos <= s.side.slots.len() && s.side.slots[pos - 1].kind == .Draft {
+            frame.draft_slots += 1
+            pos -= 1
+        }
+    }
+    if s.side.draft_row is .Some(i) { frame.draft_duplicate = frame.draft_slots > 0 && s.side.positions.contains(i) }
+    if s.menu == .Account {
+        frame.add_open = true
+        frame.add_count = s.menu_servers.len()
+        if s.menu_index < s.menu_servers.len() { frame.add_focus_id = s.menu_servers[s.menu_index].clone() }
+        if s.menu_pressed is .Some(index) && index < s.menu_servers.len() { frame.add_pressed_id = s.menu_servers[index].clone() }
+    }
     if !frame.sidebar_visible { return }
     // Derive the actual painted anchor from this frame. The remembered anchor
     // might be stale and is deliberately not used as its own test oracle.
@@ -119,6 +144,7 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
     let settings = s.surface == .Settings
     let frame = ShellFrame {
         local_draft: s.side.local_draft, draft_selected: draft_selected(s.tabs),
+        draft_operation: s.side.draft_operation, draft_task: s.side.draft_task.clone(), draft_agent: s.side.draft_agent.clone(),
         draft_pending: s.side.draft_operation != 0 && s.side.draft_operation == store.task_draft.operation && store.task_draft.phase == .Pending,
         draft_dormant: s.side.draft_operation != 0 && s.side.draft_operation == store.task_draft.operation && store.task_draft.dormant,
         draft_confirmed: draft_confirmed(s.side, store),
