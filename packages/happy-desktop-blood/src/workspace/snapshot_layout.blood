@@ -103,6 +103,9 @@ priv fn sidebar_place(mut result: Snapshot, items: SidebarItems, hidden: Set<str
     let id = row.id.clone()
     let kind = row.kind
     result.rows.push(move row)
+    // A split displays only the two halves. In particular the leading task
+    // cannot insert its subtask tree between those independently live rows.
+    if parent_kind == .Split { return true }
     if items.children.get_view(key) is .Some(children) {
         for child in children {
             if !sidebar_place(mut result, items, hidden, section, child, id, kind, depth + 1) { return false }

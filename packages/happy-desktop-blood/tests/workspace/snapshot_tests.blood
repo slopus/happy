@@ -130,3 +130,17 @@ test "inconsistent or malformed bootstrap fails as a whole" {
     assert snapshot_decode(text.replace("\"task:same\",\"link:guide\"", "\"folder:docs\",\"link:guide\""), "").is_none()
     assert snapshot_decode("{}", "").is_none()
 }
+
+test "split labels stay live and the two halves stay adjacent" {
+    let text = sidebar_example().replace("\"channel:room\",\"task:notes\"", "\"task:same\",\"task:notes\"").replace("\"task:same\",\"link:guide\"", "\"channel:room\",\"link:guide\"")
+    let decoded = snapshot_decode(text, "avery")
+    assert decoded.is_some()
+    let .Some(s) = decoded else { return }
+    assert s.rows[5].kind == .Split
+    assert sidebar_split_title(s.rows, 5) == "Review, Notes"
+    assert s.rows[6].id == "same" && s.rows[7].id == "notes"
+    s.rows[7].title = "Revised"
+    assert sidebar_split_title(s.rows, 5) == "Review, Revised"
+    assert sidebar_split_title(s.rows, 6) == "Review"
+    assert sidebar_split_title(s.rows, s.rows.len()) == ""
+}
