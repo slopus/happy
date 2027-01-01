@@ -2,6 +2,7 @@ namespace happy.search
 
 pub struct State {
     priv field: happy.controls.Field,
+    priv visible: u64 = 0,
     priv presence: Presence = Presence {},
     priv highlight: Highlight = Highlight {},
     priv recent: Vec<Recent> = [],
@@ -59,6 +60,7 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
             else if e.kind is .Key | .Text | .Up { scan_input(mut s.index, store) }
         }
     } else { s.index.more = Scan {} }
+    s.visible += 1
     s.results = project(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope)
     s.search_revision = store.search.revision
     s.directory_revision = store.directory_revision
@@ -243,10 +245,12 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         return .Close
     }
     if exiting(s) { return .None }
+    let offset = s.offset
     let old = s.selected
     let text = s.text.clone()
     let scope = s.scope
     defer {
+        if s.offset != offset || e.kind == .Resize { s.visible += 1 }
         if e.reduced_motion { s.presence = Presence {} }
         if old != s.selected || text != s.text || scope != s.scope || e.reduced_motion {
             let key = active_key(s)

@@ -51,3 +51,23 @@ priv fn line_hit(rows: Vec<Line>, f: Frame, offset: f64, e: happy.ui.Event) -> O
     if at < rows.len() && y >= rows[at].top { return .Some(at) }
     .None
 }
+
+/// Scoped to an open palette. A selection that stays in view reuses the
+/// previous picture set. The host discards the set on close or account change.
+pub fn visible_revision(s: State) -> u64 { s.visible }
+
+/// Only the painted rows can start image work. No reads of offscreen results,
+/// directory images or authenticated entities outside the active projection.
+pub fn visible_hits(s: State, e: happy.ui.Event) -> Vec<happy.workspace.Hit> {
+    let out: Vec<happy.workspace.Hit> = []
+    let f = frame(e, s.results.height)
+    if f.viewport <= 0.0 || f.width <= 74.0 || exiting(s) { return out }
+    let first = first_line(s.results.lines, s.offset)
+    for i in first..s.results.lines.len() {
+        let row = s.results.lines[i]
+        if row.top >= s.offset + f.viewport { break }
+        if !row.choice.icon.is_empty() { continue }
+        if row.choice.action is .Open(hit) { out.push(hit.clone()) }
+    }
+    return move out
+}

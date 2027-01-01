@@ -53,3 +53,35 @@ test "only visible artwork and identity changes invalidate a task result" {
     row.owner_left = true
     assert !same_result(row, hit)
 }
+
+test "visible image work stays inside the viewport and excludes glyph rows" {
+    let s = new()
+    for i in 0..100 {
+        let task = happy.workspace.Hit { kind: .Task, id: "$i", title: "Task $i" }
+        if i == 2 { task.content_kind = "document" }
+        append(mut s.results, if i == 0 { "Results" } else { "" }, true, choice_for(task, 0))
+    }
+    let e = window()
+    let hits = visible_hits(s, e)
+    assert hits.len() == 8 && hits[0].id == "0" && hits[2].id == "3" && hits[7].id == "8"
+    s.offset = 2036.0
+    let more = visible_hits(s, e)
+    assert more.len() == 10 && more[0].id == "50" && more[9].id == "59"
+    s.presence.closing = true
+    assert visible_hits(s, e).is_empty()
+}
+
+test "picture revisions advance on result changes and stay stable for in-view highlights" {
+    let s = new()
+    let store = studio()
+    let start = visible_revision(s)
+    s.text = "design"
+    rebuild(mut s, store, window(), true)
+    let first = visible_revision(s)
+    assert first > start && visible_hits(s, window()).len() == 2
+    navigate(mut s, false, 124.0)
+    assert visible_revision(s) == first && s.selected == 1
+    s.text = "tokens"
+    rebuild(mut s, store, window(), true)
+    assert visible_revision(s) > first && visible_hits(s, window()).len() == 1
+}
