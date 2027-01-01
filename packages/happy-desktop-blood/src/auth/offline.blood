@@ -104,13 +104,14 @@ priv fn retire_web_profile() needs { happy.Platform } {
     clear_web_profile()
 }
 
-priv fn lost_web_access(mut s: State) needs { happy.Platform } {
+priv fn lost_web_access(mut s: State, denied: u64) needs { happy.Platform } {
     if pending_return() { let _ = happy.io.tab_remove(RETURN_MARK) }
     if !s.saved.account_id.is_empty() {
         retire_web_profile()
         clear_account(s)
     }
     signed_out(mut s)
+    s.denied_epoch = denied
 }
 
 priv fn clear_member(s: State, id: str, name: str) needs { happy.Platform } {

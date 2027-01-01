@@ -181,7 +181,8 @@ priv fn web_received(mut s: State, text: str) needs { happy.Platform } {
         if recover_cookie(mut s) { return }
         let _ = consume_login()
         if !happy.io.tab_get(PICK_ARRIVAL).is_empty() { show_error(mut s, PICK_WRONG); return }
-        lost_web_access(mut s)
+        let denied = refused_epoch(s)
+        lost_web_access(mut s, denied)
         return
     }
     let .Some(profile) = session.account else { show_error(mut s, BAD_RESPONSE); return }
@@ -189,7 +190,8 @@ priv fn web_received(mut s: State, text: str) needs { happy.Platform } {
     let expires = session.expiresAt ?? 0
     if expires > 9999999999 { show_error(mut s, BAD_RESPONSE); return }
     if s.recovery && s.reconciling && expires * 1000 <= happy.io.wall_ms() {
-        lost_web_access(mut s)
+        let denied = if s.saved.account_id == profile.id { refused_epoch(s) } else { 0 }
+        lost_web_access(mut s, denied)
         return
     }
     if match_pick(mut s, profile, expires * 1000) { return }

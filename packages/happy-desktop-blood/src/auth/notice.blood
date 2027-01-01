@@ -1,0 +1,29 @@
+namespace happy.auth
+
+// Only the window that handled a definitive renewal refusal can describe a
+// loss. Neither this epoch nor its resulting notice is in a saved profile.
+priv fn refused_epoch(s: State) -> u64 {
+    if s.phase != .Ready || checking(s) || s.epoch == 0 || s.request_epoch != s.epoch { return 0 }
+    if s.active.epoch != s.epoch || s.active.account_id.is_empty() || s.active.account_id != s.saved.account_id { return 0 }
+    if s.active.server_id.is_empty() || s.active.server_id != s.target { return 0 }
+    if !s.native && (!s.reconciling || !s.recovery || !valid_signal(s.installed_signal) || s.request_signal != s.installed_signal) { return 0 }
+    s.epoch
+}
+
+priv fn refused_sign_out(mut s: State, status: u32) needs { happy.Platform } {
+    let denied = if s.native && (status == 400 || status == 401 || status == 403) { refused_epoch(s) } else { 0 }
+    sign_out(mut s)
+    if s.operation == .Erase { s.denied_epoch = denied }
+}
+
+/// Called just before releasing the old workspace. A pending flag from
+/// another scope or a later event cannot trigger a notice.
+pub fn note_discarded(mut s: State, epoch: u64, pending: bool) {
+    let denied = s.denied_epoch
+    s.denied_epoch = 0
+    if denied != 0 && denied == epoch && pending { s.lost_changes = true }
+}
+
+pub fn discarded(s: State) -> bool {
+    s.phase == .SignedOut && s.lost_changes
+}
