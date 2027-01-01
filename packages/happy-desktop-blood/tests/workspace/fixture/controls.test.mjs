@@ -11,7 +11,7 @@ function capture(t, options) {
     const res = Object.assign(new EventEmitter(), {
       chunks: [],
       writeHead(status, headers) { Object.assign(this, { status, headers }); return this; },
-      write(data) { this.chunks.push(data); },
+      write(data, done) { this.chunks.push(data); done?.(); },
       destroy() { this.destroyed = true; this.emit('close'); },
       end(data) { this.write(data); this.emit('close'); },
       json() { return JSON.parse(this.chunks[0]); },
@@ -524,12 +524,33 @@ test('legacy navigation disappears independently of a same-name task, channel an
   assert.deepEqual((await request(`events?after=${old.cursor}`)).json().events, removal);
   const hits = (await request('search', scopes.Studio, { q: 'pipelines' })).json();
   assert.deepEqual(hits.results.map(hit => hit.key), keep.slice(0, 2));
+  // Cloud's search_v2 contract omits the obsolete inFolder field. Neither
+  // task names nor channel names use a content-match discriminator.
+  const [active, joined] = hits.results;
+  assert.deepEqual(active, { type: 'task', rank: 1, key: keep[0], taskId: task.id, agentId: task.agent.id,
+    title: task.name, avatar: null, joined: true, left: false, archived: false, draft: false });
+  assert.deepEqual(joined, { type: 'channel', rank: 2, key: keep[1], channelId: channel.id,
+    kind: 'channel', name: channel.name, avatar: null, joined: true, archived: false });
+  const [archived] = (await request('search', scopes.Studio, { q: 'retire' })).json().results;
+  assert.equal(archived.archived, true);
+  assert.equal(archived.avatar, null);
+  assert.equal(Object.hasOwn(archived, 'inFolder'), false);
   studio.pipelineNav(true);
   studio.replay(removal);
   assert.equal(stream.chunks.length, 4);
   assert.equal(studio.snapshot().sidebar.entries.at(-1).item, 'nav:pipelines');
   assert.deepEqual(studio.snapshot().sidebar.hidden, []);
   assert.ok(old.sidebar.entries.some(entry => entry.item === 'nav:pipelines'));
+});
+
+test('membership proof can change once without changing any saved identity', async t => {
+  const { studio, request } = capture(t);
+  const owner = studio.snapshot().profile;
+  studio.mismatchNext('profile');
+  assert.deepEqual((await request('bootstrap/desktop?view=sidebar')).json().profile, owner);
+  assert.notEqual((await request('profile')).json().profile.userId, owner.userId);
+  assert.deepEqual((await request('profile')).json().profile, owner);
+  assert.deepEqual(studio.snapshot().profile, owner);
 });
 
 test('the links feature changes only Studio config while the saved Pipelines link stays inert', async t => {
@@ -735,4 +756,234 @@ test('a visible mixed checkout is changed and deleted before an old batch is rel
   assert.deepEqual(remaining.map(row => row.taskId), [snapshot.tasks[1].id]);
   assert.equal(remaining[0].repositories[0].checkouts[0].changes.insertions, 110000);
   assert.deepEqual(studio.snapshot().sidebar.entries, snapshot.sidebar.entries);
+});
+
+
+test('Pipelines opens as a joined channel with empty history and no agent', async t => {
+  const { request, studio } = capture(t, { pipelines: true });
+  const initial = studio.snapshot();
+  const id = initial.messagingChannels[0].channel.id;
+  const path = `messaging/channels/${id}`;
+  const detail = (await request(path)).json();
+  assert.equal(detail.channel.name, 'Pipelines');
+  assert.deepEqual(detail.channel.agentsWorking, []);
+  assert.equal(detail.membership.hidden, false);
+  assert.deepEqual((await request(path + '/members')).json().members.map(x => x.userId), initial.teammates.map(x => x.id));
+  assert.deepEqual((await request(path + '/agent')).json(), { agentId: null });
+  const page = (await request(path + '/messages?limit=50')).json();
+  assert.deepEqual(page.messages, []);
+  assert.equal(page.cursor, initial.cursor);
+  assert.equal((await request(path, scopes.Orbit)).status, 404);
+  assert.deepEqual(studio.snapshot(), initial);
+});
+
+test('the leading split ratio follows resize, swap and unpair', async t => {
+  const { studio, request } = capture(t, { populated: true, splitRatio: 0.375 });
+  const [pair] = studio.snapshot().sidebar.splits;
+  assert.equal(pair.ratio, 0.375);
+  const path = `sidebar/splits/${pair.id}`;
+  const patch = body => request(path, scopes.Studio, body, 'PATCH');
+  assert.equal((await patch({ ratio: 0.81, mutationId: 'invalid' })).status, 400);
+  const items = [...pair.items].reverse();
+  const swapped = (await patch({ items, ratio: 0.625, mutationId: 'swap' })).json();
+  assert.deepEqual(swapped.splits, [{ ...pair, items, ratio: 0.625 }]);
+  assert.equal((await patch({ ratio: 0.4, mutationId: 'resize' })).json().splits[0].ratio, 0.4);
+  const separated = (await request(path, scopes.Studio, { mutationId: 'unpair' }, 'DELETE')).json();
+  assert.deepEqual(separated.splits, []);
+  assert.deepEqual(separated.entries.filter(e => items.includes(e.item)).map(e => e.item), items);
+});
+
+test('teams list is scope-bound, optional and recoverable', async t => {
+  const { request, studio } = capture(t);
+  assert.ok(!studio.metrics().operations.teams);
+  const gate = studio.holdNext('teams');
+  const pending = request('teams');
+  await gate.entered;
+  gate.release();
+  const { teams } = (await pending).json();
+  assert.deepEqual(teams.map(x => x.kind), ['owners', 'members', 'shared_bots', 'external_users', 'custom', 'custom']);
+  assert.deepEqual(teams[0].people, [scopes.Studio.accountId]);
+  assert.ok(teams.slice(1, 4).every(x => x.people === null));
+  assert.deepEqual(teams[4].teams, [teams[5].id]);
+  assert.ok(teams.every(x => x.image === null));
+  for (const status of [503, 403, 404]) {
+    studio.failNext('teams', status);
+    assert.equal((await request('teams')).status, status);
+  }
+  assert.deepEqual((await request('teams')).json().teams, teams);
+  assert.deepEqual((await request('teams', scopes.Harbor)).json().teams[0].people, [scopes.Harbor.accountId]);
+});
+
+test('repository summaries preserve policy order, null defaults and account isolation', async t => {
+  const { studio, request } = capture(t, { sharedStudio: true });
+  const held = studio.holdNext('repositoryList');
+  const read = request('repositories');
+  await held.entered;
+  assert.equal(studio.metrics().operations.repositoryList.requests, 1);
+  assert.equal(studio.metrics().operations.repositories, undefined);
+  held.release();
+  const { repositories } = (await read).json();
+  assert.deepEqual(repositories.map(r => [r.name, r.defaultBranch]), [['Workspace', 'main'], ['Design tools', null]]);
+  assert.equal(new Set(repositories.map(r => r.id)).size, 2);
+  assert.ok(repositories.every(r => r.host === 'git.example.invalid' && r.path.startsWith('studio/')));
+  assert.deepEqual((await request('repositories', scopes.MinaStudio)).json().repositories, []);
+  studio.failNext('repositoryList', 403);
+  assert.equal((await request('repositories')).status, 403);
+  assert.deepEqual((await request('repositories')).json().repositories, repositories);
+});
+
+test('Skills keep pick order and scope across a held second page and a failed retry', async t => {
+  const { studio, request } = capture(t, { sharedStudio: true });
+  const first = (await request('skills?limit=100')).json();
+  assert.equal(first.skills.length, 100);
+  assert.equal(first.nextPageCursor, '100');
+  assert.equal(first.cursor, studio.metrics().cursor);
+  assert.equal(first.skills[0].id, 'team.studio-review-103');
+  assert.equal(first.skills[2].status, 'invalid');
+  assert.ok(first.skills.every(s => s.pack.title === 'Studio reviews' && !('content' in s)));
+  const path = `skills?limit=100&pageCursor=${first.nextPageCursor}`;
+  const held = studio.holdNext('skills');
+  const page = request(path);
+  await held.entered;
+  studio.failNext('skills', 503);
+  assert.equal((await request(path)).status, 503);
+  held.release();
+  const last = (await page).json();
+  assert.deepEqual(last, (await request(path)).json());
+  assert.equal(last.nextPageCursor, null);
+  assert.equal(last.skills.length, 3);
+  assert.equal(new Set([...first.skills, ...last.skills].map(s => s.id)).size, 103);
+  assert.equal((await request('skills?order=path')).json().skills[0].path, 'team/studio-review-001');
+  assert.equal((await request('skills')).json().skills.length, 50);
+  assert.deepEqual((await request('skills', scopes.MinaStudio)).json().skills, []);
+  for (const invalid of ['limit=101', 'limit=0', 'pageCursor=-1', 'order=unknown']) {
+    assert.equal((await request('skills?' + invalid)).status, 400);
+  }
+});
+
+test('missing skill pack is an explicit malformed-summary control', async t => {
+  const { request } = capture(t, { missingSkillPack: true });
+  const { skills } = (await request('skills?limit=4')).json();
+  assert.deepEqual(skills.filter(skill => !skill.pack).map(s => s.id), ['team.studio-review-003']);
+});
+
+test('New Tab reuses an empty owned draft and leaves a newer composer intact', async t => {
+  const { studio, request } = capture(t, { drafts: 'both', sharedStudio: true });
+  const [empty, written] = studio.snapshot().tasks.filter(t => t.draft);
+  for (const task of [empty, written]) {
+    assert.equal(task.name, 'New Task');
+    assert.equal(task.agent.createdAt, task.createdAt);
+    assert.equal(task.agent.lastActivityAt, task.createdAt);
+    assert.equal(task.ownerUserId, scopes.Studio.userId);
+  }
+  const composer = agent => `agents/${agent.id}/draft`;
+  assert.equal((await request(composer(empty.agent))).json().draft.value, null);
+  assert.ok((await request(composer(written.agent))).json().draft.value.text.length);
+  assert.equal((await request(composer(written.agent), scopes.MinaStudio)).status, 404);
+  assert.equal((await request(`tasks/${empty.id}`, scopes.MinaStudio)).status, 404);
+  const cursor = studio.metrics().cursor;
+  const held = studio.holdNext('draft');
+  const open = request('tasks', scopes.Studio, { draft: true });
+  await held.entered;
+  held.release();
+  const reply = await open;
+  assert.equal(reply.status, 200);
+  assert.deepEqual(reply.json().task, empty);
+  assert.equal(reply.json().membership.userId, scopes.Studio.userId);
+  assert.equal(studio.metrics().cursor, cursor);
+  assert.equal(studio.metrics().operations.draft.commits, 0);
+  assert.deepEqual((await request(`agents/${empty.agent.id}/messages`)).json(), { runs: [], cursor, hasMore: false });
+  assert.equal((await request(`agents/${empty.agent.id}/messages`, scopes.MinaStudio)).status, 404);
+});
+
+test('Desktop claims the requested draft IDs even with an empty draft, then replays without a second write', async t => {
+  const { studio, request } = capture(t, { drafts: 'empty', sharedStudio: true });
+  const original = studio.snapshot();
+  const id = 'd12345678912345678912345', agentId = 'a12345678912345678912345';
+  const body = { id, agentId, mutationId: id, draft: true };
+  const open = (change = {}) => request('tasks', scopes.Studio, { ...body, ...change });
+  const created = await open();
+  assert.equal(created.status, 201);
+  const { task, membership } = created.json();
+  assert.equal(task.id, id);
+  assert.equal(task.agent.id, agentId);
+  assert.equal(membership.taskId, id);
+  assert.equal(membership.userId, scopes.Studio.userId);
+  assert.equal(studio.snapshot().tasks.length, original.tasks.length + 1);
+  const cursor = studio.metrics().cursor;
+  const replay = await open();
+  assert.equal(replay.status, 201);
+  assert.deepEqual(replay.json().task, studio.snapshot().tasks.find(task => task.id === id));
+  assert.deepEqual(replay.json().membership, membership);
+  assert.equal((await request(`tasks/${id}`, scopes.MinaStudio)).status, 404);
+  assert.equal((await open({ id: 'invalid!' })).status, 400);
+  assert.equal((await open({ agentId: id })).status, 409);
+  assert.equal((await open({ id: 'other' })).status, 409);
+  assert.equal((await open({ id: 'alike', agentId: 'alike' })).status, 409);
+  assert.equal(studio.metrics().cursor, cursor);
+  assert.equal(studio.metrics().operations.draft.commits, 1);
+  const reuse = await request('tasks', scopes.Studio, { draft: true });
+  assert.equal(reuse.status, 200);
+  assert.equal(reuse.json().task.id, id);
+});
+
+test('creating an owned draft announces one creation and replay never duplicates it', async t => {
+  const { studio, request } = capture(t, { drafts: 'nonempty' });
+  const original = studio.snapshot();
+  const create = () => request('tasks', scopes.Studio, { draft: true, mutationId: 'newtab' });
+  const stream = await request('events/stream');
+  const first = await create();
+  assert.equal(first.status, 201);
+  const { task, membership } = first.json();
+  assert.ok(task.draft && task.name === 'New Task' && membership.taskId === task.id);
+  assert.equal(task.agent.lastActivityAt, task.createdAt);
+  assert.ok(!original.tasks.some(t => t.id === task.id));
+  assert.equal(studio.snapshot().tasks.length, original.tasks.length + 1);
+  assert.equal(studio.metrics().frames, 3);
+  const again = await create();
+  assert.equal(again.status, 200);
+  assert.equal(again.json().task.id, task.id);
+  assert.equal(again.json().task.agent.id, task.agent.id);
+  assert.deepEqual(again.json().membership, membership);
+  assert.deepEqual(stream.chunks[1].split('\n').filter(line => line.startsWith('event: ')),
+    ['event: task.created', 'event: task.joined', 'event: agent.created']);
+  assert.equal(studio.metrics().frames, 3);
+  assert.equal(studio.metrics().operations.draft.commits, 1);
+  assert.equal(studio.metrics().operations.message, undefined);
+  assert.equal(studio.metrics().operations.execution, undefined);
+  assert.equal((await request('tasks', scopes.Studio, { draft: false })).status, 400);
+  assert.equal(studio.metrics().operations.draft.ordinaryTasks, 1);
+  assert.equal((await request(`agents/${task.agent.id}/send`, scopes.Studio, { text: 'no' })).status, 403);
+  assert.equal(studio.metrics().operations.message.requests, 1);
+});
+
+test('an interrupted draft body leaves one owned draft for explicit recovery', async t => {
+  const { studio, request } = capture(t, { drafts: 'none' });
+  studio.loseNextAck('draft', { afterHeaders: true });
+  const open = () => request('tasks', scopes.Studio, { draft: true, mutationId: 'interrupted' });
+  const lost = await open();
+  assert.equal(lost.status, 201);
+  assert.ok(lost.destroyed);
+  assert.ok(lost.headers['Content-Length'] > Buffer.byteLength(lost.chunks.join('')));
+  assert.throws(() => lost.json(), SyntaxError);
+  const saved = studio.snapshot().tasks.filter(t => t.draft);
+  assert.equal(saved.length, 1);
+  const retry = await open();
+  assert.equal(retry.status, 200);
+  assert.equal(retry.json().task.id, saved[0].id);
+  assert.equal(studio.metrics().operations.draft.commits, 1);
+  assert.equal(studio.metrics().endpoints['POST /v0/tasks'].distinctMutations, 1);
+});
+
+test('an unanswered create commits once and a later explicit reopen returns the same IDs', async t => {
+  const { studio, request } = capture(t, { drafts: 'none' });
+  studio.loseNextAck('draft');
+  const open = () => request('tasks', scopes.Studio, { draft: true });
+  assert.equal((await open()).destroyed, true);
+  const only = studio.snapshot().tasks.filter(task => task.draft);
+  assert.equal(only.length, 1);
+  const retried = await open();
+  assert.equal(retried.status, 200);
+  assert.deepEqual(retried.json().task, only[0]);
+  assert.equal(studio.metrics().operations.draft.commits, 1);
 });

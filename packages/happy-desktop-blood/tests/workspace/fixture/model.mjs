@@ -50,7 +50,7 @@ const pins = [
 ];
 const groups = pins.flatMap(([id, , count]) => Array(count).fill(id));
 
-function populate(sidebar, tasks, userId, nested) {
+function populate(sidebar, tasks, userId, nested, ratio) {
   sidebar.spaces[0].widgets = pins.map(([id, kind], index) => ({ id, kind, orderKey: key(index) }));
   for (let i = 0; i < groups.length; i++) sidebar.entries[i].widgetId = groups[i];
   if (!nested) return;
@@ -61,20 +61,25 @@ function populate(sidebar, tasks, userId, nested) {
   const pairs = sidebar.entries.slice(top, top + 4);
   sidebar.folders.push({ id: folderId, name: 'Release planning', createdBy: userId, revision: 1,
     shared: false, avatar: null, items: pairs.slice(0, 2).map(e => e.item) });
-  sidebar.splits.push({ id: splitId, spaceId: 'home', ratio: 0.5, items: pairs.slice(2).map(e => e.item) });
+  sidebar.splits.push({ id: splitId, spaceId: 'home', ratio, items: pairs.slice(2).map(e => e.item) });
   sidebar.entries.splice(top, 4, { ...pairs[0], item: `folder:${folderId}` }, { ...pairs[2], item: `split:${splitId}` });
 }
 
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
   accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture, pipelines = false, tallProfile, matrix, sharedDocument,
+  splitRatio = 0.5, drafts,
 } = {}) {
   const { userId } = tenant ?? scopes[server];
   let { name, email } = tenant ? (scale?.account ?? avery) : scopes[server];
   const studio = server === 'Studio';
+  if (!Number.isFinite(splitRatio) || splitRatio < 0.2 || splitRatio > 0.8) throw Error('Invalid split ratio');
   const rich = populated && (studio || tenant);
   const owners = multiOwner && studio;
   const legacy = pipelines && studio;
+  const draftMode = studio ? drafts : undefined;
+  if (draftMode && !['none', 'empty', 'nonempty', 'both'].includes(draftMode)) throw Error('Invalid drafts profile');
+  const composers = new Map();
   if ((owners && rich) || (legacy && (owners || rich || multiSpace || rows !== 5))) throw Error('Select one Studio layout');
   const channel = legacy ? { ...general, name: 'Pipelines', id: 'c22222222222222222222222' } : general;
   const serverName = tenant?.name ?? (server === 'MinaStudio' ? 'Studio' : server);
@@ -140,10 +145,43 @@ export function createModel(server, {
     child(root, 4, 'Test navigation', 2);
   }
 
+  function addDraft(createdAt, text = '', supplied) {
+    const task = addTask('New Task', createdAt, supplied);
+    task.draft = true;
+    task.createdAt = task.agent.createdAt = createdAt;
+    task.agent.lastActivityAt = createdAt;
+    task.agent.status = 'idle';
+    composers.set(task.agent.id, { value: text ? { text, providerId: 'openai', modelId: 'openai/gpt-6.2-sol',
+      effort: 'medium', permissionMode: 'auto' } : null, updatedAt: text ? createdAt + 1 : 0 });
+    home.push(task);
+    return task;
+  }
+
+  function openDraft(createdAt, { id: taskId, agentId } = {}) {
+    if (!draftMode) return null;
+    // Desktop supplies both IDs. An explicit task ID bypasses empty-draft
+    // lookup, and a repeat of that creation returns the same pair with 201.
+    if (taskId && tasks.has(taskId)) {
+      const task = tasks.get(taskId);
+      if (!task.draft || task.ownerUserId !== userId || (agentId && task.agent.id !== agentId)) return { conflict: true };
+      return { id: taskId, created: false, status: 201 };
+    }
+    const existing = !taskId && home.findLast(task => task.draft && task.ownerUserId === userId && task.status === 'active' &&
+      !task.archivedAt && !task.private && !task.about && task.name === 'New Task' && task.agent.lastActivityAt === task.createdAt &&
+      !composers.get(task.agent.id)?.value?.text);
+    if (existing) return { id: existing.id, created: false, status: 200 };
+    const claimed = key => tasks.has(key) || agents.has(key);
+    if ((taskId && claimed(taskId)) || (agentId && claimed(agentId)) || (taskId && taskId === agentId)) return { conflict: true };
+    while (claimed(id('t', nextId)) || claimed(id('a', nextId)) || id('t', nextId) === agentId || id('a', nextId) === taskId) nextId++;
+    const task = addDraft(createdAt, '', { taskId, agentId });
+    return { id: task.id, created: true, status: 201 };
+  }
+
   function seedTasks(count) {
     if (!Number.isInteger(count) || count < (titles[server]?.length ?? 1) || count > 10000 ||
         (tenant && count !== tenant.rows)) throw new RangeError('Invalid row count');
     tasks.clear();
+    composers.clear();
     agents.clear();
     reads.clear();
     home.length = work.length = nextId = 0;
@@ -176,6 +214,8 @@ export function createModel(server, {
     }
     tallProfile?.setupTall(home, agents, now, sharedDocument);
     matrix?.seed(home, now);
+    if (draftMode === 'empty' || draftMode === 'both') addDraft(now - 2000);
+    if (draftMode === 'nonempty' || draftMode === 'both') addDraft(now - 1000, 'Review the first draft before publishing');
     if (studio && multiSpace) {
       for (const title of ['Work review', 'Check deployment logs', 'Draft status post']) work.push(addTask(title, now));
     }
@@ -234,7 +274,7 @@ export function createModel(server, {
     const result = structuredClone({
       taskScope: 'sidebar', cursor: position, config: { node: { name: serverName } },
       health: { ...authority(server, tenant), capabilities: {
-        accountDevices: accountDevices !== false, searchV2: true, taskDrafts: true, sidebarLayout: true, userStatus: true,
+        accountDevices: accountDevices !== false, search: true, searchV2: true, taskDrafts: true, sidebarLayout: true, userStatus: true,
       } },
       profile: profile(),
       permissions: { owner: true, granted: [] }, bots: [],
@@ -260,7 +300,7 @@ export function createModel(server, {
     });
     tallProfile?.tallLayout(result, sharedDocument);
     matrix?.project(result);
-    if (rich) populate(result.sidebar, result.tasks, userId, studio);
+    if (rich) populate(result.sidebar, result.tasks, userId, studio, splitRatio);
     if (legacy) {
       // A built-in page from a pre-migration list is distinct from the member's
       // URL, task and channel. Only the old navigation key should disappear.
@@ -337,14 +377,15 @@ export function createModel(server, {
         results.push({ type, key: `${type}:${target}`, rank: results.length + 1, ...fields });
       }
     }
-    for (const { id: taskId, agent, name, ownerUserId, avatar } of tasks.values()) {
-      add('task', taskId, { taskId, agentId: agent.id, title: name, ...(owners ? { ownerUserId, avatar } : {}), joined: true, left: false, archived: false, draft: false });
+    for (const { id: taskId, agent, name, avatar, draft, about } of tasks.values()) {
+      add('task', taskId, { taskId, agentId: agent.id, title: name, avatar, ...(about ? { about } : {}),
+        joined: true, left: false, archived: false, draft });
     }
     if (studio) {
       add('task', id('t', 999999), { taskId: id('t', 999999), agentId: id('a', 999999), title: 'Retire old preview',
-        joined: false, left: false, archived: true, draft: false });
+        joined: false, left: false, archived: true, draft: false, avatar: null });
       add('user', sam.id, { userId: sam.id, name: sam.name, username: sam.username });
-      add('channel', channel.id, { channelId: channel.id, name: channel.name, kind: channel.kind, joined: true, archived: false });
+      add('channel', channel.id, { channelId: channel.id, name: channel.name, kind: channel.kind, joined: true, archived: false, avatar: channel.avatar ?? null });
     }
     return { results: results.slice(0, limit), truncated: results.length > limit, partial: false };
   }
@@ -374,5 +415,6 @@ export function createModel(server, {
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { pictureTask: id => tasks.get(id), seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead, reorder };
+  return { pictureTask: id => tasks.get(id), openDraft, composer: id => structuredClone(composers.get(id)),
+    seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead, reorder };
 }

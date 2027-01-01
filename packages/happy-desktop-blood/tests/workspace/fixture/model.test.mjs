@@ -8,6 +8,8 @@ test('only the intended scope contains each synthetic result and unread row', ()
   const studio = createModel('Studio');
   const snapshot = studio.snapshot(cursor(10));
   assert.equal(snapshot.health.capabilities.sidebarLayout, true);
+  assert.equal(snapshot.health.capabilities.search, true);
+  assert.equal(snapshot.health.capabilities.searchV2, true);
   assert.equal(snapshot.tasks.length, 5);
   assert.equal(snapshot.sidebar.entries[0].widgetId, 'pin');
   assert.deepEqual(studio.orderedTasks().map(task => task.unread), [0, 0, 1, 0, 0]);
