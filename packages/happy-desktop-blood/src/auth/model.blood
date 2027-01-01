@@ -1,0 +1,38 @@
+namespace happy.auth
+
+@derive(Copy, Eq)
+pub enum Phase {
+    Boot
+    SignedOut
+    Authorizing
+    Connecting
+    NoServer
+    Failed
+    Ready
+}
+
+@derive(Copy, Eq)
+pub enum Provider {
+    Cloud
+    Apple
+    Google
+    GitHub
+    Email
+}
+
+pub struct State {
+    pub phase: Phase = .Boot
+    pub error: str = ""
+    pub started_ms: u64 = 0
+    pub native: bool = false
+    pub view: ViewState = ViewState {}
+    priv epoch: u64 = 0
+    priv active: happy.session.Connection = happy.session.Connection {}
+}
+
+pub fn new() -> State { State {} }
+
+pub fn connection(s: State) -> Option<happy.session.Connection> {
+    if s.phase != .Ready { return .None }
+    .Some(s.active.clone())
+}
