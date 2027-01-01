@@ -22,6 +22,7 @@ pub enum SearchPhase { Idle, Loading, Ready, Failed }
 @derive(Eq)
 pub struct SidebarEdit {
     pub saving: bool = false,
+    pub pending_sync: bool = false,
     pub error: str = "",
 }
 
@@ -136,6 +137,7 @@ pub struct Settings {
     pub status_bar_theme: bool = true,
     pub scrollbars_always: bool = false,
     pub saving: bool = false,
+    pub pending_sync: bool = false,
     pub error: str = "",
 }
 
@@ -145,6 +147,7 @@ pub struct ProfileStatus {
     pub emoji: str = "",
     pub text: str = "",
     pub saving: bool = false,
+    pub pending_sync: bool = false,
     pub error: str = "",
 }
 
@@ -175,6 +178,8 @@ pub struct DeviceDirectory {
 pub struct Store {
     /// Settings and layout are ready for the first frame of this identity.
     pub restored: bool = false,
+    pub local_checked: bool = false,
+    pub instance_id: str = "",
     pub phase: Phase = .Idle,
     pub error: str = "",
     pub revision: u64 = 0,
@@ -212,6 +217,7 @@ pub struct Store {
     pub devices: DeviceDirectory = DeviceDirectory {},
     pub status: ProfileStatus = ProfileStatus {},
     priv engine: Engine = Engine {},
+    priv disk: Disk = Disk {},
     priv actions: Actions = Actions {},
     priv index: RowIndex = RowIndex {},
     priv dirty: Dirty = Dirty {},
@@ -230,6 +236,7 @@ pub fn space_select(mut s: Store, id: str) {
     for space in s.spaces {
         if space.id == id {
             s.space_id = id.clone()
+            disk_meta(mut s)
             s.revision += 1
             return
         }

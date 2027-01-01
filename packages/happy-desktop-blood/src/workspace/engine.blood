@@ -76,6 +76,7 @@ priv fn pause_reads(mut engine: Engine) {
 
 pub fn reset(mut s: Store) needs { happy.Platform } {
     if s.phase == .Idle { return }
+    disk_exit(mut s)
     cancel_reads(s.engine)
     actions_reset(mut s)
     let revision = s.revision + 1
@@ -92,6 +93,7 @@ priv fn revoke(mut s: Store) needs { happy.Platform } {
     let server = s.server_id.clone()
     let origin = s.engine.base_url.clone()
     let epoch = s.epoch
+    disk_revoke(mut s)
     reset(mut s)
     s.account_id = move account
     s.server_id = move server
@@ -103,7 +105,7 @@ priv fn revoke(mut s: Store) needs { happy.Platform } {
     s.pending = .Unavailable
 }
 
-priv fn start_session(mut s: Store, c: happy.session.Connection) needs { happy.Platform } {
+priv fn start_session(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     reset(mut s)
     s.epoch = c.epoch
     s.account_id = c.account_id.clone()
@@ -117,6 +119,16 @@ priv fn start_session(mut s: Store, c: happy.session.Connection) needs { happy.P
     s.engine.credential = c.credential_revision
     s.phase = .Loading
     s.revision += 1
+    disk_begin(mut s, c, e)
+}
+
+// The disk owner has verified and installed a complete locally authorized
+// generation. Start the background resume without requiring a bootstrap.
+priv fn disk_resumed(mut s: Store, now: u64) {
+    s.engine.instance_id = s.instance_id.clone()
+    s.phase = .Reconnecting
+    s.engine.read = Read { kind: .Catchup }
+    if !s.engine.layout_cursor.is_empty() { s.engine.layout_due = std.num.max(1, now) }
 }
 
 priv fn sync_phase(mut s: Store, phase: Phase) {
@@ -261,9 +273,15 @@ pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Ev
         return
     }
     if s.phase == .Idle || !same_session(s, connection) {
-        start_session(mut s, connection)
+        start_session(mut s, connection, e)
     }
     if s.blocked == .Unavailable { return }
+    disk_step(mut s, connection, e)
+    session_step(mut s, connection, e)
+    if s.blocked != .Unavailable { disk_pump(mut s, e) }
+}
+
+priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     if connection.paused {
         if !s.engine.paused {
             cancel_reads(s.engine)
@@ -280,7 +298,7 @@ pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Ev
             s.pending = .Allowed
         }
     }
-    if s.engine.paused || connection.credential_revision < s.engine.credential { return }
+    if !s.local_checked || s.engine.paused || connection.credential_revision < s.engine.credential { return }
     if s.user_id.is_empty() && !connection.user_id.is_empty() { s.user_id = connection.user_id.clone() }
     if e.kind == .Http && e.id != 0 && e.id == s.engine.read.id {
         read_result(mut s, connection, e)
@@ -293,6 +311,7 @@ pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Ev
     } else if e.kind == .Stream && e.id != 0 && e.id == s.engine.stream.id {
         stream_result(mut s, e)
     }
+    if s.blocked == .Unavailable { return }
     if s.restored { actions_update(mut s, connection, e) }
     pump(mut s, connection, e.now_ms, e.kind == .Tick)
 }
