@@ -22,7 +22,7 @@ priv fn failed(mut s: State, op: Operation, status: u32) needs { happy.Platform 
         return
     }
     if (op == .Issue || op == .RefreshServer) && (status == 404 || status == 403) {
-        if s.phase == .Ready { advance(mut s); s.phase = .Connecting }
+        if s.phase == .Ready { begin_switch(mut s) }
         remove_target(mut s)
         return
     }

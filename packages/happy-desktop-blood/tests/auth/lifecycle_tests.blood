@@ -104,3 +104,18 @@ test "Renewal in an outage backs off without replaying sign-in or losing the wor
     assert retry_delay(s, .Directory) == 0
     assert retry_delay(s, .RefreshServer) == 0
 }
+
+test "Switching clears the public identity and covers all delayed restore work" {
+    let s = State { phase: .Ready, epoch: 8, operation: .RefreshServer, request: 11, request_epoch: 8 }
+    s.active = happy.session.Connection { epoch: 8, account_id: "first", server_id: "old", token: "scoped" }
+    begin_switch(mut s)
+    assert s.phase == .Boot && !accepts_login(s)
+    assert s.active.account_id.is_empty() && s.active.token.is_empty() && connection(s).is_none()
+    s.request = 12
+    s.request_epoch = s.epoch
+    for op in [Operation.Load, Operation.RefreshAccount, Operation.Directory, Operation.Issue, Operation.Save] {
+        s.operation = op
+        assert !response_matches(s, happy.ui.Event { kind: .Http, id: 11, status: 200 })
+        assert !accepts_login(s) && connection(s).is_none()
+    }
+}
