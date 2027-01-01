@@ -2,7 +2,7 @@
  * aplus-dev-studio-desktop specs/org-integration-control R12d — a Codex thread turns off the `config.toml` servers the
  * organization does not allow, and the plugin and app servers it cannot tell apart, when it starts.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { codexIntegrationOverrides, codexIntegrations } from './codexFilter';
 
 const native = {
@@ -38,5 +38,18 @@ describe('codexIntegrationOverrides', () => {
         const overrides = codexIntegrationOverrides({ allowed: new Set(), customMcp: false }, undefined, {});
 
         expect(overrides).toEqual({ mcpServers: {}, blocked: [], features: { plugins: false, apps: false } });
+    });
+});
+
+/** Desktop specs/org-integration-control R40 — the server Desktop adds to `config.toml` to connect Codex to Saycode. */
+describe("Saycode's own server", () => {
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it('stays on when the organization allows nothing, and is not reported as an integration', () => {
+        vi.stubEnv('HAPPY_APLUS_MCP_CONFIG_URL', 'https://saycode.ai/api/me/mcp-config');
+        const servers = { 'saycode-remote': { url: 'https://saycode.ai/mcp/external', http_headers: { Authorization: 'Bearer secret' } }, notion: native.notion };
+
+        expect(codexIntegrationOverrides({ allowed: new Set(), customMcp: false }, servers, {})?.blocked).toEqual(['notion']);
+        expect(codexIntegrations(servers, {}).map((item) => item.name)).toEqual(['notion']);
     });
 });

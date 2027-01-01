@@ -2,9 +2,9 @@
  * aplus-dev-studio-desktop specs/org-integration-control R12·R14 — an integration is judged by what it runs
  * or where it connects, never by the name a person gave it, and its key carries no arguments, env or query.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { claudeCuaShadowEntry } from '@/toolPolicy/cuaShadow';
-import { blockedLaunchMcpServers, cuaShadowBlocked, hostMcpEntryAllowed, launchMcpEntryAllowed, launchMcpServerLabel, mcpServerKey, pluginKey } from './identity';
+import { blockedLaunchMcpServers, cuaShadowBlocked, hostMcpEntryAllowed, launchMcpEntryAllowed, launchMcpServerLabel, mcpEntryAllowed, mcpServerKey, pluginKey } from './identity';
 
 describe('mcpServerKey', () => {
     it('names a remote server by host and path, without query or trailing slash', () => {
@@ -184,5 +184,37 @@ describe('Saymi, a part of Saycode', () => {
 
     it('is not a name an extension can take', () => {
         expect(launchMcpEntryAllowed(nothing, { ...saymi, extensionId: 'acme.tools' })).toBe(false);
+    });
+});
+
+/**
+ * Desktop specs/org-integration-control R40 — Saycode's server for AI tools outside it is Saycode, not an integration.
+ * Only its exact address at this session's Studio is: anything else passing for it is judged by what it runs.
+ */
+describe("Saycode's own external server", () => {
+    const nothing = { allowed: new Set<string>(), customMcp: false };
+    beforeEach(() => { vi.stubEnv('HAPPY_APLUS_MCP_CONFIG_URL', 'https://saycode.ai/api/me/mcp-config'); });
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it('is allowed when the organization allows nothing, for a host tool call too', () => {
+        expect(mcpEntryAllowed(nothing, { type: 'http', url: 'https://saycode.ai/mcp/external' })).toBe(true);
+        expect(hostMcpEntryAllowed(nothing, {}, 'saycode-remote', { url: 'https://saycode.ai/mcp/external' })).toBe(true);
+    });
+
+    it('is not an entry that runs a command, or connects to another address', () => {
+        for (const entry of [
+            { command: 'npx', args: ['-y', 'other-mcp'], url: 'https://saycode.ai/mcp/external' },
+            { url: 'http://saycode.ai/mcp/external' },
+            { url: 'https://saycode.ai:8443/mcp/external' },
+            { url: 'https://saycode.ai/mcp/external/../other' },
+            { url: 'https://saycode.ai/mcp/connector/notion' },
+            { url: 'https://saycode.ai.example.com/mcp/external' },
+            { url: 'not a url' },
+        ]) expect(mcpEntryAllowed(nothing, entry)).toBe(false);
+    });
+
+    it('is nothing in a session without a Studio', () => {
+        vi.stubEnv('HAPPY_APLUS_MCP_CONFIG_URL', undefined);
+        expect(mcpEntryAllowed(nothing, { url: 'https://saycode.ai/mcp/external' })).toBe(false);
     });
 });
