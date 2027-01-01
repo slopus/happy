@@ -44,7 +44,7 @@ priv fn install_profile(mut s: State, profile: LocalProfile) -> bool {
 priv fn web_signal(origin: str) -> str needs { happy.Platform } {
     if workspace_host(origin).is_none() || !happy.io.tab_get(LOGIN_MARK).is_empty() || !happy.io.tab_get(PICK_ARRIVAL).is_empty() { return "" }
     let signal = happy.io.get(SESSION_SIGNAL)
-    if signal.len() == 32 && url_safe(signal) { signal } else { "" }
+    if valid_signal(signal) { signal } else { "" }
 }
 
 priv fn read_web_profile(origin: str) -> u32 needs { happy.Platform } {
@@ -64,12 +64,10 @@ priv fn write_web_profile(s: State) needs { happy.Platform } {
     if s.native || workspace_host(s.origin).is_none() || !happy.io.tab_get(LOGIN_MARK).is_empty() { return }
     let profile = snapshot_profile(s)
     if profile.version != 1 { return }
-    let signal = web_signal(s.origin)
-    if signal.is_empty() {
-        signal = happy.io.random_hex(16)
-        if signal.len() != 32 || !happy.io.set(SESSION_SIGNAL, signal) { return }
-    }
-    profile.signal = move signal
+    // Persist only the marker that was paired with the verified account.
+    // A marker installed by a peer cannot authorize an older descriptor.
+    if s.installed_signal.len() != 32 || web_signal(s.origin) != s.installed_signal { return }
+    profile.signal = s.installed_signal.clone()
     let _ = happy.io.local_write("auth", "profile", std.json.encode(profile))
 }
 

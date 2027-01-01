@@ -56,7 +56,9 @@ priv fn pick_login(mut s: State, retry: bool) -> bool needs { happy.Platform } {
         restore(mut s)
         return true
     }
-    if !happy.io.tab_set(PICK_SENT, marker) || !happy.io.tab_set(LOGIN_MARK, "$now") {
+    // Retire the origin's previous offline identity before the hosted login
+    // can replace its cookie, including when the handoff is interrupted.
+    if !begin_web_login() || !happy.io.tab_set(LOGIN_MARK, "$now") || !happy.io.tab_set(PICK_SENT, marker) {
         show_error(mut s, STORAGE_FAILURE)
         return true
     }

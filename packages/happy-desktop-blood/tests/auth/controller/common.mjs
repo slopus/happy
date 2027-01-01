@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // Shared with driver.blood. The low four digits are revision, server and phase.
 export const phase = {boot: 0, signedOut: 1, authorizing: 2, connecting: 3, noServer: 4, failed: 5, ready: 6};
-export const action = {inspect: 0, logout: 1, rejected: 2, removed: 3, switch: 4, cancel: 5, retry: 6, login: 7, stale: 8};
+export const action = {inspect: 0, logout: 1, rejected: 2, removed: 3, switch: 4, cancel: 5, retry: 6, login: 7, stale: 8, reconcile: 9, staleFrame: 18};
 export const studio = 116, orbit = 126, harbor = 136;
 
 export async function bounded(promise, label) {

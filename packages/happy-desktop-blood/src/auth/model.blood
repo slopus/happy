@@ -38,6 +38,7 @@ pub struct State {
     priv request: u32 = 0
     priv request_epoch: u64 = 0
     priv request_signal: str = ""
+    priv installed_signal: str = ""
     priv deadline: u64 = 0
     priv after_save: Operation = .Idle
     priv previous: Operation = .Idle
@@ -138,6 +139,7 @@ priv fn advance(mut s: State) {
 
 priv fn forget(mut s: State) {
     advance(mut s)
+    s.installed_signal = ""
     s.principal_epoch = 0
     s.choice_write = 0
     s.choice_dirty = false
