@@ -241,6 +241,32 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
         assert.equal(reopened.observe(8), 0n);
         assert.equal(saved.removals, 1);
     });
+    for (const holdSave of [false, true]) {
+        test(`a first grant denial must remove the offline target before fallback returns (held choice save ${holdSave})`, () => {
+            const app = signedIn();
+            const { saved } = app;
+            select(app, orbit.serverId);
+            assert.ok(app.queue.some(item => item.name === 'grant'));
+            if (!holdSave && app.queue.some(item => item.name === 'save')) app.deliver('save');
+            app.deliver('grant', 403);
+            assert.ok(saved.purges.some(p => p.account === avery.accountId && p.scope.includes(orbit.serverId)));
+            // Let durable cleanup finish. Never release a fallback network reply.
+            for (let i = 0; i < 8; i++) {
+                const item = app.queue.find(x => ['save', 'erase', 'clearServer'].includes(x.name));
+                if (!item) break;
+                app.deliver(item.name);
+            }
+            const restarted = controller({ saved });
+            restarted.deliver('load');
+            assert.equal(restarted.observe(5, orbit.serverId), 0n, 'Denied first server returned before replacement grant');
+            assert.ok(restarted.observe(9) < 2n, 'Denied first server survived in offline roster');
+            saved.sessions.servers('studioOnly');
+            restarted.action('reconcile');
+            restarted.settle();
+            restarted.ready();
+            assert.equal(restarted.observe(9), 1n);
+        });
+    }
     test('a removed native membership is purged on reconciliation and cannot be selected', () => {
         const app = signedIn();
         const { saved } = app;
