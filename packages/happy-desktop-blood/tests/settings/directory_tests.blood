@@ -54,7 +54,7 @@ test "Members omits channels and holds the first visible person after a prepend"
     store.directory_revision += 1
     prepare_directory(mut s, store, f)
     assert s.scroll == 6102.0 && s.directory.key == "person-100"
-    assert first_row(s.scroll + f.h) - first_row(s.scroll) <= 12
+    assert first_row(.Members, s.scroll + f.h) - first_row(.Members, s.scroll) <= 12
     store.directory = []
     store.directory_revision += 1
     prepare_directory(mut s, store, f)

@@ -73,3 +73,19 @@ test "Page share hit boxes follow the hosted and Mac header centers" {
     open_search(mut s)
     assert pick(s, store, frame(e, 0.0, 288.0), e).target == .None
 }
+
+test "Escape from Copy link restores the toolbar target on each explicit page" {
+    let store = linked_store()
+    store.teams.available = true
+    store.devices.available = true
+    store.repositories.available = true
+    let s = new()
+    for page in pages(store, true) {
+        open(mut s, page)
+        s.keyboard = true
+        share_open(mut s, store)
+        assert s.share.visible && s.focus == .Share
+        assert !share_gesture(mut s.share, happy.ui.Event { kind: .Key, text: "Escape" }, false)
+        assert !s.share.visible && focus(s, .Share) && s.page == page
+    }
+}

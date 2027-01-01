@@ -1,0 +1,106 @@
+namespace happy.settings
+
+test "Repository permission gates apply to routes, search, copy and focus" {
+    let store = linked_store()
+    let s = new()
+    store.repositories.items = [happy.workspace.RepositorySummary { id: "internal", name: "Studio" }]
+    open(mut s, .Repositories)
+    assert !page_shareable(s, store)
+    guard_page(mut s, store)
+    assert s.page == .General && directory_count(.Repositories, store) == 0
+    for native in [false, true] {
+        assert entries(store, .General, native, true, "repositories", "en", false).is_empty()
+        assert pages(store, native).len() == 4
+    }
+    store.repositories.available = true
+    store.teams.available = true
+    for native in [false, true] {
+        let nav = pages(store, native)
+        assert nav.len() == 6 && nav[4] == .Teams && nav[5] == .Repositories
+        let results = entries(store, .General, native, true, "git branch", "en", false)
+        assert results.len() == 1 && results[0] == .Destination(.Repositories)
+    }
+    assert page_link(.Repositories) == "happy://settings/repositories"
+    assert icon(.Repositories) == "repository" && tone(.Repositories, true) == tone(.General, true)
+    open(mut s, .Repositories)
+    assert directory_count(.Repositories, store) == 1 && page_shareable(s, store)
+    share_open(mut s, store)
+    store.repositories.available = false
+    guard_page(mut s, store)
+    assert s.page == .General && !s.share.visible
+    open_search(mut s)
+    s.focus = .Item(.Destination(.Repositories))
+    guard_page(mut s, store)
+    assert s.focus == .Search
+    store.repositories.available = true
+    store.restored = false
+    assert pages(store, true).is_empty() && directory_count(.Repositories, store) == 0
+}
+
+test "Repository list retains an anchor by ID on refresh and enrollment remains visible only" {
+    let store = linked_store()
+    store.repositories.available = true
+    let s = new()
+    open(mut s, .Repositories)
+    let e = happy.ui.Event { width: 1024.0, height: 720.0, native: true }
+    let f = frame(e, 56.0, 288.0)
+    for i in 0..200 { store.repositories.items.push(happy.workspace.RepositorySummary { id: "project-$i" }) }
+    prepare_directory(mut s, store, f)
+    s.scroll = 5642.0
+    prepare_directory(mut s, store, f)
+    assert s.directory.key == "project-100" && s.directory.first == 100
+    assert visible_hits(s, store, e).is_empty()
+    store.repositories.items = [happy.workspace.RepositorySummary { id: "added" }]
+    for i in 0..200 { store.repositories.items.push(happy.workspace.RepositorySummary { id: "project-$i" }) }
+    store.repositories.revision += 1
+    prepare_directory(mut s, store, f)
+    assert s.directory.key == "project-100" && s.scroll == 5698.0
+    assert end_row(.Repositories, 594.0, 200) == 10
+    assert end_row(.Repositories, 594.5, 200) == 11
+    assert category_top(.Repositories, 5, f) - category_top(.Teams, 4, f) == 70.0
+    search(mut s)
+    assert !directory_page(s) && !page_shareable(s, store)
+}
+
+test "Repository labels use only available summaries and expose offline and failed reads" {
+    let item = happy.workspace.RepositorySummary { name: "Notes", id: "opaque", host: "git.example", path: "studio/notes" }
+    assert repository_meta(item) == "git.example/studio/notes"
+    item.default_branch = "trunk"
+    assert repository_meta(item) == "git.example/studio/notes · trunk"
+    let store = linked_store()
+    store.phase = .Reconnecting
+    store.repositories.available = true
+    assert repository_message(store) == "Reconnecting…"
+    store.phase = .Ready
+    store.repositories.phase = .Loading
+    assert repository_message(store) == "Reading the repositories…"
+    store.repositories.phase = .Failed
+    assert repository_message(store) == "Repositories unavailable"
+    store.repositories.phase = .Ready
+    assert repository_message(store) == "No repositories yet"
+}
+
+test "Revoking an open directory during search preserves the query and clears stale pointer targets" {
+    let store = linked_store()
+    let s = new()
+    for page in [Page.Devices, .Teams, .Repositories] {
+        store.devices.available = true
+        store.teams.available = true
+        store.repositories.available = true
+        open(mut s, page)
+        search(mut s)
+        s.query = happy.controls.field("active titl")
+        s.query.caret = 3
+        s.query.anchor = 2
+        s.focus = .Item(.Destination(page))
+        s.pressed = Hit { target: .Category(page) }
+        s.hover = Hit { target: .Item(.Destination(page)) }
+        store.devices.available = false
+        store.teams.available = false
+        store.repositories.available = false
+        guard_page(mut s, store)
+        assert s.filtering && s.query.value == "active titl" && s.query.anchor == 2 && s.query.caret == 3
+        assert s.page == .General && s.focus == .Search
+        assert s.pressed.target == .None && s.hover.target == .None
+    }
+}

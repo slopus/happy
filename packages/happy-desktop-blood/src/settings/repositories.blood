@@ -1,0 +1,27 @@
+namespace happy.settings
+
+priv fn repository_message(store: happy.workspace.Store) -> str {
+    match store.repositories.phase {
+        .Ready => "No repositories yet",
+        .Failed => "Repositories unavailable",
+        .Reconnecting => "Reconnecting…",
+        .Idle | .Loading => if store.phase == .Ready { "Reading the repositories…" } else { "Reconnecting…" },
+    }
+}
+
+priv fn repository_meta(item: happy.workspace.RepositorySummary) -> str {
+    let location = if item.host.is_empty() { item.path.clone() } else if item.path.is_empty() { item.host.clone() } else { "${item.host}/${item.path}" }
+    if item.default_branch.is_empty() { return location }
+    if location.is_empty() { return item.default_branch.clone() }
+    "$location · ${item.default_branch}"
+}
+
+/// Available summaries grant no edit, credential, access-check or clone action.
+priv fn draw_repository(item: happy.workspace.RepositorySummary, cy: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    let meta = repository_meta(item)
+    let room = std.num.max(0.0, f.w - 72.0)
+    happy.ui.rect(f.x + 16.0, cy - 14.0, 28.0, 28.0, 7.0, tone(.Repositories, p.dark))
+    happy.controls.icon(icon(.Repositories), f.x + 30.0, cy, 18.0, 0xffffffff)
+    happy.controls.label(item.name, f.x + 60.0, if meta.is_empty() { cy } else { cy - 9.0 }, room, 13.0, 600, p.text)
+    if !meta.is_empty() { happy.controls.label(meta, f.x + 60.0, cy + 10.0, room, 12.0, 400, p.secondary) }
+}
