@@ -115,7 +115,7 @@ priv fn choice_for(hit: happy.workspace.Hit, visited_at: u64) -> Choice {
         else if hit.kind == .Bot { "Bot" }
         else { "" }
     Choice {
-        key: identity(hit), title: hit.title.clone(), action: destination(hit),
+        key: identity(hit), title: label_for(hit), action: destination(hit),
         icon: result_icon(hit, false), detail, visited_at,
     }
 }

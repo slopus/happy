@@ -1,0 +1,79 @@
+namespace happy.workspace
+
+pub fn search_test_channel(id: str, name: str) -> Row {
+    Row { id: id.clone(), item: "channel:$id", kind: .Channel, channel_kind: "channel", title: name.clone(), updated_at: 1798774680000 }
+}
+
+namespace happy.search
+
+priv fn mixed_titles() -> happy.workspace.Store {
+    let store = studio()
+    store.rows[0].title = "Pipelines"
+    store.rows[0].updated_at = 1798771080000
+    store.rows[1].title = "SEO"
+    store.rows.push(happy.workspace.search_test_channel("ops", "Pipelines"))
+    store.directory.push(happy.workspace.sidebar_hit(store.rows[2]))
+    store
+}
+
+test "task prefix beats a newer named channel with no prior visits and in a saved session" {
+    let store = mixed_titles()
+    for saved in [false, true] {
+        if saved { store.phase = .Reconnecting }
+        let s = new()
+        s.text = "Pipelines"
+        s.recent = [Recent { id: "review", title: "SEO", kind: .Task, active: true, visited_at: 555 }]
+        if saved { s.recent.push(Recent { id: "tokens", kind: .Task, title: "Pipelines", visited_at: 444 }) }
+        rebuild(mut s, store, window(), true)
+        assert active_key(s) == "task:tokens"
+        assert s.results.lines.len() == 2 && s.results.lines[1].choice.title == "#Pipelines"
+        let .Open(hit) = s.results.lines[1].choice.action else { assert false; return }
+        assert hit.id == "ops" && hit.channel_id == "ops" && hit.title == "Pipelines"
+        s.text = "#Pipelines"
+        rebuild(mut s, store, window(), true)
+        assert s.results.lines.len() == 1 && active_key(s) == "channel:ops"
+    }
+}
+
+test "a selected channel stays selected through a reversed late reply" {
+    let store = mixed_titles()
+    let s = new()
+    s.text = "Pipelines"
+    rebuild(mut s, store, window(), true)
+    navigate(mut s, false, 160.0)
+    assert active_key(s) == "channel:ops"
+    store.search = happy.workspace.Search {
+        phase: .Ready, query: "Pipelines", revision: 1,
+        results: [happy.workspace.sidebar_hit(store.rows[2]), happy.workspace.sidebar_hit(store.rows[0])],
+    }
+    rebuild(mut s, store, window(), false)
+    assert active_key(s) == "channel:ops" && s.results.lines.len() == 2
+}
+
+test "named channels, private channels and direct messages use their displayed names" {
+    let store = mixed_titles()
+    store.directory[2].channel_visibility = "private"
+    store.rows[2].channel_visibility = "private"
+    let dm = happy.workspace.Hit { id: "person", channel_id: "person", channel_kind: "dm", title: "Sam", kind: .Channel }
+    store.directory.push(dm)
+    let results = project(store, index_for(store), [], false, true, "#pip", .Channels)
+    assert results.lines.len() == 1 && results.lines[0].choice.icon == "lock"
+    assert project(store, index_for(store), [], false, true, "#Sam", .Channels).lines.is_empty()
+    assert project(store, index_for(store), [], false, true, "Sam", .Channels).lines[0].choice.title == "Sam"
+}
+
+test "a named channel beyond the first batch updates its cached prefixed label" {
+    let store = studio()
+    for i in 2..200 { store.rows.push(happy.workspace.search_test_task("$i", "Other $i", "", "")) }
+    store.rows.push(happy.workspace.search_test_channel("offscreen", "Pipelines"))
+    let s = new()
+    s.text = "#Pipelines"
+    rebuild(mut s, store, happy.ui.Event { kind: .Text, width: 1280.0, height: 800.0 }, true)
+    assert active_key(s) == "channel:offscreen"
+    store.rows[200].title = "Release"
+    store.changed_rows_revision += 1
+    store.changed_rows = [200]
+    s.text = "#Release"
+    rebuild(mut s, store, happy.ui.Event { kind: .Text, width: 1280.0, height: 800.0 }, true)
+    assert active_key(s) == "channel:offscreen" && s.results.lines[0].choice.title == "#Release"
+}

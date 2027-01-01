@@ -72,14 +72,14 @@ priv fn local_rows(store: happy.workspace.Store, index: Index, recent: Vec<Recen
     for r in recent {
         let hit = visit_hit(r)
         if !eligible(hit, scope) { continue }
-        let score = rank(std.text.lower(hit.title), "", q)
+        let score = rank(match_label(hit), "", q)
         if score < 6 { add_hit(mut rows, hit, recent, score, 0) }
     }
     if scope is .Everything | .People | .Channels | .Agents {
         for i in 0..std.num.min(128, store.directory.len()) {
             let hit = store.directory[i]
             if !eligible(hit, scope) { continue }
-            let score = rank(std.text.lower(hit.title), std.text.lower(hit.snippet), q)
+            let score = rank(match_label(hit), std.text.lower(hit.snippet), q)
             if score < 6 { add_hit(mut rows, hit, recent, score, 0) }
         }
     }

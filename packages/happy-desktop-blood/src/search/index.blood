@@ -22,7 +22,7 @@ priv struct Index {
 }
 
 priv fn indexed(row: happy.workspace.Row) -> Indexed {
-    Indexed { hit: row_hit(row), title: std.text.lower(row.title) }
+    Indexed { hit: row_hit(row), title: row_label(row) }
 }
 
 priv fn index_for(store: happy.workspace.Store) -> Index {

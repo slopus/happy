@@ -1,5 +1,22 @@
 namespace happy.search
 
+// Desktop ranks the same title that it paints. An unprefixed query starts a
+// word in a named channel, but starts the whole title of an equal-name task.
+// Keep the raw name in the destination for the shell and workspace.
+priv fn label_for(hit: happy.workspace.Hit) -> str {
+    if hit.kind == .Channel && hit.channel_kind == "channel" { "#${hit.title}" } else { hit.title.clone() }
+}
+
+priv fn match_label(hit: happy.workspace.Hit) -> str {
+    if hit.kind == .Channel && hit.channel_kind == "channel" { return std.text.lower(label_for(hit)) }
+    std.text.lower(hit.title)
+}
+
+priv fn row_label(row: happy.workspace.Row) -> str {
+    if row.kind == .Channel && row.channel_kind == "channel" { return std.text.lower("#${row.title}") }
+    std.text.lower(row.title)
+}
+
 priv fn scope_at(index: u64) -> happy.workspace.SearchScope {
     match index {
         1 => .Channels,

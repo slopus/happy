@@ -30,7 +30,7 @@ priv fn scanning(index: Index) -> bool { index.more.cursor < index.more.total }
 
 priv fn extra_hit(mut scan: Scan, hit: happy.workspace.Hit, at: u64, activity: u64) {
     if !eligible(hit, scan.scope) { return }
-    let score = rank(std.text.lower(hit.title), std.text.lower(hit.snippet), scan.q)
+    let score = rank(match_label(hit), std.text.lower(hit.snippet), scan.q)
     ranked_hit(mut scan, hit, at, activity, score)
 }
 
@@ -79,8 +79,8 @@ priv fn revalidate(mut index: Index, store: happy.workspace.Store, previous: Res
 
 // Bound both the retained item count and the bytes per cached title. Longer
 // titles and rows beyond the cache still take part in every search.
-priv fn cached_title(title: str) -> str {
-    if title.len() <= 256 { std.text.lower(title) } else { "" }
+priv fn cached_title(row: happy.workspace.Row) -> str {
+    if row.title.len() <= 256 { row_label(row) } else { "" }
 }
 
 priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
@@ -94,11 +94,11 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
             let row = store.rows[(first + i) % index.count]
             index.more.label_bytes += row.title.len()
             if i == index.labels.len() && i < 8192 {
-                index.labels.push(cached_title(row.title))
+                index.labels.push(cached_title(row))
             }
             let score = if i < index.labels.len() && !index.labels[i].is_empty() {
                 rank(index.labels[i], "", index.more.q)
-            } else { rank(std.text.lower(row.title), "", index.more.q) }
+            } else { rank(row_label(row), "", index.more.q) }
             if score < 6 {
                 let hit = row_hit(row)
                 if eligible(hit, index.more.scope) {
@@ -149,7 +149,7 @@ priv fn patch_scanned(mut index: Index, store: happy.workspace.Store, row: u64) 
     let i = position(index, row)
     // A new query can still reuse labels past its current cursor. Keep those
     // labels current even during an interruption or an empty query.
-    if i < index.labels.len() { index.labels[i] = cached_title(store.rows[row].title) }
+    if i < index.labels.len() { index.labels[i] = cached_title(store.rows[row]) }
     if i >= index.more.row_count { return false }
     let live = row_hit(store.rows[row])
     for item in index.more.matches {
@@ -161,7 +161,7 @@ priv fn patch_scanned(mut index: Index, store: happy.workspace.Store, row: u64) 
         return true
     }
     if i >= index.more.cursor || !eligible(live, index.more.scope) { return false }
-    let score = rank(std.text.lower(live.title), "", index.more.q)
+    let score = rank(match_label(live), "", index.more.q)
     if score == 6 { return false }
     if index.more.matches.len() >= 50 && score >= index.more.matches[49].score { return false }
     extra_hit(mut index.more, live, i, store.rows[row].updated_at)
