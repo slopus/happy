@@ -140,17 +140,17 @@ static void checkPictureQueue(NSArray *name) {
            retained, start, queued, peakBytes());
 }
 
-static void checkDensity(NSArray *name) {
+static void checkRaster(NSArray *name, unsigned points) {
     HBAvatar *op = [HBAvatar new];
     id compact = nil;
     NSData *png = testImage(160, 160);
     op.bitmap = CFBridgingRelease(avatarDecode(png, name, &compact));
     op.compact = compact;
-    assert(op.bitmap && compact && CGImageGetWidth((__bridge CGImageRef)op.bitmap) == 72);
-    assert(CGImageGetWidth((__bridge CGImageRef)compact) == 36);
+    assert(op.bitmap && compact && CGImageGetWidth((__bridge CGImageRef)op.bitmap) == 2 * points);
+    assert(CGImageGetWidth((__bridge CGImageRef)compact) == points);
     avatars = [@{@1:op} mutableCopy];
     for (size_t scale = 1; scale <= 2; scale++) {
-        size_t width = 36 * scale;
+        size_t width = points * scale;
         CGImageRef expected = (__bridge CGImageRef)(scale == 1 ? compact : op.bitmap);
         NSData *pixels = CFBridgingRelease(CGDataProviderCopyData(CGImageGetDataProvider(expected)));
         assert(pixels.length == width * width * 4);
@@ -158,7 +158,7 @@ static void checkDensity(NSArray *name) {
         CGContextTranslateCTM(ctx, 0, width);
         CGContextScaleCTM(ctx, (CGFloat)scale, -(CGFloat)scale);
         NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:YES];
-        assert(hb_avatar(1, 0, 0, 36, 0));
+        assert(hb_avatar(1, 0, 0, points, 0));
         const uint8_t *actual = CGBitmapContextGetData(ctx);
         const uint8_t *source = pixels.bytes;
         for (size_t y = 0; y < width; y++) {
@@ -170,6 +170,13 @@ static void checkDensity(NSArray *name) {
     }
     hb_avatar_release(1);
     assert(!op.compact && !op.bitmap);
+}
+
+static void checkDensity(NSArray *name) {
+    checkRaster(name, 36);
+    checkRaster(@[@"A", @"S", @"https://studio.happy-clusters.com/v0/tasks/t1/avatar?size=64&theme=dark", @"rev"], 20);
+    id compact = nil;
+    NSData *png = testImage(160, 160);
     id unscoped = CFBridgingRelease(avatarDecode(png, nil, &compact));
     assert(!compact && unscoped && CGImageGetWidth((__bridge CGImageRef)unscoped) == 108);
     NSArray *member = @[@"A", @"S", @"https://studio.happy-clusters.com/v0/users/u1/photo", @"rev"];

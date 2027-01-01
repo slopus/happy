@@ -121,13 +121,16 @@ static CGImageRef avatarDecode(NSData *data, NSArray *name, id *compact) CF_RETU
     NSString *type = (__bridge NSString *)CGImageSourceGetType(source);
     CGImageRef thumbnail = NULL;
     unsigned original = 0;
+    // Task rows and the server rail use different layout sizes. Preserve the
+    // original square until the matching 1x and 2x rasters have been sampled.
+    unsigned points = [name[2] containsString:@"/v0/tasks/"] ? 20 : serverPicture(name) ? 36 : 0;
     if (type && [@[@"public.png", @"public.jpeg", @"org.webmproject.webp", @"com.compuserve.gif"] containsObject:type] &&
         CGImageSourceGetStatus(source) == kCGImageStatusComplete) {
         NSDictionary *meta = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, NULL));
         NSUInteger w = [meta[(__bridge id)kCGImagePropertyPixelWidth] unsignedIntegerValue];
         NSUInteger h = [meta[(__bridge id)kCGImagePropertyPixelHeight] unsignedIntegerValue];
         if (w && h && w <= 4096 && h <= 4096 && w * h <= 4 * MiB) {
-            if (w == h && w >= 36 && w <= 160 && serverPicture(name)) {
+            if (points && w == h && w >= points && w <= 160) {
                 original = (unsigned)w;
             }
             size_t edge = original ?: MIN(MAX(w, h), (NSUInteger)ceil(108.0 * MAX(w, h) / MIN(w, h)));
@@ -151,8 +154,8 @@ static CGImageRef avatarDecode(NSData *data, NSArray *name, id *compact) CF_RETU
         CGContextDrawImage(bitmap, CGRectMake((width - w * scale) / 2, (width - h * scale) / 2, w * scale, h * scale), thumbnail);
         if (original) {
             uint8_t *pixels = CGBitmapContextGetData(bitmap);
-            result = avatarRaster(pixels, &width, MIN(original, 72u), space);
-            if (result && original > 36) *compact = CFBridgingRelease(avatarRaster(pixels, &width, 36, space));
+            result = avatarRaster(pixels, &width, MIN(original, points * 2), space);
+            if (result && original > points) *compact = CFBridgingRelease(avatarRaster(pixels, &width, points, space));
         } else result = CGBitmapContextCreateImage(bitmap);
         CGContextRelease(bitmap);
     }
@@ -474,7 +477,7 @@ uint32_t hb_avatar(uint32_t number, double x, double y, double size, double radi
     if (!ctx) return 0;
     if (op.compact) {
         CGAffineTransform t = CGContextGetCTM(ctx);
-        if (size * MAX(hypot(t.a, t.b), hypot(t.c, t.d)) <= 36) bitmap = op.compact;
+        if (size * MAX(hypot(t.a, t.b), hypot(t.c, t.d)) <= CGImageGetWidth((__bridge CGImageRef)op.compact)) bitmap = op.compact;
     }
     CGFloat r = MIN(MAX(radius, 0), size / 2);
     CGContextSaveGState(ctx);
