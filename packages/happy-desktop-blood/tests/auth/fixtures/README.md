@@ -1,0 +1,45 @@
+# Local Cloud verification
+
+Run from the repository root with Node 24+ and permission to connect to this run's loopback listener.
+
+```sh
+set -eu
+umask 077
+mkdir -p .context
+TMPDIR=$(mktemp -d "$PWD/.context/cloud.XXXXXX")
+export TMPDIR TEMP="$TMPDIR" TMP="$TMPDIR"
+trap 'rm -rf "$TMPDIR"' EXIT
+node --test --test-timeout=6000 packages/happy-desktop-blood/tests/auth/integration.test.mjs
+```
+
+The tests exercise the synthetic HTTP contract. Run the shared app separately for evidence of client behavior. No external service, user data, private keys or saved credentials are needed. The listener uses `127.0.0.1` on an ephemeral port. All control operations are in-process. It never forwards requests.
+
+## App checks
+
+Use a fresh private profile and server per scenario. Only the test build may use a fixture. Keep the unmodified ZIP in a separate directory for signed-out launch checks. Never register a URL scheme, launch a real browser login, or read or modify installed credentials. A different `HOME` by itself does not isolate Keychain. A new loopback port by itself does not isolate browser cookies.
+
+```js
+import { startCloud } from './fixtures/cloud.mjs';
+import { createWorkspace } from '../workspace/fixture/workspace.mjs';
+
+const fixture = createWorkspace();
+const cloud = await startCloud({ workspace: fixture.workspace });
+try {
+    // Start the test build here. Keep the same cloud and profile for relaunch.
+    // Capture cloud.stats() before and after each step.
+} finally {
+    fixture.close();
+    await cloud.close();
+}
+```
+
+- Mac QA uses `-DHB_QA=1`, `HAPPY_BLOOD_PROFILE` set to a fresh absolute scratch directory, and `HAPPY_BLOOD_QA_ORIGIN` set to `cloud.origin`. The test I/O primitive reads an inert authorization response as text. No callback reaches the OS. `sign-in.mjs` is for protocol and workspace-only tests. Use the app's sign-in button for app verification.
+- Hosted web QA adds `serve(req, res)` to `startCloud` for a static copy of the web app with the QA I/O module. Restrict assets and all other traffic to the exact test origin. Block service workers, popups, external navigation and sockets. The login redirects stay local. Cookies are host-only and HttpOnly. The plain HTTP test listener omits the Secure attribute. The optional `picker: true` simulates a separate account picker origin whose cookie can list servers but cannot open a workspace. Use a fresh browser context for each origin.
+- Never record callback URLs, request bodies, cookies, response bodies containing grants or authorization headers. `cloud.stats()` counts attempts and completed response statuses by endpoint. Bytes refer to request and response bodies, excluding URLs, headers, cookies, assets and workspace traffic. Use the workspace responder's counts for bootstrap, reads, writes and streams. The local `authorize` exchange simulates browser interaction and is reported separately from API calls.
+
+## Sequences
+
+1. Sign in as Avery. Expect Studio and **Design review**. On native, select Orbit and verify **Orbit launch checklist**. Restore with the same private profile and listener. Sign out, reopen, and verify signed-out state. Call `cloud.select('harbor')` before a fresh sign-in for Mina. Expect **Gather launch notes** and no Avery data. For a web server change use the matching synthetic host in the test adapter.
+2. Use `cloud.authorize(mode)` to choose `cancel`, `deny`, `mismatch`, `duplicate`, `duplicateCode`, `wrongHost`, `wrongPath`, `fragment`, `expired` or `allow`. On web, any refusal skips the handoff and returns to the signed-out app. Native checks distinguish malformed and expired codes. Use `cloud.hold('authorize')` or `cloud.hold('grant')`, perform the action, await the hold's `reached` promise with a timeout, cancel and call `release()` on the hold. No late result should open a workspace.
+3. Use `cloud.servers('empty' | 'ineligible' | 'mixed' | 'ready')` to set the native or picker roster. A mixed list has only Orbit eligible for Avery. `cloud.failNext('servers', 503)` fails once. Count requests before, during and after retry. `cloud.expire('server')` rejects workspace access, `cloud.expire('access')` leaves renewal available, `cloud.expire()` expires everything. Trigger a workspace action to exercise recovery.
+4. Check idle traffic after the workspace settles, repeated sign-in inputs and overlapping unauthorized responses. Verify one workspace bootstrap per new ready session, no idle auth polling, and no late workspace switch or retry after sign-out. Report any differences separately from the server tests.
