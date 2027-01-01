@@ -1,12 +1,13 @@
 namespace happy.search
 
-/// Provided in visit order by the shell for this server, excluding the active tab.
+/// The active visit contributes its timestamp to typed results only.
 pub struct Recent {
     pub id: str,
     pub kind: happy.workspace.Kind,
     pub title: str,
     pub agent_id: str = "",
     pub visited_at: u64 = 0,
+    pub active: bool = false,
     pub hit: Option<happy.workspace.Hit> = .None,
 }
 
@@ -127,6 +128,7 @@ priv fn choice_for(hit: happy.workspace.Hit, visited_at: u64) -> Choice {
     let avatar = if hit.kind == .User { hit.title.clone() } else { hit.owner_name.clone() }
     let detail = if !hit.snippet.is_empty() { hit.snippet.clone() }
         else if hit.archived { "Archived" }
+        else if hit.kind == .Task { "Task" }
         else if hit.kind == .User { "Person" }
         else if hit.kind == .Channel { "Channel" }
         else if hit.kind == .Bot { "Bot" }
@@ -236,7 +238,7 @@ priv fn visit_hit(r: Recent) -> happy.workspace.Hit {
 priv fn suggestions(mut out: Results, recent: Vec<Recent>, hidden: bool) {
     for r in recent {
         if out.lines.len() >= 50 { break }
-        if r.title.is_empty() || r.id.is_empty() { continue }
+        if r.active || r.title.is_empty() || r.id.is_empty() { continue }
         let hit = visit_hit(r)
         let caption = next_heading(out, 0, "Recent")
         append(mut out, caption, true, choice_for(hit, r.visited_at))

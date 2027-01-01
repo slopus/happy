@@ -17,6 +17,7 @@ pub struct State {
     priv hovered: Option<happy.workspace.SearchScope> = .None,
     priv epoch: u64 = 0,
     priv account: str = "",
+    priv member: str = "",
     priv server: str = "",
     priv search_revision: u64 = 0,
     priv index: Index = Index {},
@@ -28,7 +29,8 @@ pub struct State {
 pub fn new() -> State { State { field: happy.controls.field("") } }
 
 priv fn same_session(s: State, store: happy.workspace.Store) -> bool {
-    store.restored && s.epoch == store.epoch && s.account == store.account_id && s.server == store.server_id
+    store.restored && s.epoch == store.epoch && s.account == store.account_id &&
+        s.server == store.server_id && s.member == store.user_id
 }
 
 priv fn active_key(s: State) -> str {
@@ -83,8 +85,8 @@ pub fn open(mut s: State, mut store: happy.workspace.Store, recent: Vec<Recent>,
     if !store.restored { s = new(); return }
     if store.search.scope != .Everything || !store.search.query.is_empty() { happy.workspace.search_cancel(mut store) }
     s = State {
-        field: happy.controls.field(""), recent: recent.slice(0, std.num.min(50, recent.len())), hidden: sidebar_hidden,
-        epoch: store.epoch, account: store.account_id.clone(), server: store.server_id.clone(),
+        field: happy.controls.field(""), recent: recent.slice(0, std.num.min(51, recent.len())), hidden: sidebar_hidden,
+        epoch: store.epoch, account: store.account_id.clone(), server: store.server_id.clone(), member: store.user_id.clone(),
     }
     rebuild(mut s, store, happy.ui.Event {}, true)
 }

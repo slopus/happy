@@ -11,6 +11,7 @@ priv fn row_hit(row: happy.workspace.Row) -> happy.workspace.Hit {
     happy.workspace.Hit {
         id: row.id.clone(), kind: row.kind, title: row.title.clone(),
         agent_id: row.agent_id.clone(), archived: row.archived, owner_name: row.owner_name.clone(),
+        avatar: row.avatar.clone(),
         channel_id: if row.kind == .Channel { row.id.clone() } else { "" },
     }
 }
@@ -40,7 +41,7 @@ priv fn local_rows(store: happy.workspace.Store, index: Index, recent: Vec<Recen
         let score = rank(std.text.lower(hit.title), "", q)
         if score < 6 { add_hit(mut rows, hit, recent, score, 0) }
     }
-    if scope is .Everything | .People | .Channels {
+    if scope is .Everything | .People | .Channels | .Agents {
         for i in 0..std.num.min(128, store.directory.len()) {
             let hit = store.directory[i]
             if !eligible(hit, scope) { continue }

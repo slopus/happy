@@ -1,7 +1,8 @@
 namespace happy.search
 
-// The large, less frequently visited suffix of the active space and directory
-// is processed in bounded batches. Retain at most one full scoped result list.
+// Start immediately after the active layout's prefix. Wrap at the end so all
+// authorized rows on this server are searched, including collapsed sections
+// and other layouts. Keep at most one scoped result list between batches.
 priv struct Scan {
     initialized: bool = false,
     q: Query = Query { text: "", words: [] },
@@ -10,11 +11,12 @@ priv struct Scan {
     row_count: u64 = 0,
     total: u64 = 0,
     matches: Vec<Ranked> = [],
+    seen: Set<str> = Set.new(),
 }
 
 priv fn start_scan(mut index: Index, store: happy.workspace.Store, scope: happy.workspace.SearchScope, text: str) {
-    let rows = index.end - index.first - index.rows.len()
-    let directory = if scope is .Everything | .People | .Channels { store.directory.len() } else { 0 }
+    let rows = index.count - index.rows.len()
+    let directory = if scope is .Everything | .People | .Channels | .Agents { store.directory.len() } else { 0 }
     let extra_people = directory - std.num.min(128, directory)
     index.more = Scan {
         initialized: true, q: query(text), scope, row_count: rows,
@@ -32,7 +34,19 @@ priv fn extra_hit(mut scan: Scan, hit: happy.workspace.Hit, at: u64, activity: u
         let last = scan.matches[49]
         if score > last.score || (score == last.score && activity <= last.updated_at) { return }
     }
-    scan.matches.push(Ranked { score, order: at + 128, updated_at: activity, choice: choice_for(hit, 0) })
+    let choice = choice_for(hit, 0)
+    if !scan.seen.insert(choice.key.clone()) { return }
+    scan.matches.push(Ranked { score, order: at + 128, updated_at: activity, choice: move choice })
+}
+
+// A task can appear in several widgets. Deduplicate before the cutoff, and
+// only retain keys for the bounded list that survived the previous batch.
+priv fn trim_matches(mut scan: Scan) {
+    sorted(mut scan.matches)
+    if scan.matches.len() <= 50 { return }
+    scan.matches = scan.matches.slice(0, 50)
+    scan.seen = Set.new()
+    for item in scan.matches { scan.seen.insert(item.choice.key.clone()) }
 }
 
 priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
@@ -43,7 +57,7 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
     let stop = std.num.min(index.more.total, index.more.cursor + 128)
     for i in index.more.cursor..stop {
         if i < index.more.row_count {
-            let row = store.rows[first + i]
+            let row = store.rows[(first + i) % index.count]
             extra_hit(mut index.more, row_hit(row), i, row.updated_at)
         } else {
             let at = i - index.more.row_count + 128
@@ -52,8 +66,7 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
     }
     index.more.cursor = stop
     if count == index.more.matches.len() { return false }
-    sorted(mut index.more.matches)
-    if index.more.matches.len() > 50 { index.more.matches = index.more.matches.slice(0, 50) }
+    trim_matches(mut index.more)
     true
 }
 
@@ -61,7 +74,8 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
 // inspected rows check only the changed row, without restarting on unread or
 // running flag changes. Keep any existing result until its own data changes.
 priv fn patch_scanned(mut index: Index, store: happy.workspace.Store, row: u64) -> bool {
-    let i = row - index.first - index.rows.len()
+    let first = index.first + index.rows.len()
+    let i = if row < first { index.count - first + row } else { row - first }
     if i >= index.more.cursor || i >= index.more.row_count { return false }
     let live = row_hit(store.rows[row])
     for item in index.more.matches {
@@ -77,7 +91,6 @@ priv fn patch_scanned(mut index: Index, store: happy.workspace.Store, row: u64) 
     if score == 6 { return false }
     if index.more.matches.len() >= 50 && score >= index.more.matches[49].score { return false }
     extra_hit(mut index.more, live, i, store.rows[row].updated_at)
-    sorted(mut index.more.matches)
-    if index.more.matches.len() > 50 { index.more.matches = index.more.matches.slice(0, 50) }
+    trim_matches(mut index.more)
     true
 }
