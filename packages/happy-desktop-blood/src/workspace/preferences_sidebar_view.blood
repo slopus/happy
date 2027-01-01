@@ -22,6 +22,7 @@ pub struct SidebarView {
     priv to_depth: u64 = 0,
     priv lift_start: u64 = 0,
     priv lift_end: u64 = 0,
+    priv trailing_at: u64 = 0,
     priv pair: Option<SidebarPair> = .None,
 }
 
@@ -42,6 +43,10 @@ pub fn sidebar_row(view: SidebarView, position: u64) -> u64 {
     for cut in view.cuts {
         if cut.start > at { break }
         at += cut.count
+    }
+    if view.trailing_at != 0 && at > view.lift_start && at <= view.trailing_at {
+        if at == view.trailing_at { return view.lift_start + 1 }
+        return at + 1
     }
     at
 }
@@ -198,6 +203,23 @@ priv fn preview_entry(mut view: SidebarView, s: Store, space: Space, cmd: Sideba
     resolve_bands(mut view, space, destination, target)
 }
 
+// Committed split faces are followed by the two hidden descendant trees.
+// Lift each face together with its own tree and remove the header alone.
+priv fn preview_separate(mut view: SidebarView, rows: Vec<Row>, space: Space, cmd: SidebarCommand) {
+    let .Some(root) = split_position(rows, space, cmd.item) else { return }
+    let first = rows[root + 1]
+    if first.item != cmd.target || rows[root + 2].item != cmd.original { return }
+    view.lift_start = root + 1
+    view.lift_end = subtree_end(rows, root, space.row_end)
+    let at = root + 3
+    while at < view.lift_end && rows[at].depth == 2 && rows[at].parent_kind == first.kind && rows[at].parent_id == first.id {
+        at = subtree_end(rows, at, view.lift_end)
+    }
+    view.trailing_at = at - 1
+    cut_rows(mut view, root, 1)
+    resolve_bands(mut view, space, "", root)
+}
+
 pub fn sidebar_view(s: Store, space: Space) -> SidebarView {
     let view = SidebarView { widgets: space.widgets.clone(), recents_start: space.recents_start, row_end: space.row_end }
     if !s.sidebar_edit.saving || space.row_end > s.rows.len() { return view }
@@ -207,7 +229,8 @@ pub fn sidebar_view(s: Store, space: Space) -> SidebarView {
         .Reorder => { view.widgets = ordered_widgets(space.widgets, cmd.widget, cmd.after) },
         .Subtask => { sibling_preview(mut view, s.rows, space, cmd) },
         .Move | .Hide | .Create | .Section | .Folder | .SplitLeading | .SplitTrailing => { preview_entry(mut view, s, space, cmd) },
-        .MarkRead | .Pin => {},
+        .Separate => { preview_separate(mut view, s.rows, space, cmd) },
+        .Resize | .Swap | .MarkRead | .Pin => {},
     }
     view
 }

@@ -239,7 +239,7 @@ priv struct SidebarFolder {
 
 @derive(std.Json)
 @std.Json(rename_all: "camelCase")
-priv struct SidebarSplit { priv id: str, priv space_id: str, priv items: Vec<str> }
+priv struct SidebarSplit { priv id: str, priv space_id: str, priv items: Vec<str>, priv ratio: f64 }
 
 @derive(std.Json)
 priv struct SidebarLink {

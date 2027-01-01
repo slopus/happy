@@ -23,6 +23,7 @@ priv fn placement_satisfied(s: Store, space: Space, cmd: SidebarCommand) -> bool
         .Move | .Folder => sidebar_entry(s.rows, space, cmd.clone()) is .Unchanged,
         .Reorder => sidebar_order(space, cmd) is .Unchanged,
         .SplitLeading | .SplitTrailing => placement_joined(s.rows, space, cmd),
+        .Resize | .Swap | .Separate => split_plan(s.rows, space, cmd.clone()) is .Unchanged,
         .Subtask => sibling_plan(s.rows, space, cmd.clone()) is .Unchanged,
         .Create | .Section | .Pin | .MarkRead => false,
     }

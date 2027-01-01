@@ -11,6 +11,8 @@ priv struct SavedPlacement {
     priv target: str = "",
     @std.Json(omit_empty)
     priv original: str = "",
+    @std.Json(omit_empty)
+    priv share: Option<u64> = .None,
     priv kind: str = "",
     priv revision: u64 = 0,
     priv mutation: str = "",
@@ -28,12 +30,15 @@ priv fn saved_placement(s: Store) -> SavedPlacement {
         .Folder => "folder",
         .SplitLeading => "leading",
         .SplitTrailing => "trailing",
+        .Resize => "resize",
+        .Swap => "swap",
+        .Separate => "separate",
         .Reorder => "order",
         .Create => "create",
         .MarkRead | .Pin => "",
     }
     SavedPlacement {
-        operation: op, space: cmd.space.clone(), item: cmd.item.clone(),
+        operation: op, space: cmd.space.clone(), item: cmd.item.clone(), share: if cmd.share == 0 { .None } else { .Some(cmd.share) },
         widget: cmd.widget.clone(), after: cmd.after.clone(), target: cmd.target.clone(), original: cmd.original.clone(), kind: pin_name(cmd.style),
         revision: cmd.revision, mutation: s.actions.layout.mutation.clone(), created: s.actions.layout.created,
     }
@@ -60,11 +65,19 @@ priv fn restore_placement(mut s: Store, record: SavedPlacement) -> bool {
         "folder" => .Folder,
         "leading" => .SplitLeading,
         "trailing" => .SplitTrailing,
+        "resize" => .Resize,
+        "swap" => .Swap,
+        "separate" => .Separate,
         "create" => .Create,
         _ => return false,
     }
-    if op != .Subtask && !record.original.is_empty() { return false }
-    if op == .Subtask {
+    if !split_operation(op) && (record.share.is_some() || (op != .Subtask && !record.original.is_empty())) { return false }
+    if split_operation(op) {
+        if !split_valid(SidebarCommand {
+            op, item: record.item.clone(), original: record.original.clone(), target: record.target.clone(),
+            widget: record.widget.clone(), after: record.after.clone(), share: record.share ?? 0,
+        }) { return false }
+    } else if op == .Subtask {
         if !sidebar_segment(record.item) || !sidebar_segment(record.target) || !record.widget.is_empty() { return false }
         if !record.original.is_empty() && !sidebar_segment(record.original) { return false }
         if !record.after.is_empty() && !sidebar_segment(record.after) { return false }
@@ -82,7 +95,7 @@ priv fn restore_placement(mut s: Store, record: SavedPlacement) -> bool {
     s.actions.layout = SidebarWrite {
         mutation: record.mutation.clone(), created: record.created,
         command: SidebarCommand {
-            op, style, original: record.original.clone(), check_order: op == .Subtask, space: record.space.clone(), item: record.item.clone(),
+            op, style, share: record.share ?? 0, original: record.original.clone(), check_order: op == .Subtask, space: record.space.clone(), item: record.item.clone(),
             widget: record.widget.clone(), after: record.after.clone(), target: record.target.clone(), revision: record.revision,
         },
     }
@@ -104,6 +117,8 @@ priv fn placement_current(mut s: Store) -> bool {
         }
         let plan = if cmd.op == .Reorder {
             sidebar_order(space, cmd)
+        } else if split_operation(cmd.op) {
+            split_plan(s.rows, space, cmd.clone())
         } else if cmd.op == .Subtask {
             sibling_plan(s.rows, space, cmd.clone())
         } else {

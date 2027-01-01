@@ -33,10 +33,13 @@ priv fn sidebar_layout(mut result: Snapshot, mut items: SidebarItems, layout: Si
     for split in layout.splits {
         let key = "split:${split.id}"
         if split.id.is_empty() || items.rows.contains(key) || split.items.len() != 2 || split.items[0] == split.items[1] { return false }
+        if !sidebar_split_ratio_valid(split.ratio) { return false }
         for child in split.items {
             if child.starts_with("folder:") || child.starts_with("split:") { return false }
         }
-        items.rows.insert(key.clone(), Row { id: split.id.clone(), kind: .Split, title: "Split", space_id: split.space_id.clone() })
+        items.rows.insert(key.clone(), Row {
+            id: split.id.clone(), kind: .Split, title: "Split", space_id: split.space_id.clone(), split_ratio: split.ratio,
+        })
         items.children.insert(move key, split.items.clone())
     }
     // Each bucket keeps the server's order. A widget may be empty and a

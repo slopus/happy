@@ -105,6 +105,8 @@ pub struct Row {
     pub parent_id: str = "",
     pub parent_kind: Kind = .Other,
     pub depth: u64 = 0,
+    // Fraction of a split assigned to its leading child. Older layouts divide evenly.
+    pub split_ratio: f64 = 0.5,
     @std.Json(omit_empty)
     pub agent_id: str = "",
     pub pinned: bool = false,

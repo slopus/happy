@@ -1,0 +1,63 @@
+namespace happy.workspace
+
+test "a split ratio belongs to the parent through resize swap restore and separation" {
+    let initial = sidebar_example().replace("\"ratio\":0.5", "\"ratio\":0.375")
+    let .Some(snapshot) = snapshot_decode(initial, "avery") else { assert false; return }
+    assert snapshot.rows[7].item == "split:pair" && snapshot.rows[7].split_ratio == 0.375
+    let resize = sidebar_join_reply().replace("\"ratio\":0.5", "\"ratio\":0.375")
+    let rows = sidebar_joined_rows()
+    let .Some(resized) = sidebar_reproject(rows, resize, 0, 0) else { assert false; return }
+    assert resized.rows[0].split_ratio == 0.375 && resized.rows[0] != rows[0]
+    for i in 1..rows.len() { assert resized.rows[i] == rows[i] }
+    let swap = resize.replace("\"task:same\",\"channel:room\"", "\"channel:room\",\"task:same\"").replace("0.375", "0.625")
+    let .Some(swapped) = sidebar_reproject(resized.rows, swap, 0, 0) else { assert false; return }
+    assert swapped.rows[0].item == "split:joined" && swapped.rows[0].split_ratio == 0.625
+    assert swapped.rows[1] == rows[2] && swapped.rows[2] == rows[1]
+    let source = offline_test_identity()
+    source.space_id = swapped.space_id.clone()
+    source.spaces = swapped.spaces.clone()
+    source.rows = swapped.rows.clone()
+    let restored = offline_test_identity()
+    let pages = offline_test_pages(source)
+    assert offline_install(mut restored, move pages, source.rows.len(), 0)
+    assert restored.rows == swapped.rows && restored.rows[0].split_ratio == 0.625
+    assert restored.index.tasks.get("same")?[0] == 2 && restored.index.channels.get("room")?[0] == 1
+    let .Some(separate) = sidebar_reproject(restored.rows, sidebar_lift_reply(), 0, 0) else { assert false; return }
+    assert separate.rows[0].item == "channel:room" && separate.rows[3].item == "task:same"
+    for row in separate.rows { assert row.kind != .Split && row.split_ratio == 0.5 }
+}
+
+test "split ratios require a number within the inclusive Cloud bounds" {
+    let boot = sidebar_example()
+    let reply = sidebar_join_reply()
+    let rows = sidebar_joined_rows()
+    for ratio in ["0.2", "0.8"] {
+        let text = boot.replace("\"ratio\":0.5", "\"ratio\":$ratio")
+        assert snapshot_decode(text, "avery").is_some()
+        assert sidebar_reproject(rows, reply.replace("0.5", ratio), 0, 0).is_some()
+    }
+    for bad in ["0.19999", "0.80001", "null", "\"0.5\"", "false"] {
+        let text = boot.replace("\"ratio\":0.5", "\"ratio\":$bad")
+        assert snapshot_decode(text, "avery").is_none()
+        assert sidebar_reproject(rows, reply.replace("0.5", bad), 0, 0).is_none()
+    }
+    assert snapshot_decode(boot.replace(",\"ratio\":0.5", ""), "avery").is_none()
+    assert sidebar_reproject(rows, reply.replace(",\"ratio\":0.5", ""), 0, 0).is_none()
+}
+
+test "old split pages restore equal widths and malformed saved widths are refused" {
+    let source = offline_test_store()
+    assert source.rows[7].kind == .Split
+    let text = offline_rows(source, 0).replace("\"split_ratio\"", "\"previous_field\"")
+    assert !text.contains("split_ratio")
+    let old = OfflinePages {}
+    assert offline_read_meta(mut old, offline_meta(source)) && offline_read_rows(mut old, 0, text)
+    assert old.rows == source.rows && old.rows[7].split_ratio == 0.5
+    source.rows[7].split_ratio = 0.801
+    let bad = OfflinePages {}
+    assert offline_read_meta(mut bad, offline_meta(source))
+    assert !offline_read_rows(mut bad, 0, offline_rows(source, 0))
+    let target = offline_test_identity()
+    assert !offline_install(mut target, move bad, source.rows.len(), 0)
+    assert target.rows.is_empty()
+}
