@@ -17,6 +17,8 @@ pub struct ControlMotion {
     priv now: u64 = 0
 }
 
+pub fn control_motion() -> ControlMotion { ControlMotion {} }
+
 priv fn unit(on: bool) -> f64 { if on { 1.0 } else { 0.0 } }
 
 /// CSS reversals shorten the return trip according to the currently eased
