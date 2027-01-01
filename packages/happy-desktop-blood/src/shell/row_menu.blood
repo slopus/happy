@@ -61,6 +61,9 @@ priv fn open_row_menu(mut s: State, store: happy.workspace.Store, down: Target, 
             if happy.workspace.sidebar_can_drop(store, row_command(command, source)) { menu.items.push(command) }
         }
     }
+    if slot.split && can_remove(store, slot, store.rows[source.row]) && happy.workspace.sidebar_can_drop(store, row_command(.Remove, source)) {
+        menu.items.push(.Remove)
+    }
     if menu.items.is_empty() { return }
     menu.source = move source
     menu.x = std.num.clamp(menu.x, 4.0, std.num.max(4.0, e.width - 216.0))
@@ -94,7 +97,7 @@ priv fn command_event(mut s: State, mut store: happy.workspace.Store, e: happy.u
         if s.surface != .Workspace || s.hidden || s.searching || s.menu != .None || s.gesture.held { return false }
         if e.kind == .Down && e.secondary {
             let t = target_at(s, store, e)
-            if t.control == .Row || t.control == .Fold { open_row_menu(mut s, store, Target { control: .Row, index: t.index, trailing: t.trailing }, e, false) }
+            if t.control == .Row || t.control == .Fold || t.control == .Remove { open_row_menu(mut s, store, Target { control: .Row, index: t.index, trailing: t.trailing }, e, false) }
             return true
         }
         if e.kind == .Key && s.focus == .Sidebar && ((e.shift && e.text == "F10") || e.text == "ContextMenu") {

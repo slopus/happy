@@ -41,13 +41,14 @@ priv fn inspect_pickup(side: Sidebar, store: happy.workspace.Store, target: Targ
         p.widget = side.bands[target.index].id.clone()
         return .Some(p)
     }
-    if target.control != .Row || target.index >= side.slots.len() { return .None }
+    if (target.control != .Row && target.control != .Remove) || target.index >= side.slots.len() { return .None }
     let slot = side.slots[target.index]
     if slot.kind != .Row || slot.band >= side.bands.len() { return .None }
     let i = pick_row(slot, target.trailing)
     if i >= store.rows.len() { return .None }
     let row = store.rows[i]
     if row.archived || row.space_id != store.space_id { return .None }
+    if target.control == .Remove && !can_remove(store, slot, row) { return .None }
     p.subtask = row.kind == .Agent && (row.parent_kind == .Task || row.parent_kind == .Agent || row.parent_kind == .Bot)
     p.item = if p.subtask { row.agent_id.clone() } else { row.item.clone() }
     if p.item.is_empty() || (p.subtask && row.parent_id.is_empty()) { return .None }

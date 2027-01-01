@@ -15,7 +15,10 @@ priv fn draw_pair(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy
         row_face(s, row, left + 16.0, cy, 20.0, p)
         let mark = s.working.marks.get(row_index) ?? MotionMark {}
         let end = left + width - 10.0
-        if mark.state != .Idle {
+        if hot && s.hover.trailing == trailing && can_remove(store, slot, row) {
+            draw_remove(end - 6.0, cy, s.hover.control == .Remove, p)
+            end -= 22.0
+        } else if mark.state != .Idle {
             working_mark(s.working, mark, end - 6.0, cy - 0.6, p)
             end -= 23.0
         }
