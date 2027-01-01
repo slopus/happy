@@ -37,6 +37,7 @@ function drawing(ctx, read, invalidate) {
   const images = new Map()
   const used = new Set()
   const clips = []
+  let spare = null, usedLayer = false
   const cursors = ['default', 'pointer', 'text', 'col-resize']
   let cursor = 'default'
 
@@ -68,7 +69,63 @@ function drawing(ctx, read, invalidate) {
     ctx.roundRect(x, y, w, h, Math.max(0, radius))
   }
 
+  function clip(x, y, w, h, radius = 0) {
+    const parent = clips.at(-1)
+    clips.push({
+      left: Math.max(parent.left, x), right: Math.min(parent.right, x + w),
+      top: Math.max(parent.top, y), bottom: Math.min(parent.bottom, y + h),
+    })
+    ctx.save()
+    box(x, y, w, h, radius)
+    ctx.clip()
+  }
+
+  function layer(x, y, scale, alpha) {
+    const parent = clips.at(-1)
+    const entry = {
+      left: x + (parent.left - x) / scale, right: x + (parent.right - x) / scale,
+      top: y + (parent.top - y) / scale, bottom: y + (parent.bottom - y) / scale,
+    }
+    clips.push(entry)
+    if (alpha < 1) {
+      // Composite the whole group once. Per-shape opacity darkens overlaps.
+      const canvas = spare ?? document.createElement('canvas')
+      spare = null
+      usedLayer = true
+      entry.parent = ctx
+      entry.alpha = Math.max(0, alpha)
+      if (canvas.width !== ctx.canvas.width) canvas.width = ctx.canvas.width
+      if (canvas.height !== ctx.canvas.height) canvas.height = ctx.canvas.height
+      ctx = canvas.getContext('2d')
+      ctx.resetTransform()
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      ctx.setTransform(entry.parent.getTransform())
+      ctx.textBaseline = entry.parent.textBaseline
+      ctx.textRendering = entry.parent.textRendering
+    } else ctx.save()
+    ctx.translate(x, y)
+    ctx.scale(scale, scale)
+    ctx.translate(-x, -y)
+  }
+
+  function restore() {
+    if (clips.length <= 1) return
+    const entry = clips.pop()
+    if (entry.parent) {
+      spare = ctx.canvas
+      ctx = entry.parent
+      ctx.save()
+      ctx.resetTransform()
+      ctx.globalAlpha = entry.alpha
+      ctx.drawImage(spare, 0, 0)
+    }
+    ctx.restore()
+  }
+
   function finish() {
+    while (clips.length > 1) restore()
+    if (!usedLayer) spare = null
+    usedLayer = false
     if (ctx.canvas.style.cursor !== cursor) ctx.canvas.style.cursor = cursor
     cursor = 'default'
     for (const [path, entry] of images) {
@@ -131,25 +188,15 @@ function drawing(ctx, read, invalidate) {
       ctx.drawImage(entry.image, x, y, w, h)
       ctx.globalAlpha = 1
     },
-    hb_clip(x, y, w, h) {
-      const parent = clips.at(-1)
-      clips.push({
-        left: Math.max(parent.left, x), right: Math.min(parent.right, x + w),
-        top: Math.max(parent.top, y), bottom: Math.min(parent.bottom, y + h),
-      })
-      ctx.save()
-      ctx.beginPath()
-      ctx.rect(x, y, w, h)
-      ctx.clip()
-    },
-    hb_restore() {
-      if (clips.length > 1) clips.pop()
-      ctx.restore()
-    },
+    hb_clip: clip,
+    hb_round_clip: clip,
+    hb_layer: layer,
+    hb_restore: restore,
     hb_cursor(kind) { cursor = cursors[kind] ?? 'default' },
     hb_invalidate: invalidate,
+    hb_damage: invalidate,
   }
-  return { imports, viewport, finish }
+  return { imports, viewport, finish, context: () => ctx }
 }
 
 // A fixed-size sample window, enabled only by the browser QA harness before boot.
@@ -188,7 +235,7 @@ async function boot() {
   let contextLost = false
   let localInput = false, inputQueued = false
   let frameRequested = false
-  let pointerId = null, captured = false
+  let pointerId = null, pointerButton = 0, captured = false
 
   function read(p, n) {
     return decoder.decode(new Uint8Array(wasm.memory.buffer, p >>> 0, n >>> 0))
@@ -199,6 +246,7 @@ async function boot() {
     const flags = (dark.matches ? 1 : 0) | (reduced.matches ? 2 : 0) |
       (e?.metaKey ? 8 : 0) | (e?.shiftKey ? 16 : 0) | (e?.altKey ? 32 : 0) |
       (e?.ctrlKey ? 64 : 0) | (document.fullscreenElement ? 128 : 0) |
+      ((kind === 2 || kind === 3) && e?.button === 2 ? 65536 : 0) |
       (Math.min(255, Math.round(16 * scale)) << 8)
     const bytes = text ? encoder.encode(text) : null
     const len = bytes?.length ?? 0
@@ -229,8 +277,7 @@ async function boot() {
     const advance = display && frameRequested
     if (advance) frameRequested = false
     if (scale !== window.devicePixelRatio) resize()
-    send(0)
-    if (advance) send(20)
+    send(advance ? 20 : 0)
     frame = null
     inputQueued = false
     const start = profile && performance.now()
@@ -270,7 +317,7 @@ async function boot() {
     ...surface.imports,
     ...createIO({
       memory: () => wasm.memory,
-      context: () => ctx,
+      context: surface.context,
       invalidate,
       receive(kind, id, status, text) {
         // Peer changes and page restores already refresh I/O's cache. Until
@@ -454,11 +501,13 @@ async function boot() {
     send(19)
   }
 
+  canvas.addEventListener('contextmenu', e => e.preventDefault())
   canvas.addEventListener('pointerdown', e => {
-    if (!e.isPrimary || e.button !== 0 || pointerId !== null) return
+    if (!e.isPrimary || (e.button !== 0 && e.button !== 2) || pointerId !== null) return
     e.preventDefault()
     focus()
     pointerId = e.pointerId
+    pointerButton = e.button
     capture(1)
     pointer(2, e)
   })
@@ -466,7 +515,7 @@ async function boot() {
     if (e.isPrimary && (pointerId === null || e.pointerId === pointerId)) pointer(1, e)
   })
   window.addEventListener('pointerup', e => {
-    if (e.pointerId !== pointerId || e.button !== 0) return
+    if (e.pointerId !== pointerId || e.button !== pointerButton) return
     capture(0)
     pointerId = null
     pointer(3, e)
