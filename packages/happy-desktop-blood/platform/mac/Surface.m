@@ -39,15 +39,18 @@ static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
 static NSTimer *frameTimer, *alarmTimer;
 static double alarmTime;
 
-enum { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Resize = 11 };
+enum { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Resize = 11, PointerCancel = 19, Frame = 20 };
+typedef NS_ENUM(uint8_t, HBPress) { NoPress, PrimaryPress, CapturedPress };
 
 @interface HBSurface : NSView <NSTextInputClient>
 @property uint64_t slot;
 @property NSPoint pointer;
+@property HBPress press;
 @property (strong) NSTrackingArea *tracking;
 @property (copy) NSString *marked;
 @property NSRange selection;
 - (void)frameTick:(BOOL)fromDisplay;
+- (void)cancelPress;
 @end
 
 static HBSurface *surface;
@@ -152,6 +155,26 @@ void hb_invalidate(void) {
 
 void hb_drag(void) { dragRequested = YES; }
 
+uint32_t hb_capture(uint32_t enabled) {
+    // AppKit routes the rest of a press to the original view, even beyond
+    // the window. No second monitor or event loop is needed for capture.
+    if (!enabled) {
+        if (surface.press == CapturedPress) surface.press = NoPress;
+        return 1;
+    }
+    if (surface.press == NoPress || dragRequested) return 0;
+    surface.press = CapturedPress;
+    return 1;
+}
+
+void hb_title(const uint8_t *text, size_t len) {
+    NSWindow *window = surface.window;
+    NSString *title = len ? utf8(text, len) : NSProcessInfo.processInfo.processName;
+    if (!window || [window.title isEqual:title]) return;
+    window.title = title;
+    NSAccessibilityPostNotification(window, NSAccessibilityTitleChangedNotification);
+}
+
 void hb_cursor(uint32_t kind) { cursor = kind; }
 
 uint32_t hb_clipboard(const uint8_t *text, size_t len) {
@@ -225,13 +248,31 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
           modifiers(event.modifierFlags), nil, -1);
 }
 - (void)mouseDown:(NSEvent *)event {
+    [self cancelPress];
+    _press = PrimaryPress;
     dragRequested = NO;
     [self pointerEvent:event kind:Down];
-    // performWindowDrag may start a nested run loop. Blood must have returned.
-    if (dragRequested) [self.window performWindowDragWithEvent:event];
+    BOOL drag = dragRequested && _press == PrimaryPress;
+    dragRequested = NO;
+    if (drag) {
+        // Hand off only after Blood returns. A release may never arrive.
+        _press = NoPress;
+        [self.window performWindowDragWithEvent:event];
+    }
 }
-- (void)mouseUp:(NSEvent *)event { [self pointerEvent:event kind:Up]; }
-- (void)mouseDragged:(NSEvent *)event { [self pointerEvent:event kind:Move]; }
+- (void)cancelPress {
+    if (_press == NoPress) return;
+    _press = NoPress;
+    hb_receive(PointerCancel, 0, 0, NULL, 0);
+}
+- (void)mouseUp:(NSEvent *)event {
+    if (_press == NoPress) return;
+    _press = NoPress;
+    [self pointerEvent:event kind:Up];
+}
+- (void)mouseDragged:(NSEvent *)event {
+    if (_press != NoPress) [self pointerEvent:event kind:Move];
+}
 - (void)mouseMoved:(NSEvent *)event { [self pointerEvent:event kind:Move]; }
 - (void)mouseEntered:(NSEvent *)event { [self pointerEvent:event kind:Move]; }
 - (void)mouseExited:(NSEvent *)event { [self pointerEvent:event kind:Move]; [NSCursor.arrowCursor set]; }
@@ -418,13 +459,19 @@ static void installMenus(void) {
 - (void)windowDidEnterFullScreen:(NSNotification *)note { [self windowDidResize:note]; }
 - (void)windowDidExitFullScreen:(NSNotification *)note { [self windowDidResize:note]; }
 - (void)windowDidBecomeKey:(NSNotification *)note { hb_receive(Focus, 0, 0, NULL, 0); }
-- (void)windowDidResignKey:(NSNotification *)note { hb_receive(Blur, 0, 0, NULL, 0); }
+- (void)windowDidResignKey:(NSNotification *)note {
+    [surface cancelPress];
+    hb_receive(Blur, 0, 0, NULL, 0);
+}
+- (void)applicationDidResignActive:(NSNotification *)note { [surface cancelPress]; }
+- (void)windowWillClose:(NSNotification *)note { [surface cancelPress]; }
 - (void)windowDidChangeOcclusionState:(NSNotification *)note {
     if (requested) hb_invalidate();
 }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     if (!_terminating) {
         _terminating = YES;
+        [surface cancelPress];
         if (_window) hb_receive(Blur, 0, 0, NULL, 0);
         started = 0;
         hb_preferences_flush(^{ [app replyToApplicationShouldTerminate:YES]; });
