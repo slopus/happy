@@ -25,6 +25,13 @@ priv fn split_share(value: f64) -> u64 {
     (value * 1000.0 + 0.5).to_u64()
 }
 
+// Validate the supplied share before subtraction. The complement of 0.8
+// can be a fraction below 0.2 until rounded to server precision.
+priv fn split_opposite(value: f64) -> u64 {
+    if !(value >= 0.2 && value <= 0.8) { return 0 }
+    ((1.0 - value) * 1000.0 + 0.5).to_u64()
+}
+
 priv fn split_position(rows: Vec<Row>, space: Space, id: str) -> Option<u64> {
     if space.row_end > rows.len() || !sidebar_segment(id) { return .None }
     for i in space.row_start..space.row_end {
@@ -63,7 +70,7 @@ priv fn split_plan(rows: Vec<Row>, space: Space, move cmd: SidebarCommand) -> Si
     if cmd.op == .Swap && b == cmd.target && a == cmd.original && share == cmd.share { return .Unchanged }
     if a != cmd.target || b != cmd.original || share == 0 { return .Refused("That split has changed.") }
     if cmd.op == .Resize && share == cmd.share { return .Unchanged }
-    if cmd.op == .Swap && cmd.share != split_share(1.0 - rows[i].split_ratio) { return .Refused("That split has changed.") }
+    if cmd.op == .Swap && cmd.share != split_opposite(rows[i].split_ratio) { return .Refused("That split has changed.") }
     .Send(move cmd)
 }
 
@@ -75,7 +82,7 @@ priv fn split_request(s: Store, edit: SplitEdit) -> SidebarPlan {
         let .Some(i) = split_position(s.rows, space, edit.id) else { break }
         let op: SidebarOperation = match edit.kind { .Resize => .Resize, .Swap => .Swap, .Separate => .Separate }
         let share: u64 = match edit.kind {
-            .Resize => split_share(edit.ratio), .Swap => split_share(1.0 - s.rows[i].split_ratio), .Separate => 0,
+            .Resize => split_share(edit.ratio), .Swap => split_opposite(s.rows[i].split_ratio), .Separate => 0,
         }
         return split_plan(s.rows, space, SidebarCommand {
             op, share, item: edit.id.clone(), target: edit.leading.clone(), original: edit.trailing.clone(),
