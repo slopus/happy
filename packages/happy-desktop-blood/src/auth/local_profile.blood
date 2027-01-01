@@ -97,17 +97,6 @@ priv fn decode_web_profile(origin: str, raw: str) -> Option<LocalProfile> needs 
     .Some(profile)
 }
 
-priv fn write_web_profile(s: State) needs { happy.Platform } {
-    if s.native || workspace_host(s.origin).is_none() || !happy.io.tab_get(LOGIN_MARK).is_empty() { return }
-    let profile = snapshot_profile(s)
-    if profile.version != 1 { return }
-    // Persist only the marker that was paired with the verified account.
-    // A marker installed by a peer cannot authorize an older descriptor.
-    if s.installed_signal.len() != 32 || web_signal(s.origin) != s.installed_signal { return }
-    profile.signal = s.installed_signal.clone()
-    let _ = happy.io.local_write("auth", "profile", std.json.encode(profile))
-}
-
 priv fn clear_web_profile() needs { happy.Platform } {
     let _ = happy.io.local_remove("auth", "profile")
 }

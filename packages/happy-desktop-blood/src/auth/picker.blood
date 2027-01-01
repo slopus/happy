@@ -108,7 +108,6 @@ priv fn pick_digest(mut s: State, op: Operation, e: happy.ui.Event) needs { happ
         return
     }
     if pick.marker[47..90] != e.text { show_error(mut s, PICK_WRONG); return }
-    if !happy.io.tab_remove(PICK_SENT) || !happy.io.tab_remove(PICK_ARRIVAL) { show_error(mut s, STORAGE_FAILURE); return }
     let _ = consume_login()
-    accept_web(mut s, pick.profile, pick.expires, true)
+    accept_web(mut s, pick.profile, pick.expires, true, pick.marker)
 }

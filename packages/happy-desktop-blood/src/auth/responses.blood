@@ -197,22 +197,18 @@ priv fn web_received(mut s: State, text: str) needs { happy.Platform } {
     }
     if match_pick(mut s, profile, expires * 1000) { return }
     let login = consume_login()
-    accept_web(mut s, profile, expires * 1000, login)
+    accept_web(mut s, profile, expires * 1000, login, "")
 }
 
-priv fn accept_web(mut s: State, profile: Account, expires: u64, login: bool) needs { happy.Platform } {
-    if pending_return() {
-        if expires <= happy.io.wall_ms() { show_error(mut s, BAD_RESPONSE); return }
-        if !happy.io.tab_remove(RETURN_MARK) { show_error(mut s, STORAGE_FAILURE); return }
-    }
+priv fn accept_web(mut s: State, profile: Account, expires: u64, login: bool, picked: str) needs { happy.Platform } {
+    let returning = pending_return()
+    if returning && expires <= happy.io.wall_ms() { show_error(mut s, BAD_RESPONSE); return }
     let peer = checking(s)
     let signal = s.request_signal.clone()
-    // A peer that replaced the shared marker already retired its own data.
-    // A late tab must not purge a previous scope on that owner's behalf.
+    let adopt = returning || login || !revalidating_owner(s, profile.id, signal)
+    // Changing the cookie outside the app may leave the old signal in place.
+    // Only the first window to see that change publishes its replacement.
     let replaced = !s.saved.account_id.is_empty() && s.saved.account_id != profile.id && s.installed_signal == signal
-    if replaced {
-        clear_account(s)
-    }
     confirm_profile(mut s, profile)
     if replaced || (login && !peer) || signal.is_empty() { signal = publish_signal() }
     if !valid_signal(signal) { forget(mut s); show_error(mut s, STORAGE_FAILURE); return }
@@ -223,7 +219,7 @@ priv fn accept_web(mut s: State, profile: Account, expires: u64, login: bool) ne
     let .Some(name) = workspace_host(s.origin) else { show_error(mut s, BAD_RESPONSE); return }
     s.target = s.origin.clone()
     s.roster = [Membership { id: s.target.clone(), name: name }]
-    if replaced || login || (!peer && !s.reconciling) { write_web_profile(s) }
+    if adopt { adopt_profile(mut s, expires, picked, returning); return }
     ready(mut s, expires)
 }
 
