@@ -91,7 +91,7 @@ priv fn slot_activate(mut s: State, mut store: happy.workspace.Store, e: happy.u
     if i >= s.side.slots.len() { return }
     let slot = s.side.slots[i]
     s.focus = .Sidebar
-    focus_row(mut s.side, store, i)
+    if i != s.side.focus { focus_row(mut s.side, store, i) }
     match slot.kind {
         .Section => fold(mut s, store, e, i),
         .Search => show_search(mut s, mut store),
@@ -99,7 +99,7 @@ priv fn slot_activate(mut s: State, mut store: happy.workspace.Store, e: happy.u
         .Row => {
             if target.control == .Fold || (slot.children && store.rows[slot.row].kind == .Folder) {
                 fold(mut s, store, e, i)
-            } else {
+            } else if !selected(s.tabs, store.rows[slot.row].id, store.rows[slot.row].kind) {
                 activate_tab(mut s, store, e, row_tab(store.rows[slot.row]))
             }
         },
@@ -126,7 +126,13 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Eve
             s.footer_index = i
             activate_tab(mut s, store, e, Tab { kind: .Page, id: "feedback", title: "Report a bug" })
         },
-        .Tab => { s.focus = .Tabs; select_tab(mut s.tabs, i, happy.io.wall_ms()); geometry_changed(mut s, store, e) },
+        .Tab => {
+            s.focus = .Tabs
+            if i != s.tabs.active {
+                select_tab(mut s.tabs, i, happy.io.wall_ms())
+                position_tabs(mut s.tabs, pane_width(s, e))
+            }
+        },
         .Close => { close_tab(mut s.tabs, i, happy.io.wall_ms()); geometry_changed(mut s, store, e) },
         .MenuItem => menu_choose(mut s, mut store, i),
     }
