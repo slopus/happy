@@ -1,0 +1,19 @@
+# Platform I/O checks
+
+Run `bash tests/platform/io/run.sh` from `packages/happy-desktop-blood` with a current Node release and the integration header at `platform/happy.h`. On macOS this compiles both Objective-C variants with ARC and warnings as errors. It checks the QA executable's undefined symbols before launching it. The harness binds an ephemeral IPv4 loopback port, sets a temporary absolute `HAPPY_BLOOD_PROFILE`, and removes its private directory on exit. No credentials or production services are required.
+
+The native production variant with a profile override disables network access, browser launch and Keychain access. It stores test values as private files. `HB_QA=1` removes the external launch and Keychain item code from the build. This variant also requires `HAPPY_BLOOD_QA_ORIGIN` with the exact local origin and a valid profile. Only the fixture endpoints are mapped. The hosted client uses same-origin HttpOnly cookies. Its secret-storage calls always fail closed.
+
+The loopback tests exercise UTF-8, bounded storage, request cancellation, PKCE, blocked redirects, errors, oversized decompressed bodies and frames, and delivery of 10,000 ordered events. The web test in this script uses Node's implementation of Fetch with synthetic Wasm memory.
+
+## Browser session check
+
+The optional browser check uses Playwright and the Cloud QA fixture, both supplied separately. Point `NODE_PATH` at the directory containing Playwright and `PW_PREINSTALLED` at a local Chromium executable. Set `HOME`, `TMPDIR`, `TEMP`, and `TMP` to disposable directories under the workspace's ignored `.context` for the run. From the package directory, run the following command with the fixture's `cloud.mjs` path.
+
+```sh
+HB_REPEAT=4 node tests/platform/io/browser.mjs /path/to/fixture/cloud.mjs
+```
+
+The fixture serves the web module and the wrapper from one loopback origin. The check exercises login, handoff, session restore, refresh, ordered streams and sign-out, and rejects unexpected requests. It uses a lightweight event callback. Stream timings exclude Blood application work and painting.
+
+For an integrated run, use a separate, unpacked QA copy. Rename the copy's `io.mjs` to `io-base.mjs`, place `qa.mjs` beside it as `io.mjs` and serve the copy from the same local fixture. This gives Blood a logical Studio origin while keeping traffic on that run's loopback server. Do not package the wrapper in a distributable build.

@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
 import {join} from 'node:path';
+import {gzipSync} from 'node:zlib';
 import {createIO} from '../../../platform/web/io.mjs';
 
 const frames = Array.from({length: 10000}, (_, i) => `id: ${i}\r\ndata: café\r\n\r\n`).join('');
@@ -17,6 +18,14 @@ const server = createServer(async (req, res) => {
             res.setHeader('Set-Cookie', 'probe=1; HttpOnly; Path=/');
             return res.end('café');
         case '/delay': return setTimeout(() => res.end('late'), 100);
+        case '/unauthorized': return res.writeHead(401).end('{}');
+        case '/malformed': return res.end(Buffer.from([0xff, 0xfe]));
+        case '/body-limit':
+            return res.writeHead(200, {'Content-Encoding': 'gzip'}).end(gzipSync(Buffer.alloc(16 * 1024 * 1024 + 1, 65)));
+        case '/frame-limit':
+            return res.writeHead(200, {'Content-Type': 'text/event-stream'}).end('data: ' + 'x'.repeat(2 * 1024 * 1024) + '\n\n');
+        case '/cancel':
+            return res.writeHead(200, {'Content-Type': 'text/event-stream'}).end('data: first\n\ndata: second\n\n');
         case '/idp/token':
             assert.equal(req.method, 'POST');
             assert.equal(req.headers['content-type'], 'application/x-www-form-urlencoded');
@@ -115,6 +124,16 @@ async function web() {
     await next(() => request(1, '/idp/token', 'POST', 'x=y'), 9, 201);
     await next(() => request(0, '/delete', 'DELETE'), 9, 204);
     await next(() => request(0, '/redirect', 'POST', '{}'), 9, 0);
+    await next(() => request(0, '/malformed'), 9, 0);
+    await next(() => request(0, '/body-limit'), 9, 0);
+    await next(() => request(2, '/unauthorized'), 13, 401);
+    let cancelId;
+    const first = await next(() => (cancelId = request(2, '/cancel')), 13, 1, status => {
+        if (status === 1) io.hb_cancel(cancelId);
+        return status === 200;
+    });
+    assert.equal(first, 'data: first');
+    await next(() => request(2, '/frame-limit'), 13, 0, status => status === 200);
     let count = 0, opened = 0, heartbeat = 0;
     const start = performance.now();
     await next(() => request(10, '/v0/events'), 13, 0, (status, value) => {
