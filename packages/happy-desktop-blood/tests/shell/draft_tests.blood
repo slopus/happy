@@ -262,6 +262,8 @@ test "an untitled edited draft is never reused from appearance or a saved confir
 
 test "publication upgrades the exact history entry and refusal only retires its own route" {
     let store = draft_store()
+    store.user_id = "member"
+    store.rows[15].owner_id = "member"
     let s = new()
     s.side.local_draft = true
     s.side.draft_operation = 11
@@ -294,4 +296,30 @@ test "publication upgrades the exact history entry and refusal only retires its 
     assert resolve_draft(mut s, store, 8) && !s.side.local_draft && s.searching
     assert selected(s.tabs, store.rows[4].id, .Agent)
     assert history_step(mut s.tabs, false, 9) && selected(s.tabs, store.rows[15].id, .Task)
+}
+
+test "retired private intent is promoted only for a still authorized published task" {
+    let store = draft_store()
+    store.user_id = "member"
+    store.rows[15].owner_id = "member"
+    store.rows[15].agent_id = "conversation"
+    let side = Sidebar { space: store.space_id.clone(), local_draft: true, draft_operation: 123 }
+    assert draft_result(side, store) == .Hold
+    assert retired_result(side, store, .Some(15)) == .Published(15)
+    assert retired_result(side, store, .None) == .Discard
+    assert retired_result(side, store, .Some(store.rows.len())) == .Discard
+    side.draft_task = store.rows[15].id.clone()
+    side.draft_agent = "conversation"
+    assert retired_result(side, store, .Some(15)) == .Published(15)
+    store.rows[15].agent_id = "replacement"
+    assert retired_result(side, store, .Some(15)) == .Discard
+    store.rows[15].agent_id = "conversation"
+    store.rows[15].owner_id = "former owner"
+    assert retired_result(side, store, .Some(15)) == .Discard
+    store.rows[15].owner_id = "member"
+    store.rows[15].owner_left = true
+    assert retired_result(side, store, .Some(15)) == .Discard
+    store.rows[15].owner_left = false
+    store.rows[15].space_id = "different space"
+    assert retired_result(side, store, .Some(15)) == .Discard
 }

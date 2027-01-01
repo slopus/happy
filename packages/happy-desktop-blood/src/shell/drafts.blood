@@ -49,7 +49,7 @@ priv fn discard_draft(mut tabs: Tabs, now: u64) {
 priv fn close_local_draft(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     if !s.side.local_draft { return }
     let op = s.side.draft_operation
-    if op != 0 && op == store.task_draft.operation && owns_draft(s, store) {
+    if op != 0 && owns_draft(s, store) && (op == store.task_draft.operation || happy.workspace.task_draft_retired(store, op)) {
         happy.workspace.task_draft_close(mut store, op)
     }
     s.side.draft_operation = 0
