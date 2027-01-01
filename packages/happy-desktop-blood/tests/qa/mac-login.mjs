@@ -15,8 +15,10 @@ execFileSync('codesign',['--verify','--deep','--strict',bundle]);
 assert.equal(execFileSync('plutil',['-extract','CFBundleIdentifier','raw',plist],{encoding:'utf8'}).trim(),'engineering.happy.desktop.blood.qa');
 assert.doesNotMatch(execFileSync('nm',['-u',exe],{encoding:'utf8'}),/SecItem|ASWebAuthenticationSession/);
 assert.match(execFileSync('nm',[exe],{encoding:'utf8'}),/ T _hb_dump$/m);
-const workspace=createWorkspace();
-const cloud=await startCloud({workspace:workspace.workspace});
+const restore=process.env.HB_SCENARIO==='restore';
+const theme=process.env.HB_SAVED_THEME==='light'?'light':'dark';
+const workspace=createWorkspace(restore?{rows:120,avatars:true,settings:{'ui.theme':theme}}:{});
+const cloud=await startCloud({workspace:workspace.workspace,avatars:restore});
 const root=process.env.TMPDIR;
 async function launch(name,events) {
     const snapshot=join(out,`${name}.state.json`);
@@ -25,7 +27,7 @@ async function launch(name,events) {
     writeFileSync(script,JSON.stringify(events));
     await promisify(execFile)(exe,[],{timeout:35000,env:{
         HOME:root,TMPDIR:root,TMP:root,TEMP:root,PATH:'/usr/bin:/bin',
-        HAPPY_BLOOD_PROFILE:join(root,'profile'),HAPPY_BLOOD_SCRIPT:script,
+        HAPPY_BLOOD_THEME:theme==='light'?'dark':'light',HAPPY_BLOOD_PROFILE:join(root,'profile'),HAPPY_BLOOD_SCRIPT:script,
         HAPPY_BLOOD_QA_ORIGIN:cloud.origin,HAPPY_BLOOD_REDUCED_MOTION:'1',
         HAPPY_BLOOD_SCREENSHOT:join(out,`${name}.png`),HAPPY_BLOOD_SCREENSHOT_MS:'1800',
         HAPPY_BLOOD_DIAGNOSTICS:report,HAPPY_BLOOD_PROJECTION:snapshot,HAPPY_BLOOD_FRAMES:'1',
@@ -49,17 +51,39 @@ async function launch(name,events) {
         assert.equal(frame.account,timing.frames[first].account);
         assert.equal(frame.server,timing.frames[first].server);
     }
+    if (restore) {
+        const frame=timing.frames[first];
+        assert.equal(frame.shell.effective_theme,theme);
+        if (name==='restored') {
+            for (const item of timing.frames.slice(0,first)) {
+                assert.equal(item.drawDark,theme==='dark','launch appeared in the wrong theme');
+            }
+            const previous=JSON.parse(readFileSync(join(out,'signed-in.timings.json'))).frames.at(-1);
+            assert.ok(previous.shell.selected_id, 'the first launch must select a document');
+            assert.ok(previous.shell.anchor, 'the first launch must record a scroll anchor');
+            for(const key of ['theme','effective_theme','selected_id','anchor','anchor_y','focus']) {
+                assert.deepEqual(frame.shell[key],previous.shell[key],`first restored frame changed ${key}`);
+            }
+        }
+    }
     return state;
 }
 try {
     mkdirSync(out,{recursive:true});
-    const signedIn=await launch('signed-in',[{ms:350,kind:'click',x:630,y:582}]);
+    const events=[{ms:350,kind:'click',x:630,y:582}];
+    if (restore) events.push({ms:1050,kind:'click',x:177,y:150},{ms:1150,kind:'scroll',x:165,y:426,dy:383});
+    const signedIn=await launch('signed-in',events);
     for(const route of ['authorize','identity','session','servers','grant']) {
         assert.equal(cloud.stats()[route]?.calls,1,route);
     }
     const restored=await launch('restored',[]);
     assert.deepEqual(restored.rows,signedIn.rows);
     assert.equal(cloud.stats().authorize.calls,1);
+    if (restore) {
+        const metrics=workspace.server('Studio').metrics();
+        writeFileSync(join(out,'assets.json'),JSON.stringify(metrics.endpoints,null,2));
+        assert.ok(metrics.endpoints['GET /v0/node/avatar']?.requests>=1, 'no active server picture request');
+    }
     console.log('Synthetic server requests',JSON.stringify(cloud.stats()));
 } finally {
     workspace.close();
