@@ -9,12 +9,14 @@ const prefix = 'engineering.happy.desktop.blood.';
 const sessionSignalKey = prefix + 'signal.session';
 const renewalKey = prefix + 'signal.renewal';
 const logoutKey = prefix + 'cloud.logout';
+const layoutPrefix = prefix + 'shell.v1.';
 const maxPreferences = 256, maxPreferenceBytes = 4 * MiB;
 
 // Load our namespace once before the first Wasm event. The Web Storage API is
 // synchronous, so defer writes until after input and coalesce by changed key.
-function createPreferences(storageName, valueCap, countCap, byteCap) {
+function createPreferences(storageName, valueCap, countCap, byteCap, permission) {
     const cache = new Map(), saved = new Map(), dirty = new Set();
+    const scopes = new Map();
     const immediate = key => storageName === 'localStorage' &&
         (key === sessionSignalKey || key === logoutKey || key === renewalKey);
     let store, timer, size = 0;
@@ -69,9 +71,20 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
 
     function flush() {
         if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
+        let live;
         for (const key of dirty) {
             const entry = cache.get(key);
             try {
+                if (scopes.has(key)) {
+                    live ??= {marker:store.getItem(sessionSignalKey), logout:store.getItem(logoutKey)};
+                    const stale = scopes.get(key) !== live.marker;
+                    if (entry ? stale || !live.marker || live.logout : stale && live.marker) {
+                        dirty.delete(key);
+                        scopes.delete(key);
+                        accept(key, null);
+                        continue;
+                    }
+                }
                 if (entry) {
                     store.setItem(key, entry.value);
                     saved.set(key, entry.value);
@@ -80,6 +93,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
                     saved.delete(key);
                 }
                 dirty.delete(key);
+                scopes.delete(key);
             } catch { /* Retry unsaved keys on a later change or page hide. */ }
         }
         return Number(!dirty.size);
@@ -99,6 +113,9 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         }
         const old = cache.get(key);
         if (old?.value === value) return 1;
+        const scoped = permission && key.startsWith(layoutPrefix);
+        const marker = scoped && permission(value === undefined);
+        if (scoped && value !== undefined && !marker) return 0;
         if (value === undefined) {
             cache.delete(key);
             size -= old.data.length;
@@ -112,6 +129,8 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         }
         if (saved.get(key) === value) dirty.delete(key);
         else dirty.add(key);
+        if (dirty.has(key) && scoped) scopes.set(key, marker);
+        else scopes.delete(key);
         if (timer === undefined && dirty.size) timer = setTimeout(flush, 100);
         return 1;
     }
@@ -121,6 +140,29 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
             if (key.startsWith(match)) update(key, undefined);
         }
         return 1;
+    }
+    function adopt(account, active) {
+        if (!store || !account || !active()) return false;
+        const keep = `${layoutPrefix}${encoder.encode(account).length}.${account}.`;
+        const stale = key => key?.startsWith(layoutPrefix) && !key.startsWith(keep);
+        // Only explicit, confirmed sign-ins inspect the layout namespace.
+        // Enumerate keys only, including any beyond the bounded startup cache.
+        if (store.length > 4096) return false;
+        const remove = new Set();
+        for (let i = 0; i < store.length; ++i) {
+            const key = store.key(i);
+            if (stale(key)) remove.add(key);
+        }
+        for (const key of cache.keys()) if (stale(key)) remove.add(key);
+        for (const key of dirty) if (stale(key)) remove.add(key);
+        for (const key of remove) {
+            if (!active()) return false;
+            store.removeItem(key);
+            dirty.delete(key);
+            scopes.delete(key);
+            accept(key, null);
+        }
+        return active();
     }
     function read(key) {
         if (!immediate(key)) return cache.get(key)?.data;
@@ -134,7 +176,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         } catch { /* Denied storage must never reuse a previous identity. */ }
         return encoder.encode('invalid');
     }
-    return {read, available:() => !!store, update, flush, reload, peerChange, removePrefix};
+    return {read, available:() => !!store, update, flush, reload, peerChange, removePrefix, adopt};
 }
 
 function hostedURL(input) {
@@ -281,9 +323,10 @@ function captureReturn(origin) {
 
 export function createIO({memory, receive, context, invalidate, storageWorker}, hostOrigin = globalThis.location?.origin) {
     const pending = new Map();
-    let binding, announced, queuedRecheck;
+    let binding, announced, queuedRecheck, lastMarker;
     const {revoke, ...avatars} = createAvatars({context, invalidate, capture, current}, text);
-    const preferences = createPreferences('localStorage', maxValue, maxPreferences, maxPreferenceBytes);
+    const preferences = createPreferences('localStorage', maxValue, maxPreferences, maxPreferenceBytes,
+        removing => binding?.marker ?? (removing ? lastMarker : undefined));
     let pendingReturn = captureReturn(hostOrigin);
     const tab = createPreferences('sessionStorage', 1024, 16, 16 * 1024);
     captureSwitch(tab);
@@ -330,6 +373,7 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
         if (binding?.marker !== marker || binding.online && !online) unbind();
         if (binding) binding.online = online;
         else binding = {marker, online};
+        lastMarker = marker;
         queuedRecheck = undefined;
         announced = undefined;
         return 1;
@@ -441,7 +485,29 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
             } finally { clearTimeout(timer); }
         }, permission, exclusive);
     }
-    const {hb_local, cancelLocal} = createLocal({begin, bytes, text, storageWorker, onClear:revoke});
+    function authority(op, scope, key) {
+        const origin = hostOrigin;
+        if (op < 3 && (scope !== 'auth' || key !== 'profile')) return {};
+        if (op === 0) {
+            const marker = liveSignal();
+            return {marker, origin, read:() => {
+                if (!lastMarker && marker && marker === liveSignal()) lastMarker = marker;
+            }};
+        }
+        if (op === 2 || op === 5 || op === 6) {
+            // Logout may have already removed both the binding and the live
+            // marker. A former tab may only retire its own committed signal.
+            return {marker:lastMarker, origin};
+        }
+        const permission = capture(true);
+        if (!permission || !current(permission)) throw Error();
+        const marker = permission.marker;
+        if (op !== 7) return {marker, origin};
+        if (permission.online || marker !== key || !workspaceRoot.test(origin + '/')) throw Error();
+        return {marker, origin, valid:() => !permission.online && current(permission)};
+    }
+    const {hb_local, cancelLocal} = createLocal({begin, bytes, text, storageWorker, onClear:revoke,
+        authority, onAdopt:preferences.adopt});
     return {
         hb_local,
         ...avatars,
