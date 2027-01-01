@@ -35,8 +35,9 @@ function cookie(headers, name = 'fixture_session') {
 
 // No Secure flag on the ephemeral plain-HTTP listener. The cookie stays
 // host-only. Each test must use a clean browser context (ports share cookies).
-function sessionCookie(id = '') {
-    return `fixture_session=${id}; HttpOnly; SameSite=Strict; Path=/${id ? '' : '; Max-Age=0'}`;
+function sessionCookie(id = '', persistent = false) {
+    const age = !id ? '; Max-Age=0' : persistent ? '; Max-Age=600' : '';
+    return `fixture_session=${id}; HttpOnly; SameSite=Strict; Path=/${age}`;
 }
 
 function scaleAccount(scale) {
@@ -78,7 +79,11 @@ function makeRail(rail) {
     };
 }
 
-export function createSessions({ picker, webServer, sharedStudio = false, avatars = false, scale, rail }) {
+export function createSessions({ picker, webServer, sharedStudio = false, avatars = false, scale, rail,
+    persistentSession = false }) {
+    if (typeof persistentSession !== 'boolean' || (picker && persistentSession)) {
+        throw new Error('Persistent sessions are for workspace restart checks only');
+    }
     if (rail && (scale || sharedStudio)) throw new Error('Choose a single fixture account');
     const group = rail ? makeRail(rail) : null;
     const directory = group ? [group.account] : scale ? [scaleAccount(scale)] : accounts;
@@ -255,7 +260,7 @@ export function createSessions({ picker, webServer, sharedStudio = false, avatar
             const next = nonce();
             browsers.set(next, { account: pending.account, server: picker ? undefined : member, expires: now() + ttl });
             return { status: 302, headers: {
-                'Set-Cookie': [sessionCookie(next), 'fixture_nonce=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'],
+                'Set-Cookie': [sessionCookie(next, persistentSession), 'fixture_nonce=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'],
                 Location: '/',
             } };
         }
@@ -264,12 +269,14 @@ export function createSessions({ picker, webServer, sharedStudio = false, avatar
             return { headers: { 'Set-Cookie': sessionCookie() }, body: { next: '/' } };
         }
         if (op === 'webRefresh') {
-            if (!session || picker) return unauthorized;
+            if (!session || picker) {
+                return { status: 401, headers: { 'Set-Cookie': sessionCookie() }, body: { code: 'unauthorized' } };
+            }
             const next = nonce();
             browsers.delete(id);
             const expiresAt = now() + ttl;
             browsers.set(next, { ...session, expires: expiresAt });
-            return { headers: { 'Set-Cookie': sessionCookie(next) }, body: { expiresAt } };
+            return { headers: { 'Set-Cookie': sessionCookie(next, persistentSession) }, body: { expiresAt } };
         }
         if (!session || session.expires <= now()) return { body: { signedIn: false } };
         return { body: { signedIn: true, account: who(session.account), expiresAt: session.expires } };
