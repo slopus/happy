@@ -1,0 +1,87 @@
+namespace happy.search
+
+priv fn quest_studio() -> happy.workspace.Store {
+    let store = studio()
+    store.rows[1].kind = .Quest
+    store.rows[1].content_kind = "quest"
+    store.rows[1].item = "task:review"
+    store.rows.push(store.rows[1].clone())
+    happy.workspace.search_test_index(mut store, 1)
+    happy.workspace.search_test_index(mut store, 0)
+    store
+}
+
+test "task and quest pins, an old visit and a late task reply share one destination" {
+    let store = quest_studio()
+    let old = happy.workspace.Hit { kind: .Task, id: "review", title: "Design review" }
+    let s = new()
+    s.recent = [Recent { kind: .Task, id: "review", title: "Old name", visited_at: 650 }]
+    rebuild(mut s, store, window(), true)
+    assert s.results.lines[0].choice.title == "Design review" && s.results.lines[0].choice.icon == "folder"
+    s.text = "design review"
+    rebuild(mut s, store, window(), true)
+    assert active_key(s) == "task:review"
+    store.search = happy.workspace.Search { query: "design review", phase: .Ready, results: [old], revision: 1 }
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert active_key(s) == "task:review" && s.results.lines.len() == 1 && s.results.numbered.len() == 1
+    let row = s.results.lines[0]
+    assert row.choice.icon == "folder" && row.choice.visited_at == 650
+    let .Open(hit) = row.choice.action else { assert false; return }
+    assert hit.kind == .Quest && hit.id == "review" && hit.agent_id == "r"
+    s.text = "old name"
+    rebuild(mut s, store, window(), true)
+    assert s.results.lines.is_empty()
+}
+
+test "an explicit quest face overrides the folder and a same-title task remains distinct" {
+    let store = quest_studio()
+    store.rows[0].title = "Design review"
+    store.rows[1].emoji = "🌱"
+    let results = project(store, index_for(store), [], false, true, "design review", .Agents)
+    assert results.lines.len() == 2
+    assert results.seen.contains("task:tokens")
+    for row in results.lines {
+        let .Open(hit) = row.choice.action else { assert false; continue }
+        if hit.kind == .Quest { assert row.choice.icon.is_empty() && hit.emoji == "🌱" }
+    }
+}
+
+test "a stale quest visit resolves to the current normal task without losing its owner" {
+    let store = quest_studio()
+    let s = new()
+    s.recent = [Recent { kind: .Quest, id: "tokens", title: "Previous quest" }]
+    rebuild(mut s, store, window(), true)
+    let .Open(hit) = s.results.lines[0].choice.action else { assert false; return }
+    assert hit.kind == .Task && hit.id == "tokens" && hit.title == "Update design tokens"
+    assert hit.owner_name == "Avery Chen" && hit.agent_id == "t"
+}
+
+namespace happy.workspace
+
+pub fn search_forget_placements(mut store: Store) { store.index.tasks = Map.new() }
+
+namespace happy.search
+
+test "open Recent follows a rename and forgets a removed task without rebuilding on activity" {
+    let store = quest_studio()
+    let s = new()
+    s.recent = [Recent { id: "review", title: "Earlier title", kind: .Task, visited_at: 15 }]
+    rebuild(mut s, store, window(), true)
+    assert s.results.lines.len() == 1 && s.results.lines[0].choice.title == "Design review"
+    store.rows[1].running = true
+    store.changed_rows_revision += 1
+    store.changed_rows = [1]
+    assert !needs_results(mut s, store)
+    store.rows[1].title = "New plan"
+    store.changed_rows_revision += 1
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert s.results.lines.len() == 1 && s.results.lines[0].choice.title == "New plan"
+    store.rows = []
+    happy.workspace.search_forget_placements(mut store)
+    store.rows_revision += 1
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert s.results.lines[0].heading == "Actions" && s.recent.is_empty()
+}

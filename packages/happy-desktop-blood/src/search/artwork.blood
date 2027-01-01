@@ -57,7 +57,8 @@ priv fn result_icon(hit: happy.workspace.Hit, remote: bool) -> str {
             else { "hash" }
         },
         .Message => if hit.channel_id.is_empty() { "chat" } else { "hash" },
-        .Quest | .Folder => "folder",
+        .Quest => if explicit_face(hit) { "" } else { "folder" },
+        .Folder => "folder",
         .Vault => "vault",
         .VaultFolder => "files",
         .VaultFile => if hit.file_kind == "artifact" { "globe" } else { "doc" },

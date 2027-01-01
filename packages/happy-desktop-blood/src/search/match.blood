@@ -35,7 +35,7 @@ priv fn in_scope(scope: happy.workspace.SearchScope, hit: happy.workspace.Hit) -
         .Everything => true,
         .Channels => hit.kind == .Channel || (hit.kind == .Message && !hit.channel_id.is_empty()),
         .People => hit.kind == .User,
-        .Agents => hit.kind == .Task || hit.kind == .Agent || hit.kind == .Bot ||
+        .Agents => hit.kind == .Task || hit.kind == .Quest || hit.kind == .Agent || hit.kind == .Bot ||
             hit.kind == .Automaton || (hit.kind == .Message && hit.channel_id.is_empty() && !hit.agent_id.is_empty()),
         .Artifacts => hit.kind == .Artifact || hit.kind == .Document ||
             hit.kind == .Todo || hit.kind == .CalendarEvent,

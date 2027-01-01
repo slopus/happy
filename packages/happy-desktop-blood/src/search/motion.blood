@@ -88,6 +88,7 @@ pub fn dismiss(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     s.controls = happy.settings.control_motion()
     s.visible += 1
     s.recent = []
+    s.visits = VisitIndex {}
     s.focused = false
     s.pressed = ""
     leaving(mut s.presence, e.now_ms)

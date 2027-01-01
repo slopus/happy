@@ -1,0 +1,54 @@
+namespace happy.search
+
+// The shell supplies at most 51 visits, including the active task. Record which
+// ones resolved locally so a removed placement cannot survive as stale text.
+priv struct VisitIndex {
+    ready: bool = false,
+    layout: u64 = 0,
+    directory: u64 = 0,
+    changes: u64 = 0,
+    known: Set<str> = Set.new(),
+    positions: Map<u64, u64> = Map.new(),
+}
+
+priv fn visits_changed(mut s: State, store: happy.workspace.Store) -> bool {
+    if s.recent.is_empty() { return false }
+    if !s.visits.ready || s.visits.layout != store.rows_revision || s.visits.directory != store.directory_revision { return true }
+    if s.visits.changes == store.changed_rows_revision { return false }
+    let complete = s.visits.changes + 1 == store.changed_rows_revision && !store.changed_rows.is_empty()
+    if !complete || store.changed_rows.len() > 128 { return true }
+    for at in store.changed_rows {
+        if s.visits.positions.lookup(at) is .Some(index) {
+            if at >= store.rows.len() || index >= s.recent.len() { return true }
+            let .Some(hit) = s.recent[index].hit else { return true }
+            if !same_result(store.rows[at], hit) { return true }
+        }
+    }
+    s.visits.changes = store.changed_rows_revision
+    false
+}
+
+priv fn refresh_visits(mut s: State, store: happy.workspace.Store) {
+    if !visits_changed(mut s, store) { return }
+    let next = VisitIndex {
+        ready: true, layout: store.rows_revision, directory: store.directory_revision,
+        changes: store.changed_rows_revision,
+    }
+    let kept: Vec<Recent> = []
+    for visit in s.recent {
+        if !happy.workspace.destination_available(visit.kind, visit.id) { continue }
+        if visit.hit is .Some(hit) && hit.archived { continue }
+        if visit.kind is .Task | .Quest {
+            if happy.workspace.task_kind(store, visit.id) is .Some(kind) {
+                let _ = next.known.insert(visit.id.clone())
+                if happy.workspace.search_row_index(store, kind, visit.id) is .Some(at) {
+                    if store.rows[at].archived { continue }
+                    next.positions.insert(at, kept.len())
+                }
+            } else if s.visits.known.contains(visit.id) { continue }
+        }
+        kept.push(visit.clone())
+    }
+    s.recent = resolved_visits(store, kept)
+    s.visits = move next
+}

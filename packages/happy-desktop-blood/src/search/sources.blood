@@ -1,5 +1,36 @@
 namespace happy.search
 
+// The remote task provider uses Task even when a loaded placement is a
+// Quest. Look up this account's typed identity without scanning the sidebar.
+priv fn resolved_task(store: happy.workspace.Store, source: happy.workspace.Hit) -> happy.workspace.Hit {
+    if !(source.kind is .Task | .Quest) { return source.clone() }
+    let .Some(kind) = happy.workspace.task_kind(store, source.id) else { return source.clone() }
+    if !(kind is .Task | .Quest) { return source.clone() }
+    if happy.workspace.search_row_index(store, kind, source.id) is .Some(at) {
+        let hit = row_hit(store.rows[at])
+        hit.key = source.key.clone()
+        return move hit
+    }
+    let hit = source.clone()
+    hit.kind = kind
+    if kind == .Quest { hit.content_kind = "quest" }
+    else if hit.content_kind == "quest" { hit.content_kind = "" }
+    return move hit
+}
+
+priv fn resolved_visits(store: happy.workspace.Store, visits: Vec<Recent>) -> Vec<Recent> {
+    let recent: Vec<Recent> = []
+    for visit in visits {
+        if !(visit.kind is .Task | .Quest) { recent.push(visit.clone()); continue }
+        let hit = resolved_task(store, visit_hit(visit))
+        recent.push(Recent {
+            id: visit.id.clone(), kind: hit.kind, title: hit.title.clone(), agent_id: hit.agent_id.clone(),
+            visited_at: visit.visited_at, active: visit.active, hit: .Some(move hit),
+        })
+    }
+    return move recent
+}
+
 priv fn visit_time(recent: Vec<Recent>, hit: happy.workspace.Hit) -> u64 {
     for r in recent {
         if r.id == hit.id && r.kind == hit.kind { return r.visited_at }
@@ -80,12 +111,14 @@ priv fn heading_order(mut out: Results, rows: Vec<Ranked>, actions: Vec<Ranked>,
     }
 }
 
-priv fn remote_rows(mut out: Results, answer: happy.workspace.Search, recent: Vec<Recent>, online: bool) {
+priv fn remote_rows(mut out: Results, store: happy.workspace.Store, answer: happy.workspace.Search, recent: Vec<Recent>, online: bool) {
     let archived: Vec<Ranked> = []
     let more: Vec<Ranked> = []
     let mentions: Vec<Ranked> = []
-    for hit in answer.results {
-        if hit.kind is .Page | .Other || hit.id.is_empty() || hit.title.is_empty() { continue }
+    for source in answer.results {
+        if source.kind is .Page | .Other || source.id.is_empty() { continue }
+        let hit = resolved_task(store, source)
+        if hit.title.is_empty() { continue }
         if !happy.workspace.destination_available(hit.kind, hit.id) { continue }
         if !in_scope(answer.scope, hit) || out.seen.contains(identity(hit)) { continue }
         let choice = choice_for(hit, visit_time(recent, hit))
@@ -123,7 +156,7 @@ priv fn project(store: happy.workspace.Store, index: Index, recent: Vec<Recent>,
     } else {
         section(mut out, scope_label(scope), rows, 50, true)
     }
-    if ready { remote_rows(mut out, store.search, recent, online) }
+    if ready { remote_rows(mut out, store, store.search, recent, online) }
     // A remote failure cannot invalidate a usable local result. Report the
     // extent of an empty search only after the entire local scan has finished.
     if out.lines.is_empty() {
