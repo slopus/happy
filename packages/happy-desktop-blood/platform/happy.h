@@ -59,6 +59,7 @@ void hb_wake(uint32_t delay_ms);
 
 uint32_t hb_clipboard(const uint8_t *text, size_t len);
 uint32_t hb_origin(uint8_t *out, size_t capacity);
+uint32_t hb_bind_signal(const uint8_t *value, size_t len);
 uint32_t hb_navigate(const uint8_t *url, size_t len);
 uint32_t hb_local(uint32_t op, const uint8_t *account, size_t account_len,
                   const uint8_t *scope, size_t scope_len, const uint8_t *key,

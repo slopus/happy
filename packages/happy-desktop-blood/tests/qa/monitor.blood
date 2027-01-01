@@ -80,6 +80,8 @@ pub fn dump() needs { Platform } {
         let totals = std.json.encode(counts)
         let result = "{\"updates\":$totals,\"published\":${app.monitor.published},\"draws\":${app.monitor.draws},"
         result.push("\"streamAdvances\":${app.monitor.stream_advances},\"httpAdvances\":${app.monitor.http_advances},")
+        let checkpoint = happy.workspace.checkpoint_probe(app.store)
+        result.push("\"checkpoint\":$checkpoint,")
         result.push(snapshot[1..snapshot.len()])
         Platform.projection(result)
     }

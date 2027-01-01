@@ -70,6 +70,9 @@ pub fn avatar_release(handle: u32) needs { happy.Platform } {
 pub fn secret(op: u32, key: str, value: str) -> u32 needs { happy.Platform } { happy.Platform.secret(op, key, value) }
 pub fn wall_ms() -> u64 needs { happy.Platform } { happy.Platform.wall_ms().to_u64() }
 pub fn open_url(url: str) -> bool needs { happy.Platform } { happy.Platform.open(url) != 0 }
+// Verified browser session, local-only descriptor, or empty to revoke access.
+pub fn bind_signal(value: str) -> bool needs { happy.Platform } { happy.Platform.bind_signal(value) != 0 }
+
 pub fn navigate(url: str) -> bool needs { happy.Platform } { happy.Platform.navigate(url) != 0 }
 pub fn authorize(url: str, callback: str) -> u32 needs { happy.Platform } { happy.Platform.authorize(url, callback) }
 pub fn digest(value: str) -> u32 needs { happy.Platform } { happy.Platform.digest(value) }

@@ -13,13 +13,18 @@ const origin='https://studio.happybases.com';
 const utf8=new TextDecoder();
 function start() {
     let wasm,slot=0n,dirty=false,labels=[],seq=0,t=0;
-    const calls=[],queue=[];
+    const calls=[],queue=[],prefs=new Map();
     const bytes=(p,n)=>new Uint8Array(wasm.memory.buffer,p>>>0,n);
     const text=(p,n)=>utf8.decode(bytes(p,n));
     const env={
         hb_slot(value) {if(value) slot=value; return slot;},
         hb_wall_ms:()=>now+t,
         hb_origin(p,n) {bytes(p,n).set(Buffer.from(origin));return origin.length;},
+        hb_load(mode,k,n,out,cap){ const b=Buffer.from(prefs.get(mode+text(k,n))??'');if(b.length<=cap)bytes(out,b.length).set(b);return b.length; },
+        hb_store(mode,k,n,v,l){prefs.set(mode+text(k,n),text(v,l));return 1;},
+        hb_remove(mode,k,n){prefs.delete(mode+text(k,n));return 1;},
+        hb_random(p,n){bytes(p,n).fill(18);return 1;},
+        hb_local(op){const id=++seq;queue.push([id,op===3?'0':'',18,op===3||op===0?2:1]);return id;},
         hb_invalidate:()=>{dirty=true;},
         hb_request(mode,mp,mn,p,n){const path=new URL(text(p,n),origin).pathname;
             const id=++seq; calls.push(path);
@@ -43,7 +48,7 @@ function start() {
     function paint(){dirty=false;labels=[];wasm.hb_draw();assert.equal(wasm.blood_last_trap_code?.()??0,0);return labels.slice();}
     event(11);
     for(let n=0;queue.length&&n<10;n++){
-        const [id,data]=queue.shift();event(9,0,0,JSON.stringify(data),0,id,200);
+        const [id,data,kind=9,status=200]=queue.shift();event(kind,0,0,kind===9?JSON.stringify(data):data,0,id,status);
     }
     event(0); const shown=paint();
     assert.ok(shown.includes('Design review'),JSON.stringify({calls,shown:shown.slice(0,15)}));

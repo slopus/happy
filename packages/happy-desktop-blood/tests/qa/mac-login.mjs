@@ -15,7 +15,9 @@ execFileSync('codesign',['--verify','--deep','--strict',bundle]);
 assert.equal(execFileSync('plutil',['-extract','CFBundleIdentifier','raw',plist],{encoding:'utf8'}).trim(),'engineering.happy.desktop.blood.qa');
 assert.doesNotMatch(execFileSync('nm',['-u',exe],{encoding:'utf8'}),/SecItem|ASWebAuthenticationSession/);
 assert.match(execFileSync('nm',[exe],{encoding:'utf8'}),/ T _hb_dump$/m);
-const restore=process.env.HB_SCENARIO==='restore';
+const offline=process.env.HB_SCENARIO==='offline';
+const restore=offline||process.env.HB_SCENARIO==='restore';
+let serverClosed=false;
 const theme=process.env.HB_SAVED_THEME==='light'?'light':'dark';
 const workspace=createWorkspace(restore?{rows:120,populated:true,avatars:true,settings:{'ui.theme':theme}}:{});
 const cloud=await startCloud({workspace:workspace.workspace,avatars:restore});
@@ -76,7 +78,18 @@ try {
     for(const route of ['authorize','identity','session','servers','grant']) {
         assert.equal(cloud.stats()[route]?.calls,1,route);
     }
+    if(offline){
+        workspace.close();
+        await cloud.close();
+        serverClosed=true;
+    }
     const restored=await launch('restored',[]);
+    if(offline){
+        assert.ok(restored.checkpoint.localChecked && restored.checkpoint.restored);
+        assert.ok(restored.checkpoint.generation && restored.checkpoint.generation!=='0');
+        assert.equal(restored.checkpoint.error,false);
+        assert.equal(restored.cursor,signedIn.cursor);
+    }
     assert.deepEqual(restored.rows,signedIn.rows);
     assert.equal(cloud.stats().authorize.calls,1);
     if (restore) {
@@ -86,6 +99,5 @@ try {
     }
     console.log('Synthetic server requests',JSON.stringify(cloud.stats()));
 } finally {
-    workspace.close();
-    await cloud.close();
+    if(!serverClosed){workspace.close();await cloud.close();}
 }

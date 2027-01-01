@@ -6,6 +6,8 @@ mkdir -p "$TMPDIR/pkg/src/tests"
 cp package.blood "$TMPDIR/pkg/"
 cp -R src/. "$TMPDIR/pkg/src/"
 cp tests/shell/frame.blood "$TMPDIR/pkg/src/shell/"
+cp tests/search/frame.blood "$TMPDIR/pkg/src/search/"
+cp tests/workspace/load/checkpoint_probe.blood "$TMPDIR/pkg/src/workspace/"
 while IFS= read -r file; do
     mkdir -p "$TMPDIR/pkg/src/$(dirname "$file")"
     cp "$file" "$TMPDIR/pkg/src/$file"

@@ -16,6 +16,7 @@ priv struct RailImages {
     principal: u64 = 0
     epoch: u64 = 0
     credential: u64 = 0
+    paused: bool = false
     offset: f64 = 0.0
     height: f64 = 0.0
     inset: f64 = 0.0
@@ -48,7 +49,9 @@ priv fn prepare_image(session: happy.auth.State, server: happy.session.Server, n
         image.epoch = session.active.epoch
         image.version = node.clone()
         image.dark = dark
-        image.handle = happy.io.avatar_load(url, session.active.token)
+        let scope = happy.io.cache_scope(server.id, session.active.base_url)
+        let token = if session.active.paused { "" } else { session.active.token.clone() }
+        image.handle = happy.io.avatar_cached(url, token, session.active.account_id, scope, node, session.active.paused)
     } else if !server.image_version.is_empty() {
         image.version = server.image_version.clone()
         image.handle = happy.auth.directory_avatar(session, server.id)
@@ -62,7 +65,15 @@ priv fn rail_images(mut rail: RailImages, mut store: happy.workspace.Store, shel
         rail.principal = session.active.principal_epoch
         rail.account = store.account_id.clone()
     }
-    if session.active.paused { return }
+    if !e.native { return }
+    // Discard local-only misses when transport authorization arrives. A new
+    // handle may then refresh the same visible version from its own origin.
+    if rail.paused != session.active.paused {
+        for image in rail.images { happy.io.avatar_release(image.handle) }
+        rail.images = []
+        rail.epoch = 0
+        rail.paused = session.active.paused
+    }
     let offset = happy.shell.rail_offset(shell)
     let start = happy.shell.rail_start(shell, e)
     let dark = store.settings.theme == .Dark || store.settings.theme == .Midnight || (store.settings.theme == .System && e.dark)

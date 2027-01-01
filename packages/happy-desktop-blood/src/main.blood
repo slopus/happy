@@ -7,6 +7,8 @@ priv struct Application {
     shell: happy.shell.State = happy.shell.new()
     screen: Route = .Launch
     workspace_drawn: bool = false
+    reconciled_epoch: u64 = 0
+    published_title: str = ""
     appearance: Appearance = Appearance {}
     rail: RailImages = RailImages {}
     transition: Transition = Transition {}
@@ -30,6 +32,18 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
     // become visible until the active account is confirmed.
     if happy.auth.checking(app.session) { return }
     let epoch = app.store.epoch
+    // Keep transport paused through local installation and its first paint.
+    // A cache miss can proceed immediately. A cached native grant can become
+    // usable synchronously, so let sync observe the revision on this turn.
+    if app.session.active.paused && app.store.local_checked && (!app.store.restored || app.workspace_drawn) && app.reconciled_epoch != epoch {
+        app.reconciled_epoch = epoch
+        happy.auth.reconcile(mut app.session, epoch)
+        if app.session.phase != .Ready || !same_workspace(app.session.active, app.store) { return }
+        if !app.session.active.paused {
+            let resume = happy.ui.Event { kind: .Tick, now_ms: e.now_ms, native: e.native, dark: e.dark }
+            happy.workspace.update(mut app.store, app.session.active, resume)
+        }
+    }
     if happy.workspace.take_unavailable(mut app.store) {
         happy.auth.unavailable(mut app.session, epoch)
     } else if happy.workspace.take_unauthorized(mut app.store) {
@@ -140,6 +154,13 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
         // They must request a frame even when the server revision stays put.
         let local_input = screen == .Workspace && (e.kind == .Down || e.kind == .Up || e.kind == .Key || e.kind == .Text)
         if local_input || resize || app.session.phase != previous || e.kind == .Resize || app.screen != screen { happy.ui.invalidate() }
+        if app.screen != screen || (screen == .Workspace && (local_input || revision != app.store.revision)) {
+            let title = if screen == .Workspace { happy.shell.selected_title(app.shell) } else { "" }
+            if title != app.published_title {
+                Platform.title(title)
+                app.published_title = move title
+            }
+        }
         app.screen = screen
         if screen != .Workspace { app.workspace_drawn = false }
         record(mut app.monitor, raw, revision, app.store.revision)
@@ -168,6 +189,10 @@ pub fn draw() needs { Platform } {
         }
         record_frame(mut app)
         app.event.dark = system_dark
+        if !app.workspace_drawn && app.screen == .Workspace && app.session.active.paused && app.reconciled_epoch != app.store.epoch {
+            // Schedule a single post-paint turn, never perform I/O from draw.
+            happy.ui.wake(1)
+        }
         app.workspace_drawn = app.screen == .Workspace
     }
 }

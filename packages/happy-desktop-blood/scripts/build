@@ -19,9 +19,11 @@ if [[ $qa == 1 ]]; then
     cp tests/qa/monitor.blood tests/workspace/load/probe.blood "$src/"
     cp tests/qa/work.blood "$src/ui/"
     cp tests/shell/frame.blood "$src/shell/"
+    cp tests/search/frame.blood "$src/search/"
+    cp tests/workspace/load/checkpoint_probe.blood "$src/workspace/"
 fi
 compile_both "$src" "$TMPDIR/native"
-cp platform/web/{index.html,surface.mjs,io.mjs,avatar.mjs,avatar-worker.mjs} "$TMPDIR/web/"
+cp platform/web/{index.html,surface.mjs,io.mjs,avatar.mjs,avatar-worker.mjs,local.mjs,local-worker.mjs} "$TMPDIR/web/"
 cp "$TMPDIR/native/happy.wasm" "$TMPDIR/web/"
 cp -R assets "$TMPDIR/web/"
 if [[ -f platform/web/offline.js ]]; then
@@ -42,7 +44,7 @@ Path(sys.argv[1]).write_bytes(record('icns', b''.join(chunks)))
 PYICON
 "$BLOOD_CC" -O2 -fobjc-arc -Wall -Werror -arch arm64 -mmacosx-version-min=15.0 -DHB_QA="$qa" \
     -framework AppKit -framework CoreText -framework CoreGraphics -framework ImageIO \
-    -framework Security -framework AuthenticationServices -Wl,-dead_strip \
+    -framework Security -framework AuthenticationServices -lsqlite3 -Wl,-dead_strip \
     platform/mac/Surface.m platform/mac/IO.m "$TMPDIR/native/happy.a" -o "$exe"
 if [[ $qa == 1 ]]; then
     plutil -replace CFBundleIdentifier -string engineering.happy.desktop.blood.qa "$contents/Info.plist"
@@ -63,4 +65,14 @@ codesign --verify --strict --verbose=2 "$package"
 ditto -c -k --keepParent --norsrc --noextattr "$package" "$TMPDIR/Happy-Blood.zip"
 ditto -c -k --norsrc --noextattr "$TMPDIR/web" "$TMPDIR/web.zip"
 for archive in Happy-Blood.zip web.zip; do mv "$TMPDIR/$archive" "$out/$archive"; done
+if [[ $qa == 1 ]]; then
+    # The isolated hosted QA fixture runs on loopback with a synthetic origin.
+    # Regenerate integrity for this variant so a worker-controlled reload tests
+    # the exact same code as its initial installation.
+    mv "$TMPDIR/web/io.mjs" "$TMPDIR/web/io-base.mjs"
+    cp tests/platform/io/qa.mjs "$TMPDIR/web/io.mjs"
+    python3 scripts/asset-manifest.py "$TMPDIR/web" platform/web/offline.js
+    ditto -c -k --norsrc --noextattr "$TMPDIR/web" "$out/studio.zip"
+    shasum -a 256 "$out/studio.zip"
+fi
 (cd "$out" && shasum -a 256 Happy-Blood.zip web.zip && wc -c Happy-Blood.zip web.zip)

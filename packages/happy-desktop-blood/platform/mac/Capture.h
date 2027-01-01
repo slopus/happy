@@ -79,6 +79,8 @@ static void capture(void) {
         report[@"framesDropped"] = @(framesDropped);
         report[@"scriptCount"] = @(script.count);
         report[@"scriptPlayed"] = @(scriptIndex);
+        extern NSDictionary *hb_local_qa_metrics(void);
+        report[@"local"] = hb_local_qa_metrics();
         report[@"work"] = workSnapshot();
         report[@"workSamples"] = workSamples ?: @[];
 #endif
