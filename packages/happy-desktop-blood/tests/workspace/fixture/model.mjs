@@ -4,6 +4,7 @@ const mina = { accountId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Mina Pa
 export const scopes = {
   Studio: { ...avery, serverId: '11111111-1111-4111-8111-111111111111', userId: 'u11111111111111111111111' },
   Orbit:  { ...avery, serverId: '22222222-2222-4222-8222-222222222222', userId: 'u22222222222222222222222' },
+  MinaStudio: { ...mina, serverId: '11111111-1111-4111-8111-111111111111', userId: 'u55555555555555555555555' },
   Harbor: { ...mina,  serverId: '33333333-3333-4333-8333-333333333333', userId: 'u33333333333333333333333' },
 };
 
@@ -24,6 +25,7 @@ const titles = {
     'Plan the next release and verify the new desktop experience on every screen', 'Triage feedback'],
   Orbit: ['Orbit launch checklist'],
   Harbor: ['Gather launch notes'],
+  MinaStudio: ['Gather launch notes'],
 };
 const minutes = [2, 5, 18, 60, 180];
 const sam = { id: 'u44444444444444444444444', name: 'Sam Rivera', username: 'sam', photo: null };
@@ -36,6 +38,7 @@ export function createModel(server, {
 } = {}) {
   const { userId, name, email } = scopes[server];
   const studio = server === 'Studio';
+  const serverName = server === 'MinaStudio' ? 'Studio' : server;
   const tasks = new Map();
   const agents = new Map();
   const reads = new Map();
@@ -122,7 +125,7 @@ export function createModel(server, {
       item: `task:${task.id}`, spaceId, widgetId: studio && i === 0 ? pin : null, orderKey: key(i),
     }));
     return structuredClone({
-      taskScope: 'sidebar', cursor: position, config: { node: { name: server } },
+      taskScope: 'sidebar', cursor: position, config: { node: { name: serverName } },
       health: { capabilities: { accountDevices: accountDevices !== false, searchV2: true } },
       profile: { userId, name, email, photo: null, saved: true, version: cursor(1), updatedAt: now },
       permissions: { owner: true, granted: [] }, bots: [],
@@ -186,7 +189,7 @@ export function createModel(server, {
     return { devices: [{
       id: `i-${id('d', 0)}`, current: true, name: 'Test notebook', kind: 'desktop', platform: 'macos',
       model: 'Notebook', osVersion: '15.1', appVersion: '1.0', account: true,
-      servers: [{ id: scopes[server].serverId, name: server }],
+      servers: [{ id: scopes[server].serverId, name: serverName }],
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }

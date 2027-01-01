@@ -9,6 +9,10 @@ priv struct Snapshot {
     priv directory: Vec<Hit> = [],
     priv user_settings: str = "",
     priv account_devices: bool = false,
+    priv user_status: bool = false,
+    priv status_emoji: str = "",
+    priv status_text: str = "",
+    priv status_updated_at: u64 = 0,
     priv space_id: str = "",
     priv inbox_unread: u64 = 0,
     priv feed_unread: u64 = 0,
@@ -56,7 +60,15 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
         inbox_unread: wire.inbox_unread,
         feed_unread: wire.feed_highlights_unread,
     }
-    if wire.health is .Some(health) { result.account_devices = health.capabilities.account_devices }
+    if wire.health is .Some(health) {
+        result.account_devices = health.capabilities.account_devices
+        result.user_status = health.capabilities.user_status
+    }
+    if wire.profile.status is .Some(status) {
+        result.status_emoji = (status.emoji ?? "").clone()
+        result.status_text = status.text.clone()
+        result.status_updated_at = status.updated_at
+    }
     if wire.config is .Some(config) && config.node is .Some(node) { result.server_name = node.name.clone() }
     let items = SidebarItems {}
     if !sidebar_directory(mut result, mut items, wire) { return .None }

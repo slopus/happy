@@ -37,6 +37,17 @@ test "repeated disconnections back off without discarding visible rows or advanc
     assert next_wake(s, false) == 34039 && next_wake(s, true) == 0
 }
 
+test "a queued row publication tick cannot swallow the disconnect retry" {
+    let engine = Engine {}
+    assert wake_delay(mut engine, 1, 17, false) == 16
+    // The stream closes on the same deadline, before the host delivers its tick.
+    assert wake_delay(mut engine, 17, 517, false) == 500
+    assert wake_delay(mut engine, 17, 517, true) == 500
+    assert wake_delay(mut engine, 18, 517, false) == 0
+    assert wake_delay(mut engine, 20, 30, false) == 10
+    assert wake_delay(mut engine, 30, 0, true) == 0 && engine.wake_at == 0
+}
+
 test "catchup captures its upper cursor and opens the stream after the last page" {
     let s = new()
     s.engine.base_url = "https://example.test"
@@ -59,4 +70,22 @@ test "in-flight reconciliation has both a count and a byte bound" {
     for _ in 0..19 { title = "$title$title" }
     assert !record_overlay(mut r, Delta { cursor: "a", change: .Task, id: "t", title: .Some(move title) })
     assert r.overlay.is_empty()
+}
+
+test "short hello loops retain backoff but traffic on an established stream resets the delay" {
+    let s = new()
+    let now: u64 = 1
+    for i in 0..6 {
+        s.engine.stream = Stream { id: 1, hello: true, connected_at: now }
+        stream_progress(mut s.engine, now + 50)
+        let waiting = s.engine.delay
+        backoff(mut s, now + 100)
+        assert s.engine.retry_at == now + 100 + waiting
+        now = s.engine.retry_at
+    }
+    assert s.engine.delay == 30000
+    s.engine.stream = Stream { id: 1, hello: true, connected_at: now }
+    stream_progress(mut s.engine, now + 5000)
+    backoff(mut s, now + 6000)
+    assert s.engine.retry_at == now + 6500
 }

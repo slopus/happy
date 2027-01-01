@@ -228,7 +228,7 @@ function createServer(name, options) {
 }
 
 export function createWorkspace(options = {}) {
-  const names = Object.keys(scopes);
+  const names = Object.keys(scopes).filter(name => name !== 'MinaStudio' || options.sharedStudio);
   const servers = new Map(names.map(name => [name, createServer(name, options)]));
   async function workspace(req, res, scope) {
     const name = names.find(key => ['accountId', 'serverId', 'userId'].every(field => scopes[key][field] === scope?.[field]));

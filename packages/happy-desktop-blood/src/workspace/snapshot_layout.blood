@@ -39,32 +39,38 @@ priv fn sidebar_layout(mut result: Snapshot, mut items: SidebarItems, layout: Si
     let entries: Map<str, Vec<u64>> = Map.new()
     for i in 0..layout.entries.len() {
         let entry = layout.entries[i]
+        if entry.space_id.is_empty() || entry.item.is_empty() { return false }
         let section = entry.widget_id ?? ""
+        if entry.widget_id.is_some() && section.is_empty() { return false }
         entries.push_entry("${entry.space_id}:$section", i)
     }
     let spaces: Set<str> = Set.new()
     for space in layout.spaces {
-        if space.id.is_empty() || !spaces.insert(space.id.clone()) || space.widgets.len() > 16 { return false }
+        if space.id.is_empty() || space.name.is_empty() || !spaces.insert(space.id.clone()) || space.widgets.len() > 16 { return false }
         let start = result.rows.len()
         let section = SidebarSection { space: space.id.clone() }
+        let widgets: Set<str> = Set.new()
         for widget in space.widgets {
-            if widget.id.is_empty() { return false }
+            if widget.id.is_empty() || !widgets.insert(widget.id.clone()) { return false }
+            if widget.kind != "list" && widget.kind != "icons" && widget.kind != "avatars" { return false }
             section.widget = widget.id.clone()
             section.kind = widget.kind.clone()
-            if !sidebar_section(mut result, items, layout, entries, hidden, section) { return false }
+            if !sidebar_section(mut result, items, layout, mut entries, hidden, section) { return false }
         }
         section.widget = ""
         section.kind = ""
-        if !sidebar_section(mut result, items, layout, entries, hidden, section) { return false }
+        if !sidebar_section(mut result, items, layout, mut entries, hidden, section) { return false }
         result.spaces.push(Space {
             id: space.id.clone(), name: space.name.clone(), row_start: start, row_end: result.rows.len(),
         })
     }
-    return true
+    // Any unconsumed section points at a missing space or widget. Reject
+    // the replacement instead of silently publishing a partial layout.
+    return entries.len() == 0
 }
 
-priv fn sidebar_section(mut result: Snapshot, items: SidebarItems, layout: SidebarLayout, entries: Map<str, Vec<u64>>, hidden: Set<str>, section: SidebarSection) -> bool {
-    let .Some(indices) = entries.get_view("${section.space}:${section.widget}") else { return true }
+priv fn sidebar_section(mut result: Snapshot, items: SidebarItems, layout: SidebarLayout, mut entries: Map<str, Vec<u64>>, hidden: Set<str>, section: SidebarSection) -> bool {
+    let .Some(indices) = entries.remove("${section.space}:${section.widget}") else { return true }
     for index in indices {
         if !sidebar_place(mut result, items, hidden, section, layout.entries[index].item, "", .Other, 0) { return false }
     }
