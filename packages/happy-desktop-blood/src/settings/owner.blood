@@ -31,6 +31,7 @@ priv fn bind_view(mut s: State, store: happy.workspace.Store) {
         s.watching_devices = false
         s.watching_teams = false
         s.watching_repositories = false
+        s.watching_skills = false
     }
     s.bound = .Some(owner(store))
 }

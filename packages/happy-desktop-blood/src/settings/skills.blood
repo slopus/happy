@@ -1,0 +1,73 @@
+namespace happy.settings
+
+priv fn skills_footer(s: State, store: happy.workspace.Store) -> bool {
+    !s.filtering && s.page == .Skills && store.restored && store.skills.available &&
+        (store.skills.can_load_more || store.skills.loading_more || (!store.skills.items.is_empty() && !store.skills.error.is_empty()))
+}
+
+priv fn skills_more_available(s: State, store: happy.workspace.Store) -> bool {
+    skills_footer(s, store) && !store.skills.loading_more && store.phase == .Ready &&
+        store.skills.can_load_more && store.skills.phase == .Ready
+}
+
+priv fn next_skills_label(store: happy.workspace.Store) -> str {
+    if store.skills.loading_more { return "Loading…" }
+    if store.phase != .Ready { return "Reconnecting…" }
+    if store.skills.phase != .Ready || !store.skills.can_load_more { return "Skills unavailable" }
+    if !store.skills.error.is_empty() { "Try again" } else { "Show more" }
+}
+
+priv fn skills_message(store: happy.workspace.Store) -> str {
+    match store.skills.phase {
+        .Ready => "No skills",
+        .Failed => "Skills unavailable",
+        .Reconnecting => "Reconnecting…",
+        .Idle | .Loading => if store.phase == .Ready { "Reading the skills…" } else { "Reconnecting…" },
+    }
+}
+
+/// Keep the loaded service order. The workspace owns both the visible catalog
+/// and opaque pagination token. A missing pack is not evidence of ownership.
+priv fn skill_detail(item: happy.workspace.SkillSummary, locale: str) -> str {
+    if item.status == "invalid" { return happy.controls.tr(locale, "Agents can't use this skill") }
+    if item.description.is_empty() { item.path.clone() } else { item.description.clone() }
+}
+
+priv fn draw_skill(item: happy.workspace.SkillSummary, y: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    let room = std.num.max(f.w - 32.0, 0.0)
+    let x = f.x + 16.0
+    let name = if item.name.is_empty() { item.path.clone() } else { item.name.clone() }
+    let pack = if item.pack_title.is_empty() { 0.0 } else { std.num.min(room * 0.4, happy.ui.measure(item.pack_title, 11.0, 500, 0) + 12.0) }
+    let name_room = if pack > 0.0 { std.num.max(0.0, room - pack - 8.0) } else { room }
+    happy.controls.label(name, x, y + 22.0, name_room, 13.0, 600, p.text)
+    if pack > 12.0 {
+        let left = x + std.num.min(name_room, happy.ui.measure(name, 13.0, 600, 0)) + 8.0
+        happy.ui.rect(left, y + 13.0, pack, 18.0, 5.0, p.selected)
+        happy.controls.label(item.pack_title, left + 6.0, y + 22.0, pack - 12.0, 11.0, 500, p.secondary)
+    }
+    happy.controls.label(skill_detail(item, f.locale), x, y + 44.0, room, 12.0, 400, if item.status == "invalid" { p.danger } else { p.secondary })
+}
+
+priv fn skills_geometry(s: State, store: happy.workspace.Store, f: Frame) -> (f64, f64, f64) {
+    let w = std.num.min(f.w, 168.0)
+    let y = f.top + 46.0 + store.skills.items.len().to_f64() * directory_step(.Skills) - s.scroll
+    (f.x + (f.w - w) / 2.0, y, w)
+}
+
+priv fn skills_hit(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event) -> bool {
+    if !skills_more_available(s, store) { return false }
+    let (x, y, w) = skills_geometry(s, store, f)
+    happy.controls.hit(e, x, y, w, 32.0)
+}
+
+priv fn draw_skills_more(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    let (x, y, w) = skills_geometry(s, store, f)
+    if y >= f.top + f.h || y + 32.0 <= f.top || w <= 0.0 { return }
+    let enabled = skills_more_available(s, store)
+    let label = next_skills_label(store)
+    if enabled {
+        happy.ui.rect(x, y, w, 32.0, 6.0, if s.hover.target == .SkillsMore { p.hover } else { p.inset })
+        if focus(s, .SkillsMore) { happy.ui.stroke(x, y, w, 32.0, 6.0, 1.5, p.focus) }
+    }
+    happy.controls.center(happy.controls.tr(f.locale, label), x + w / 2.0, y + 16.0, 13.0, 500, if enabled { p.text } else { p.secondary })
+}

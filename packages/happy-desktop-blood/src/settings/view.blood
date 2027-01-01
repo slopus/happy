@@ -3,6 +3,7 @@ namespace happy.settings
 priv fn tone(page: Page, dark: bool) -> u32 {
     match page {
         .General | .Repositories => 0x8e8e93ff,
+        .Skills => if dark { 0x40c8e0ff } else { 0x1c9fb8ff },
         .Devices => if dark { 0x7d7affff } else { 0x5856d6ff },
         .Teams => if dark { 0x30d158ff } else { 0x28a745ff },
         .Members => if dark { 0xff9f0aff } else { 0xf08c00ff },
@@ -44,7 +45,7 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
     for i in 0..list.len() {
         let page = list[i]
         let y = category_top(page, i, f)
-        if page is .Members | .Repositories {
+        if (page is .Members | .Repositories) || (page == .Skills && !store.repositories.available) {
             let group = if page == .Members { "Server" } else { "Agents" }
             happy.ui.tracked_text(std.text.upper(happy.controls.tr(f.locale, group)), x + 10.0, y - 14.0, 11.0, 700, p.secondary, 3, 0.88)
         }

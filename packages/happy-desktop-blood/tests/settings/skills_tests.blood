@@ -1,0 +1,74 @@
+namespace happy.settings
+
+test "Skills is discoverable only with the active workspace permission" {
+    let store = linked_store()
+    let s = new()
+    open(mut s, .Skills)
+    assert !page_shareable(s, store)
+    guard_page(mut s, store)
+    assert s.page == .General && directory_count(.Skills, store) == 0
+    assert entries(store, .General, true, true, "skills", "en", false).is_empty()
+    store.skills.available = true
+    assert pages(store, true)[4] == .Skills
+    store.repositories.available = true
+    assert pages(store, false)[5] == .Skills
+    assert entries(store, .General, false, true, "skills", "en", false)[0] == .Destination(.Skills)
+    assert icon(.Skills) == "spark" && page_link(.Skills) == "happy://settings/skills"
+    assert tone(.Skills, true) == 0x40c8e0ff && tone(.Skills, false) == 0x1c9fb8ff
+    open(mut s, .Skills)
+    store.skills.available = false
+    guard_page(mut s, store)
+    assert s.page == .General
+}
+
+test "Skills pagination is explicit, reachable and disabled during an outstanding or offline request" {
+    let store = linked_store()
+    store.phase = .Ready
+    store.skills.available = true
+    store.skills.phase = .Ready
+    store.skills.can_load_more = true
+    for i in 0..100 { store.skills.items.push(happy.workspace.SkillSummary { id: "skill-$i", name: "Skill $i" }) }
+    let e = happy.ui.Event { native: true, height: 720.0, width: 1024.0, kind: .Down }
+    let f = frame(e, 56.0, 288.0)
+    let s = new()
+    open(mut s, .Skills)
+    prepare_directory(mut s, store, f)
+    s.focus = .Share
+    focus_step(mut s, store, false, f.h)
+    assert s.focus == .SkillsMore && s.scroll > 0.0
+    let (x, y, w) = skills_geometry(s, store, f)
+    assert y >= f.top && y + 32.0 <= f.top + f.h
+    e.x = x + w / 2.0
+    e.y = y + 16.0
+    assert pick(s, store, f, e).target == .SkillsMore
+    store.skills.loading_more = true
+    assert !skills_more_available(s, store) && !skills_hit(s, store, f, e)
+    assert next_skills_label(store) == "Loading…"
+    store.skills.loading_more = false
+    store.skills.error = "Page unavailable"
+    assert skills_more_available(s, store) && next_skills_label(store) == "Try again"
+    store.skills.can_load_more = false
+    assert skills_footer(s, store) && !skills_more_available(s, store) && next_skills_label(store) == "Skills unavailable"
+    store.skills.can_load_more = true
+    store.skills.error = ""
+    store.phase = .Reconnecting
+    assert !skills_more_available(s, store) && directory_count(.Skills, store) == 100
+    store.phase = .Ready
+    let old_scroll = s.scroll
+    for i in 100..103 { store.skills.items.push(happy.workspace.SkillSummary { id: "skill-$i", name: "Skill $i" }) }
+    store.skills.can_load_more = false
+    store.skills.revision += 1
+    prepare_directory(mut s, store, f)
+    assert !skills_footer(s, store) && s.scroll == old_scroll && directory_count(.Skills, store) == 103
+    store.skills.available = false
+    assert directory_count(.Skills, store) == 0
+}
+
+test "Skills display source descriptions and show invalid status without opaque identifiers" {
+    let item = happy.workspace.SkillSummary { id: "opaque", path: "team/notes", status: "ready", pack_id: "secret-id" }
+    assert skill_detail(item, "en") == "team/notes"
+    item.description = "Use notes"
+    assert skill_detail(item, "en") == "Use notes"
+    item.status = "invalid"
+    assert skill_detail(item, "en") == "Agents can't use this skill"
+}

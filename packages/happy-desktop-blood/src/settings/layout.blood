@@ -162,7 +162,7 @@ priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filterin
     let words: Vec<str> = if filtering && !query.is_empty() { std.text.lower(query).split(" ") } else { [] }
     for category in pages(store, native) {
         if !filtering && category != page { continue }
-        if category is .Members | .Devices | .Teams | .Repositories {
+        if category is .Members | .Devices | .Teams | .Repositories | .Skills {
             if filtering && matches(.Destination(category), words, native, locale) { items.push(.Destination(category)) }
         } else if category == .Account {
             if !native && matches(.SwitchServer, words, native, locale) { items.push(.SwitchServer) }
@@ -221,6 +221,7 @@ priv struct Layout {
     priv devices: bool = false
     priv teams: bool = false
     priv repositories: bool = false
+    priv skills: bool = false
 }
 
 /// Captions are short fixed catalog strings. Measure on a change of width or
@@ -244,7 +245,7 @@ priv fn lines(text: str, room: f64) -> Vec<str> needs { happy.Platform } {
 }
 
 priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: bool, filtering: bool, locale: str) -> Layout needs { happy.Platform } {
-    let result = Layout { locale: locale.clone(), w: w, native: native, author: has_author(store), status: store.status.available, devices: store.devices.available, teams: store.teams.available, repositories: store.repositories.available, device: store.settings.theme_device_available }
+    let result = Layout { locale: locale.clone(), w: w, native: native, author: has_author(store), status: store.status.available, devices: store.devices.available, teams: store.teams.available, repositories: store.repositories.available, skills: store.skills.available, device: store.settings.theme_device_available }
     let room = std.num.max(1.0, w - 32.0)
     let y: f64 = 8.0
     let previous: Option<Group> = .None

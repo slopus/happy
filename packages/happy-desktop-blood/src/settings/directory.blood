@@ -10,15 +10,17 @@ priv struct Directory {
     priv key: str = ""
 }
 
-priv fn directory_page(s: State) -> bool { !s.filtering && (s.page is .Members | .Devices | .Teams | .Repositories) }
+priv fn directory_page(s: State) -> bool { !s.filtering && (s.page is .Members | .Devices | .Teams | .Repositories | .Skills) }
 
 priv fn directory_revision(page: Page, store: happy.workspace.Store) -> u64 {
+    if page == .Skills { return store.skills.revision }
     if page == .Repositories { return store.repositories.revision }
     if page == .Teams { return store.teams.revision }
     if page == .Devices { store.devices.revision } else { store.directory_revision }
 }
 
 priv fn directory_count(page: Page, store: happy.workspace.Store) -> u64 {
+    if page == .Skills { return if store.restored && store.skills.available { store.skills.items.len() } else { 0 } }
     if page == .Repositories { return if store.restored && store.repositories.available { store.repositories.items.len() } else { 0 } }
     if page == .Teams { return if store.restored && store.teams.available { store.teams.items.len() } else { 0 } }
     if page == .Members { return std.num.min(store.member_count, store.directory.len()) }
@@ -26,12 +28,15 @@ priv fn directory_count(page: Page, store: happy.workspace.Store) -> u64 {
 }
 
 priv fn same_key(page: Page, store: happy.workspace.Store, index: u64, key: str) -> bool {
+    if page == .Skills { return store.skills.items[index].id == key }
     if page == .Repositories { return store.repositories.items[index].id == key }
     if page == .Teams { return store.teams.items[index].id == key }
     if page == .Members { store.directory[index].id == key } else { store.devices.items[index].id == key }
 }
 
-priv fn directory_step(page: Page) -> f64 { if page == .Repositories { 56.0 } else { 60.0 } }
+priv fn directory_step(page: Page) -> f64 {
+    match page { .Repositories => 56.0, .Skills => 65.0, _ => 60.0 }
+}
 
 priv fn first_row(page: Page, scroll: f64) -> u64 {
     (std.num.max(0.0, scroll - 34.0) / directory_step(page)).to_u64()
@@ -85,6 +90,7 @@ priv fn prepare_directory(mut s: State, store: happy.workspace.Store, f: Frame) 
         }
     }
     s.form.height = 82.0 + count.to_f64() * directory_step(s.page)
+    if skills_footer(s, store) { s.form.height += 44.0 }
     s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h)
     let first = first_row(s.page, s.scroll)
     if s.page == .Members {
@@ -102,6 +108,7 @@ priv fn prepare_directory(mut s: State, store: happy.workspace.Store, f: Frame) 
         s.directory.key = if s.page == .Members { store.directory[first].id.clone() }
             else if s.page == .Teams { store.teams.items[first].id.clone() }
             else if s.page == .Repositories { store.repositories.items[first].id.clone() }
+            else if s.page == .Skills { store.skills.items[first].id.clone() }
             else { store.devices.items[first].id.clone() }
     }
 }
@@ -159,6 +166,7 @@ priv fn device_detail(item: happy.workspace.Device) -> str {
 }
 
 priv fn directory_message(page: Page, store: happy.workspace.Store) -> str {
+    if page == .Skills { return skills_message(store) }
     if page == .Repositories { return repository_message(store) }
     if page == .Teams {
         return match store.teams.phase {
@@ -229,7 +237,7 @@ priv fn draw_device(item: happy.workspace.Device, cy: f64, f: Frame, p: happy.co
 }
 
 priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette, pictures: Map<str, u32>) needs { happy.Platform } {
-    if s.page == .Repositories && (!store.restored || !store.repositories.available) { return }
+    if !page_available(s.page, store) { return }
     if s.page == .Teams && !store.teams.available { return }
     if s.page == .Devices && !store.devices.available { return }
     let count = directory_count(s.page, store)
@@ -242,6 +250,7 @@ priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happ
     } else {
         if top > f.top {
             let heading = match s.page {
+                .Skills => if store.skills.phase == .Failed { happy.controls.tr(f.locale, "Skills unavailable") } else { store.server_name.clone() },
                 .Repositories => happy.controls.tr(f.locale, if store.repositories.phase == .Failed { "Repositories unavailable" } else { "The code this server's agents work on. You can see them but not change them." }),
                 .Teams => if store.teams.phase == .Failed { "Teams unavailable" } else { store.server_name.clone() },
                 .Members => store.server_name.clone(),
@@ -260,10 +269,12 @@ priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happ
                 if store.directory[i].kind == .User { draw_member(store.directory[i], store, row + 30.0, f, p, pictures) }
             }
             else if s.page == .Repositories { draw_repository(store.repositories.items[i], row + 28.0, f, p) }
+            else if s.page == .Skills { draw_skill(store.skills.items[i], row, f, p) }
             else if s.page == .Teams { draw_team(store.teams.items[i], row + 30.0, f, p) }
             else { draw_device(store.devices.items[i], row + 30.0, f, p) }
         }
     }
+    if skills_footer(s, store) { draw_skills_more(s, store, f, p) }
     happy.ui.restore()
     draw_scrollbar(s, store, s.form.height, s.scroll, f, p)
     happy.ui.work(last - first, last - first, 0)
