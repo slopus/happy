@@ -25,6 +25,8 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         happy.ui.invalidate()
         return
     }
+    let palette_was_open = s.searching
+    let palette_version = happy.search.visible_revision(s.search)
     let settings_was_open = s.surface == .Settings
     reconcile_rail(mut s, store, e)
     if s.session.space != store.space_id { change_space(mut s, store, e) }
@@ -66,7 +68,8 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     }
     if s.focus == .Reveal && arrow_y(s, e) == 0.0 { s.focus = .Content }
     let shown = s.surface == .Settings && s.switch_id.is_empty() && !s.sign_out
-    if before.hidden != s.hidden || before.offset != s.side.offset || settings_was_open != shown || e.kind == .Resize {
+    if before.hidden != s.hidden || before.offset != s.side.offset || settings_was_open != shown || e.kind == .Resize ||
+       palette_was_open != s.searching || (s.searching && happy.search.visible_revision(s.search) != palette_version) {
         s.visible_version += 1
     }
     if settings_was_open != shown || (s.settings_opened && shown) {

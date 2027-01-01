@@ -31,7 +31,11 @@ priv fn take_route(mut tabs: Tabs) -> Route {
 priv fn visit(mut tabs: Tabs, move destination: Tab, now: u64) {
     if destination.id.is_empty() && draft_selected(tabs) { return }
     if selected(tabs, destination.id, destination.kind) {
-        if destination.destination is .Some(hit) { tabs.items[tabs.active].destination = .Some(hit.clone()) }
+        if destination.destination is .Some(hit) {
+            tabs.items[tabs.active].destination = .Some(hit.clone())
+            let index = tabs.active
+            select_tab(mut tabs, index, now)
+        }
         return
     }
     let current = take_route(mut tabs)
