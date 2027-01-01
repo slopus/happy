@@ -130,7 +130,8 @@ final class ComposeTrace: NSObject {
         // In the window: an open iPhone Duo's stands turned on its display.
         if let root = window.layer.presentation() {
             let left = layer.convert(CGPoint.zero, to: root).x
-            if coordinator == nil { restX = left } else if coordinator?.isInteractive == true, hasAppeared { swipeX = max(swipeX, left - restX) }
+            // UIKit drops the screen's coordinator a frame into the swipe.
+            if swipeFrames == 0 { restX = left } else { swipeX = max(swipeX, left - restX) }
         }
         // As shown, in the screen: the composer may sit in a dock.
         let composer = screen.traceComposer.map { view in
