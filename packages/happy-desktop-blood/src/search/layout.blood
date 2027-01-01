@@ -1,0 +1,53 @@
+namespace happy.search
+
+@derive(Copy)
+priv struct Frame {
+    x: f64, y: f64, width: f64, height: f64,
+    body_y: f64, viewport: f64,
+}
+
+priv fn frame(e: happy.ui.Event, content: f64) -> Frame {
+    let w = std.num.clamp(e.width - 48.0, 0.0, 640.0)
+    let y = std.num.clamp(e.height - 485.0, 24.0, 128.0)
+    let viewport = std.num.max(0.0, std.num.min(std.num.min(content, 365.0), e.height - y - 156.0))
+    Frame {
+        x: (e.width - w) / 2.0, y, width: w, height: 132.0 + viewport,
+        body_y: y + 94.0, viewport,
+    }
+}
+
+priv fn scope_width(scope: happy.workspace.SearchScope) -> f64 needs { happy.Platform } {
+    happy.ui.measure(scope_label(scope), 13.0, 500, 0) + 24.0
+}
+
+priv fn scope_hit(f: Frame, e: happy.ui.Event) -> Option<happy.workspace.SearchScope> needs { happy.Platform } {
+    if !happy.controls.hit(e, f.x + 9.0, f.y + 66.0, f.width - 18.0, 28.0) { return .None }
+    let x = f.x + 9.0
+    for i in 0..5 {
+        let scope = scope_at(i)
+        let w = scope_width(scope)
+        if e.x >= x && e.x < x + w { return .Some(scope) }
+        x += w + 2.0
+    }
+    .None
+}
+
+// Find the row intersecting the top of the viewport, or the next row if the
+// point is in a caption. Both draw and hit testing skip offscreen rows.
+priv fn first_line(rows: Vec<Line>, offset: f64) -> u64 {
+    let lo: u64 = 0
+    let hi = rows.len()
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        if rows[mid].top + 40.0 <= offset { lo = mid + 1 } else { hi = mid }
+    }
+    lo
+}
+
+priv fn line_hit(rows: Vec<Line>, f: Frame, offset: f64, e: happy.ui.Event) -> Option<u64> {
+    if !happy.controls.hit(e, f.x + 9.0, f.body_y, f.width - 26.0, f.viewport) { return .None }
+    let y = e.y - f.body_y + offset
+    let at = first_line(rows, y)
+    if at < rows.len() && y >= rows[at].top { return .Some(at) }
+    .None
+}
