@@ -149,7 +149,7 @@ export function createModel(server, {
     const task = addTask('New Task', createdAt);
     task.draft = true;
     task.createdAt = task.agent.createdAt = createdAt;
-    task.agent.lastActivityAt = null;
+    task.agent.lastActivityAt = createdAt;
     task.agent.status = 'idle';
     composers.set(task.agent.id, { value: text ? { text, providerId: 'openai', modelId: 'openai/gpt-6.2-sol',
       effort: 'medium', permissionMode: 'auto' } : null, updatedAt: text ? createdAt + 1 : 0 });
@@ -160,7 +160,7 @@ export function createModel(server, {
   function openDraft(createdAt) {
     if (!draftMode) return null;
     const existing = home.findLast(task => task.draft && task.ownerUserId === userId && task.status === 'active' &&
-      !task.archivedAt && !task.private && !task.about && task.name === 'New Task' && !task.agent.lastActivityAt &&
+      !task.archivedAt && !task.private && !task.about && task.name === 'New Task' && task.agent.lastActivityAt === task.createdAt &&
       !composers.get(task.agent.id)?.value?.text);
     return { id: (existing ?? addDraft(createdAt)).id, created: !existing };
   }

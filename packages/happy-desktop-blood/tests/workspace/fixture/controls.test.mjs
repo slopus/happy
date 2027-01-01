@@ -806,6 +806,12 @@ test('teams list is scope-bound, optional and recoverable', async t => {
 test('New Tab reuses an empty owned draft and leaves a newer composer intact', async t => {
   const { studio, request } = capture(t, { drafts: 'both', sharedStudio: true });
   const [empty, written] = studio.snapshot().tasks.filter(t => t.draft);
+  for (const task of [empty, written]) {
+    assert.equal(task.name, 'New Task');
+    assert.equal(task.agent.createdAt, task.createdAt);
+    assert.equal(task.agent.lastActivityAt, task.createdAt);
+    assert.equal(task.ownerUserId, scopes.Studio.userId);
+  }
   const composer = agent => `agents/${agent.id}/draft`;
   assert.equal((await request(composer(empty.agent))).json().draft.value, null);
   assert.ok((await request(composer(written.agent))).json().draft.value.text.length);
@@ -834,6 +840,7 @@ test('creating an owned draft announces one creation and replay never duplicates
   assert.equal(first.status, 201);
   const { task, membership } = first.json();
   assert.ok(task.draft && task.name === 'New Task' && membership.taskId === task.id);
+  assert.equal(task.agent.lastActivityAt, task.createdAt);
   assert.ok(!original.tasks.some(t => t.id === task.id));
   assert.equal(studio.snapshot().tasks.length, original.tasks.length + 1);
   assert.equal(studio.metrics().frames, 3);
