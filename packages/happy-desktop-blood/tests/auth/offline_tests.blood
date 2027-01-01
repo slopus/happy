@@ -1,5 +1,16 @@
 namespace happy.auth
 
+test "Shared sign-in changes supersede an old reply before the notification arrives" {
+    let s = State { request_signal: "one" }
+    assert !superseded(s, "one", false)
+    assert superseded(s, "two", false)
+    assert superseded(s, "", false)
+    assert superseded(s, "one", true)
+    advance(mut s)
+    assert s.request_signal.is_empty()
+    assert superseded(s, "two", false)
+}
+
 test "Member loss retires a selected scope even before its first grant exists" {
     let s = sample_directory()
     s.target = "one"
