@@ -114,7 +114,7 @@ priv fn status_action_height(room: f64) -> f64 { if room < 296.0 { 106.0 } else 
 
 priv fn status_geometry(f: Frame, cy: f64, bottom: f64) -> StatusGeometry {
     let right = f.x + f.w - 16.0
-    StatusGeometry { x: std.num.max(f.x + 16.0, right - 312.0), right, cy, buttons: bottom + 26.0, narrow: f.w - 32.0 < 296.0 }
+    StatusGeometry { x: std.num.max(f.x + 16.0, right - 260.0), right, cy, buttons: bottom + 26.0, narrow: f.w - 32.0 < 296.0 }
 }
 
 priv fn status_rect(s: State, f: Frame) -> Option<StatusGeometry> {
@@ -127,13 +127,15 @@ priv fn status_rect(s: State, f: Frame) -> Option<StatusGeometry> {
     .None
 }
 
-priv fn status_button(g: StatusGeometry, part: StatusControl) -> (f64, f64, f64) {
+priv fn status_button(g: StatusGeometry, part: StatusControl, saving: bool) -> (f64, f64, f64) {
     let y = if g.narrow { g.buttons + 34.0 } else { g.buttons }
+    let edge = g.right + 16.0
+    let save = edge - if saving { 74.0 } else { 49.125 }
     match part {
         .Emoji => (g.x, g.cy, 32.0),
-        .Save => (g.right - 66.0, y, 66.0),
-        .Clear => (g.right - 166.0, y, 94.0),
-        .Remove => (g.right - if g.narrow { 112.0 } else { 284.0 }, g.buttons, 112.0),
+        .Save => (save, y, edge - save),
+        .Clear => (save - 96.0, y, 88.0),
+        .Remove => (if g.narrow { edge - 99.0 } else { save - 203.0 }, g.buttons, 99.0),
     }
 }
 
@@ -141,8 +143,8 @@ priv fn status_hit(s: State, store: happy.workspace.Store, g: StatusGeometry, e:
     if !status_enabled(s.draft, store, .Emoji) { return Hit {} }
     if happy.controls.hit(e, g.x + 40.0, g.cy - 16.0, g.right - g.x - 40.0, 32.0) { return Hit { target: .Item(.Status) } }
     for part in [StatusControl.Emoji, .Remove, .Clear, .Save] {
-        let (x, y, w) = status_button(g, part)
-        if happy.controls.hit(e, x, y - 14.0, w, 28.0) && status_enabled(s.draft, store, part) { return Hit { target: .Status(part) } }
+        let (x, y, w) = status_button(g, part, s.draft.saving)
+        if happy.controls.hit(e, x, y - if part == .Emoji { 16.0 } else { 14.0 }, w, if part == .Emoji { 32.0 } else { 28.0 }) && status_enabled(s.draft, store, part) { return Hit { target: .Status(part) } }
     }
     Hit {}
 }

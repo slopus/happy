@@ -1,6 +1,6 @@
 namespace happy.settings
 
-priv fn author_action_height(room: f64) -> f64 { if room < 460.0 { 78.0 } else { 52.0 } }
+priv fn author_action_height(room: f64) -> f64 { if room < 460.0 { 78.0 } else { 40.0 } }
 
 @derive(Copy)
 priv struct AuthorGeometry {
@@ -17,8 +17,10 @@ priv fn author_geometry(f: Frame, row: Row, offset: f64) -> AuthorGeometry {
 
 priv fn author_target(entry: Entry) -> AuthorPart { if entry == .AuthorName { .Name } else { .Email } }
 
-priv fn author_button(g: AuthorGeometry, part: AuthorPart) -> (f64, f64) {
-    if part == .Save { (g.right - 68.0, 68.0) } else { (g.right - 142.0, 66.0) }
+priv fn author_button(g: AuthorGeometry, part: AuthorPart, wide: bool) -> (f64, f64) {
+    let edge = g.right + 16.0
+    let save = edge - if wide { 74.0 } else { 49.125 }
+    if part == .Save { (save, edge - save) } else { (save - 67.359375, 59.359375) }
 }
 
 priv fn author_hit(s: State, store: happy.workspace.Store, g: AuthorGeometry, entry: Entry, e: happy.ui.Event) -> Hit {
@@ -28,7 +30,7 @@ priv fn author_hit(s: State, store: happy.workspace.Store, g: AuthorGeometry, en
     }
     if entry == .GitEmail {
         for part in [AuthorPart.Revert, .Save] {
-            let (left, w) = author_button(g, part)
+            let (left, w) = author_button(g, part, store.profile.saving || author_conflict(s.author, store.profile))
             if happy.controls.hit(e, left, g.buttons - 14.0, w, 28.0) && author_enabled(s.author, store, part) {
                 return Hit { target: .Author(part) }
             }
@@ -67,7 +69,7 @@ priv fn draw_author(s: State, store: happy.workspace.Store, f: Frame, row: Row, 
     let w = g.right - g.x
     let enabled = author_ready(s.author, store)
     let active = s.focus == .Author(author_target(row.entry)) && enabled
-    happy.ui.rect(g.x, g.cy - 18.0, w, 36.0, 6.0, p.surface)
+    happy.ui.rect(g.x, g.cy - 18.0, w, 36.0, 6.0, p.inset)
     happy.ui.stroke(g.x + 0.5, g.cy - 17.5, w - 1.0, 35.0, 5.5, 1.0, p.divider)
     if active { happy.ui.stroke(g.x - 2.0, g.cy - 20.0, w + 4.0, 40.0, 8.0, 2.0, p.focus) }
     if row.entry == .AuthorName {
@@ -76,18 +78,12 @@ priv fn draw_author(s: State, store: happy.workspace.Store, f: Frame, row: Row, 
     }
     happy.controls.field_draw(s.author.email, "you@example.com", g.x + 13.0, g.cy, w - 26.0, 36.0, 13.0, 400, active, p)
     for part in [AuthorPart.Revert, .Save] {
-        let (left, width) = author_button(g, part)
+        let (left, width) = author_button(g, part, store.profile.saving || author_conflict(s.author, store.profile))
         let allowed = author_enabled(s.author, store, part)
         let over = s.hover.target == .Author(part) && allowed
         let label = if part == .Revert { "Revert" } else if store.profile.saving { "Saving…" }
             else if author_conflict(s.author, store.profile) { "Review" } else { "Save" }
-        if part == .Save || over {
-            let fill = if part == .Revert { p.hover } else if allowed { p.accent } else { p.divider }
-            happy.ui.rect(left, g.buttons - 14.0, width, 28.0, 14.0, fill)
-        }
-        if focus(s, .Author(part)) { happy.ui.stroke(left - 2.0, g.buttons - 16.0, width + 4.0, 32.0, 16.0, 2.0, p.focus) }
-        let color: u32 = if part == .Save { 0xffffffff } else if allowed { p.secondary } else { p.tertiary }
-        happy.controls.center(label, left + width * 0.5, g.buttons, 12.0, 700, color)
+        action_button(label, part == .Save, allowed, over, focus(s, .Author(part)), left, g.buttons, width, p)
     }
     let message = author_message(s.author, store)
     if !message.is_empty() {

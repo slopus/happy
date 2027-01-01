@@ -1,5 +1,36 @@
 namespace happy.settings
 
+test "The Account grid aligns name, Git email and status with the original 260 px input column" {
+    let f = frame(happy.ui.Event { width: 1280.0, height: 800.0, native: true }, 56.0, 288.0)
+    let row = Row { top: 260.0, cy: 292.0, height: 65.0, entry: .GitEmail, lines: [], stacked: false }
+    let author = author_geometry(f, row, f.top)
+    let status = status_geometry(f, 474.0, 507.0)
+    assert author.x == 972.0 && status.x == author.x
+    assert author.right - author.x == 260.0 && status.right == author.right
+    let (left, w) = author_button(author, .Save, false)
+    let (back, revert_width) = author_button(author, .Revert, false)
+    let (save, y, width) = status_button(status, .Save, false)
+    assert left == 1198.875 && w == 49.125 && left + w == f.x + f.w
+    assert back + revert_width + 8.0 == left
+    assert save == left && width == w && y == 533.0
+}
+
+test "Review and saving buttons stay inside the form without intersecting other actions at the narrowest width" {
+    let f = frame(happy.ui.Event { width: 760.0, height: 670.0, native: true }, 56.0, 396.0)
+    let row = Row { top: 320.0, cy: 405.0, height: 120.0, entry: .GitEmail, lines: [], stacked: true }
+    let g = author_geometry(f, row, f.top)
+    let (revert, revert_w) = author_button(g, .Revert, true)
+    let (review, review_w) = author_button(g, .Save, true)
+    assert revert >= f.x && revert + revert_w + 8.0 == review && review + review_w == f.x + f.w
+    let status = status_geometry(f, 474.0, 507.0)
+    let (remove, ry, rw) = status_button(status, .Remove, true)
+    let (clear, cy, cw) = status_button(status, .Clear, true)
+    let (save, sy, sw) = status_button(status, .Save, true)
+    assert remove >= f.x && remove + rw <= f.x + f.w && ry + 28.0 <= cy
+    assert clear >= f.x && cy == sy && clear + cw + 8.0 == save
+    assert save + sw == f.x + f.w
+}
+
 priv fn author_store() -> happy.workspace.Store {
     let store = happy.workspace.new()
     store.restored = true

@@ -121,11 +121,11 @@ priv fn draw_row(s: State, store: happy.workspace.Store, form: Layout, row: Row,
         .SwitchServer | .SignOut => {
             let left = x + room - control
             let text = if row.entry == .SwitchServer { "Switch server" } else { "Sign out" }
-            let fill = if s.hover.target == .Item(row.entry) { p.selected } else { p.inset }
+            let fill = if s.hover.target == .Item(row.entry) { p.selected } else { p.raised }
             happy.ui.rect(left, cy - 14.0, control, 28.0, 14.0, fill)
             happy.ui.stroke(left + 0.5, cy - 13.5, control - 1.0, 27.0, 13.5, 1.0, p.divider)
             if focused { happy.ui.stroke(left - 2.0, cy - 16.0, control + 4.0, 32.0, 16.0, 2.0, p.focus) }
-            happy.controls.center(text, left + control / 2.0, cy, 12.0, 700, p.text)
+            happy.controls.center(text, left + control / 2.0, cy - 0.5, 12.0, 700, p.text)
         },
     }
 }
@@ -149,16 +149,17 @@ priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame
         let end = index + 1
         while end < form.rows.len() && group(form.rows[end].entry) == section { end += 1 }
         let bottom = form.rows[end - 1].top + form.rows[end - 1].height + offset
-        if form.rows[index].heading is .Some(page) && top > f.top + 38.0 && top < f.top + f.h + 62.0 {
-            tile(page, false, f.x + 10.0, top - 52.0, p.dark)
-            happy.ui.text(title(page), f.x + 28.0, top - 52.0, 15.0, 600, p.text, 0)
+        let page_cy = top - if section is .Profile | .Status { 26.0 } else { 52.0 }
+        if form.rows[index].heading is .Some(page) && page_cy > f.top - 14.0 && page_cy < f.top + f.h + 10.0 {
+            tile(page, false, f.x + 10.0, page_cy, p.dark)
+            happy.ui.text(title(page), f.x + 28.0, page_cy, 15.0, 600, p.text, 0)
         }
         let actions = if section == .Status { status_action_height(f.w - 32.0) }
             else if form.rows[end - 1].entry == .GitEmail { author_action_height(f.w - 32.0) } else { 0.0 }
         if bottom + actions >= f.top && top - 26.0 <= f.top + f.h {
             let heading = group_title(section, store)
             let ink = if p.dark { p.secondary } else { p.tertiary }
-            happy.controls.label(heading, f.x + 16.0, top - 17.0, f.w - 32.0, 13.0, 600, ink)
+            if !heading.is_empty() { happy.controls.label(heading, f.x + 16.0, top - 17.0, f.w - 32.0, 13.0, 600, ink) }
             happy.ui.rect(f.x, top, f.w, bottom - top, 10.0, p.inset)
             for i in index..end {
                 let y = form.rows[i].top + offset

@@ -1,0 +1,17 @@
+namespace happy.settings
+
+/// Small Desktop buttons share a 28 px hit box and a -0.5 px optical offset.
+/// The action strip aligns to the outside edge of its form card.
+priv fn action_button(label: str, primary: bool, allowed: bool, hot: bool, focused: bool, left: f64, y: f64, w: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    if !allowed { happy.ui.layer(0.0, 0.0, 1.0, 0.48) }
+    if primary {
+        let fill: u32 = if allowed { p.button_primary_background } else { 0xc0c0c0ff }
+        happy.ui.rect(left, y - 14.0, w, 28.0, 14.0, fill)
+    } else if hot && allowed {
+        happy.ui.rect(left, y - 14.0, w, 28.0, 6.0, p.hover)
+    }
+    let color = if primary { p.button_primary_tint } else if hot && allowed { p.text } else { p.button_secondary_tint }
+    happy.controls.center(label, left + w * 0.5, y - 0.5, 12.0, 700, color)
+    if !allowed { happy.ui.restore() }
+    if focused && allowed { happy.ui.stroke(left - 2.0, y - 16.0, w + 4.0, 32.0, if primary { 16.0 } else { 8.0 }, 2.0, p.focus) }
+}
