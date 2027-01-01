@@ -50,15 +50,18 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
     if slot.split { draw_pair(s, store, slot, x, cy, w, hot, p); return }
     let row = store.rows[slot.row]
     let active = selected(s.tabs, row.id, row.kind)
-    let unread = !active && row.unread > 0 && (store.settings.subtask_unread || (row.parent_kind != .Task && row.parent_kind != .Agent))
+    let unread = row_news(row, active, store.settings.subtask_unread)
     let color = if active || unread { p.text } else { p.secondary }
     let fill = if active { p.selected } else if hot { p.hover } else { p.ground }
     if active || hot { happy.ui.rect(x, cy - 20.0, w, 40.0, 10.0, fill) }
     let cx = mark_x(row, slot, x)
     tree_mark(s, row, slot, cx, cy, p)
-    if unread {
-        happy.ui.rect(cx + 4.5, cy - 14.5, 10.0, 10.0, 5.0, fill)
-        happy.ui.rect(cx + 6.0, cy - 13.0, 7.0, 7.0, 3.5, if p.dark { 0x36b0caff } else { 0x1a7f99ff })
+    let face = has_face(row, slot)
+    let news = unread && !happy.workspace.muted(store, row)
+    let mention = news && happy.workspace.mentioned(row)
+    if news && face && !(slot.children && s.hover.control == .Fold && hot) {
+        let metrics = corner(s.scale)
+        unread_dot(cx + metrics.offset, cy - metrics.offset, metrics, mention, p)
     }
     let right = x + w - 10.0
     let mark = s.working.marks.get(slot.row) ?? MotionMark {}
@@ -66,11 +69,14 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
     if remove {
         draw_remove(right - 6.0, cy, s.hover.control == .Remove, p)
         right -= 22.0
+    } else if news && !face && (mention || mark.state == .Idle) {
+        unread_dot(right - 6.0, cy, corner(s.scale), mention, p)
+        right -= 23.0
     } else if mark.state != .Idle {
         working_mark(s.working, mark, right - 6.0, cy - 0.6, p)
         right -= 23.0
     }
-    if !remove && !unread && row.updated_at != 0 && row.kind != .Task && row.kind != .Agent {
+    if !remove && !unread && row.updated_at != 0 && !conversation_parent(row.kind) && row.kind != .Folder {
         let age = elapsed(row.updated_at, now)
         let width = happy.ui.measure(age, 11.0, 500, 0)
         happy.ui.text(age, right - width, cy + 1.0, 11.0, 500, p.secondary, 0)

@@ -1,0 +1,48 @@
+namespace happy.shell
+
+/// The model can represent the same task group through several content kinds.
+/// Its nested conversations use the same subtask controls and unread policy.
+priv fn task_family(kind: happy.workspace.Kind) -> bool {
+    kind == .Task || kind == .Quest || kind == .Document || kind == .Artifact
+}
+
+priv fn conversation_parent(kind: happy.workspace.Kind) -> bool {
+    task_family(kind) || kind == .Agent || kind == .Bot
+}
+
+priv fn row_news(row: happy.workspace.Row, active: bool, subtask_unread: bool) -> bool {
+    !active && row.unread > 0 && (row.kind != .Agent || subtask_unread)
+}
+
+/// Every disc spans an odd number of physical pixels. Corners are centered
+/// over the outermost device pixel of a 20 point face, not on its edge.
+@derive(Copy)
+priv struct Corner {
+    priv dot: f64
+    priv badge: f64
+    priv ring: f64
+    priv offset: f64
+}
+
+priv fn corner(scale: f64) -> Corner {
+    let unit = std.num.max(1.0, scale)
+    let pixel = 1.0 / unit
+    Corner {
+        dot: (2.0 * (4.01 * unit).to_u64().to_f64() + 1.0) * pixel,
+        badge: (2.0 * (6.01 * unit).to_u64().to_f64() + 1.0) * pixel,
+        ring: std.num.max(1, (1.01 * unit).to_u64()).to_f64() * pixel,
+        offset: 10.0 - 0.5 * pixel,
+    }
+}
+
+priv fn news_color(mentioned: bool, p: happy.controls.Palette) -> u32 {
+    if !mentioned { return p.danger }
+    if p.dark { 0x36b0caff } else { 0x1a7f99ff }
+}
+
+priv fn unread_dot(cx: f64, cy: f64, measure: Corner, mention: bool, p: happy.controls.Palette) needs { happy.Platform } {
+    let r = measure.dot * 0.5
+    let inner = r - measure.ring
+    happy.ui.rect(cx - r, cy - r, measure.dot, measure.dot, r, p.surface)
+    happy.ui.rect(cx - inner, cy - inner, inner * 2.0, inner * 2.0, inner, news_color(mention, p))
+}
