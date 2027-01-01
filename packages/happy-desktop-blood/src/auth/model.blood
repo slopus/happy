@@ -44,6 +44,7 @@ pub struct State {
     priv target: str = ""
     priv saved: Saved = Saved {}
     priv recovery: bool = false
+    priv expires_at: u64 = 0
     priv refresh_at: u64 = 0
     priv last_refresh: u64 = 0
     priv attempts: u32 = 0
@@ -93,6 +94,7 @@ priv struct Saved {
 priv fn advance(mut s: State) {
     s.epoch += 1
     s.active = happy.session.Connection {}
+    s.expires_at = 0
     s.refresh_at = 0
     s.operation = .Idle
     s.deadline = 0

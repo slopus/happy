@@ -100,6 +100,7 @@ priv fn on_deadline(mut s: State) needs { happy.Platform } {
 
 pub fn update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     s.now_ms = e.now_ms
+    pause_expired(mut s)
     if !s.initialized {
         s.initialized = true
         s.started_ms = e.now_ms
@@ -109,14 +110,14 @@ pub fn update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         on_deadline(mut s)
     } else if response_matches(s, e) {
         response(mut s, e)
-    } else if s.phase == .Ready && s.refresh_at != 0 && s.now_ms >= s.refresh_at {
-        let epoch = s.epoch
-        unauthorized(mut s, epoch)
+    } else if renewal_due(s) {
+        s.refresh_at = 0
+        refresh(mut s, false)
     }
     // Wake requests coalesce across the whole app. Rearm our deadline after
     // an earlier one fires. Input events do not create extra timers.
     if e.kind == .Tick {
-        let at = if s.phase == .Ready { s.refresh_at } else { s.deadline }
+        let at = next_deadline(s)
         if at > s.now_ms { happy.ui.wake((at - s.now_ms).to_u32()) }
     }
     if s.phase != .Ready { view_update(mut s, e) }

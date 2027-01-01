@@ -1,0 +1,42 @@
+namespace happy.auth
+
+// A new credential for the same principal keeps the live store, selection and
+// stream cursor. Only requests rejected under this revision need resuming.
+priv fn rotate(mut s: State) -> bool {
+    if s.phase != .Ready || s.active.account_id != s.profile.id || s.target != s.active.server_id { return false }
+    if s.native {
+        if s.saved.account_id != s.active.account_id || s.saved.server_id != s.target || server_origin(s.saved.server_name) != s.active.base_url { return false }
+        s.active.token = s.saved.server.access_token.clone()
+    } else if s.active.base_url != s.origin {
+        return false
+    }
+    s.active.credential_revision += 1
+    s.active.paused = false
+    s.recovery = false
+    true
+}
+
+priv fn schedule_renewal(mut s: State, expires: u64) needs { happy.Platform } {
+    if expires == 0 { return }
+    let now = happy.io.wall_ms()
+    let delay = if expires > now { std.num.min(expires - now, 86400000) } else { 0 }
+    let wait = std.num.max(1000, delay - std.num.min(30000, delay / 10))
+    s.expires_at = s.now_ms + delay
+    if delay == 0 { s.active.paused = true }
+    s.refresh_at = s.now_ms + wait
+    happy.ui.wake(wait.to_u32())
+}
+
+priv fn next_deadline(s: State) -> u64 {
+    let at = if s.deadline != 0 { s.deadline } else { s.refresh_at }
+    if s.phase == .Ready && !s.active.paused && s.expires_at != 0 && (at == 0 || s.expires_at < at) { return s.expires_at }
+    at
+}
+
+priv fn pause_expired(mut s: State) {
+    if s.phase == .Ready && s.expires_at != 0 && s.now_ms >= s.expires_at { s.active.paused = true }
+}
+
+priv fn renewal_due(s: State) -> bool {
+    s.phase == .Ready && s.operation == .Idle && s.refresh_at != 0 && s.now_ms >= s.refresh_at
+}
