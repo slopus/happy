@@ -148,6 +148,12 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
                     if id != result.user_id && items.people.lookup(id) is .Some(index) {
                         row.title = result.directory[index].title.clone()
                         row.avatar = result.directory[index].avatar.clone()
+                        row.avatar_user_id = id.clone()
+                        row.avatar_kind = ""
+                        row.avatar_source = ""
+                        row.avatar_color = ""
+                        row.icon = ""
+                        row.emoji = ""
                         break
                     }
                 }
@@ -159,6 +165,7 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
         result.directory.push(Hit {
             key: key.clone(), id: row.id.clone(), kind: .Channel, title: row.title.clone(),
             snippet: row.subtitle.clone(), avatar: row.avatar.clone(), channel_id: row.id.clone(),
+            owner_id: row.avatar_user_id.clone(),
         })
         items.rows.insert(move key, move row)
     }

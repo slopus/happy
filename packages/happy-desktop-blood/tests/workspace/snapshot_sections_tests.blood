@@ -31,3 +31,13 @@ test "owner identity, icon source and widget card placements survive projection"
     assert s.widget_rows.len() == 1
     assert snapshot_decode(input.replace("\"revision\":1", "\"revision\":\"old\""), "").is_none()
 }
+
+test "a direct message uses its peer photo without changing its navigation ID" {
+    let text = sidebar_example().replace("task:gone", "channel:dm")
+    let .Some(s) = snapshot_decode(text, "avery") else { assert false; return }
+    let peer = s.rows[10]
+    assert peer.id == "dm" && peer.item == "channel:dm" && peer.avatar_user_id == "sam"
+    assert peer.avatar == "profile" && peer.title == "Sam Rivera"
+    assert s.directory[3].owner_id == "sam" && s.directory[3].channel_id == "dm"
+    assert s.rows[8].avatar_user_id.is_empty()
+}
