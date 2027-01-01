@@ -16,6 +16,8 @@ const routes = new Map([
   ['GET /v0/events/stream', 'stream'],
   ['GET /v0/events', 'events'],
   ['GET /v0/me/devices', 'devices'],
+  ['GET /v0/profile', 'profile'],
+  ['PATCH /v0/profile', 'profileWrite'],
   ['PUT /v0/profile/status', 'status'],
   ['DELETE /v0/profile/status', 'status'],
   ['POST /v0/search', 'search'],
@@ -152,7 +154,7 @@ function createServer(name, options, pause) {
   }
 
   function loseNextAck(operation) {
-    if (!['write', 'layout', 'status', 'read'].includes(operation)) throw Error('Expected a write operation');
+    if (!['write', 'layout', 'status', 'profileWrite', 'read'].includes(operation)) throw Error('Expected a write operation');
     lostAcks.add(operation);
   }
 
@@ -417,6 +419,25 @@ function createServer(name, options, pause) {
         if (typeof q !== 'string' || !q.trim() || [...q].length > 256 ||
             (types !== undefined && !Array.isArray(types)) || !Number.isInteger(limit) || limit < 1 || limit > 100) return invalid();
         return send(200, model().search(body));
+      }
+      case 'profile': return send(200, { profile: model().profile() });
+      case 'profileWrite': {
+        const profile = model().profile();
+        const expected = req.headers?.['if-match']?.trim().replace(/^"|"$/g, '');
+        if (expected !== undefined) {
+          if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(expected)) return invalid();
+          if (expected !== profile.version) return send(409, { code: 'conflict', currentVersion: profile.version, profile });
+        }
+        const { name = profile.name, email = profile.email, mutationId } = body;
+        if (typeof name !== 'string' || !name.trim() || [...name.trim()].length > 256 ||
+            (email !== null && (typeof email !== 'string' || [...email.trim()].length > 320))) return invalid();
+        const nextName = name.trim();
+        const nextEmail = email?.trim() || null;
+        if (nextName !== profile.name || nextEmail !== profile.email) {
+          model().setProfile(nextName, nextEmail, cursor(sequence + 1));
+          commit(envelope(sequence + 1, 'profile.updated', { userId: profile.userId, mutationId }));
+        }
+        return send(200, { profile: model().profile() });
       }
       case 'status': {
         let status = null;

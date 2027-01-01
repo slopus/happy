@@ -74,7 +74,7 @@ export function createModel(server, {
   accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false,
 } = {}) {
   const { userId } = tenant ?? scopes[server];
-  const { name, email } = tenant ? (scale.account ?? avery) : scopes[server];
+  let { name, email } = tenant ? (scale.account ?? avery) : scopes[server];
   const studio = server === 'Studio';
   const rich = populated && (studio || tenant);
   const serverName = tenant?.name ?? (server === 'MinaStudio' ? 'Studio' : server);
@@ -204,7 +204,7 @@ export function createModel(server, {
       health: { ...authority(server, tenant), capabilities: {
         accountDevices: accountDevices !== false, searchV2: true, taskDrafts: true, sidebarLayout: true, userStatus: true,
       } },
-      profile: { userId, name, email, status, photo: null, saved: true, version: profileVersion, updatedAt: profileUpdatedAt },
+      profile: profile(),
       permissions: { owner: true, granted: [] }, bots: [],
       teammates: [{ id: userId, name, photo: null, status, version: profileVersion, updatedAt: profileUpdatedAt }, ...(studio ? [sam] : [])].map(member => ({
         kind: 'member', canLogIn: true, version: cursor(1), updatedAt: now, status: null, ...member,
@@ -267,6 +267,17 @@ export function createModel(server, {
     }
     return { results: results.slice(0, limit), truncated: results.length > limit, partial: false };
   }
+  function profile() {
+    return { userId, name, email, status, photo: null, saved: true, version: profileVersion, updatedAt: profileUpdatedAt };
+  }
+
+  function setProfile(nextName, nextEmail, version) {
+    name = nextName;
+    email = nextEmail;
+    profileVersion = version;
+    profileUpdatedAt = Math.max(Date.now(), profileUpdatedAt + 1);
+  }
+
   function setStatus(value, version) {
     status = value;
     profileVersion = version;
@@ -282,5 +293,5 @@ export function createModel(server, {
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, setStatus, taskRead };
+  return { seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead };
 }

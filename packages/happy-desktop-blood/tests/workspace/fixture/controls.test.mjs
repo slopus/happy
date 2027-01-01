@@ -7,7 +7,7 @@ import { createWorkspace, envelope, scopes } from './workspace.mjs';
 function capture(t, options) {
   const fixture = createWorkspace(options);
   t.after(() => fixture.close());
-  async function request(path, scope = scopes.Studio, body, method = body ? 'POST' : 'GET') {
+  async function request(path, scope = scopes.Studio, body, method = body ? 'POST' : 'GET', headers = {}) {
     const res = Object.assign(new EventEmitter(), {
       chunks: [],
       writeHead(status, headers) { Object.assign(this, { status, headers }); return this; },
@@ -16,7 +16,7 @@ function capture(t, options) {
       end(data) { this.write(data); this.emit('close'); },
       json() { return JSON.parse(this.chunks[0]); },
     });
-    const req = Object.assign(body ? [Buffer.from(JSON.stringify(body))] : [], { method, url: `/v0/${path}` });
+    const req = Object.assign(body ? [Buffer.from(JSON.stringify(body))] : [], { method, headers, url: `/v0/${path}` });
     await fixture.workspace(req, res, scope);
     return res;
   }
@@ -203,4 +203,26 @@ test('the populated layout keeps both pin sizes, grouped entries and a nested ch
   }
   const grouped = [...sidebar.entries.map(e => e.item), ...sidebar.folders[0].items, ...sidebar.splits[0].items];
   assert.deepEqual(grouped.filter(item => item.startsWith('task:')).sort(), tasks.map(t => `task:${t.id}`).sort());
+});
+
+test('a stale conditional profile edit echoes the current version without replacing it', async t => {
+  const { studio, request } = capture(t);
+  const { profile } = (await request('profile')).json();
+  const update = (version, body) => request('profile', scopes.Studio, body, 'PATCH', { 'if-match': `"${version}"` });
+  const stream = await request('events/stream');
+  const changed = (await update(profile.version, { name: 'Avery C.', email: 'git@example.test', mutationId: 'edit' })).json();
+  assert.notEqual(changed.profile.version, profile.version);
+  assert.equal(changed.profile.email, 'git@example.test');
+  assert.equal(changed.profile.name, 'Avery C.');
+  assert.deepEqual(studio.snapshot().profile, changed.profile);
+  assert.equal(studio.snapshot().teammates[0].name, changed.profile.name);
+  assert.equal((await request('profile', scopes.Orbit)).json().profile.name, 'Avery Chen');
+  assert.match(stream.chunks.at(-1), /"mutationId":"edit"/);
+  const stale = await update(profile.version, { name: 'Stale' });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.json().currentVersion, changed.profile.version);
+  assert.deepEqual(stale.json().profile, changed.profile);
+  assert.equal((await update('bad', { name: 'Invalid' })).status, 400);
+  assert.equal(stream.chunks.length, 2);
+  assert.equal((await update(changed.profile.version, { email: null })).json().profile.email, null);
 });
