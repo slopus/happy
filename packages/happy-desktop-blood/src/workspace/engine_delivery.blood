@@ -16,6 +16,7 @@ priv fn advance_cursor(mut s: Store, cursor: str) -> bool {
 priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } {
     if !advance_cursor(mut s, d.cursor) { return }
     if d.change == .Ignore || task_outdated(s, d) { return }
+    if d.change == .Task && !d.task_previous.is_empty() { task_gap_hint(mut s, d, now) }
     if d.change == .Card {
         card_hint(mut s, d, now)
         return
@@ -92,6 +93,7 @@ priv fn stream_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } 
         s.engine.stream.connected_at = now
         optional_resume(mut s.engine.config, now)
         optional_resume(mut s.engine.profile, now)
+        optional_resume(mut s.engine.task_repair, now)
         optional_resume(mut s.engine.cards, now)
         sync_phase(mut s, .Ready)
         return

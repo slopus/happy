@@ -93,6 +93,7 @@ priv struct Delta {
     priv title: Option<str> = .None,
     priv task_version: str = "",
     priv task_previous: str = "",
+    priv task_complete: bool = false,
     priv updated_at: Option<u64> = .None,
     priv running: Option<bool> = .None,
     priv waiting: Option<bool> = .None,
