@@ -185,6 +185,7 @@ async function boot() {
   let wasm, slot = 0n, frame = null, timer, deadline = Infinity
   let width = 0, height = 0, scale = 1, x = -1, y = -1
   let contextLost = false
+  let localInput = false, inputQueued = false
 
   function read(p, n) {
     return decoder.decode(new Uint8Array(wasm.memory.buffer, p >>> 0, n >>> 0))
@@ -204,25 +205,42 @@ async function boot() {
         if (!p) throw new Error('Wasm allocation failed')
         new Uint8Array(wasm.memory.buffer, p, len).set(bytes)
       }
+      // Text insertion follows a printable keydown. Promote the committed edit.
+      localInput = kind === 2 || kind === 3 || kind === 6 ||
+        (kind === 5 && (text.length !== 1 || e.metaKey || e.ctrlKey))
       wasm.hb_event(kind, width, height, x, y, dx, dy, now, flags, id, status, p, len)
     } finally {
+      localInput = false
       if (p) wasm.blood_free(p, len)
       if (profile) events.record(now)
     }
   }
 
+  function paint() {
+    if (scale !== window.devicePixelRatio) resize()
+    send(0)
+    frame = null
+    inputQueued = false
+    const start = profile && performance.now()
+    ctx.clearRect(0, 0, width, height)
+    wasm.hb_draw()
+    surface.finish()
+    if (profile) draws.record(start)
+  }
+
   function invalidate() {
-    if (frame !== null || document.hidden || contextLost) return
-    frame = requestAnimationFrame(() => {
-      if (scale !== window.devicePixelRatio) resize()
-      send(0)
-      frame = null
-      const start = profile && performance.now()
-      ctx.clearRect(0, 0, width, height)
-      wasm.hb_draw()
-      surface.finish()
-      if (profile) draws.record(start)
-    })
+    if (document.hidden || contextLost || inputQueued) return
+    if (localInput) {
+      // Finish the Wasm event before drawing. Fold any pending sync frame into
+      // this paint so a throttled animation callback can't hold up local input.
+      if (frame !== null) cancelAnimationFrame(frame)
+      inputQueued = true
+      queueMicrotask(() => {
+        if (inputQueued) paint()
+      })
+    } else if (frame === null) {
+      frame = requestAnimationFrame(paint)
+    }
   }
 
   function wake(delay) {
@@ -347,6 +365,7 @@ async function boot() {
   }
 
   function cancelDraw() {
+    inputQueued = false
     cancelAnimationFrame(frame)
     frame = null
   }
