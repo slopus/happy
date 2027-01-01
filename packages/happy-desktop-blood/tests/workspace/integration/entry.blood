@@ -1,0 +1,125 @@
+namespace happy
+
+// This entry is compiled in place of the application entry only for the loopback tests.
+priv extern service Reports {
+    fn send(data: [u8]) = "hb_test_report"
+}
+
+priv struct Session {
+    priv store: happy.workspace.Store,
+    priv connection: happy.session.Connection = happy.session.Connection {},
+}
+
+@derive(std.Json)
+priv struct Command {
+    priv op: str,
+    priv value: str = "",
+    priv account: str = "",
+    priv server: str = "",
+    priv user: str = "",
+    priv base: str = "",
+    priv token: str = "",
+    priv epoch: u64 = 0,
+    priv name: str = "",
+    priv email: str = "",
+    priv label: str = "",
+}
+
+@derive(std.Json)
+priv struct Summary {
+    priv phase: str,
+    priv restored: bool,
+    priv revision: u64,
+    priv rowsRevision: u64,
+    priv rowCount: u64,
+    priv cursor: str,
+    priv feedUnread: u64,
+    priv account: str,
+    priv server: str,
+    priv space: str,
+    priv searchPhase: str,
+    priv query: str,
+    priv hits: Vec<str>,
+    priv truncated: bool,
+    priv hideSubtasks: bool,
+    priv saving: bool,
+    priv saveError: bool,
+    priv theme: str,
+    priv devices: u64,
+}
+
+priv fn summary(s: happy.workspace.Store) -> str {
+    let hits: Vec<str> = []
+    for item in s.search.results { hits.push(item.title.clone()) }
+    let phase = match s.phase {
+        .Idle => "Idle", .Loading => "Loading", .Ready => "Ready",
+        .Reconnecting => "Reconnecting", .Failed => "Failed",
+    }
+    let search_phase = match s.search.phase {
+        .Idle => "Idle", .Loading => "Loading", .Ready => "Ready", .Failed => "Failed",
+    }
+    let theme = match s.settings.theme {
+        .System => "system", .Light => "light", .Dark => "dark", .Midnight => "midnight",
+    }
+    std.json.encode(Summary {
+        phase, restored: s.restored, revision: s.revision, rowsRevision: s.rows_revision, rowCount: s.rows.len(),
+        cursor: happy.workspace.cursor(s), feedUnread: s.feed_unread,
+        account: s.account_name.clone(), server: s.server_name.clone(), space: s.space_id.clone(),
+        searchPhase: search_phase, query: s.search.query.clone(), hits, truncated: s.search.truncated,
+        hideSubtasks: s.settings.hide_subtasks, saving: s.settings.saving,
+        saveError: !s.settings.error.is_empty(), theme, devices: s.devices.items.len(),
+    })
+}
+
+priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> str needs { Platform } {
+    match command.op {
+        "state" => { return summary(session.store) },
+        "projection" => { return happy.probe.encode(session.store) },
+        "access" => {
+            if happy.workspace.take_unauthorized(mut session.store) { return "\"unauthorized\"" }
+            if happy.workspace.take_unavailable(mut session.store) { return "\"unavailable\"" }
+            return "\"allowed\""
+        },
+        "reset" => {
+            happy.workspace.reset(mut session.store)
+            session.connection = happy.session.Connection {}
+            return summary(session.store)
+        },
+        "connect" => {
+            session.connection = happy.session.Connection {
+                account_id: command.account.clone(), server_id: command.server.clone(),
+                user_id: command.user.clone(), token: command.token.clone(), base_url: command.base.clone(),
+                epoch: command.epoch, account_name: command.name.clone(), email: command.email.clone(),
+                server_name: command.label.clone(),
+            }
+        },
+        "search" => happy.workspace.search_update(mut session.store, command.value),
+        "more" => happy.workspace.search_more(mut session.store),
+        "cancel" => happy.workspace.search_cancel(mut session.store),
+        "hide" => happy.workspace.hide_subtasks_update(mut session.store, command.value == "true"),
+        "theme" => happy.workspace.theme_update(mut session.store, if command.value == "dark" { .Dark } else { .Light }),
+        "space" => happy.workspace.space_select(mut session.store, command.value),
+        _ => { return "null" },
+    }
+    happy.workspace.update(mut session.store, session.connection, tick)
+    summary(session.store)
+}
+
+@export("hb_test_step")
+pub fn step(kind: u32, id: u32, status: u32, now: f64, native: u32, raw: [u8]) needs { Platform, Reports } {
+    let slot = Platform.slot(0)
+    if slot == 0 { slot = Platform.slot(std.hot.box_new(Session { store: happy.workspace.new() })) }
+    std.hot.with_box_mut<Session, ()>(slot) { mut session =>
+        let text = std.text.from_utf8_slice(raw) ?? ""
+        if kind == 100 {
+            let tick = happy.ui.Event { now_ms: now.to_u64(), native: native != 0 }
+            let decoded = try std.json.decode<Command>(text)
+            if decoded is .Ok(command) {
+                Reports.send(action(mut session, command, tick))
+            } else { Reports.send("null") }
+        } else if session.connection.epoch != 0 {
+            let event = happy.ui.Event { kind: happy.ui.kind(kind), id, status, text, now_ms: now.to_u64(), native: native != 0 }
+            happy.workspace.update(mut session.store, session.connection, event)
+        }
+    }
+}
