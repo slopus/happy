@@ -1,0 +1,4 @@
+namespace happy.ui
+
+/// Instrumented builds supply the implementation. No host call in normal builds.
+pub fn work(visited: u64, drawn: u64, reindexed: u64) needs { happy.Platform } {}

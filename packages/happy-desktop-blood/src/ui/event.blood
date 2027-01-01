@@ -1,0 +1,49 @@
+namespace happy.ui
+
+@derive(Copy, Eq, Show)
+pub enum Kind { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Http, Socket, Resize, Auth, Stream, Digest, Secret }
+
+pub struct Event {
+    pub kind: Kind = .Tick
+    pub width: f64 = 0.0
+    pub height: f64 = 0.0
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub dx: f64 = 0.0
+    pub dy: f64 = 0.0
+    pub now_ms: u64 = 0
+    pub dark: bool = false
+    pub reduced_motion: bool = false
+    pub native: bool = false
+    pub cmd: bool = false
+    pub shift: bool = false
+    pub alt: bool = false
+    pub ctrl: bool = false
+    pub fullscreen: bool = false
+    pub titlebar_height: f64 = 0.0
+    pub traffic_width: f64 = 0.0
+    pub id: u32 = 0
+    pub status: u32 = 0
+    pub text: str = ""
+}
+
+pub fn kind(raw: u32) -> Kind {
+    match raw {
+        1 => .Move,
+        2 => .Down,
+        3 => .Up,
+        4 => .Scroll,
+        5 => .Key,
+        6 => .Text,
+        7 => .Focus,
+        8 => .Blur,
+        9 => .Http,
+        10 => .Socket,
+        11 => .Resize,
+        12 => .Auth,
+        13 => .Stream,
+        14 => .Digest,
+        15 => .Secret,
+        _ => .Tick,
+    }
+}

@@ -1,0 +1,32 @@
+namespace happy
+
+/// The complete platform authority of the app. The same calls lower to C symbols
+/// on Apple silicon and env imports on freestanding wasm32.
+pub extern service Platform {
+    fn slot(value: u64) -> u64 = "hb_slot"
+    fn wake(delay_ms: u32) = "hb_wake"
+    fn invalidate() = "hb_invalidate"
+    fn rect(x: f64, y: f64, w: f64, h: f64, radius: f64, color: u32) = "hb_rect"
+    fn stroke(x: f64, y: f64, w: f64, h: f64, radius: f64, line_width: f64, color: u32) = "hb_stroke"
+    fn line(x1: f64, y1: f64, x2: f64, y2: f64, line_width: f64, color: u32) = "hb_line"
+    fn text(value: [u8], x: f64, y: f64, size: f64, weight: u32, color: u32, font: u32) = "hb_text"
+    fn measure(value: [u8], size: f64, weight: u32, font: u32) -> f64 = "hb_measure"
+    fn image(path: [u8], x: f64, y: f64, w: f64, h: f64, alpha: f64) = "hb_image"
+    fn clip(x: f64, y: f64, w: f64, h: f64) = "hb_clip"
+    fn restore() = "hb_restore"
+    fn cursor(kind: u32) = "hb_cursor"
+    fn clipboard(value: [u8]) -> u32 = "hb_clipboard"
+    fn request(mode: u32, method: [u8], url: [u8], token: [u8], body: [u8]) -> u32 = "hb_request"
+    fn cancel(id: u32) = "hb_cancel"
+    fn load(secret: u32, key: [u8], mut out: [u8]) -> u32 = "hb_load"
+    fn store(secret: u32, key: [u8], value: [u8]) -> u32 = "hb_store"
+    fn remove(secret: u32, key: [u8]) -> u32 = "hb_remove"
+    fn secret(op: u32, key: [u8], value: [u8]) -> u32 = "hb_secret"
+    fn random(mut out: [u8]) -> u32 = "hb_random"
+    fn wall_ms() -> f64 = "hb_wall_ms"
+    fn open(url: [u8]) -> u32 = "hb_open"
+    fn origin(mut out: [u8]) -> u32 = "hb_origin"
+    fn navigate(url: [u8]) -> u32 = "hb_navigate"
+    fn authorize(url: [u8], callback: [u8]) -> u32 = "hb_authorize"
+    fn digest(value: [u8]) -> u32 = "hb_digest"
+}

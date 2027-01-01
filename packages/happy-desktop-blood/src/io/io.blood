@@ -1,0 +1,70 @@
+namespace happy.io
+
+pub fn http(method: str, url: str, token: str, body: str) -> u32 needs { happy.Platform } {
+    happy.Platform.request(0, method, url, token, body)
+}
+
+pub fn http_form(method: str, url: str, token: str, body: str) -> u32 needs { happy.Platform } {
+    happy.Platform.request(1, method, url, token, body)
+}
+
+// Bit 3 requests image references instead of embedding images in the response.
+pub fn get_refs(url: str, token: str) -> u32 needs { happy.Platform } {
+    happy.Platform.request(8, "GET", url, token, "")
+}
+
+pub fn stream(url: str, token: str) -> u32 needs { happy.Platform } {
+    happy.Platform.request(10, "GET", url, token, "")
+}
+
+pub fn cancel(id: u32) needs { happy.Platform } { if id != 0 { happy.Platform.cancel(id) } }
+
+pub fn get(key: str) -> str needs { happy.Platform } {
+    let buf: [u8; 1024] = [0u8; 1024]
+    let n = happy.Platform.load(0, key, mut buf).to_u64()
+    if n <= 1024 { return std.text.from_utf8_slice(buf[0..n]) ?? "" }
+    if n > 1048576 { return "" }
+    let large = Vec.filled<u8>(n, 0u8)
+    let needed = happy.Platform.load(0, key, mut large.items.slice_mut(0, n)).to_u64()
+    if needed != n { return "" }
+    std.text.from_utf8(large) ?? ""
+}
+
+pub fn set(key: str, value: str) -> bool needs { happy.Platform } { happy.Platform.store(0, key, value) != 0 }
+pub fn remove(key: str) -> bool needs { happy.Platform } { happy.Platform.remove(0, key) != 0 }
+pub fn secret(op: u32, key: str, value: str) -> u32 needs { happy.Platform } { happy.Platform.secret(op, key, value) }
+pub fn wall_ms() -> u64 needs { happy.Platform } { happy.Platform.wall_ms().to_u64() }
+pub fn open_url(url: str) -> bool needs { happy.Platform } { happy.Platform.open(url) != 0 }
+pub fn navigate(url: str) -> bool needs { happy.Platform } { happy.Platform.navigate(url) != 0 }
+pub fn authorize(url: str, callback: str) -> u32 needs { happy.Platform } { happy.Platform.authorize(url, callback) }
+pub fn digest(value: str) -> u32 needs { happy.Platform } { happy.Platform.digest(value) }
+pub fn clipboard_write(value: str) -> bool needs { happy.Platform } { happy.Platform.clipboard(value) != 0 }
+
+pub fn origin() -> str needs { happy.Platform } {
+    let buf: [u8; 1024] = [0u8; 1024]
+    let n = happy.Platform.origin(mut buf).to_u64()
+    if n > 1024 { return "" }
+    std.text.from_utf8_slice(buf[0..n]) ?? ""
+}
+
+priv fn hex(bytes: [u8]) -> str {
+    let digits = "0123456789abcdef"
+    let out = std.bytes.Bytes.with_capacity(bytes.len() * 2)
+    for b in bytes {
+        out.push_byte(digits.byte(b.to_u64() / 16))
+        out.push_byte(digits.byte(b.to_u64() % 16))
+    }
+    out.to_str() ?? ""
+}
+
+pub fn random_hex(bytes: u32) -> str needs { happy.Platform } {
+    if bytes == 0 || bytes > 256 { return "" }
+    let buf: [u8; 256] = [0u8; 256]
+    let n = bytes.to_u64()
+    if happy.Platform.random(mut buf[0..n]) == 0 { return "" }
+    hex(buf[0..n])
+}
+
+test "hex encodes every half byte including leading zeroes" {
+    assert hex([0u8, 17u8, 160u8, 255u8]) == "0011a0ff"
+}

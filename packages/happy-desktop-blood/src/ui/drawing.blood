@@ -1,0 +1,35 @@
+namespace happy.ui
+
+pub fn rect(x: f64, y: f64, w: f64, h: f64, radius: f64, color: u32) needs { happy.Platform } {
+    happy.Platform.rect(x, y, w, h, radius, color)
+}
+
+pub fn stroke(x: f64, y: f64, w: f64, h: f64, radius: f64, line_width: f64, color: u32) needs { happy.Platform } {
+    happy.Platform.stroke(x, y, w, h, radius, line_width, color)
+}
+
+pub fn line(x1: f64, y1: f64, x2: f64, y2: f64, line_width: f64, color: u32) needs { happy.Platform } {
+    happy.Platform.line(x1, y1, x2, y2, line_width, color)
+}
+
+/// The text anchor is the left edge at the vertical center of a single line.
+pub fn text(value: str, x: f64, y: f64, size: f64, weight: u32, color: u32, font: u32) needs { happy.Platform } {
+    happy.Platform.text(value, x, y, size, weight, color, font)
+}
+
+pub fn measure(value: str, size: f64, weight: u32, font: u32) -> f64 needs { happy.Platform } {
+    happy.Platform.measure(value, size, weight, font)
+}
+
+pub fn image(path: str, x: f64, y: f64, w: f64, h: f64, alpha: f64) needs { happy.Platform } {
+    happy.Platform.image(path, x, y, w, h, alpha)
+}
+
+pub fn clip(x: f64, y: f64, w: f64, h: f64) needs { happy.Platform } {
+    happy.Platform.clip(x, y, w, h)
+}
+
+pub fn restore() needs { happy.Platform } { happy.Platform.restore() }
+pub fn cursor(kind: u32) needs { happy.Platform } { happy.Platform.cursor(kind) }
+pub fn invalidate() needs { happy.Platform } { happy.Platform.invalidate() }
+pub fn wake(delay_ms: u32) needs { happy.Platform } { happy.Platform.wake(delay_ms) }

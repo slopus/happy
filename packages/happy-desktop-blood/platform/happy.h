@@ -1,0 +1,39 @@
+#pragma once
+#include <stdint.h>
+#include <stddef.h>
+
+void hb_event(uint32_t kind, double width, double height, double x, double y, double dx, double dy, double now_ms, uint32_t flags, uint32_t id, uint32_t status, const uint8_t *text, size_t len);
+void hb_draw(void);
+
+void hb_rect(double x, double y, double w, double h, double radius, uint32_t color);
+void hb_stroke(double x, double y, double w, double h, double radius, double line_width, uint32_t color);
+void hb_line(double x1, double y1, double x2, double y2, double line_width, uint32_t color);
+void hb_text(const uint8_t *value, size_t len, double x, double y, double size, uint32_t weight, uint32_t color, uint32_t font);
+double hb_measure(const uint8_t *value, size_t len, double size, uint32_t weight, uint32_t font);
+void hb_image(const uint8_t *path, size_t len, double x, double y, double w, double h, double alpha);
+void hb_clip(double x, double y, double w, double h);
+void hb_restore(void);
+void hb_cursor(uint32_t kind);
+void hb_invalidate(void);
+
+uint32_t hb_request(uint32_t mode, const uint8_t *method, size_t method_len, const uint8_t *url, size_t url_len, const uint8_t *token, size_t token_len, const uint8_t *body, size_t body_len); // mode 0 JSON, 1 urlencoded, 2 SSE
+void hb_cancel(uint32_t id);
+uint32_t hb_load(uint32_t secret, const uint8_t *key, size_t key_len, uint8_t *out, size_t capacity); // return total bytes, write iff capacity enough
+uint32_t hb_store(uint32_t secret, const uint8_t *key, size_t key_len, const uint8_t *value, size_t value_len);
+uint32_t hb_remove(uint32_t secret, const uint8_t *key, size_t len);
+uint32_t hb_random(uint8_t *out, size_t capacity); // return 1 on success, raw bytes
+double hb_wall_ms(void);
+uint32_t hb_open(const uint8_t *url, size_t len);
+uint32_t hb_authorize(const uint8_t *url, size_t url_len, const uint8_t *callback, size_t callback_len); // ASWebAuthenticationSession on Mac, approved web flow pending
+uint32_t hb_digest(const uint8_t *value, size_t len); // async SHA256 -> base64url no padding for PKCE
+
+void hb_receive(uint32_t kind, uint32_t id, uint32_t status, const uint8_t *text, size_t text_len);
+
+// Keep the opaque handle private to this application instance. Zero reads it.
+uint64_t hb_slot(uint64_t value);
+void hb_wake(uint32_t delay_ms);
+
+uint32_t hb_clipboard(const uint8_t *text, size_t len);
+uint32_t hb_origin(uint8_t *out, size_t capacity);
+uint32_t hb_navigate(const uint8_t *url, size_t len);
+uint32_t hb_secret(uint32_t op, const uint8_t *key, size_t key_len, const uint8_t *value, size_t value_len);
