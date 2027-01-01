@@ -104,3 +104,24 @@ test "saved state rejects long entity keys and deeply nested data" {
     assert !decode_view(std.json.encode(record), "mine", "home").hidden
     assert !bounded_record("[[[[{}]]]]")
 }
+
+test "local clicks only queue a save for material changes and share one wake" {
+    let s = new()
+    let store = long_store(1000)
+    reindex(mut s.side, store)
+    s.session.scope = "local"
+    let before = view_stamp(s)
+    s.hover = Target { control: .Settings }
+    s.keyboard = true
+    assert !view_changed(before, s) && !s.session.dirty
+    open_tab(mut s.tabs, row_tab(store.rows[9]), 10)
+    assert view_changed(before, s) && !viewport_changed(before, s)
+    assert defer_save(mut s.session, 250)
+    let after = view_stamp(s)
+    select_tab(mut s.tabs, 0, 251)
+    assert !view_changed(after, s)
+    scroll_list(mut s.side, 120.0, 720.0)
+    assert viewport_changed(after, s) && !defer_save(mut s.session, 350)
+    assert s.session.dirty && s.session.due == 500
+    assert s.session.last.is_empty()
+}
