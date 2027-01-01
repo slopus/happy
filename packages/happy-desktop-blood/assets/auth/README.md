@@ -24,7 +24,9 @@ with the artwork. These files are local test build assets.
   Encode each channel `round(B + (shader - B) * (1-a) * (1-b))` as lossless
   RGB WebP. No controls, logo or Lottie artwork are part of the sky.
 - `cloud.png` is the transparent 416 px `assets/brand/cloud-liquid-metal-still.webp`
-  decoded to PNG. Its native display size is 208 px.
+  decoded to PNG. `cloud-208.png` uses the original Liquid Metal shader at
+  208 × 208 backing pixels, with the same data texture and `u_time = 0`.
+  The shader’s canvas-dependent blur differs at these two resolutions.
 - `metal-00.webp` through `metal-09.webp` are sampled from the original
   `liquidMetalShader.ts`, using `assets/brand/cloud-liquid-metal.png` as its data
   texture without color management. The source shader attributes Paper Shaders

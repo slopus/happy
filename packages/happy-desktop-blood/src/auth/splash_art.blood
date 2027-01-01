@@ -22,9 +22,14 @@ priv fn metal_path(sheet: u64) -> str {
     }
 }
 
-priv fn liquid_mark(clock: LaunchClock, x: f64, y: f64, size: f64) needs { happy.Platform } {
+priv fn still_mark(size: f64, scale: f64) -> str {
+    // Liquid Metal changes its stripe blur with the physical canvas size.
+    if size * scale <= 208.0 { "auth/cloud-208.png" } else { "auth/cloud.png" }
+}
+
+priv fn liquid_mark(clock: LaunchClock, x: f64, y: f64, size: f64, scale: f64) needs { happy.Platform } {
     if clock.reduced {
-        happy.ui.image("auth/cloud.png", x, y, size, size, 1.0)
+        happy.ui.image(still_mark(size, scale), x, y, size, size, 1.0)
         return
     }
     let pose = metal_frame(clock.elapsed_ms)
