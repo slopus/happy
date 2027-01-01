@@ -439,8 +439,18 @@ static void renderShadow(CGContextRef context, CGRect rect, double radius, doubl
     CGContextAddRect(context, CGContextGetClipBoundingBox(context));
     CGContextAddPath(context, rounded);
     CGContextEOClip(context);
-    CGContextSetShadowWithColor(context, CGSizeMake(dx * density, -dy * density),
+    // Move the opaque caster completely outside the device clip. Clipping
+    // it against its own antialiased edge would leak black into the corners.
+    CGRect clip = CGContextGetClipBoundingBox(context);
+    if (CGRectIsEmpty(clip)) {
+        CGContextRestoreGState(context);
+        CGPathRelease(rounded);
+        return;
+    }
+    CGFloat shift = ceil(MAX(0, CGRectGetMaxX(rect) - CGRectGetMinX(clip))) + 2;
+    CGContextSetShadowWithColor(context, CGSizeMake((dx + shift) * density, -dy * density),
                                 blur * density, rgba(color).CGColor);
+    CGContextTranslateCTM(context, -shift, 0);
     CGContextSetRGBFillColor(context, 0, 0, 0, 1);
     CGContextAddPath(context, rounded);
     CGContextFillPath(context);
