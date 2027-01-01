@@ -13,11 +13,20 @@ final class CallBarOverSheetUITests: XCTestCase {
         add(shot)
     }
 
-    /// The sheet's card: the topmost element as wide as the sheet's own
-    /// navigation bar, the lowest on the screen, and in line with it.
+    /// The sheet's own navigation bar: in the screen's middle, and no wider
+    /// than home's under it.
+    @MainActor
+    private func sheetBar(_ app: XCUIApplication) throws -> CGRect {
+        let middle = app.screen.frame.midX
+        return try XCTUnwrap(app.navigationBars.allElementsBoundByIndex.map(\.frame).filter { abs($0.midX - middle) < 1 }
+            .min { ($0.width, -$0.minY) < ($1.width, -$1.minY) }, "no sheet's bar")
+    }
+
+    /// The sheet's card: the topmost element as wide as its navigation bar
+    /// and in line with it.
     @MainActor
     private func cardFrame(_ app: XCUIApplication) throws -> CGRect {
-        let bar = try XCTUnwrap(app.navigationBars.allElementsBoundByIndex.map(\.frame).max { $0.minY < $1.minY })
+        let bar = try sheetBar(app)
         var found = bar
         func walk(_ element: XCUIElementSnapshot) {
             let frame = element.frame
@@ -69,7 +78,7 @@ final class CallBarOverSheetUITests: XCTestCase {
         }
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "call-bar-echo").count, 1, "one bar for VoiceOver")
         keep("bar-over-sheet")
-        let sheetTop = app.navigationBars.allElementsBoundByIndex.map { $0.frame.minY }.max() ?? 0
+        let sheetTop = try sheetBar(app).minY
         let card = try cardFrame(app)
         XCTAssertGreaterThanOrEqual(card.minY, bar.maxY, "the sheet's card starts below the bar")
         XCTAssertGreaterThanOrEqual(sheetTop, bar.maxY, "the sheet's bar starts below the call's")
@@ -84,10 +93,11 @@ final class CallBarOverSheetUITests: XCTestCase {
         XCTAssertTrue(echo.waitForNonExistence(timeout: 5))
         sleep(1)
         keep("sheet-after-hang-up")
-        let restored = app.navigationBars.allElementsBoundByIndex.map { $0.frame.minY }.max() ?? 0
+        let restored = try sheetBar(app).minY
         let grown = try cardFrame(app)
         print("[call-sheet] after card \(grown) sheetNavTop \(restored)")
         XCTAssertLessThan(restored, sheetTop, "the sheet grows back once the bar is gone")
+        XCTAssertLessThan(grown.minY, card.minY, "the card grows back once the bar is gone")
         XCTAssertFalse(app.buttons["End call"].exists)
     }
 }
