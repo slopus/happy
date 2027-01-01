@@ -59,6 +59,8 @@ priv struct SidebarNodeAvatar {
 priv struct SidebarProfile {
     priv user_id: str,
     priv name: str,
+    priv version: str = "",
+    priv saved: bool = false,
     priv email: Option<str> = .None,
     priv status: Option<SidebarProfileStatus> = .None,
     priv updated_at: u64 = 0,
