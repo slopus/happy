@@ -62,7 +62,7 @@ pub fn value(store: happy.workspace.Store, pref: Preference) -> u64 {
 }
 
 pub fn offered(store: happy.workspace.Store, pref: Preference) -> bool {
-    pref != .DeviceTheme || store.settings.theme_device_available
+    store.restored && (pref != .DeviceTheme || store.settings.theme_device_available)
 }
 
 pub fn available(store: happy.workspace.Store, pref: Preference) -> bool {

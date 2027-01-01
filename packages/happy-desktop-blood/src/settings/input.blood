@@ -113,6 +113,7 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
 }
 
 pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) -> Action needs { happy.Platform } {
+    if !store.restored { return .None }
     let f = frame(e, rail_width, sidebar_width)
     prepare(mut s, store, f, e.native)
     if s.menu { reconcile_server(mut s, store, 8) }

@@ -2,6 +2,7 @@ namespace happy.settings
 
 test "Cloud catalog lists only usable pages in Desktop order" {
     let store = happy.workspace.new()
+    store.restored = true
     for native in [true, false] {
         let list = pages(store, native)
         assert list[0] == .General

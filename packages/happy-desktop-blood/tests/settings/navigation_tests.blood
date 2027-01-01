@@ -2,6 +2,7 @@ namespace happy.settings
 
 test "General filters only supported controls and rejects unavailable search hits" {
     let store = happy.workspace.new()
+    store.restored = true
     let rows = entries(store, .General, true, false, "")
     assert rows.len() == 5
     assert rows[0] == .Preference(.Theme)
@@ -18,6 +19,7 @@ test "General filters only supported controls and rejects unavailable search hit
 
 test "Account exposes switch only in a browser with another eligible server" {
     let store = happy.workspace.new()
+    store.restored = true
     store.servers = [happy.session.Server { id: "studio", name: "Studio" }]
     store.server_id = "studio"
     assert entries(store, .Account, false, false, "")[0] == .SignOut
@@ -33,6 +35,7 @@ test "Account exposes switch only in a browser with another eligible server" {
 
 test "Back, search and category hit bounds respect the rail and native window buttons" {
     let store = happy.workspace.new()
+    store.restored = true
     let e = happy.ui.Event { width: 1280.0, height: 800.0, traffic_width: 84.0, native: true, x: 98.0, y: 20.0 }
     let state = new()
     let f = frame(e, 56.0, 288.0)
@@ -65,12 +68,14 @@ test "Opening a page drops transient search, menu, scroll and hover state" {
     assert !state.menu && state.scroll == 0.0
     assert state.hover.target == .None
     let store = happy.workspace.new()
+    store.restored = true
     assert category_next(.Sharing, pages(store, true), false) == .General
     assert category_next(.General, pages(store, false), true) == .Sharing
 }
 
 test "Loading, reconnecting, unsaved errors and pending saves remain distinguishable" {
     let store = happy.workspace.new()
+    store.restored = true
     store.phase = .Loading
     assert notice(store) == "Loading preferences…"
     store.phase = .Reconnecting
@@ -87,6 +92,7 @@ test "Loading, reconnecting, unsaved errors and pending saves remain distinguish
 
 test "Keyboard focus opens search before the first character is committed" {
     let store = happy.workspace.new()
+    store.restored = true
     let state = new()
     focus_step(mut state, store, true, 744.0)
     assert state.focus == .Search
@@ -96,6 +102,7 @@ test "Keyboard focus opens search before the first character is committed" {
 
 test "A long server menu follows its selection by identity or safely closes" {
     let store = happy.workspace.new()
+    store.restored = true
     store.server_id = "ten"
     for name in ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"] {
         store.servers.push(happy.session.Server { id: name.clone() })
@@ -112,4 +119,29 @@ test "A long server menu follows its selection by identity or safely closes" {
     store.servers = [happy.session.Server { id: "one" }, happy.session.Server { id: "two" }]
     reconcile_server(mut state, store, 8)
     assert !state.menu
+}
+
+test "The settings surface and palette expose no defaults until restore completes" {
+    let store = happy.workspace.new()
+    store.account_id = "fixture"
+    store.server_id = "studio"
+    store.phase = .Ready
+    store.settings.theme_device_available = true
+    for tick in 0..100 {
+        assert pages(store, true).is_empty()
+        assert entries(store, .General, false, true, "").is_empty()
+        for pref in preferences() {
+            assert !offered(store, pref)
+            assert !available(store, pref)
+        }
+    }
+    store.settings.theme = .Midnight
+    store.settings.hide_subtasks = true
+    store.restored = true
+    assert pages(store, true)[0] == .General
+    assert value(store, .Theme) == 3
+    assert value(store, .HideSubtasks) == 1
+    store.phase = .Reconnecting
+    assert !entries(store, .General, false, false, "").is_empty()
+    assert value(store, .Theme) == 3
 }

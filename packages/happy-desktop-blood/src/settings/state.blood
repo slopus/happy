@@ -39,7 +39,7 @@ pub fn open(mut s: State, page: Page) {
 
 /// Shell calls this on every transition, including exits through the rail.
 pub fn visibility(mut s: State, mut store: happy.workspace.Store, shown: bool, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) needs { happy.Platform } {
-    if shown {
+    if shown && store.restored {
         prepare(mut s, store, frame(e, rail_width, sidebar_width), e.native)
     } else {
         s = new()
