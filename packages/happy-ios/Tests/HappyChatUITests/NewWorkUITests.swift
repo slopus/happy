@@ -29,9 +29,7 @@ final class NewWorkUITests: XCTestCase {
         self.home = home
         switch home {
         case .grouped: app.launchArguments = ["-screen", "groupedHome"]
-        // No keyboard seen before (`KeyboardReserve`): the panel keeps the
-        // tallest one's room, which another test's may have been.
-        case .legacy(let machines): app.launchArguments = ["-screen", "home", "-freshSettings", "-compose-keyboard-reserve", "{}"] + (machines > 1 ? ["-secondMachine"] : [])
+        case .legacy(let machines): app.launchArguments = ["-screen", "home", "-freshSettings"] + (machines > 1 ? ["-secondMachine"] : [])
         }
         app.launchEnvironment["HAPPY_COMPOSE_TRACE"] = "1"
         app.launch()

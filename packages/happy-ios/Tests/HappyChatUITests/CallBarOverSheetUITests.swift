@@ -46,10 +46,9 @@ final class CallBarOverSheetUITests: XCTestCase {
             XCTAssertTrue(button.exists, name)
             XCTAssertEqual(button.label, name)
             XCTAssertGreaterThanOrEqual(button.frame.width, 44, name)
-            XCTAssertGreaterThanOrEqual(button.frame.height, 44, name)
         }
-        // Beside an open Duo's side bar, it stands short of the bar's end.
-        let end = app.buttons["call-end"].frame
+        // Beside an open Duo's side bar, End stands short of the bar's end.
+        let end = app.buttons["call-end"].frame, mute = app.buttons["call-mute"].frame
         // The sheet is up: UIKit no longer reads the bar's window, so the
         // sheet carries its echo, one element at the bar's place.
         let echo = app.descendants(matching: .any)["call-bar-echo"]
@@ -58,6 +57,13 @@ final class CallBarOverSheetUITests: XCTestCase {
         XCTAssertTrue(echo.label.hasPrefix("Voice call"), echo.label)
         let bar = echo.frame
         XCTAssertEqual(bar.minY, 0, accuracy: 1)
+        // Each button takes a touch over the whole bar's height, so a bar
+        // of 40 points (`CallBarLayout`: upright beside the Duo's side bar,
+        // as Telegram's) has buttons of 40.
+        for (name, button) in [("Mute microphone", mute), ("End call", end)] {
+            XCTAssertGreaterThanOrEqual(button.height, min(44, bar.height), "\(name) in \(bar)")
+            XCTAssertEqual(button.maxY, bar.maxY, accuracy: 1, "\(name) reaches the bar's foot")
+        }
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "call-bar-echo").count, 1, "one bar for VoiceOver")
         keep("bar-over-sheet")
         let sheetTop = app.navigationBars.allElementsBoundByIndex.map { $0.frame.minY }.max() ?? 0
