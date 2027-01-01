@@ -368,7 +368,7 @@ function signedIn(native = true) {
         login.settle();
         assert.ok(chooseFirst(login));
         assert.equal(login.settle(), 'ready');
-        assert.deepEqual(login.calls, ['load', 'digest', 'authorize', 'identity', 'session', 'servers', 'grant', 'save']);
+        assert.deepEqual(login.calls, ['load', 'digest', 'authorize', 'identity', 'session', 'servers', 'save', 'grant', 'save']);
         login.ready();
         return login;
     }
@@ -674,6 +674,81 @@ function awaitingDirectory(saved = profile()) {
     return app;
 }
 
+// The verified account can outlive an unselected native chooser. An account
+// record alone must never grant access to a server or its pending edits.
+function accountOnly(app) {
+    assert.equal(app.saved.secrets.size, 1);
+    const saved = JSON.parse([...app.saved.secrets.values()][0]);
+    assert.equal(saved.account_id, avery.accountId);
+    assert.ok(saved.account.access_token && saved.account.refresh_token);
+    assert.ok(!saved.server_id && !saved.server_name && !saved.server_expires);
+    assert.ok(!saved.server?.access_token && !saved.server?.refresh_token);
+    assert.equal(saved.local.account.id, avery.accountId);
+    assert.equal(saved.local.servers.length, 2);
+    assert.ok(!saved.local.target && !saved.local.opened?.length);
+    assert.equal(app.observe(8), 0n);
+}
+
+test('a restart before the first choice restores the account without opening a server', () => {
+    const saved = profile();
+    saved.sessions = createSessions({ avatars: true });
+    const first = awaitingDirectory(saved);
+    first.settle();
+    accountOnly(first);
+    assert.deepEqual(first.calls.slice(-2), ['servers', 'save']);
+    const app = controller({ saved });
+    app.settle();
+    app.advance(120000);
+    accountOnly(app);
+    assert.deepEqual(app.calls, ['load']);
+    assert.equal(app.observe(14), 1n);
+    assert.equal(app.avatars.length, 2);
+    assert.ok(app.avatars.every(item => item.local));
+    assert.ok(chooseFirst(app, orbit.serverId));
+    assert.equal(app.released.size, 2);
+    app.deliver('grant');
+    assert.equal(app.observe(8), 0n);
+    assert.equal(app.queue[0].name, 'save');
+    app.advance(300);
+    assert.ok(!app.history.includes('ready'));
+    app.deliver('save');
+    app.ready(avery, orbit);
+    assert.deepEqual(app.calls, ['load', 'grant', 'save']);
+    const linked = JSON.parse([...saved.secrets.values()][0]);
+    assert.equal(linked.server_id, orbit.serverId);
+    assert.ok(linked.server.access_token && linked.server.refresh_token);
+    assert.deepEqual(linked.local.opened, [orbit.serverId]);
+});
+
+test('a delayed account save cannot complete the later server save', () => {
+    const app = awaitingDirectory();
+    app.deliver('servers');
+    accountOnly(app);
+    const earlier = app.queue[0];
+    assert.equal(earlier.name, 'save');
+    assert.ok(chooseFirst(app));
+    app.deliver('grant');
+    assert.ok(earlier.canceled);
+    assert.deepEqual(app.queue.map(item => item.name), ['save', 'save']);
+    app.deliver('save');
+    assert.equal(app.observe(8), 0n);
+    assert.ok(!app.history.includes('ready'));
+    app.deliver('save');
+    app.ready();
+});
+
+test('the first server cannot mount after a failed secure save', () => {
+    const app = awaitingDirectory();
+    app.settle();
+    accountOnly(app);
+    assert.ok(chooseFirst(app));
+    app.deliver('grant');
+    app.deliver('save', 0);
+    assert.ok(!app.history.includes('ready'));
+    assert.equal(app.observe(8), 0n);
+    assert.equal(app.snapshot(), 'failed');
+});
+
 test('another account in the directory cannot receive a workspace grant', () => {
     const app = awaitingDirectory();
     const directory = JSON.parse(app.queue[0].body);
@@ -690,6 +765,8 @@ for (const change of ['opaque', 'account', 'audience', 'resource']) {
     test(`refuse a mismatched server grant before saving or mounting it (${change})`, () => {
         const app = awaitingDirectory();
         app.deliver('servers');
+        app.deliver('save');
+        accountOnly(app);
         assert.ok(chooseFirst(app));
         assert.equal(app.queue[0].name, 'grant');
         const grant = JSON.parse(app.queue[0].body);
@@ -704,9 +781,9 @@ for (const change of ['opaque', 'account', 'audience', 'resource']) {
         grant.access_token = change === 'opaque' ? 'opaque-fixture' : token.join('.');
         app.queue[0].body = JSON.stringify(grant);
         app.settle();
-        assert.ok(!app.calls.includes('save'));
+        assert.equal(app.calls.filter(op => op === 'save').length, 1);
         assert.ok(!app.history.includes('ready'));
-        assert.equal(app.saved.secrets.size, 0);
+        accountOnly(app);
         assert.equal(app.observe(8), 0n);
     });
 }
@@ -914,6 +991,7 @@ if (process.env.HAPPY_BLOOD_TEST_SCALE) {
 test('a stale inactive grant is revoked before revisiting the former server', () => {
     const app = awaitingDirectory();
     app.deliver('servers');
+    app.deliver('save');
     assert.ok(chooseFirst(app));
     const grant = JSON.parse(app.queue[0].body);
     grant.expires_in = 60;
