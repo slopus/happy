@@ -110,7 +110,8 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
             draw_arrow(s, e, p)
             draw_footer(s, store, e, p)
         }
-        draw_tabs(s, e, p)
+        if !s.quest.id.is_empty() { happy.pane.draw(s.quest.state, store, quest_target(s, store, e), e, p) }
+        else { draw_tabs(s, e, p) }
         let toggle = if s.hidden { "sidebar-expand" } else { "sidebar-collapse" }
         let x = toggle_x(e)
         icon_button(x, chrome_y(e), toggle, 16.0, s.hover.control == .Toggle, s.keyboard && s.focus == .Toggle && !s.searching, p)

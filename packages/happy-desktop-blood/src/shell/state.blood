@@ -26,6 +26,7 @@ pub struct State {
     priv working: Working = Working {}
     priv visible_version: u64 = 0
     priv side: Sidebar = Sidebar {}
+    priv quest: QuestView = QuestView {}
     priv tabs: Tabs = Tabs {}
     priv search: happy.search.State
     priv settings: happy.settings.State
