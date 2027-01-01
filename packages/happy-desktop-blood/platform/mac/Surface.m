@@ -147,6 +147,9 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
 
 @implementation HBSurface
 - (BOOL)isFlipped { return YES; }
+// Keep clicks under the transparent title bar. Only a drag explicitly
+// requested by the content's mouseDown handler should move the window.
+- (BOOL)mouseDownCanMoveWindow { return NO; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
 - (void)displayLinkFired:(id)sender { [self frameTick:YES]; }
