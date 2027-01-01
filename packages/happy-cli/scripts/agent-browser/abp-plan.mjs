@@ -21,7 +21,7 @@ function readJson(path, what) {
 }
 
 /** Install option keys a --config file may set: what the flags set, in install.json's shape. Test-only keys stay flags. */
-const CONFIG_KEYS = new Set(["machineId", "tenancyMode", "workspaceId", "profiles", "agentProfileId", "issuers", "sites", "runtimePort", "hostMode", "daemonUser",
+const CONFIG_KEYS = new Set(["machineId", "tenancyMode", "sharedPageView", "dedicatedPageView", "workspaceId", "profiles", "agentProfileId", "issuers", "sites", "runtimePort", "hostMode", "daemonUser",
   "maxAgentWindows", "retentionDays", "viewerOrigins", "egressDomains", "happyPrefix", "serverUrl", "browserSubnetPool", "denyCidrs", "browserDns"]);
 
 /** --config <file>: the install options as one JSON object (the Studio install script writes it). mergeInstallOptions validates the values. */
@@ -47,6 +47,11 @@ export function parseOptionFlags(argv) {
     switch (name) {
       case "--machine-id": flags.machineId = value; break;
       case "--tenancy": flags.tenancyMode = value; break;
+      case "--shared-page-view":
+      case "--dedicated-page-view":
+        if (value !== "true" && value !== "false") throw new Error(`${name} must be true or false`);
+        flags[name === "--shared-page-view" ? "sharedPageView" : "dedicatedPageView"] = value === "true";
+        break;
       case "--host-mode": flags.hostMode = value; break;
       case "--daemon-user": flags.daemonUser = value; break;
       case "--workspace-id": flags.workspaceId = value; break;

@@ -107,6 +107,7 @@ vi.mock('@/ui/logger', () => ({
     logger: {
         debug: vi.fn(),
         debugLargeJson: vi.fn(),
+        warn: vi.fn(),
         infoDeveloper: vi.fn(),
     },
 }));
@@ -650,6 +651,23 @@ describe('runClaude remote JSONL scanner', () => {
         }
     });
 
+    it('rechecks desktop authority before claiming attachments and queueing the turn', async () => {
+        const harness = await startRemoteRunClaudeHarness({ runOptions: { permissionMode: 'default' } });
+        try {
+            const receive = harness.sessionClient.onUserMessage.mock.calls[0][0];
+            const input = (mode: string) => ({ content: { text: '대화 상태' }, meta: {
+                turnTrigger: 'agent', delegatedAttendance: 'unattended', desktopInputMode: mode, hubPrompt: { v: 1 },
+            } });
+            await receive(input('bypassPermissions'));
+            expect(harness.loopOptions.messageQueue.size()).toBe(0);
+            await receive(input('default'));
+            expect(harness.loopOptions.messageQueue.size()).toBe(1);
+            expect(harness.sessionClient.drainAttachmentsForUserMessage).not.toHaveBeenCalled();
+        } finally {
+            await harness.finish();
+        }
+    });
+
     it('does not forward app prompts the queue joined into one turn', async () => {
         // Two messages queued behind a running turn run as one ("A\nB"); the JSONL holds that joined text, which matched
         // neither arrival record, so the scanner showed the input a second time.
@@ -1066,6 +1084,59 @@ describe('runClaude remote JSONL scanner', () => {
         expect(process.env.HAPPY_AUTOMATION_RUN_ONCE).toBeUndefined();
 
         await harness.finish();
+    });
+
+    /*
+     * Saycode specs/chat-response-wait. Every message in an AX workspace carries the stage guide in its
+     * instructions, but a conversation started with a prompt (an agent's child conversation) ran that
+     * prompt without it. The next message then changed the system prompt: Claude restarted, and the whole
+     * conversation left the prompt cache (26 of 27 such conversations, about 190K tokens written again).
+     */
+    describe('a start prompt in an AX workspace', () => {
+        const stageGuide = (step: 'free' | 'work') => vi.spyOn(axIntegration, 'applyAxOrchestration')
+            .mockImplementation(async (input) => ({ step, userText: input.userText, appendSystemPrompt: '단계 안내' }));
+
+        it('starts on the instructions the next message carries, so that message keeps the provider', async () => {
+            process.env.HAPPY_INITIAL_PROMPT = '위임받은 작업';
+            const stage = stageGuide('free');
+            try {
+                const harness = await startRemoteRunClaudeHarness();
+                await harness.sessionClient.onUserMessage.mock.calls[0][0]({ content: { text: '이어서 해줘' }, meta: {} });
+                const [first, next] = harness.loopOptions.messageQueue.queue;
+                expect(first.message).toContain('위임받은 작업');
+                expect(first.mode.appendSystemPrompt).toBe('단계 안내');
+                expect(next.mode.appendSystemPrompt).toBe(first.mode.appendSystemPrompt);
+                expect(next.modeHash).toBe(first.modeHash);
+                await harness.finish();
+            } finally { stage.mockRestore(); }
+        });
+
+        // Outside the free stage a message in plan mode runs with edits accepted: the stage guide does the planning.
+        it('takes the permission mode the next message would take', async () => {
+            process.env.HAPPY_INITIAL_PROMPT = '위임받은 작업';
+            const stage = stageGuide('work');
+            try {
+                const harness = await startRemoteRunClaudeHarness({ runOptions: { permissionMode: 'plan' } });
+                await harness.sessionClient.onUserMessage.mock.calls[0][0]({ content: { text: '이어서 해줘' }, meta: {} });
+                const [first, next] = harness.loopOptions.messageQueue.queue;
+                expect(first.mode.permissionMode).toBe('acceptEdits');
+                expect(next.modeHash).toBe(first.modeHash);
+                await harness.finish();
+            } finally { stage.mockRestore(); }
+        });
+
+        // No later message reaches a run that ends with this turn, so nothing has to match it.
+        it('leaves a run-once automation prompt as it was', async () => {
+            process.env.HAPPY_AUTOMATION_RUN_ONCE = '1';
+            process.env.HAPPY_INITIAL_PROMPT = '업무 브리핑';
+            const stage = stageGuide('free');
+            try {
+                const harness = await startRemoteRunClaudeHarness();
+                expect(harness.loopOptions.messageQueue.queue[0].mode.appendSystemPrompt).toBeUndefined();
+                expect(stage).not.toHaveBeenCalled();
+                await harness.finish();
+            } finally { stage.mockRestore(); }
+        });
     });
 
     it('applies the recovered Saycode prompt policy to the atomically delivered first turn', async () => {
@@ -1941,6 +2012,8 @@ describe('runClaude remote JSONL scanner', () => {
         expect(queued).toHaveLength(1);
         expect(queued[0].message).toContain('로그인 버튼이 안 눌려');
         expect(queued[0].message).toContain(TITLE_INSTRUCTION);
+        // No job titles this chat, so the loop gets no bridge and Claude starts with the title instruction.
+        expect(harness.loopOptions.offTurnTitle).toBeUndefined();
         await harness.finish();
     });
 
@@ -2377,6 +2450,29 @@ describe('runClaude remote JSONL scanner', () => {
         await harness.finish();
     });
 
+    // Saycode specs/chat-response-wait R3 — the payload line below it is left out in production, so nothing
+    // said which client a message came from when it later restarted Claude.
+    it('logs which client sent a queued message, with the number the restart reason names it by', async () => {
+        const harness = await startRemoteRunClaudeHarness();
+        harness.sessionClient.hasTitle.mockReturnValue(true);
+        await vi.waitFor(() => {
+            expect(harness.sessionClient.onUserMessage).toHaveBeenCalled();
+        });
+        const userMessageHandler = harness.sessionClient.onUserMessage.mock.calls[0][0];
+        vi.mocked(logger.debug).mockClear();
+
+        await userMessageHandler({ content: { text: '이어서 해 줘' }, serverMessageId: 'm-7', serverSeq: 7, meta: { sentFrom: 'web', turnTrigger: 'user' } });
+        await userMessageHandler({ content: { text: '하나 더' }, meta: {} });
+
+        const lines = vi.mocked(logger.debug).mock.calls.map(([line]) => String(line)).filter((line) => line.includes('user message queued'));
+        expect(lines).toEqual([
+            '[remote]: user message queued (seq 7, from web/user)',
+            '[remote]: user message queued (seq ?, from unknown)',
+        ]);
+        expect(lines.join('\n')).not.toContain('이어서');
+        await harness.finish();
+    });
+
     it('does not append the change_title instruction once the chat already has a title', async () => {
         const harness = await startRemoteRunClaudeHarness();
         harness.sessionClient.hasTitle.mockReturnValue(true);
@@ -2414,6 +2510,7 @@ describe('runClaude remote JSONL scanner', () => {
         const userTurn = queued.find((entry: any) => entry.message.includes('use my own harness'));
         expect(userTurn.message).toContain(TITLE_INSTRUCTION);
         expect(userTurn.mode.saycodeSystemPromptEnabled).toBe(false);
+        expect(harness.loopOptions.offTurnTitle).toBeUndefined();
         await harness.finish();
     });
 
@@ -2757,6 +2854,26 @@ describe('runClaude remote JSONL scanner', () => {
             expect(first.mode.appendSystemPrompt).toContain('이 요청만');
             expect(other.mode.appendSystemPrompt).toBeUndefined();
         } finally { await harness.finish(); }
+    });
+
+    // The bridge leaves the title instruction out of Claude's system prompt, so a failed job must not leave a profile
+    // chat with no title instruction at all.
+    it('gives a profile turn the title instruction once the off-turn title job has failed', async () => {
+        const harness = await startRemoteRunClaudeHarness();
+        const covered = vi.spyOn(offTurnTitleModule, 'titleCoveredForTurn').mockReturnValueOnce(true).mockReturnValueOnce(false);
+        try {
+            harness.sessionClient.hasTitle.mockReturnValue(false);
+            Object.assign(harness.sessionClient, { resolveSessionPrompt: async () => '시스템 지침' });
+            await vi.waitFor(() => expect(harness.sessionClient.onUserMessage).toHaveBeenCalled());
+            const receive = harness.sessionClient.onUserMessage.mock.calls[0][0];
+            await receive({ content: { text: '첫 요청' }, meta: { sessionPrompt: { v: 1 } } });
+            await receive({ content: { text: '다음 요청' }, meta: { sessionPrompt: { v: 1 } } });
+            const [running, failed] = harness.loopOptions.messageQueue.queue;
+            expect(harness.loopOptions.offTurnTitle).toBeDefined();
+            expect(running.message).toBe('첫 요청');
+            expect(failed.message).toContain('다음 요청');
+            expect(failed.message).toContain(TITLE_INSTRUCTION);
+        } finally { covered.mockRestore(); await harness.finish(); }
     });
 
     it('keeps the latest append prompt when abort resets turn-scoped options', async () => {

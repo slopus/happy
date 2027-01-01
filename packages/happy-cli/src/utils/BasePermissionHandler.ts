@@ -9,7 +9,7 @@
 
 import { logger } from "@/ui/logger";
 import { ApiSessionClient } from "@/api/apiSession";
-import { AgentState } from "@/api/types";
+import { AgentState, type MessengerAnswer } from "@/api/types";
 import type { PermissionPolicyMeta } from '@/toolPolicy/policyGate';
 import { ResolvedPermissionLog, type PermissionAck, type PermissionResolution } from '@/utils/permissionResolution';
 import { ApprovalExpiryTimers, withoutExpiresAt } from '@/utils/approvalExpiry';
@@ -141,7 +141,7 @@ export abstract class BasePermissionHandler {
     }
 
     /** An answer to a waiting prompt, as the `permission` RPC delivers it. The first answer wins; a later one is acknowledged only. */
-    answerPermission(response: PermissionResponse): PermissionAck {
+    answerPermission(response: PermissionResponse, messengerAnswers?: Record<string, string>): PermissionAck {
         const pending = this.pendingRequests.get(response.id);
         if (!pending) {
             logger.debug(`${this.getLogPrefix()} Permission request not found or already resolved`);
@@ -190,6 +190,8 @@ export abstract class BasePermissionHandler {
                         status: response.approved ? 'approved' : 'denied',
                         decision: result.decision,
                         resolution: 'answered',
+                        // The app keeps its own answers and has no other way to learn what a messenger picked.
+                        ...(messengerAnswers ? { answers: messengerAnswers } : {}),
                     }
                 }
             } satisfies AgentState;
@@ -207,7 +209,7 @@ export abstract class BasePermissionHandler {
      * Raises the prompt in the agent state. Returns false when the turn already spent its wait and
      * the prompt is being declined instead: the caller then publishes nothing about it.
      */
-    protected addPendingRequestToState(toolCallId: string, toolName: string, input: unknown, policy?: PermissionPolicyMeta): boolean {
+    protected addPendingRequestToState(toolCallId: string, toolName: string, input: unknown, policy?: PermissionPolicyMeta, messengerAnswer?: MessengerAnswer): boolean {
         const createdAt = Date.now();
         // Every subclass registers the pending request before calling this, so the wait starts
         // here for all of them — and is tied to that exact entry, not to a later reuse of the id.
@@ -231,6 +233,7 @@ export abstract class BasePermissionHandler {
                     createdAt,
                     ...(policy ? { policy } : {}),
                     ...(wait.kind === 'timed' ? { expiresAt: wait.expiresAt } : {}),
+                    ...(messengerAnswer ? { messengerAnswer } : {}),
                 }
             }
         }));

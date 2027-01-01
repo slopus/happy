@@ -465,6 +465,10 @@ describe('agent browser machine capability (Studio sends attestations only to da
         expect(agentBrowserMachineCapability({ HAPPY_BROWSER_TASK_RUNTIME_URL: 'http://127.0.0.1:38700', HAPPY_BROWSER_TASK_SEALED_CONSOLE: '1', HAPPY_BROWSER_TASK_TENANCY: 'shared' })).toEqual({ protocol: 2, tenancyMode: 'shared', hostMode: 'dedicated-host' })
         expect(agentBrowserMachineCapability({ HAPPY_BROWSER_TASK_RUNTIME_URL: 'http://127.0.0.1:38700', HAPPY_BROWSER_TASK_TENANCY: 'shared', HAPPY_BROWSER_TASK_HOST_MODE: 'browser-only' })).toEqual({ protocol: 2, tenancyMode: 'shared', hostMode: 'browser-only' })
         const personal = agentBrowserMachineCapability({ HAPPY_BROWSER_TASK_RUNTIME_URL: 'http://127.0.0.1:38700', HAPPY_BROWSER_TASK_PROFILE_ID: 'personal', HAPPY_BROWSER_TASK_SEALED_CONSOLE: '1' })
+        const shared = agentBrowserMachineCapability({ HAPPY_BROWSER_TASK_RUNTIME_URL: 'http://127.0.0.1:38700', HAPPY_BROWSER_TASK_TENANCY: 'shared' }, true)
+        expect(MachineMetadataSchema.shape.agentBrowser.parse(shared)).toMatchObject({ sharedPageView: 1, sealedConsole: 1 })
+        const dedicated = agentBrowserMachineCapability({ HAPPY_BROWSER_TASK_RUNTIME_URL: 'http://127.0.0.1:38700', HAPPY_BROWSER_TASK_TENANCY: 'dedicated' }, true)
+        expect(MachineMetadataSchema.shape.agentBrowser.parse(dedicated)).toMatchObject({ dedicatedPageView: 1, sealedConsole: 1 })
         expect(MachineMetadataSchema.parse({ host: 'h', platform: 'darwin', happyCliVersion: '1', homeDir: '/h', happyHomeDir: '/h/.happy', happyLibDir: '/l', agentBrowser: personal }).agentBrowser).toMatchObject({ profileId: 'personal', sealedConsole: 1 })
         const parsed = MachineMetadataSchema.safeParse({ host: 'h', platform: 'linux', happyCliVersion: '1', homeDir: '/h', happyHomeDir: '/h/.happy', happyLibDir: '/l', agentBrowser: { protocol: 2, tenancyMode: 'shared' } })
         expect(parsed.success && parsed.data.agentBrowser).toEqual({ protocol: 2, tenancyMode: 'shared' })
@@ -473,6 +477,12 @@ describe('agent browser machine capability (Studio sends attestations only to da
 
 describe('agent browser capability in stored machine metadata (an existing machine keeps what it registered with)', () => {
     const stored: { host: string; agentBrowser?: unknown } = { host: 'h' }
+    it('retains the dedicated restriction during an outage but clears it on confirmed rollback', () => {
+        const env = { HAPPY_BROWSER_TASK_TENANCY: 'dedicated', HAPPY_BROWSER_TASK_RUNTIME_URL: 'http://127.0.0.1:38700' }
+        const previous = { ...stored, agentBrowser: agentBrowserMachineCapability(env, true) }
+        expect(agentBrowserMetadataUpdate(previous, agentBrowserMachineCapability(env), true)).toBeUndefined()
+        expect(agentBrowserMetadataUpdate(previous, agentBrowserMachineCapability(env))?.agentBrowser).toEqual(agentBrowserMachineCapability(env))
+    })
     it('adds the capability the stored metadata lacks, keeping everything else', () => {
         expect(agentBrowserMetadataUpdate(stored, { protocol: 2, tenancyMode: 'shared', hostMode: 'browser-only' })).toEqual({ ...stored, agentBrowser: { protocol: 2, tenancyMode: 'shared', hostMode: 'browser-only' } })
     })

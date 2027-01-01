@@ -953,8 +953,8 @@ importers:
         specifier: 0.96.0
         version: 0.96.0(zod@4.6.7)
       '@buzzni/saycode-cli':
-        specifier: 0.9.26
-        version: 0.9.26
+        specifier: 0.9.27
+        version: 0.9.27
       '@modelcontextprotocol/sdk':
         specifier: 1.29.0
         version: 1.29.0(zod@4.6.7)
@@ -2006,8 +2006,8 @@ packages:
   '@bufbuild/protobuf@1.10.1':
     resolution: {integrity: sha512-wJ8ReQbHxsAfXhrf9ixl0aYbZorRuOWpBNzm8pL8ftmSxQx/wnJD5Eg861NwJU/czy2VXFIebCeZnZrI9rktIQ==}
 
-  '@buzzni/saycode-cli@0.9.26':
-    resolution: {integrity: sha512-iIaMF+LM9y0y4zcR0RC/SmK+38YUDVuUNl+s72HxU9R+GB0wCKRZ76aDxfSyJipUAeQHNcA+3X4fAhtl/qwB7g==}
+  '@buzzni/saycode-cli@0.9.27':
+    resolution: {integrity: sha512-LOdck6CWZQMwrSdT1xPjQ0G977qK7pmlfG9eIyWEXhIbt1HOIpghvxPkFihWDULzIKUyqKTtUlDLw6Ch2+hgIA==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -8345,6 +8345,7 @@ packages:
 
   fontfaceobserver@2.3.0:
     resolution: {integrity: sha512-6FPvD/IVyT4ZlNe7Wcn5Fb/4ChigpucKYSvD6a+0iMoLn2inpo711eyIcKjmDtE5XNcgAkSH9uN/nfAeZzHEfg==}
+    deprecated: No longer maintained. All modern browsers support the CSS Font Loading API (document.fonts and FontFace); use that instead.
 
   for-each@0.3.5:
     resolution: {integrity: sha512-dKx12eRCVIzqCxFGplyFKJMPvLEWgmNtUrpTiJIR5u97zEhRG8ySrtboPHZXx7daLxQVrl643cTzbab2tkQjxg==}
@@ -13898,7 +13899,7 @@ snapshots:
 
   '@bufbuild/protobuf@1.10.1': {}
 
-  '@buzzni/saycode-cli@0.9.26': {}
+  '@buzzni/saycode-cli@0.9.27': {}
 
   '@chevrotain/cst-dts-gen@11.0.3':
     dependencies:

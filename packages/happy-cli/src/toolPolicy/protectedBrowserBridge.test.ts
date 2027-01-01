@@ -256,3 +256,26 @@ it('keeps legacy grants read-only and binds general controls to a new pairing', 
     expect(isChromeBasicOperation('click', {ref: '@e1'}, GENERAL_CHROME_APPROVAL)).toBe(false)
     expect(isChromeBasicOperation('evaluate', {tabId: 3}, GENERAL_CHROME_APPROVAL)).toBe(false)
 })
+
+it.each(['BRIDGE_PORT_IN_USE', 'BRIDGE_DISABLED'] as const)('reports %s before pairing or asking for approval', async code => {
+    const bridge = new BrowserBridge({ authToken: 'fixture' })
+    bridge.setListenerUnavailable(41777)
+    vi.stubEnv('HAPPY_DISABLE_BROWSER_BRIDGE', code === 'BRIDGE_DISABLED' ? '1' : undefined)
+    const control = await startDaemonControlServer({ browserBridge: code === 'BRIDGE_DISABLED' ? undefined : bridge,
+        getChildren: () => [], stopSession: () => ({ status: 'not-found' } as any),
+        spawnSession: async () => ({ type: 'error', errorMessage: 'unused' } as any),
+        requestShutdown: () => {}, onHappySessionWebhook: () => {},
+        portRegistry: { allocate: async () => ({ port: 30000, reused: false }), release: async () => false, readAll: async () => ({}) },
+    })
+    vi.mocked(readDaemonControlPort).mockResolvedValue(control)
+    const approve = vi.fn<PolicyApprover['requestPolicyApproval']>()
+    const access = createProtectedToolAccess({
+        grants: createPolicyGrantStore(), approver: () => ({ requestPolicyApproval: approve }),
+        unattended: () => false, checkPolicy: () => ({ revision: 'a'.repeat(64), chromeRevision: 'a'.repeat(64), mayRememberChrome: false }),
+    })
+    try {
+        const request = protectedBrowserRequest({ access: () => access, signal: new AbortController().signal })
+        await expect(request('tabs_list', {})).rejects.toMatchObject({ code })
+        expect(approve).not.toHaveBeenCalled()
+    } finally { access.dispose(); await control.stop() }
+})

@@ -20,6 +20,9 @@ import { LAUNCH_MCP_SERVERS_ENV, takeLaunchMcpServersSeed } from './launchMcpSee
 import type { AplusMcpServersMap } from './fetchAplusMcpServers'
 import type { McpServersMap } from './mergeAplusMcpServers'
 
+const LAUNCH_MCP_FEATURES = ['say-browser', 'saymi'] as const
+type LaunchMcpFeature = (typeof LAUNCH_MCP_FEATURES)[number]
+
 export type LaunchMcpServer = (
     | { transport: 'stdio'; command: string; args?: string[]; env?: Record<string, string> }
     | { transport: 'http'; url: string; headers?: Record<string, string> }
@@ -27,10 +30,11 @@ export type LaunchMcpServer = (
     /** The extension that added it, which the organization's integration rule allows it by (org-integration-control R13). */
     extensionId?: string
     /**
-     * The Saycode feature it is, which the organization's integration rule allows it by (`saycode:<id>`). Only Say
-     * Browser's own loopback server carries one (Desktop specs/org-integration-control).
+     * The Saycode feature it is: Say Browser, which the organization's integration rule allows by `saycode:say-browser`,
+     * or Saymi, which no rule turns off (R34). Only Desktop's own loopback servers carry one (Desktop
+     * specs/org-integration-control).
      */
-    featureId?: 'say-browser'
+    featureId?: LaunchMcpFeature
 }
 
 export type LaunchMcpDropReason = 'name-conflict' | 'invalid' | 'unsupported-agent'
@@ -112,13 +116,14 @@ function withExtension(server: LaunchMcpServer | null, value: unknown): LaunchMc
 }
 
 /**
- * Say Browser's feature is kept only on the server Desktop runs for it, `http://127.0.0.1:<port>/mcp` exactly, so a
- * remote or any other server cannot pass the organization's rule by claiming it. Anywhere else it is read as none.
+ * A feature is kept only on a server Desktop runs for it, `http://127.0.0.1:<port>/mcp` exactly, so a remote or any
+ * other server cannot pass the organization's rule by claiming it. Anywhere else it is read as none.
  */
 function withFeature(server: LaunchMcpServer | null, value: unknown): LaunchMcpServer | null {
-    if (!server || server.transport !== 'http' || !isRecord(value) || value.featureId !== 'say-browser') return server
+    const featureId = isRecord(value) ? LAUNCH_MCP_FEATURES.find((id) => id === value.featureId) : undefined
+    if (!server || server.transport !== 'http' || !featureId) return server
     const { port } = new URL(server.url)
-    return server.url === `http://127.0.0.1${port ? `:${port}` : ''}/mcp` ? { ...server, featureId: 'say-browser' } : server
+    return server.url === `http://127.0.0.1${port ? `:${port}` : ''}/mcp` ? { ...server, featureId } : server
 }
 
 /**

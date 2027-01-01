@@ -218,6 +218,8 @@ describe('applyAxOrchestration', () => {
         });
         const occurrences = (second!.appendSystemPrompt!.match(/Saycode AI assistant/g) || []).length;
         expect(occurrences).toBe(1);
+        // What lets a start prompt and the message after it share one system prompt (runClaude).
+        expect(second!.appendSystemPrompt).toBe(first!.appendSystemPrompt);
     });
 
     it('returns null when state.json is corrupt (orchestration disabled gracefully)', async () => {

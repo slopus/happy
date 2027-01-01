@@ -1,6 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import {
+  findBundledClaudePath,
   findGlobalClaudeCliPath,
   findClaudeInPath,
   detectSourceFromPath,
@@ -436,6 +439,71 @@ describe('HAPPY_CLAUDE_PATH env var', () => {
     process.env.HAPPY_CLAUDE_PATH = '/nonexistent/path/claude';
     const result = findGlobalClaudeCliPath();
     expect(result?.source).not.toBe('HAPPY_CLAUDE_PATH');
+  });
+});
+
+// Saycode Desktop specs/terminal-native-agent R15 — the screen lent to `scode` runs the Claude Code the app's own
+// conversations run, not whichever one this PC happens to have (2026-12-24: Homebrew 2.0.34 offered Sonnet 4.5 and Opus 4.1).
+describe.skipIf(process.platform === 'win32')('the Claude Code of a screen lent to scode', () => {
+  let bin: string;
+  const savedPath = process.env.PATH;
+
+  beforeEach(() => {
+    bin = fs.mkdtempSync(path.join(os.tmpdir(), 'installed-claude-'));
+    fs.writeFileSync(path.join(bin, 'claude.exe'), '#!/bin/sh\necho "2.0.34 (Claude Code)"\n', { mode: 0o755 });
+    fs.symlinkSync(path.join(bin, 'claude.exe'), path.join(bin, 'claude'));
+    process.env.PATH = `${bin}${path.delimiter}${savedPath}`;
+  });
+
+  afterEach(() => {
+    process.env.PATH = savedPath;
+    delete process.env.HAPPY_TERMINAL_ATTACH;
+    delete process.env.HAPPY_CLAUDE_PATH;
+    fs.rmSync(bin, { recursive: true, force: true });
+  });
+
+  it('is the one that ships with Happy, before the one on PATH', () => {
+    process.env.HAPPY_TERMINAL_ATTACH = '1';
+    const result = findGlobalClaudeCliPath();
+    expect(result?.source).toBe('Saycode');
+    expect(result?.path).toMatch(/claude-agent-sdk-[^/]+\/claude$/);
+    expect(fs.statSync(result!.path).isFile()).toBe(true);
+  });
+
+  it('is still the one HAPPY_CLAUDE_PATH names', () => {
+    process.env.HAPPY_TERMINAL_ATTACH = '1';
+    process.env.HAPPY_CLAUDE_PATH = path.join(bin, 'claude.exe');
+    expect(findGlobalClaudeCliPath()?.source).toBe('HAPPY_CLAUDE_PATH');
+  });
+
+  it('leaves the plain happy command on the one this PC has', () => {
+    expect(findGlobalClaudeCliPath()?.path).toBe(fs.realpathSync(path.join(bin, 'claude.exe')));
+  });
+
+  // The platform package carries the SDK's version (0.3.x), not the version of the Claude Code inside it.
+  it('names the version of Claude Code itself, not of the SDK package around it', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'scode-version-'));
+    try {
+      const binary = path.join(root, 'claude');
+      fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({ name: '@anthropic-ai/claude-agent-sdk-darwin-arm64', version: '0.3.346' }));
+      fs.writeFileSync(binary, '#!/bin/sh\necho "2.1.346 (Claude Code)"\n', { mode: 0o755 });
+      expect(getVersion(binary)).toBe('2.1.346');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('prefers the build for this libc and takes the other one when only that is installed', () => {
+    const resolveFrom = (installed: string[]) => (request: string) => {
+      if (!installed.some((name) => request === `${name}/claude`)) throw new Error('MODULE_NOT_FOUND');
+      return `/sdk/${request}`;
+    };
+    const glibc = '@anthropic-ai/claude-agent-sdk-linux-x64', musl = `${glibc}-musl`;
+    const find = (installed: string[], preferMusl: boolean) => findBundledClaudePath({ platform: 'linux', arch: 'x64', preferMusl, resolve: resolveFrom(installed), exists: () => true });
+    expect(find([glibc, musl], false)).toBe(`/sdk/${glibc}/claude`);
+    expect(find([glibc, musl], true)).toBe(`/sdk/${musl}/claude`);
+    expect(find([musl], false)).toBe(`/sdk/${musl}/claude`);
+    expect(find([], false)).toBeNull();
   });
 });
 

@@ -29,12 +29,14 @@ export function mcpEntryAllowed(rule: IntegrationRule | null, raw: unknown): boo
 
 /**
  * R13 — a server a Desktop extension added to this launch is allowed with its extension, and Say Browser's own
- * server with `saycode:say-browser` (Desktop specs/org-integration-control) whatever port it has. Without either
- * (an older Desktop sends none) it is judged by what it runs, like any other entry.
+ * server with `saycode:say-browser` (Desktop specs/org-integration-control) whatever port it has. Saymi is a part of
+ * Saycode rather than an integration, so its own server is always allowed (R34). Without either (an older Desktop
+ * sends none) it is judged by what it runs, like any other entry.
  */
 export function launchMcpEntryAllowed(rule: IntegrationRule | null, entry: LaunchMcpServer): boolean {
     if (!rule) return true;
     if (entry.extensionId !== undefined && integrationAllowed(rule, `extension:${entry.extensionId}`)) return true;
+    if (entry.featureId === 'saymi' && entry.extensionId === undefined) return true;
     if (entry.featureId !== undefined && integrationAllowed(rule, `saycode:${entry.featureId}`)) return true;
     return mcpEntryAllowed(rule, entry);
 }

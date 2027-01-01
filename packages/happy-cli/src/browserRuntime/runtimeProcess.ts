@@ -347,6 +347,7 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
     const log = (line: string) => process.stderr.write(`[abp-runtime] ${new Date().toISOString()} ${line}\n`)
     const stateDir = requiredEnv('ABP_STATE_DIR')
     const config = process.env.ABP_CONFIG_FILE ? loadRuntimeConfig(process.env.ABP_CONFIG_FILE) : undefined
+    if (config?.sharedPageView && process.platform !== 'linux') throw new Error('sharedPageView requires Linux')
     const desktopLogin = process.env.ABP_DESKTOP_BROWSER_LOGIN_FD === '3' && config?.personalDesktop
         ? createDesktopBrowserLoginClient(await readDesktopBrowserLoginPipe(), {
             machineId: config.machineId, workspaceId: config.workspaceId,
@@ -359,7 +360,7 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
         : config?.personalDesktop ? await bootstrapPersonalDesktopRuntime(config, stateDir) : undefined
     const nativeSockets = native?.sockets
     // Secrets the runtime UID may not be able to read are read before dropping root.
-    const vncPassword = loadVncPassword()
+    const vncPassword = config?.sharedPageView || config?.dedicatedPageView ? undefined : loadVncPassword()
     const harnessKeys = process.env.ABP_KEYS_FILE ? loadKeys(process.env.ABP_KEYS_FILE, config ? ['agentKey'] : undefined) : undefined
     if (!config && !harnessKeys) throw new Error('ABP_KEYS_FILE is required without ABP_CONFIG_FILE')
     const adminOnSocket = production || !harnessKeys?.adminToken
@@ -452,9 +453,11 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
     const harnessIdleMs = process.env.ABP_SPACE_IDLE_RECLAIM_MS ? Number(process.env.ABP_SPACE_IDLE_RECLAIM_MS) : undefined
     const ensureBrowser = native?.startBrowser ? createPersonalBrowserAdmission(profiles[0].profileId, drivers,
         native.startBrowser, () => runtime.onDriverReconnected(profiles[0].profileId)) : undefined
-    const pageViewEnabled = process.platform === 'darwin' && !!config?.personalDesktop
+    const pageViewMode = config?.sharedPageView ? 'shared-tabs'
+        : config?.dedicatedPageView ? 'dedicated'
+        : process.platform === 'darwin' && config?.personalDesktop ? 'personal' : undefined
     const runtime: BrowserRuntime = new BrowserRuntime({ store, drivers, sites, ...(ensureBrowser ? { ensureBrowser } : {}),
-        pageViewEnabled,
+        pageViewMode,
         ...(config ? { profilePrincipals: config.profilePrincipals } : {}),
         ...(config?.profileAssignments ? { profileAssignments: config.profileAssignments } : {}),
         maxSpacesPerProfile: config?.maxSpacesPerProfile,
@@ -689,7 +692,8 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
         port,
         health: () => ({
             pid: process.pid,
-            features: { spaceManagement: 1 },
+            features: { spaceManagement: 1, ...(pageViewMode === 'shared-tabs' ? { sharedPageView: 1 } : {}),
+                ...(pageViewMode === 'dedicated' ? { dedicatedPageView: 1 } : {}) },
             startedAtMs,
             profiles: profiles.map((profile) => ({ profileId: profile.profileId, connected: drivers.get(profile.profileId)!.isConnected() })),
         }),
@@ -698,7 +702,8 @@ export async function runRuntime(deps: RuntimeProcessDeps = {}): Promise<void> {
         ...(viewer ? { viewer } : {}),
         ...(existsSync(viewerAssetsDir) ? { viewerAssetsDir } : {}),
         consoleHostOrigins: config?.consoleHostOrigins ?? (process.env.ABP_CONSOLE_HOST_ORIGINS ?? '').split(',').filter(Boolean),
-        ...(config?.personalDesktop ? { consoleScreenMode: 'native-window' as const, consolePageView: pageViewEnabled } : {}),
+        ...(config?.personalDesktop ? { consoleScreenMode: 'native-window' as const, consolePageView: pageViewMode === 'personal' } : {}),
+        consoleSharedPageView: pageViewMode === 'shared-tabs' || (pageViewMode === 'dedicated' && !config?.personalDesktop),
     })
     const admin: AdminServer = await startAdminServer({
         runtime, drivers,

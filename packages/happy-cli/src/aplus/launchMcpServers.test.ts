@@ -115,6 +115,16 @@ describe('parseLaunchMcpServers', () => {
         }
     })
 
+    it('keeps the Saymi feature on its own loopback server under the same terms (Desktop org-integration-control R34)', () => {
+        expect(parseLaunchMcpServers({
+            saymi_0123456789abcdef: { transport: 'http', url: 'http://127.0.0.1:53128/mcp', featureId: 'saymi' },
+            remote: { transport: 'http', url: 'https://mcp.example.com/mcp', featureId: 'saymi' },
+        })?.servers).toEqual({
+            saymi_0123456789abcdef: { transport: 'http', url: 'http://127.0.0.1:53128/mcp', featureId: 'saymi' },
+            remote: { transport: 'http', url: 'https://mcp.example.com/mcp' },
+        })
+    })
+
     it('accepts at most 8 entries and drops the rest as invalid', () => {
         const raw = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`s${i}`, stdio()]))
         const parsed = parseLaunchMcpServers(raw)!

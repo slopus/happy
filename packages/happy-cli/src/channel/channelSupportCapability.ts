@@ -19,13 +19,10 @@ import type { MachineMetadata } from '@/api/types';
  * with `kind: 'desktop-only'` (R8/R9). Both Claude and Codex do; Gemini and the ACP handler do
  * neither, which is why they are absent.
  *
- * `approvals.engines` is the narrower question: who can have a prompt *answered* from a
- * messenger. Only Claude. The prompt→turn binding, the one-shot consume and the dedicated
- * `channel-permission` RPC live in the Claude launcher's ordered queue
- * (`claude/claudeRemoteLauncher.ts` + `channel/channelPermissionWiring.ts`). Codex reaches its
- * approvals through `codexAppServerClient`'s own request/response methods, registers no
- * dedicated RPC, and binds every observed prompt as unanswerable — so listing it here would
- * advertise a button whose answers have no route.
+ * `approvals.engines` is narrower: whose yes/no waits are published as `generic`, which any
+ * messenger conversation may answer. Only Claude's. Codex takes a messenger's answer too, but only
+ * for requests a 1:1 conversation can show whole, and says so on each request (`messengerAnswer`
+ * in the agent state) — as does a question of either engine.
  */
 export const CHANNEL_SUPPORT_CAPABILITY: NonNullable<MachineMetadata['channelSupport']> = {
   protocolVersion: 1,

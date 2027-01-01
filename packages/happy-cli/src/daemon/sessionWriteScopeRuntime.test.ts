@@ -1,14 +1,14 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { generateKeyPairSync, sign } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { userInfo } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import * as sandboxPolicy from '@/sandbox/sandboxPolicy';
 import { SandboxConfigSchema } from '@/persistence';
 import { configuration } from '@/configuration';
-import { createSessionWriteScopeRuntime, isSessionWriteScopeLaunch, supportsSessionWriteScopePlatform } from './sessionWriteScopeRuntime';
+import { scopedMacLaunchRefusal, createSessionWriteScopeRuntime, isSessionWriteScopeLaunch, supportsSessionWriteScopePlatform } from './sessionWriteScopeRuntime';
 import { decisionBytes, type ScopeDecision, type ScopeRequest } from './sessionWriteScope';
 import { captureSaycodeAgentEnvironment } from './sessionEnv';
 import { createPortRegistry } from './portRegistry';
@@ -29,6 +29,39 @@ it('keeps mandatory machine policy on its existing UID/managed enforcement path'
       findSession: () => undefined, preserve: () => true, resume: async () => ({ type: 'success' }),
     })).toBeNull();
   } finally { policy.mockRestore(); }
+});
+
+it('refuses only confirmed macOS sandbox application denial and never persists a failed probe', async () => {
+  const probe = vi.fn(async () => ({ code: 71, stderr: 'sandbox-exec: sandbox_apply: Operation not permitted\n' }));
+  for (const platform of ['linux', 'win32'] as const) expect(await scopedMacLaunchRefusal('1', platform, probe)).toBeUndefined();
+  expect(await scopedMacLaunchRefusal(undefined, 'darwin', probe)).toBeUndefined();
+  expect(probe).not.toHaveBeenCalled();
+  expect(await scopedMacLaunchRefusal('1', 'darwin', probe)).toMatchObject({
+    type: 'error', errorMessage: expect.stringContaining('PROJECT_SANDBOX_APPLY_DENIED'),
+  });
+  for (const outcome of [
+    { code: 0, stderr: '' }, { code: 1, stderr: 'sandbox-exec: sandbox_apply: Operation not permitted' },
+    { code: 71, stderr: 'sandbox-exec: execvp() failed: Operation not permitted' },
+  ]) {
+    probe.mockResolvedValueOnce(outcome);
+    expect(await scopedMacLaunchRefusal('1', 'darwin', probe)).toBeUndefined();
+  }
+  probe.mockRejectedValueOnce(new Error('timeout'));
+  expect(await scopedMacLaunchRefusal('1', 'darwin', probe)).toBeUndefined();
+});
+
+it('checks new and resumed scoped launches before reserving the workspace or announcing a child', async () => {
+  const source = await readFile(new URL('./run.ts', import.meta.url), 'utf8');
+  const start = source.indexOf('const spawnTrackedHappyProcess = async');
+  const gate = source.indexOf('await scopedMacLaunchRefusal(env.HAPPY_WRITE_SCOPE_SESSION)', start);
+  const refusal = source.indexOf('return sandboxRefusal;', gate);
+  expect(start).toBeGreaterThan(0);
+  expect(gate).toBeGreaterThan(start);
+  expect(refusal).toBeGreaterThan(gate);
+  expect(refusal).toBeLessThan(source.indexOf('contextWorkspace.beginManualLaunch(', start));
+  expect(refusal).toBeLessThan(source.indexOf('spawnHappyCLI(', start));
+  expect(source.slice(0, start)).toContain('finishSpawn(spawnTrackedHappyProcess({');
+  expect(source.slice(start)).toContain('return spawnTrackedHappyProcess({');
 });
 
 it('advertises Linux only after actual namespace capability and never treats Windows as protected', async () => {

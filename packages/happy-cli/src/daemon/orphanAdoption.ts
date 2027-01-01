@@ -83,7 +83,8 @@ export function resolveRecoveredPendingPromotion(input: {
   resumable?: TrackedSession;
   recoveredPendingStartedAt?: number;
   isPidAlive: (pid: number) => boolean;
-  getProcessStartedAt: (pid: number) => number | undefined;
+  /** Start time of the process now holding `hostPid`, looked up just before this decision. */
+  processStartedAt: number | undefined;
 }): RecoveredPendingPromotionResult {
   if (input.recoveredPendingStartedAt === undefined) {
     return { promoted: false, reason: 'not-recovered-pending' };
@@ -95,7 +96,7 @@ export function resolveRecoveredPendingPromotion(input: {
     pid: input.hostPid,
     recordedStartedAt: input.recoveredPendingStartedAt,
     isPidAlive: input.isPidAlive,
-    getProcessStartedAt: input.getProcessStartedAt,
+    processStartedAt: input.processStartedAt,
   });
   if (processIdentity === 'dead') return { promoted: false, reason: 'pid-dead' };
   if (processIdentity === 'unverified') return { promoted: false, reason: 'process-start-unknown' };
@@ -141,12 +142,11 @@ export function classifyRecoveredTrackedProcess(input: {
   pid: number;
   recordedStartedAt: number;
   isPidAlive: (pid: number) => boolean;
-  getProcessStartedAt: (pid: number) => number | undefined;
+  processStartedAt: number | undefined;
 }): RecoveredTrackedProcessIdentity {
   if (!input.isPidAlive(input.pid)) return 'dead';
-  const processStartedAt = input.getProcessStartedAt(input.pid);
-  if (processStartedAt === undefined) return 'unverified';
-  return processStartedAt > input.recordedStartedAt ? 'reused' : 'verified';
+  if (input.processStartedAt === undefined) return 'unverified';
+  return input.processStartedAt > input.recordedStartedAt ? 'reused' : 'verified';
 }
 
 /**
@@ -232,15 +232,15 @@ export type StartupOrphan = {
  * therefore gated on the process having started no later than the record was
  * written, and a process whose start time can't be read is left alone.
  */
-export function collectStartupOrphans(input: {
+export async function collectStartupOrphans(input: {
   persistedSessions: Record<string, PersistedSession>;
   /** PIDs already in the daemon's tracked map (spawned or recovered). */
   trackedPids: ReadonlySet<number>;
   isPidAlive: (pid: number) => boolean;
   /** Wall-clock start time of a process, or undefined if it can't be read. */
-  getProcessStartedAt: (pid: number) => number | undefined;
+  getProcessStartedAt: (pid: number) => Promise<number | undefined>;
   now: number;
-}): StartupOrphan[] {
+}): Promise<StartupOrphan[]> {
   const { persistedSessions, trackedPids, isPidAlive, getProcessStartedAt, now } = input;
   const orphans: StartupOrphan[] = [];
   const claimedPids = new Set(trackedPids);
@@ -252,10 +252,10 @@ export function collectStartupOrphans(input: {
     // is PID-keyed, so the second would evict the first.
     if (pid === undefined || claimedPids.has(pid)) continue;
     // Cheap liveness first: the store keeps records for 14 days, so most PIDs
-    // here are long dead and getProcessStartedAt blocks on a `ps` subprocess.
+    // here are long dead and getProcessStartedAt costs a `ps` subprocess.
     if (!isPidAlive(pid)) continue;
 
-    const startedAt = getProcessStartedAt(pid);
+    const startedAt = await getProcessStartedAt(pid);
     // A process that started after the session record was written is a
     // different process wearing a recycled PID. Stopping it would kill a
     // bystander, so an unreadable start time is treated the same way: skip.

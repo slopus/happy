@@ -86,6 +86,7 @@ export interface CodexApprovalBoundaryOptions {
             context?: {
                 serverName?: string;
                 channelTurn?: CodexApprovalChannelTurn;
+                messengerAnswerable?: boolean;
             },
         ): Promise<{ decision: ReviewDecision }>;
     };
@@ -112,6 +113,7 @@ export interface CodexApprovalRequest extends CodexApprovalIdentity {
     toolName?: string;
     input?: unknown;
     serverName?: string;
+    messengerAnswerable?: boolean;
 }
 
 /** The tool identity Desktop and the permission handler already know these requests by. */
@@ -137,8 +139,7 @@ export function installCodexApprovalBoundary(options: CodexApprovalBoundaryOptio
         /*
          * Guidance is attributed here and carried into `handleToolCall`, which publishes it once
          * the pending request exists. Nothing is published from this function, so there is no
-         * ordering for a caller to get wrong. Codex approvals are never externally answerable;
-         * this is guidance only, and a refusal to attribute means silence.
+         * ordering for a caller to get wrong. A refusal to attribute means silence.
          */
         const channelTurn = codexApprovalChannelTurn({
             approval: { turnId: params.turnId, threadId: params.threadId },
@@ -150,6 +151,7 @@ export function installCodexApprovalBoundary(options: CodexApprovalBoundaryOptio
             const result = await permissionHandler.handleToolCall(params.callId, toolName, input, {
                 ...(params.serverName !== undefined ? { serverName: params.serverName } : {}),
                 ...(channelTurn ? { channelTurn } : {}),
+                ...(params.messengerAnswerable ? { messengerAnswerable: true } : {}),
             });
             logger.debug('[Codex] Permission result:', result.decision);
             return result.decision;

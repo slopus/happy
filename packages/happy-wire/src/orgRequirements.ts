@@ -80,7 +80,15 @@ const envelope = {
 };
 
 /** The document exactly as Studio emits it. */
-export const OrgRequirementsV1Schema = z.object({ ...envelope, items });
+export const OrgRequirementsV1Schema = z.object({
+  ...envelope,
+  /**
+   * An administrator allowed members' own LLM servers, so `ai.models` does not judge a `personal-endpoint` session
+   * (aplus specs/personal-llm-endpoints R7). Every other item still applies. A runtime that does not know it keeps the list.
+   */
+  personalEndpointsExempt: z.literal(true).optional(),
+  items,
+});
 export type OrgRequirementsV1 = z.infer<typeof OrgRequirementsV1Schema>;
 
 /** What a runtime trusts wholesale: anything else is judged per item. */

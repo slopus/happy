@@ -163,7 +163,7 @@ export function buildDaemonIdentity(input: {
 export async function readOwnDaemonIdentity(executablePath: string): Promise<DaemonIdentity> {
     const startedAt = process.platform === 'win32'
         ? await getWindowsProcessStartedAt(process.pid)
-        : getProcessStartedAt(process.pid)
+        : await getProcessStartedAt(process.pid)
     return buildDaemonIdentity({
         pid: process.pid,
         readStartedAt: () => startedAt,

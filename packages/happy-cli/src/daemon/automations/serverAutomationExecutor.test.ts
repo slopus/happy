@@ -5574,6 +5574,93 @@ describe('one-time and weekly schedules (desktop-schedule-kinds)', () => {
   })
 })
 
+// Saycode specs/scheduled-usage-limit-hold — 한도에 막힌 대화의 예약은 풀릴 때까지 쉬고 첫 회차만 이력에 남긴다.
+describe('scheduled run usage limit hold', () => {
+  const MIN = 60_000
+  function held(options: { policy?: string; conversation?: string; payload?: Record<string, unknown> } = {}) {
+    const f = setup({ claim: { ok: true, value: { runId: 'run-1', claimToken: 'claim-token' } } })
+    const state = f.store.read()
+    state.schedules[0]!.lastSessionId = 'session-old'
+    f.store.write(state)
+    const payload = f.decryptPayload(cacheRecord(), new Uint8Array(32))
+    f.input.decryptPayload = () => ({ ...payload,
+      ...(options.policy ? { missedRunPolicy: options.policy } : {}),
+      ...(options.conversation ? { conversation: { sessionId: options.conversation } } : {}), ...options.payload } as never)
+    let recorded = false
+    const hold = { active: true, asked: [] as string[] }
+    f.input.usageLimitHold = async (sessionId) => {
+      hold.asked.push(sessionId)
+      return hold.active ? { recorded: () => recorded, markRecorded: () => { recorded = true } } : null
+    }
+    const at = (now: number) => { f.input.now = now; const cache = f.input.cache.read(); f.input.cache.read = () => ({ ...cache, serverTime: now, syncedAt: now }) }
+    return { ...f, hold, at }
+  }
+
+  it('records the first held run as a usage limit, passes the next ones silently and runs again once it lifts', async () => {
+    const f = held()
+    const delivery = { runFailed: vi.fn(async () => 'skipped' as const), runStarted: vi.fn(), turnFinished: vi.fn() }
+    f.input.delivery = delivery as never
+    expect(await runServerAutomationTick(f.input)).toEqual([{ automationId: 'automation-1', outcome: 'ERROR' }])
+    expect(f.hold.asked).toEqual(['session-old'])
+    expect(f.transport.report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: 'FAILED', outcome: 'ERROR', sessionId: null, failureCode: 'USAGE_LIMIT' }))
+    expect(delivery.runFailed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ failureCode: 'USAGE_LIMIT' }))
+    expect(f.resolveMcpSpawnContext).not.toHaveBeenCalled()
+    expect(f.store.state().schedules[0]).toMatchObject({ nextRunAt: f.now + 15 * MIN, lastSessionId: 'session-old' })
+
+    f.at(f.now + 15 * MIN)
+    await runServerAutomationTick(f.input)
+    expect(f.transport.claim).toHaveBeenCalledOnce()
+    expect(f.store.state().schedules[0]!.nextRunAt).toBe(f.now + 30 * MIN)
+
+    f.hold.active = false
+    f.at(f.now + 30 * MIN)
+    expect(await runServerAutomationTick(f.input)).toEqual([{ automationId: 'automation-1', outcome: 'WOKE' }])
+    expect(f.spawnSession).toHaveBeenCalledOnce()
+  })
+
+  it('tries the first held run again when its claim did not get through', async () => {
+    const f = held()
+    f.transport.claim.mockResolvedValueOnce({ ok: false, error: 'offline' })
+    await runServerAutomationTick(f.input)
+    await runServerAutomationTick(f.input)
+    expect(f.transport.report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ failureCode: 'USAGE_LIMIT' }))
+  })
+
+  it('asks about the conversation it continues, not an earlier one', async () => {
+    const f = held({ conversation: 'ordinary' })
+    await runServerAutomationTick(f.input)
+    expect(f.hold.asked).toEqual(['ordinary'])
+  })
+
+  it('keeps the occurrence due for a schedule that runs once when it can', async () => {
+    const f = held({ policy: 'catch_up_once' })
+    const cache = f.input.cache.read()
+    f.input.cache.read = () => ({ ...cache, missedRunRecord: true, catchUpClaim: true })
+    await runServerAutomationTick(f.input)
+    expect(f.transport.claim).not.toHaveBeenCalled()
+    expect(f.store.state().schedules[0]!.nextRunAt).toBe(f.now)
+  })
+
+  // A one-time schedule has no later occurrence to run once the limit lifts, and Codex does not use the Claude login.
+  it.each([
+    ['a one-time schedule', { schedule: { kind: 'once', date: '1970-01-01', hour: 0, minute: 0 } }],
+    ['a schedule moved to another AI', { agent: 'codex' }],
+  ])('does not hold %s', async (_name, payload) => {
+    const f = held({ payload })
+    await runServerAutomationTick(f.input)
+    expect(f.hold.asked).toEqual([])
+    expect(f.transport.report).not.toHaveBeenCalledWith(expect.objectContaining({ failureCode: 'USAGE_LIMIT' }))
+  })
+
+  it('never holds a run the user asked for now', async () => {
+    const f = held()
+    const cache = f.input.cache.read()
+    f.input.cache.read = () => ({ ...cache, automations: [{ ...cacheRecord(), runRequestedAt: f.now }] })
+    expect(await runServerAutomationTick(f.input)).toEqual([{ automationId: 'automation-1', outcome: 'WOKE' }])
+    expect(f.hold.asked).toEqual([])
+  })
+})
+
 // aplus-dev-studio-desktop #2196 — 서버 예약도 렌더러 경로처럼 대상 대화가 사용자 답을 기다리면 회차를 건너뛴다.
 // 계약: outcome SKIPPED_GATE + sessionId(기다리는 대화). 스크립트 게이트의 SKIPPED_GATE는 sessionId가 늘 null이다.
 describe('scheduled run waiting gate', () => {

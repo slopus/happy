@@ -195,6 +195,15 @@ describe('runtime HTTP server', () => {
         expect(html).toContain('abp-capability-request')
     })
 
+    it('only serves the remote page document in shared tab mode', async () => {
+        server = await startRuntimeServer({ api: makeFake().api, verifyToken, port: 0, health: () => ({}), consoleSharedPageView: true })
+        expect((await fetch(`${server.url}/console`)).status).toBe(404)
+        const html = await (await fetch(`${server.url}/console?remotePage=1`)).text()
+        expect(html).toContain('remotePageClient')
+        expect(html).not.toContain('viewerTicket')
+        expect(html).not.toMatch(/원격 Mac|remote Mac|リモートMac|远程 Mac/i)
+    })
+
     it('renders the configured personal screen mode without letting the URL override it', async () => {
         server = await startRuntimeServer({ api: makeFake().api, verifyToken, port: 0, health: () => ({}),
             consoleScreenMode: 'native-window' })

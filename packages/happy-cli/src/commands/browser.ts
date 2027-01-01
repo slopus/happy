@@ -240,6 +240,12 @@ export async function handleBrowserCommand(args: string[]): Promise<void> {
         return
     }
 
+    if (process.env.HAPPY_DISABLE_BROWSER_BRIDGE === '1') {
+        console.error('Chrome extension access is disabled in this test build. Use the regular Saycode app.')
+        process.exitCode = 1
+        return
+    }
+
     // Pairing without a GUI is a different job to reporting status, so it
     // lives in its own module. Imported dynamically because browserPair.ts
     // reuses resolveExtensionDir/resolveExtensionId from this file — a static

@@ -35,7 +35,7 @@ const refusal = (message) => Object.assign(new Error(message), { exitCode: 78 })
 
 const IMAGE_ID = /^sha256:[0-9a-f]{64}$/;
 /** Lowest image and package contract an install runs on: shared machines need tenancyMode in runtime.json (3). */
-const requiredContract = (install) => (install?.tenancyMode === "shared" ? 3 : 2);
+const requiredContract = (install) => install?.dedicatedPageView ? 5 : (install?.tenancyMode === "shared" ? 3 : 2);
 const IMAGE_LABEL = '{{index .Config.Labels "ai.saycode.abp.image"}}';
 const RESTART_BACKOFF_MS = { first: 2_000, max: 60_000, resetAfterRunningMs: 60_000 };
 const DEFAULT_READY_TIMEOUT_MS = 180_000;
@@ -910,9 +910,10 @@ export function createStack(deps) {
           await verifyAssignment(install());
           return;
         }
+        const options = install();
+        if (options.dedicatedPageView) assertImages(readState().current);
         systemctl(["stop", SERVICE]);
         verifyStopped();
-        const options = install();
         await startServiceHeld(options);
         writeState({ ...readState(), applied: identity(options) });
         await releaseAdmission(options);
@@ -1116,7 +1117,7 @@ export function createStack(deps) {
             for (const browser of layout().browsers) docker(["exec", browser.container, "pkill", "-x", "x11vnc"], { allowFail: true });
           }
           await restartQuiescedRuntime();
-          if (vncPassword) {
+          if (vncPassword && !layout().disableVnc) {
             for (const browser of layout().browsers) {
               let back = false;
               for (let attempt = 0; attempt < 20 && !back; attempt++) {

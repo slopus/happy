@@ -270,8 +270,9 @@ describe.runIf(posix)('a daemon restarting around its terminals (HR9)', () => {
     })
 
     it('retires orphan records without signalling anything, and leaves an unanswering live one alone', async () => {
+        const startedAt = await getProcessStartedAt(process.pid) ?? null
         const write = (overrides: Partial<TerminalWorkerRecord>) => writeTerminalWorkerRecord(home, {
-            recordId: randomUUID(), pid: process.pid, startedAt: getProcessStartedAt(process.pid) ?? null, bootId: readCurrentBootIdSync() ?? null,
+            recordId: randomUUID(), pid: process.pid, startedAt, bootId: readCurrentBootIdSync() ?? null,
             socketPath: join(home, 'nobody.sock'), secret: 'x', protocolVersion: 1, cliVersion: '1.0.0-test', createdAt: 1, ...overrides,
         })
         write({ bootId: 'an-earlier-boot' })        // this test's own pid, from "another boot"
@@ -281,7 +282,7 @@ describe.runIf(posix)('a daemon restarting around its terminals (HR9)', () => {
         await startDaemon()
         const left = listTerminalWorkerRecords(home)
         expect(left).toHaveLength(1)
-        expect(left[0]).toMatchObject({ record: { pid: process.pid, startedAt: getProcessStartedAt(process.pid) ?? null } })
+        expect(left[0]).toMatchObject({ record: { pid: process.pid, startedAt } })
         expect(alive(process.pid)).toBe(true)
     })
 })

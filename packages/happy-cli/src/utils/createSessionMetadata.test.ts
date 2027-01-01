@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SandboxConfig } from '@/persistence';
-import { createSessionMetadata } from './createSessionMetadata';
+import { capabilitiesBeforeStart, createSessionMetadata } from './createSessionMetadata';
 import { BASH_PREFIX_MATCHER_CAPABILITY } from '@/claude/utils/bashPrefixMatcher';
 
 function createSandboxConfig(overrides: Partial<SandboxConfig> = {}): SandboxConfig {
@@ -186,5 +186,24 @@ describe('createSessionMetadata', () => {
         });
 
         expect('createdBy' in metadata).toBe(false);
+    });
+});
+
+/*
+ * Saycode specs/chat-response-wait Phase 4 — a client composes a message from what the session advertises. A session
+ * the daemon created said nothing until its process started, so a first message written before that went without the
+ * session prompt, and the next one, written with it, restarted Claude.
+ */
+describe('capabilitiesBeforeStart', () => {
+    it('says for a Claude session what its own process says at every start', () => {
+        const own = createSessionMetadata({ flavor: 'claude', machineId: 'm', sessionPrompt: true }).metadata.runtimeCapabilities;
+
+        expect(capabilitiesBeforeStart('claude')).toEqual({ runtimeCapabilities: { sessionPrompt: 'v1' } });
+        expect(capabilitiesBeforeStart('claude').runtimeCapabilities?.sessionPrompt).toBe(own?.sessionPrompt);
+    });
+
+    // Codex decides per launch (the native screen's empty thread takes no instructions); the others never advertise it.
+    it.each(['codex', 'gemini', 'opencode', 'openclaw', 'grok', 'acp'] as const)('says nothing ahead of a %s process', (flavor) => {
+        expect(capabilitiesBeforeStart(flavor)).toEqual({});
     });
 });

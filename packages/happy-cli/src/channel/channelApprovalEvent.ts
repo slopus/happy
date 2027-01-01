@@ -17,10 +17,10 @@ import type { ChannelPermissionBinding } from '@/channel/channelPermissionBindin
  * here:
  *
  * - `generic` — a yes/no the messenger may answer once.
- * - `desktop-only` — the turn is waiting on a prompt that is not a yes/no. R8 requires the
+ * - `desktop-only` — the turn is waiting on a prompt that is not a yes/no, or one that only a 1:1
+ *   conversation may answer (`messengerAnswer` on the request, specs/channel-dm-approval-details). R8 requires the
  *   approval-wait state to be distinguishable and R9 requires pointing at Desktop, so this is
- *   published; it is never answerable, and `verifyChannelPermissionClaim` refuses every claim for
- *   it. Publishing nothing at all was the bug: an externally-started turn that hit
+ *   published; on its own it offers no button. Publishing nothing at all was the bug: an externally-started turn that hit
  *   `AskUserQuestion` or `ExitPlanMode` stalled with the messenger told nothing.
  *
  * Returns null rather than a partial observation, in three cases:
@@ -66,7 +66,7 @@ export function buildChannelApprovalObservation(
         turnId: binding.turnId,
         channelRequestId: binding.channelRequestId,
         runtimeId: binding.runtimeId,
-        kind: binding.answerable ? 'generic' : 'desktop-only',
+        kind: binding.answerable && !binding.directOnly ? 'generic' : 'desktop-only',
     };
 }
 

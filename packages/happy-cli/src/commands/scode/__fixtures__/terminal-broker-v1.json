@@ -157,6 +157,7 @@
     "cli-install-failed",
     "session-not-found",
     "session-not-attachable",
+    "session-busy",
     "start-failed"
   ]
 }

@@ -1,10 +1,11 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { forwardSealedConsoleRequest, sealedConsoleRuntimeUrl } from './agentBrowserSealedConsole'
+import { forwardSealedConsoleRequest, sealedConsoleRuntimeUrl, pageViewRuntimeUrl, probePageView } from './agentBrowserSealedConsole'
 
 describe('forwardSealedConsoleRequest', () => {
     let runtime: Server
     let runtimeUrl = ''
+    let health: unknown
     let seen: Array<{ method?: string; url?: string; headers: IncomingMessage['headers']; body: string }> = []
 
     beforeEach(async () => {
@@ -13,6 +14,10 @@ describe('forwardSealedConsoleRequest', () => {
             let body = ''
             for await (const chunk of req) body += chunk
             seen.push({ method: req.method, url: req.url, headers: req.headers, body })
+            if (req.url === '/v1/health') {
+                res.end(JSON.stringify(health))
+                return
+            }
             if (req.url === '/v1/ops/getPageFrame') {
                 res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': 'leak=1', 'x-internal': 'no' })
                 res.end(JSON.stringify({ ok: true, result: { frame: 'x'.repeat(200) } }))
@@ -33,6 +38,30 @@ describe('forwardSealedConsoleRequest', () => {
     afterEach(async () => {
         runtime.closeAllConnections()
         await new Promise((resolve) => runtime.close(resolve))
+    })
+
+    it('requires a live loopback shared page runtime before enabling sealed requests', async () => {
+        const env = { HAPPY_BROWSER_TASK_TENANCY: 'shared', HAPPY_BROWSER_TASK_RUNTIME_URL: runtimeUrl, HAPPY_BROWSER_TASK_SEALED_CONSOLE: '1' }
+        expect(sealedConsoleRuntimeUrl(env)).toBeUndefined()
+        health = { ok: true, features: { sharedPageView: 1 } }
+        expect(await pageViewRuntimeUrl(env)).toBe(runtimeUrl)
+        expect(await pageViewRuntimeUrl({ ...env, HAPPY_BROWSER_TASK_RUNTIME_URL: 'https://example.org' })).toBeUndefined()
+        expect(await pageViewRuntimeUrl({ ...env, HAPPY_BROWSER_TASK_TENANCY: 'dedicated' })).toBeUndefined()
+        expect(seen).toHaveLength(2)
+        health = { ok: true, features: {} }
+        expect(await pageViewRuntimeUrl(env)).toBeUndefined()
+    })
+
+    it('recognizes only matching dedicated runtime health', async () => {
+        const env = { HAPPY_BROWSER_TASK_TENANCY: 'dedicated', HAPPY_BROWSER_TASK_RUNTIME_URL: runtimeUrl }
+        health = { ok: true, features: { dedicatedPageView: 1 } }
+        expect(await pageViewRuntimeUrl(env)).toBe(runtimeUrl)
+        expect(await pageViewRuntimeUrl({ ...env, HAPPY_BROWSER_TASK_TENANCY: 'shared' })).toBeUndefined()
+        health = { ok: false }
+        expect(await probePageView(env)).toBeNull()
+        expect(await pageViewRuntimeUrl(env)).toBeUndefined()
+        health = { ok: true, features: {} }
+        expect(await probePageView(env)).toBeUndefined()
     })
 
     it('serves the remote page console and returns only the page headers', async () => {

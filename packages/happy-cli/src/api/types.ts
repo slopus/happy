@@ -326,7 +326,7 @@ export const MachineMetadataSchema = z.object({
   /** This daemon serves `listFilesPage` (aplus-dev-studio specs/remote-file-list-pages). */
   listFilesPage: z.object({ version: z.literal(1) }).optional(),
   /** This daemon serves the fixed status reads of daemon/fixedReadRpcsCapability (aplus-dev-studio specs/work-machine-migration). */
-  fixedReadRpcs: z.object({ version: z.literal(1) }).optional(),
+  fixedReadRpcs: z.object({ version: z.literal(1), personalAiPolicy: z.literal(1).optional() }).optional(),
   /**
    * Availability hint for newly launched Claude sessions. Detached sessions can outlive daemon
    * upgrades: clients must check the target session's runtimeCapabilities.permissionGrants before
@@ -377,7 +377,7 @@ export const MachineMetadataSchema = z.object({
    * Agent Browser execution machine. protocol 2: spawns accept `browserAttestation` (a session-user
    * attestation). Studio sends one only when this is reported, and treats the machine by `tenancyMode`.
    */
-  agentBrowser: z.object({ desktopLogin: z.literal(1).optional(), profileId: z.string().min(1).max(256).optional(), protocol: z.number().int().positive(), tenancyMode: z.enum(['dedicated', 'shared']), hostMode: z.enum(['browser-only', 'dedicated-host']).optional(), sealedConsole: z.literal(1).optional() }).optional(),
+  agentBrowser: z.object({ desktopLogin: z.literal(1).optional(), profileId: z.string().min(1).max(256).optional(), protocol: z.number().int().positive(), tenancyMode: z.enum(['dedicated', 'shared']), hostMode: z.enum(['browser-only', 'dedicated-host']).optional(), sealedConsole: z.literal(1).optional(), sharedPageView: z.literal(1).optional(), dedicatedPageView: z.literal(1).optional() }).optional(),
 })
 
 export type MachineMetadata = z.infer<typeof MachineMetadataSchema>
@@ -506,6 +506,12 @@ export const DaemonStateSchema = z.object({
    * and revoke folders outside home here (`approved-folders:remote-v1`). Present only on a daemon that registered it.
    */
   remoteFolderApproval: z.literal(1).optional(),
+  /**
+   * aplus-dev-studio-desktop specs/terminal-native-agent R10 — `resume-happy-session` takes `terminalAttach`: the resumed
+   * runner lends its native screen to `scode resume`. An older daemon drops the field and resumes without a screen.
+   */
+  terminalAttachResume: z.literal(1).optional(),
+  iosSimulatorAccess: z.union([z.literal(1), z.string().regex(/^(?:vm|mac):/).max(512)]).optional(),
 })
 
 export type DaemonState = z.infer<typeof DaemonStateSchema>
@@ -533,6 +539,7 @@ export const MessageMetaSchema = z.object({
   personalClaudeBlocked: z.boolean().optional().catch(true),
   // Retain malformed/unknown versions for explicit rejection; never strip into ordinary input.
   hubPrompt: z.unknown().optional(),
+  desktopInputMode: z.unknown().optional(),
   sentFrom: z.string().optional(), // Source identifier
   // aplus-dev-studio specs/codexcli-approval-session-binding R10a — who sent this turn. Declared so
   // the strip-unknown parse keeps them for `inputAttendanceFromMeta`; `.catch` because a malformed
@@ -743,7 +750,7 @@ export type Metadata = {
   runtimeCapabilities?: {
     sessionPrompt?: string,
     agentContact?: { v: 1; runtimeId: string; principal: 'account' | 'managed'; prompt: boolean; steer: boolean;
-      inputEvidence: 1 | null; guardedPrompt: 1 | null; mode: 'remote' | 'local' | 'transitioning'; modeEpoch: number },
+      inputEvidence: 1 | null; guardedPrompt: 1 | null; desktopInput?: 1; mode: 'remote' | 'local' | 'transitioning'; modeEpoch: number },
     saycodeSystemPromptPreference?: boolean,
     /**
      * aplus-dev-studio specs/codexcli-approval-session-binding R15 — this runtime records every
@@ -938,6 +945,9 @@ export type AgentGoalStatus = {
     }
 );
 
+/** What a 1:1 messenger conversation may answer: a yes/no, or one option of a single-choice question. */
+export type MessengerAnswer = 'approval' | 'question'
+
 export type AgentState = {
   controlledByUser?: boolean | null | undefined
   requests?: {
@@ -953,6 +963,12 @@ export type AgentState = {
        * to the moment they first saw the request rather than comparing clocks.
        */
       expiresAt?: number
+      /**
+       * Saycode specs/channel-dm-approval-details R17·R18 — this process takes such an answer to this request from
+       * the 1:1 messenger conversation that asked, beyond what the `channel-permission` event's `kind` says.
+       * On the request, not the machine: a process started before an update must not have buttons offered for it.
+       */
+      messengerAnswer?: MessengerAnswer
     }
   }
   completedRequests?: {
@@ -969,6 +985,8 @@ export type AgentState = {
       allowTools?: string[]
       /** codexcli-approval-session-binding plan §3.4 — which path settled it. Older clients ignore it. */
       resolution?: PermissionResolution
+      /** Saycode specs/channel-dm-approval-details T18 — the option a messenger answer picked, so the app can show it. */
+      answers?: Record<string, string>
     }
   }
   agentGoalStatus?: AgentGoalStatus

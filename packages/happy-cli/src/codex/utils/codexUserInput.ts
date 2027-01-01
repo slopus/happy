@@ -43,7 +43,11 @@ export function installCodexUserInputBoundary(options: {
     client: CodexAppServerClient;
     permissionHandler: CodexPermissionHandler;
     session: Pick<ApiSessionClient, 'sendSessionProtocolMessage'> & Partial<Pick<ApiSessionClient, 'runtimeId'>>;
-    protocolTurnId(nativeTurnId: string): string | undefined;
+    /**
+     * The open turn a native turn id belongs to, and the messenger request that opened it — null for
+     * an in-app turn, whose question is never published. The client already refused another thread's.
+     */
+    protocolTurnFor(nativeTurnId: string): { turnId: string; requestId: string | null } | null;
 }): void {
     const { client, permissionHandler } = options;
     client.setUserInputHandler(async (params, signal) => {
@@ -51,14 +55,15 @@ export function installCodexUserInputBoundary(options: {
         if (!questions || signal.aborted) return { answers: {} };
         // JSON-RPC and item IDs can be reused after reconnect; a fresh permission ID cannot.
         const permissionId = `codex-user-input:${randomUUID()}`;
-        const turn = options.protocolTurnId((params as Record<string, unknown>).turnId as string);
+        const observed = options.protocolTurnFor((params as Record<string, unknown>).turnId as string);
+        const turn = observed?.turnId;
         options.session.sendSessionProtocolMessage(createEnvelope('agent', {
             t: 'tool-call-start', call: permissionId, name: 'request_user_input',
             title: 'request_user_input', description: 'request_user_input', args: { questions },
         }, { turn }));
         const cancel = () => permissionHandler.cancelRequest(permissionId);
-        const pending = permissionHandler.handleToolCall(permissionId, 'request_user_input', { questions }, turn
-            ? { channelTurn: { turnId: turn, channelRequestId: null, runtimeId: options.session.runtimeId ?? '' } } : undefined);
+        const pending = permissionHandler.handleToolCall(permissionId, 'request_user_input', { questions }, observed
+            ? { channelTurn: { turnId: observed.turnId, channelRequestId: observed.requestId, runtimeId: options.session.runtimeId ?? '' } } : undefined);
         signal.addEventListener('abort', cancel, { once: true });
         if (signal.aborted) cancel();
         let settleInputEvidence: ((state?: 'accepted' | 'rejected' | 'unknown') => void) | undefined;

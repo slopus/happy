@@ -190,13 +190,13 @@ describe('collectStartupOrphans', () => {
   // A session can be alive but silent (wedged runtime, or simply between
   // reports). The report-driven path never sees it, so startup has to look for
   // it — this is what finally lets the zombie sweep reach a stuck process.
-  it('adopts a live persisted session that this daemon is not tracking', () => {
+  it('adopts a live persisted session that this daemon is not tracking', async () => {
     const savedAt = NOW - 60_000
-    const orphans = collectStartupOrphans({
+    const orphans = await collectStartupOrphans({
       persistedSessions: { 'sess-1': persisted({ hostPid: 4242, savedAt }) },
       trackedPids: new Set<number>(),
       isPidAlive: (pid) => pid === 4242,
-      getProcessStartedAt: () => savedAt - 1_000,
+      getProcessStartedAt: async () => savedAt - 1_000,
       now: NOW,
     })
 
@@ -205,23 +205,23 @@ describe('collectStartupOrphans', () => {
     expect(orphans[0].session.pid).toBe(4242)
   })
 
-  it('skips sessions already tracked by this daemon', () => {
+  it('skips sessions already tracked by this daemon', async () => {
     const savedAt = NOW - 60_000
-    expect(collectStartupOrphans({
+    expect(await collectStartupOrphans({
       persistedSessions: { 'sess-1': persisted({ hostPid: 4242, savedAt }) },
       trackedPids: new Set([4242]),
       isPidAlive: () => true,
-      getProcessStartedAt: () => savedAt - 1_000,
+      getProcessStartedAt: async () => savedAt - 1_000,
       now: NOW,
     })).toEqual([])
   })
 
-  it('skips sessions whose process is gone', () => {
-    expect(collectStartupOrphans({
+  it('skips sessions whose process is gone', async () => {
+    expect(await collectStartupOrphans({
       persistedSessions: { 'sess-1': persisted({ hostPid: 4242 }) },
       trackedPids: new Set<number>(),
       isPidAlive: () => false,
-      getProcessStartedAt: () => NOW - 120_000,
+      getProcessStartedAt: async () => NOW - 120_000,
       now: NOW,
     })).toEqual([])
   })
@@ -229,33 +229,33 @@ describe('collectStartupOrphans', () => {
   // Persisted records live for 14 days, so a recorded PID can belong to an
   // unrelated process by now. A process that started *after* the session record
   // was written cannot be that session — SIGTERM'ing it would kill a bystander.
-  it('refuses a PID whose process started after the session was recorded', () => {
+  it('refuses a PID whose process started after the session was recorded', async () => {
     const savedAt = NOW - 60_000
-    expect(collectStartupOrphans({
+    expect(await collectStartupOrphans({
       persistedSessions: { 'sess-1': persisted({ hostPid: 4242, savedAt }) },
       trackedPids: new Set<number>(),
       isPidAlive: () => true,
-      getProcessStartedAt: () => savedAt + 1_000,
+      getProcessStartedAt: async () => savedAt + 1_000,
       now: NOW,
     })).toEqual([])
   })
 
-  it('refuses to adopt when the process start time cannot be read', () => {
-    expect(collectStartupOrphans({
+  it('refuses to adopt when the process start time cannot be read', async () => {
+    expect(await collectStartupOrphans({
       persistedSessions: { 'sess-1': persisted({ hostPid: 4242 }) },
       trackedPids: new Set<number>(),
       isPidAlive: () => true,
-      getProcessStartedAt: () => undefined,
+      getProcessStartedAt: async () => undefined,
       now: NOW,
     })).toEqual([])
   })
 
-  it('skips records that never captured a host PID', () => {
-    expect(collectStartupOrphans({
+  it('skips records that never captured a host PID', async () => {
+    expect(await collectStartupOrphans({
       persistedSessions: { 'sess-1': persisted() },
       trackedPids: new Set<number>(),
       isPidAlive: () => true,
-      getProcessStartedAt: () => NOW - 120_000,
+      getProcessStartedAt: async () => NOW - 120_000,
       now: NOW,
     })).toEqual([])
   })
@@ -365,7 +365,7 @@ describe('resolveRecoveredPendingPromotion', () => {
   }
   const recoveredIdentity = {
     recoveredPendingStartedAt: 10_000,
-    getProcessStartedAt: () => 9_000,
+    processStartedAt: 9_000,
   }
 
   it('promotes a recovered daemon spawn when the live reporter owns the same pid', () => {
@@ -408,7 +408,7 @@ describe('resolveRecoveredPendingPromotion', () => {
       hostPid: 4242,
       tracked: pending,
       isPidAlive: () => true,
-      getProcessStartedAt: () => 9_000,
+      processStartedAt: 9_000,
     })).toEqual({ promoted: false, reason: 'not-recovered-pending' })
   })
 
@@ -439,7 +439,7 @@ describe('resolveRecoveredPendingPromotion', () => {
       tracked: pending,
       recoveredPendingStartedAt: 10_000,
       isPidAlive: () => true,
-      getProcessStartedAt: () => 20_000,
+      processStartedAt: 20_000,
     })).toEqual({ promoted: false, reason: 'pid-reused' })
   })
 
@@ -450,7 +450,7 @@ describe('resolveRecoveredPendingPromotion', () => {
       tracked: pending,
       recoveredPendingStartedAt: 10_000,
       isPidAlive: () => true,
-      getProcessStartedAt: () => undefined,
+      processStartedAt: undefined,
     })).toEqual({ promoted: false, reason: 'process-start-unknown' })
   })
 
@@ -492,7 +492,7 @@ describe('decideRecoveredPendingWebhook', () => {
       tracked: pending,
       recoveredPendingStartedAt: 10_000,
       isPidAlive: () => true,
-      getProcessStartedAt: () => 20_000,
+      processStartedAt: 20_000,
     })).toEqual({ action: 'release-and-register-external' })
   })
 
@@ -503,7 +503,7 @@ describe('decideRecoveredPendingWebhook', () => {
       tracked: pending,
       recoveredPendingStartedAt: 10_000,
       isPidAlive: () => true,
-      getProcessStartedAt: () => 9_000,
+      processStartedAt: 9_000,
     })).toEqual({
       action: 'promote',
       session: { ...pending, happySessionId: 'sess-recovered' },
@@ -517,7 +517,7 @@ describe('classifyRecoveredTrackedProcess', () => {
       pid: 4242,
       recordedStartedAt: 10_000,
       isPidAlive: () => true,
-      getProcessStartedAt: () => 20_000,
+      processStartedAt: 20_000,
     })).toBe('reused')
   })
 
@@ -526,22 +526,22 @@ describe('classifyRecoveredTrackedProcess', () => {
       pid: 4242,
       recordedStartedAt: 10_000,
       isPidAlive: () => true,
-      getProcessStartedAt: () => undefined,
+      processStartedAt: undefined,
     })).toBe('unverified')
   })
 })
 
 describe('collectStartupOrphans — cost and collisions', () => {
   // Persisted records live 14 days, so most PIDs in the store are long dead.
-  // getProcessStartedAt shells out to `ps` synchronously, so probing a dead PID
+  // getProcessStartedAt starts a `ps`, so probing a dead PID
   // costs a blocking subprocess spawn during daemon startup for nothing.
-  it('does not probe process start time for a dead PID', () => {
+  it('does not probe process start time for a dead PID', async () => {
     const probed: number[] = []
-    collectStartupOrphans({
+    await collectStartupOrphans({
       persistedSessions: { 'sess-1': persisted({ hostPid: 4242 }) },
       trackedPids: new Set<number>(),
       isPidAlive: () => false,
-      getProcessStartedAt: (pid) => { probed.push(pid); return NOW - 120_000 },
+      getProcessStartedAt: async (pid) => { probed.push(pid); return NOW - 120_000 },
       now: NOW,
     })
 
@@ -551,16 +551,16 @@ describe('collectStartupOrphans — cost and collisions', () => {
   // Two records can name the same PID (e.g. a session re-registered under a new
   // id in the same process). Adopting both would make the second overwrite the
   // first in the PID-keyed tracked map.
-  it('claims each PID at most once', () => {
+  it('claims each PID at most once', async () => {
     const savedAt = NOW - 60_000
-    const orphans = collectStartupOrphans({
+    const orphans = await collectStartupOrphans({
       persistedSessions: {
         'sess-1': persisted({ hostPid: 4242, savedAt }),
         'sess-2': persisted({ hostPid: 4242, savedAt }),
       },
       trackedPids: new Set<number>(),
       isPidAlive: () => true,
-      getProcessStartedAt: () => savedAt - 1_000,
+      getProcessStartedAt: async () => savedAt - 1_000,
       now: NOW,
     })
 

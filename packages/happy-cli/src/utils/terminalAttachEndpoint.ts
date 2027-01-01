@@ -19,7 +19,9 @@ export function terminalAttachDirectory(happyHomeDir: string): string {
     return join(happyHomeDir, 'terminal-attach')
 }
 
+/** The id can come from a request: one that is not a plain name would point outside the directory. */
 export function terminalAttachRecordPath(happyHomeDir: string, sessionId: string): string {
+    if (!sessionId || /[\\/]/.test(sessionId)) throw new Error('Invalid session id')
     return join(terminalAttachDirectory(happyHomeDir), `${sessionId}.json`)
 }
 

@@ -38,7 +38,9 @@ export async function claudeLocalLauncher(
 
     // Create scanner
     const scanner = await createSessionScanner({
-        sessionId: session.sessionId,
+        // Saycode Desktop specs/terminal-native-agent R10: a screen lent again resumes the recorded conversation, which the app already has.
+        // Left to learn its id from the start hook, the scanner would send that whole history as new messages.
+        sessionId: session.sessionId ?? (session.terminalAttach ? session.client.getMetadata()?.claudeSessionId ?? null : null),
         workingDirectory: session.path,
         // Saycode Desktop specs/terminal-native-agent: Claude Code writes the transcript only with the person's first request,
         // however long they wait. The screen lent to `scode` keeps waiting for it while it runs (the scanner ends with it).

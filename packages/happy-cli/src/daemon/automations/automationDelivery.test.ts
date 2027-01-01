@@ -35,17 +35,19 @@ function harness(options: { delivery?: AutomationDelivery; outcome?: 'sent' | 'f
   const timers: Array<{ run: () => void; ms: number }> = []
   const refusal: { code: string | null } = { code: null }
   const recorded: Array<{ runId: string; code: string | null }> = []
+  const limited = new Set<string>()
   const coordinator = createAutomationDeliveryCoordinator({
     machineId: 'machine-1',
     store: { read: () => state, write: (next) => { state = JSON.parse(JSON.stringify(next)) } },
     payloadFor: () => current,
     send: async (request, onRefused) => { sent.push(request); if (refusal.code) onRefused(refusal.code); return h.outcome },
     recordRefusal: (runId, code) => { recorded.push({ runId, code }) },
+    hitUsageLimit: (sessionId) => limited.has(sessionId),
     now: () => now,
     schedule: (run, ms) => { timers.push({ run, ms }) },
   })
   return {
-    coordinator, sent, timers, recorded,
+    coordinator, sent, timers, recorded, limited,
     /** The channel host refuses with this closed code until set back to null. */
     refuseWith: (code: string | null) => { refusal.code = code },
     /** Runs every timer due so far, as the clock would. */
@@ -73,6 +75,20 @@ describe('failureSignature', () => {
     expect(failureSignature(null)).toBe('AUTOMATION_FAILED')
     // Not a closed code: never a signature the ledger would refuse to store.
     expect(failureSignature('connect ECONNREFUSED')).toBe('AUTOMATION_FAILED')
+  })
+})
+
+// Saycode specs/scheduled-usage-limit-hold R4
+describe('a run stopped by a usage limit', () => {
+  it('is told once, with its cause, and the held occurrences after it add no second alert', async () => {
+    const h = harness({ delivery: { version: 1, locale: 'ko', result: target, failure: 'same' } })
+    h.setPayload({ ...payload({ version: 1, locale: 'ko', result: target, failure: 'same' }, '아침 보고') })
+    h.limited.add('session-1')
+    h.start('run-1')
+    await h.finish('run-1', 'failed')
+    expect(h.sent.map((request) => request.text)).toEqual(['⚠️ 예약 "아침 보고" 실행 실패 — AI 계정이 사용 한도에 도달했습니다. 한도가 풀릴 때까지 쉽니다 (USAGE_LIMIT)'])
+    await h.fail('run-2', 'USAGE_LIMIT')
+    expect(h.sent).toHaveLength(1)
   })
 })
 

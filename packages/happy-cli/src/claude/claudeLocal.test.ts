@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { claudeLocal } from './claudeLocal';
+import { claudeCheckSession } from './utils/claudeCheckSession';
 
 // Use vi.hoisted to ensure mock functions are available when vi.mock factory runs
 const {
@@ -125,6 +126,31 @@ describe('claudeLocal --continue handling', () => {
         } finally {
             for (const key of Object.keys(injected)) delete process.env[key]
         }
+    });
+
+    // Saycode Desktop specs/terminal-native-agent R10·R16 — Claude Code writes the transcript with the first request, and
+    // `--resume` of one that was never written exits 1 ("No conversation found with session ID").
+    describe('on a screen lent to scode', () => {
+        const id = '123e4567-e89b-12d3-a456-426614174000';
+        const open = async (over: object) => {
+            const ptyHost = { spawn: vi.fn((_command: string, _args: string[]) => mockSpawn()) };
+            await claudeLocal({ abort: new AbortController().signal, sessionId: null, path: '/tmp', onSessionFound, hookSettingsPath: '/tmp/hooks.json', ptyHost: ptyHost as never, ...over });
+            return ptyHost.spawn.mock.calls[0][1];
+        };
+
+        it.each([
+            ['the daemon asked to resume', { claudeArgs: ['--resume', id] }],
+            ['an account change opens again', { sessionId: id }],
+        ])('opens a new conversation when the one %s was never written', async (_label, over) => {
+            vi.mocked(claudeCheckSession).mockReturnValueOnce(false);
+            expect(await open({ claudeEnvVars: { CLAUDE_CONFIG_DIR: '/conf' }, ...over })).not.toContain('--resume');
+            expect(claudeCheckSession).toHaveBeenCalledWith(id, '/tmp', '/conf');
+        });
+
+        it('resumes a written one', async () => {
+            const args = await open({ claudeArgs: ['--resume', id] });
+            expect(args[args.indexOf('--resume') + 1]).toBe(id);
+        });
     });
 
     // aplus specs/org-llm-endpoints r3 — another session's conversation can become the last one after runClaude checked.

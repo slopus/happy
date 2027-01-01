@@ -344,6 +344,11 @@ export async function notifyDaemonAutomationTurnResult(
   return daemonPost('/session-automation-turn', { sessionId, ...result });
 }
 
+/** The usage limit this session's turn ran into, or null once a turn completed (Saycode specs/scheduled-usage-limit-hold). */
+export async function notifyDaemonUsageLimit(sessionId: string, resetsAt: number | null): Promise<{ error?: string } | any> {
+  return daemonPost('/session-usage-limit', { sessionId, resetsAt });
+}
+
 /**
  * A warm app session's turn grant (aplus-dev-studio specs/agent-app-session-prewarm D7), asked for with the
  * capability this launch was handed at spawn. `unavailable` is a daemon that could not be asked or answered oddly.

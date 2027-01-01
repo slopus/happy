@@ -15,6 +15,7 @@ import {
   describeClientPromptChange,
   splitClientTurnPromptBlocks,
   splitTurnOnlyPromptBlocks,
+  standingPromptUpdate,
 } from './promptProvenance';
 
 describe('prompt provenance inventory', () => {
@@ -206,6 +207,33 @@ it('validates the delivered reference once, even with quoted legacy and current 
     expect(rewindUserText('질문' + reference + ' 추가')).toContain('추가')
   }
 })
+
+describe('standingPromptUpdate', () => {
+  it('gives the paragraphs that are new and names the ones that no longer apply', () => {
+    const update = standingPromptUpdate('공통\n\n이전 안내\n둘째 줄', '공통\n\n새 안내')!;
+    expect(update).toContain('새 안내');
+    expect(update).toContain('- 이전 안내');
+    expect(update).not.toMatch(/공통|둘째 줄/);
+    // Measured against the launched prompt only, so it must also take back what an earlier update added.
+    expect(update).toContain('any earlier replacement');
+  });
+
+  it('says nothing when both sides hold the same paragraphs, in a wrapper or another order', () => {
+    expect(standingPromptUpdate('A\n\nB', 'B\n\n\nA')).toBeUndefined();
+    expect(standingPromptUpdate(`A\n\n${wrapClientTurnPrompt('B')}`, 'A\n\nB')).toBeUndefined();
+    expect(standingPromptUpdate(undefined, undefined)).toBeUndefined();
+  });
+
+  it('leaves out a client-turn block, which already travels with its turn', () => {
+    expect(standingPromptUpdate('A', `A\n\n${wrapClientTurnPrompt('GUIDE')}`)).toBeUndefined();
+  });
+
+  it('names a removed block without its wrapper and cuts a long opening', () => {
+    const update = standingPromptUpdate(`A\n\n${wrapClientTurnPrompt('x'.repeat(200))}`, 'A')!;
+    expect(update).toContain(`- ${'x'.repeat(80)}…`);
+    expect(update).not.toMatch(/client-turn-prompt|x{81}/);
+  });
+});
 
 describe('splitTurnOnlyPromptBlocks', () => {
   const preview = wrapClientTurnPrompt('DESKTOP PREVIEW PROMPT')!;

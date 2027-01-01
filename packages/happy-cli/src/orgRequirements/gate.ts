@@ -194,6 +194,8 @@ export function createOrgRequirementsGate(options: {
      * tier endpoint is not one: Studio checks no model policy for it and a turn's alias picks its tier model.
      */
     endpointBound?: boolean;
+    /** The person's own LLM server: outside `ai.models` only while the document says so (`personalEndpointsExempt`). */
+    personalEndpoint?: boolean;
     /** The daemon's home: the last known good outlives a staged per-session home. */
     happyHomeDir: string;
     serverUrl: string;
@@ -238,7 +240,7 @@ export function createOrgRequirementsGate(options: {
             const key = `${agent}:${options.planModel}`;
             return { kind: 'allowedSet', values: [key], default: key, source: 'organization' };
         }
-        if (options.endpointBound) return null;
+        if (options.endpointBound || (options.personalEndpoint && document()?.personalEndpointsExempt)) return null;
         const item = document()?.items['ai.models'];
         return item?.kind === 'allowedSet' ? item : null;
     };

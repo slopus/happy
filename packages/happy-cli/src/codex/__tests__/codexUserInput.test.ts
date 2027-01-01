@@ -12,22 +12,24 @@ const questions = [
     { id: 'second', header: '두 번째', question: '진행할까요?', isOther: true, isSecret: false, options: null },
 ];
 
-function boundary(recordPermissionInput?: (id: string, tool: string, response: unknown, turn?: string) => (state?: 'accepted' | 'rejected' | 'unknown') => void) {
+function boundary(recordPermissionInput?: (id: string, tool: string, response: unknown, turn?: string) => (state?: 'accepted' | 'rejected' | 'unknown') => void, requestId: string | null = null) {
     let state: any = {};
     let permission!: (input: any) => Promise<unknown>;
+    let question!: (input: any) => Promise<unknown>;
     const writes: any[] = [];
     const events: any[] = [];
     const session = {
+        runtimeId: 'runtime-1',
         recordPermissionInput,
         sendSessionProtocolMessage: (envelope: any) => { events.push(envelope); },
-        rpcHandlerManager: { registerHandler: (name: string, handler: typeof permission) => { if (name === 'permission') permission = handler; } },
+        rpcHandlerManager: { registerHandler: (name: string, handler: typeof permission) => { if (name === 'permission') permission = handler; if (name === 'channel-question') question = handler; } },
         updateAgentState: (update: (value: any) => any) => { state = update(state); },
     };
     const client = new CodexAppServerClient();
     (client as any)._threadId = 'thread';
     (client as any).process = { stdin: { writable: true, write: (line: string) => { const { jsonrpc, ...message } = JSON.parse(line); writes.push(message); return true; } } };
     const permissions = new CodexPermissionHandler(session as any);
-    installCodexUserInputBoundary({ client, permissionHandler: permissions, session: session as any, protocolTurnId: () => 'protocol-turn' });
+    installCodexUserInputBoundary({ client, permissionHandler: permissions, session: session as any, protocolTurnFor: () => ({ turnId: 'protocol-turn', requestId }) });
     const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
     return {
         client, permissions, writes, events, flush,
@@ -37,6 +39,7 @@ function boundary(recordPermissionInput?: (id: string, tool: string, response: u
             (client as any).handleLine(JSON.stringify({ ...(id !== undefined ? { id } : {}), method, params }));
             await flush();
         },
+        pick: async (message: unknown) => { const ack = await question(message); await flush(); return ack; },
         answer: async (id: string, updatedInput: unknown, approved = true) => { await permission({ id, approved, updatedInput }); await flush(); },
     };
 }
@@ -182,5 +185,22 @@ describe('Codex structured user input boundary', () => {
             expect(b.pending()).toEqual([]);
             expect(b.writes).toEqual([{ id: 104, result: { answers: {} } }]);
         } finally { b.permissions.abortAll(); await b.flush(); }
+    });
+
+    // Saycode specs/channel-dm-approval-details R17 (T23)
+    it('tells a messenger about a question only when its request opened the turn, and takes its option', async () => {
+        const one = { ...params, questions: [questions[0]] };
+        const inApp = boundary();
+        await inApp.send('item/tool/requestUserInput', one, 1);
+        expect(inApp.events.map(event => event.ev.t)).toEqual(['tool-call-start']);
+        await inApp.answer(inApp.pending()[0], {}, false);
+
+        const b = boundary(undefined, 'req-1');
+        await b.send('item/tool/requestUserInput', one, 2);
+        const observed = b.events.map(event => event.ev).find(ev => ev.t === 'channel-permission');
+        expect(observed).toMatchObject({ kind: 'desktop-only', turnId: 'protocol-turn', channelRequestId: 'req-1', runtimeId: 'runtime-1' });
+        expect(await b.pick({ id: observed.permissionId, optionIndex: 0, optionLabel: '진행', channelClaim: observed })).toEqual({ applied: true });
+        expect(b.writes).toEqual([{ id: 2, result: { answers: { first: { answers: ['진행'] } } } }]);
+        expect(b.events.map(event => event.ev.t)).toEqual(['tool-call-start', 'channel-permission', 'channel-permission-withdrawn', 'tool-call-end']);
     });
 });

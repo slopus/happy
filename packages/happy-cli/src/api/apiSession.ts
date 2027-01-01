@@ -44,7 +44,8 @@ import {
     type ClaudeSessionProtocolState,
 } from '@/claude/utils/sessionProtocolMapper';
 import { InvalidateSync } from '@/utils/sync';
-import { notifyDaemonAutomationTurnResult, notifyDaemonSessionRuntime } from '@/daemon/controlClient';
+import { notifyDaemonAutomationTurnResult, notifyDaemonSessionRuntime, notifyDaemonUsageLimit } from '@/daemon/controlClient';
+import { CLAUDE_AUTH_OVERRIDE_ENV_KEYS } from '@/claude/utils/claudeAuthOverrideEnv';
 import { AutomationTurnTracker, automationRunIdFromLocalKey, type AutomationTurnResult } from './automationTurnTracker';
 import axios from 'axios';
 import {
@@ -480,7 +481,7 @@ export class ApiSessionClient extends EventEmitter {
         const agentContact: NonNullable<Metadata['runtimeCapabilities']>['agentContact'] = {
             v: 1, runtimeId: this.runtimeId, principal: this.managed ? 'managed' : 'account',
             prompt: !this.managed && mode === 'remote', steer: !this.managed && mode === 'remote' && this.contactSteer,
-            inputEvidence: !this.managed && this.inputEvidenceSupported && mode === 'remote' ? 1 : null, guardedPrompt: 1,
+            inputEvidence: !this.managed && this.inputEvidenceSupported && mode === 'remote' ? 1 : null, guardedPrompt: 1, ...(!this.managed && mode === 'remote' ? { desktopInput: 1 as const } : {}),
             mode, modeEpoch: this.inputGate.modeEpoch,
         };
         this.updateMetadata(meta => ({ ...meta, runtimeCapabilities: { ...meta.runtimeCapabilities, agentContact } }));
@@ -687,6 +688,8 @@ export class ApiSessionClient extends EventEmitter {
     private terminalScreen: boolean | undefined;
     /** The turn answering a daemon-delivered scheduled prompt (Saycode specs/_archive/automation-result-delivery). */
     private readonly automationTurns = new AutomationTurnTracker();
+    /** The daemon may hold a usage limit for this conversation, from this process or an earlier one. */
+    private usageLimitMayBeHeld = true;
     /** A temporary API failure is waiting to be retried by the engine (specs claude-transient-retry). */
     private transientRetryPending = false;
     /** The waiting retry was just dispatched, so its turn answers a carried scheduled run. */
@@ -1871,6 +1874,25 @@ export class ApiSessionClient extends EventEmitter {
     }
 
     /**
+     * Tells the daemon when this PC's own Claude login ran out, so schedules on this conversation wait for the reset
+     * (Saycode specs/scheduled-usage-limit-hold). A session on a token of its own (an organization account, an API key)
+     * says nothing about that login's limit, and organization accounts already move to another one by themselves. An
+     * answer ends the wait whichever account gave it, and so does a failure of another kind: the limit did not stop that turn.
+     */
+    private reportUsageLimit(envelope: SessionEnvelope): void {
+        const { ev } = envelope;
+        if (envelope.role !== 'agent' || envelope.subagent || ev.t !== 'turn-end') return;
+        const limited = ev.status === 'failed' && ev.failureReason === 'usage_limit' && ev.resetsAt !== undefined
+            && !CLAUDE_AUTH_OVERRIDE_ENV_KEYS.some((key) => process.env[key]);
+        const other = ev.status === 'completed' || (ev.status === 'failed' && ev.failureReason !== 'usage_limit');
+        if (!limited && !(other && this.usageLimitMayBeHeld)) return;
+        this.usageLimitMayBeHeld = limited;
+        void notifyDaemonUsageLimit(this.sessionId, limited ? ev.resetsAt! : null).catch((error) => {
+            logger.debug('[API] Usage limit not reported', { error: String(error) });
+        });
+    }
+
+    /**
      * Whether the engine is waiting to retry a temporary API failure by itself. A wait that ends
      * without the retry being dispatched (stopped, replaced, given up) leaves a carried scheduled
      * run with no turn to settle it, so it is settled as the failure it was.
@@ -2111,6 +2133,7 @@ export class ApiSessionClient extends EventEmitter {
     }
 
     private applySessionProtocolRuntimeSideEffects(envelope: SessionEnvelope) {
+        this.reportUsageLimit(envelope);
         const settledAutomationTurn = this.automationTurns.observe(envelope);
         if (settledAutomationTurn?.status === 'failed') {
             // The launcher decides on a retry right after it closes the turn; ask once it has.
@@ -3061,7 +3084,7 @@ export class ApiSessionClient extends EventEmitter {
 
     private scheduleReconnectDial(overrideDelayMs?: number) {
         const delayMs = overrideDelayMs ?? reconnectDelayMs(this.reconnectAttempts);
-        this.reconnectInterval = setTimeout(() => {
+        const timer = setTimeout(async () => {
             this.reconnectInterval = null;
             // 예약 시점이 아니라 발사 시점에 다시 읽는다 — 그 사이 close() 가
             // 들어왔을 수 있고, 그러면 이 세션은 다시 붙으면 안 된다.
@@ -3075,7 +3098,13 @@ export class ApiSessionClient extends EventEmitter {
                 this.scheduleReconnectDial();
                 return;
             }
-            if (!shouldReconnect()) {
+            // 확인에 몇 초 걸릴 수 있다. 그동안 이 타이머가 자리를 지켜 두 번째 cadence 를 막고,
+            // 연결·정지·종료가 자리를 비우면 이 dial 은 무효다.
+            this.reconnectInterval = timer;
+            const ready = await shouldReconnect();
+            if (this.reconnectInterval !== timer) return;
+            this.reconnectInterval = null;
+            if (!ready) {
                 logger.debug('[API] Still not ready to reconnect');
                 // Not a failed dial: `reconnectAttempts` stays where it is, so
                 // the backoff cannot pace this branch. Poll on its own clock
@@ -3090,5 +3119,6 @@ export class ApiSessionClient extends EventEmitter {
             this.socket.connect();
             this.scheduleReconnectDial();
         }, delayMs);
+        this.reconnectInterval = timer;
     }
 }

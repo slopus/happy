@@ -90,6 +90,7 @@ function createRecordingSessionStub(): {
     session: Session;
     answer: (message: unknown) => Promise<{ applied: boolean; reason?: string }>;
     answerChannel: (message: unknown) => Promise<{ applied: boolean; reason?: string }>;
+    answerQuestion: (message: unknown) => Promise<{ applied: boolean; reason?: string }>;
     registeredMethods: () => string[];
     state: () => Record<string, unknown>;
 } {
@@ -119,6 +120,7 @@ function createRecordingSessionStub(): {
         session,
         answer: (message: unknown) => call('permission', message),
         answerChannel: (message: unknown) => call('channel-permission', message),
+        answerQuestion: (message: unknown) => call('channel-question', message),
         registeredMethods: () => [...handlers.keys()].sort(),
         state: () => agentState,
     };
@@ -563,7 +565,7 @@ describe('the dedicated channel-permission RPC method', () => {
         // and the caller fails closed. That is the whole mechanism.
         const stub = createRecordingSessionStub();
         new PermissionHandler(stub.session);
-        expect(stub.registeredMethods()).toEqual(['channel-permission', 'permission']);
+        expect(stub.registeredMethods()).toEqual(['channel-permission', 'channel-question', 'permission']);
         expect(PermissionHandler.CHANNEL_PERMISSION_METHOD).toBe('channel-permission');
     });
 
@@ -1085,5 +1087,126 @@ describe('a Bash(<prefix>:*) grant (aplus-dev-studio specs/desktop-permission-pr
         const handler = new PermissionHandler(stub.session);
         await grantPrefix(handler, stub, 'Bash(:*)');
         expect(await outcome(handler, ' rm -rf ~', 'next-call')).toBe(ASKED);
+    });
+});
+
+// Saycode specs/channel-dm-approval-details R11·R13 (T12)
+describe('the channel-question RPC method', () => {
+    const CLAIM = { turnId: 'turn-a', channelRequestId: 'req-1', runtimeId: 'runtime-1' };
+    const QUESTION = '배포 대상을 골라 주세요';
+    const input = (question: Record<string, unknown> = {}) => ({ questions: [{
+        question: QUESTION, header: '배포', multiSelect: false,
+        options: [{ label: '스테이징', description: '내부 확인용' }, { label: '운영', description: '고객에게 바로 보임' }], ...question,
+    }] });
+    const PICK = { id: 'tool-call-1', optionIndex: 1, optionLabel: '운영', channelClaim: CLAIM };
+    const REFUSED = { applied: false, reason: 'unknown-request' };
+
+    async function wire(asked: Record<string, unknown> = input(), tool = 'AskUserQuestion') {
+        const stub = createRecordingSessionStub();
+        const handler = new PermissionHandler(stub.session);
+        const published: SessionEvent[] = [];
+        let bind: (permissionId: string, toolName: string, instanceSeq: number) => void = () => { };
+        const queue = new OutgoingMessageQueue(createOrderedTurnDispatcher({
+            setPendingTurnRequestId: () => { }, sendFinalAnswerForChannelTurn: () => { }, sendStructuredOutput: () => { },
+            closeClaudeSessionTurn: () => { }, sendClaudeSessionMessage: () => { },
+            bindChannelPermission: (permissionId, name, seq) => bind(permissionId, name, seq),
+        }));
+        bind = installChannelPermissionWiring({
+            queue, handler, publish: (event) => { published.push(event); },
+            turnContextFor: (_id, apply) => apply({ turnId: 'turn-a', channelRequestId: 'req-1', runtimeId: 'runtime-1' }),
+        });
+        const decided = handler.handleToolCall(tool, asked, { permissionMode: 'default' }, stubOptions());
+        await queue.flush();
+        return { stub, handler, decided, published };
+    }
+
+    it('builds the answer from the question it holds, exactly as the app would send it', async () => {
+        const { stub, decided, published } = await wire();
+        // Still published as guidance: the messenger learns nothing but that something waits.
+        expect(published).toMatchObject([{ t: 'channel-permission', kind: 'desktop-only' }]);
+        // Said on the request itself: a conversation started before the update has no such answer to give.
+        expect(stub.state()).toMatchObject({ requests: { 'tool-call-1': { messengerAnswer: 'question' } } });
+        expect(await stub.answerQuestion(PICK)).toEqual({ applied: true });
+        await expect(decided).resolves.toEqual({ behavior: 'allow', updatedInput: { ...input(), answers: { [QUESTION]: '운영' } } });
+        expect(published.at(-1)).toMatchObject({ t: 'channel-permission-withdrawn', reason: 'answered' });
+        expect(stub.state()).toMatchObject({ completedRequests: { 'tool-call-1': { resolution: 'answered', answers: { [QUESTION]: '운영' } } } });
+    });
+
+    it('takes nothing else from the body', async () => {
+        const { stub, handler, decided } = await wire();
+        expect(await stub.answerQuestion({
+            ...PICK, approved: false, mode: 'bypassPermissions', allowTools: ['Bash'], updatedInput: { answers: { [QUESTION]: 'rm -rf /' } },
+        })).toEqual({ applied: true });
+        await expect(decided).resolves.toMatchObject({ behavior: 'allow', updatedInput: { answers: { [QUESTION]: '운영' } } });
+        expect(handler.getResponses().get('tool-call-1')).not.toHaveProperty('mode');
+        expect(handler.getResponses().get('tool-call-1')).not.toHaveProperty('allowTools');
+    });
+
+    it.each([
+        ['another option at that position', { optionLabel: '스테이징' }],
+        ['a position outside the list', { optionIndex: 2 }],
+        ['a negative position', { optionIndex: -1 }],
+        ['a position that is not a number', { optionIndex: '1' }],
+        ['no label', { optionLabel: undefined }],
+        ['no claim', { channelClaim: undefined }],
+        ['another run', { channelClaim: { ...CLAIM, runtimeId: 'runtime-2' } }],
+        ['another turn', { channelClaim: { ...CLAIM, turnId: 'turn-b' } }],
+        ['another request', { channelClaim: { ...CLAIM, channelRequestId: 'req-2' } }],
+    ])('refuses %s and leaves the question for the app', async (_name, over) => {
+        const { stub, decided } = await wire();
+        expect(await stub.answerQuestion({ ...PICK, ...over })).toEqual(REFUSED);
+        expect(await stub.answer({ id: 'tool-call-1', approved: true, updatedInput: { answers: { [QUESTION]: '스테이징' } } })).toEqual({ applied: true });
+        await expect(decided).resolves.toMatchObject({ updatedInput: { answers: { [QUESTION]: '스테이징' } } });
+        // The app's own answer stays where the app keeps it, as before.
+        expect(JSON.stringify(stub.state())).not.toContain('"answers"');
+    });
+
+    it.each([
+        ['two questions', { questions: [...input().questions, ...input().questions] }],
+        ['several choices at once', input({ multiSelect: true })],
+        ['an option without a label', input({ options: [{ label: '스테이징' }, { value: '운영' }] })],
+        ['no questions', {}],
+    ])('refuses %s', async (_name, asked) => {
+        const { stub, handler, decided } = await wire(asked);
+        expect(await stub.answerQuestion(PICK)).toEqual(REFUSED);
+        handler.reset();
+        await expect(decided).rejects.toThrow();
+    });
+
+    // Review of #1575: the flag is the promise that a pick can be applied, so it follows the same rule.
+    it.each([
+        ['two questions', { questions: [...input().questions, ...input().questions] }],
+        ['several choices at once', input({ multiSelect: true })],
+        ['a free-text question', input({ options: [] })],
+        ['options without labels', input({ options: [{ value: '스테이징' }, { label: '  ' }] })],
+        ['no questions', {}],
+    ])('does not offer a messenger %s', async (_name, asked) => {
+        const { stub, handler, decided } = await wire(asked);
+        expect((stub.state().requests as Record<string, object>)['tool-call-1']).not.toHaveProperty('messengerAnswer');
+        handler.reset();
+        await expect(decided).rejects.toThrow();
+    });
+
+    it('never answers an approval, and an approval never answers a question', async () => {
+        const approval = await wire({ command: 'ls', ...input() }, 'Bash');
+        expect((approval.stub.state().requests as Record<string, object>)['tool-call-1']).not.toHaveProperty('messengerAnswer');
+        expect(await approval.stub.answerQuestion(PICK)).toEqual(REFUSED);
+        expect(await approval.stub.answerChannel({ id: 'tool-call-1', approved: true, channelClaim: CLAIM })).toEqual({ applied: true });
+        await approval.decided;
+        const question = await wire();
+        expect(await question.stub.answerChannel({ id: 'tool-call-1', approved: true, channelClaim: CLAIM })).toEqual(REFUSED);
+        expect(await question.stub.answerQuestion(PICK)).toEqual({ applied: true });
+        await question.decided;
+    });
+
+    it('lets exactly one of the app and the messenger answer', async () => {
+        const { stub, decided } = await wire();
+        const [app, messenger] = await Promise.all([
+            stub.answer({ id: 'tool-call-1', approved: true, updatedInput: { answers: { [QUESTION]: '스테이징' } } }),
+            stub.answerQuestion(PICK),
+        ]);
+        expect(app).toEqual({ applied: true });
+        expect(messenger).toMatchObject({ applied: false, reason: 'already-answered' });
+        await expect(decided).resolves.toMatchObject({ updatedInput: { answers: { [QUESTION]: '스테이징' } } });
     });
 });

@@ -31,7 +31,7 @@ export type ScodeProgress = 'launching' | 'waiting-window' | 'waiting-approval' 
 
 export const scodeRefusalReasonSchema = z.enum([
     'protocol-version', 'malformed', 'not-signed-in', 'no-work-pc', 'work-pc-offline', 'folder-not-allowed',
-    'denied', 'approval-timeout', 'agent-unavailable', 'cli-install-failed', 'session-not-found', 'session-not-attachable', 'start-failed',
+    'denied', 'approval-timeout', 'agent-unavailable', 'cli-install-failed', 'session-not-found', 'session-not-attachable', 'session-busy', 'start-failed',
 ])
 export type ScodeRefusalReason = z.output<typeof scodeRefusalReasonSchema>
 const eventSchema = z.discriminatedUnion('type', [

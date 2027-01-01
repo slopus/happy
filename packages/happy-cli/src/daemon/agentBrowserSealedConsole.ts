@@ -34,12 +34,30 @@ export type SealedConsoleResult =
     | { ok: true; status: number; headers: Record<string, string>; bodyB64: string }
     | { ok: false; code: SealedConsoleFailure }
 
-/**
- * The runtime the console may reach: only the personal desktop runtime serves the remote page console
- * (`consoleScreenMode: 'native-window'`); an installer-managed runtime answers the same path with its VNC console.
- */
 export function sealedConsoleRuntimeUrl(env: NodeJS.ProcessEnv): string | undefined {
-    return env.HAPPY_BROWSER_TASK_SEALED_CONSOLE === '1' ? env.HAPPY_BROWSER_TASK_RUNTIME_URL : undefined
+    return env.HAPPY_BROWSER_TASK_TENANCY !== 'shared' && env.HAPPY_BROWSER_TASK_SEALED_CONSOLE === '1' ? env.HAPPY_BROWSER_TASK_RUNTIME_URL : undefined
+}
+
+export async function pageViewRuntimeUrl(env: NodeJS.ProcessEnv): Promise<string | undefined> {
+    return await probePageView(env) ?? undefined
+}
+
+export async function probePageView(env: NodeJS.ProcessEnv): Promise<string | null | undefined> {
+    const tenancy = env.HAPPY_BROWSER_TASK_TENANCY
+    if (tenancy !== 'shared' && tenancy !== 'dedicated') return undefined
+    const port = runtimePort(env.HAPPY_BROWSER_TASK_RUNTIME_URL)
+    if (!port) return undefined
+    const origin = `http://127.0.0.1:${port}`
+    try {
+        const response = await fetch(`${origin}/v1/health`, { redirect: 'error', signal: AbortSignal.timeout(1500) })
+        if (!response.ok) return null
+        const feature = tenancy === 'shared' ? 'sharedPageView' : 'dedicatedPageView'
+        const health = z.object({ ok: z.literal(true), features: z.record(z.string(), z.unknown()).optional() }).safeParse(await response.json())
+        if (!health.success) return null
+        return health.data.features?.[feature] === 1 ? origin : undefined
+    } catch {
+        return null
+    }
 }
 
 /** The runtime Desktop configured for this PC: plain HTTP on the loopback address, nothing else. */

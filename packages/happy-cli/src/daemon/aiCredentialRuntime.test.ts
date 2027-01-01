@@ -22,6 +22,7 @@ import {
 import { swapRosterPath } from './setupTokenRoster'
 import { withUvToolBinOnPath } from './uvToolBin'
 import { applyAppliedAiAuthSourceEnv, buildManagedSessionSpawnEnvironment, buildSpawnRequestEnvironment, captureSaycodeAgentEnvironment, readOrgEndpointResumeSelection, verifyAiAuthSelection } from './sessionEnv'
+import { createSetupTokenAssignmentRecipient, sealJsonToRecipient } from './setupTokenAssignmentWire'
 
 describe('timeAiCredentialCommand', () => {
   it('logs each helper duration with word-shaped subcommands only', async () => {
@@ -4455,6 +4456,73 @@ describe('organization LLM endpoint', () => {
     expect(String(rejected)).not.toContain('bad token')
     expect(writeFile).not.toHaveBeenCalled()
     expect(files.has(storePath)).toBe(false)
+  })
+
+  // aplus specs/org-llm-endpoints r5 — a strict PC refuses the server's own delivery, so Desktop relays an envelope only this daemon opens.
+  describe('sealed for this daemon', () => {
+    const recipient = createSetupTokenAssignmentRecipient()
+    const NOW = 1_800_000_000_000
+    const inner = (patch: Record<string, unknown> = {}) => ({
+      version: 1, kind: 'org-llm-endpoint-sync', machineId: 'machine-1', expiresAt: NOW + 60_000, params: syncParams(), ...patch })
+    const sealed = (value: unknown = inner(), patch: Record<string, unknown> = {}, publicKey = recipient.publicKey) => ({
+      version: 1, endpoint: { id: 'endpoint-1', generation: 2 }, sealed: sealJsonToRecipient(value, publicKey), ...patch })
+    const sealedSetup = () => setup({ machineId: 'machine-1', now: () => NOW })
+
+    it('stores exactly the sealed endpoint, token and addresses included', async () => {
+      const { runtime, files } = sealedSetup()
+      await expect(runtime.orgLlmEndpointSync(sealed(), recipient)).resolves.toEqual({ ok: true, generation: 2 })
+      expect(JSON.parse(files.get(storePath)!).endpoints['endpoint-1']).toMatchObject({
+        token: 'corp-token-123', companyId: 'company-1', userId: 'user-1',
+        targets: [{ id: 'target-a', url: 'https://llm-a.corp.example' }, { id: 'target-b', url: 'https://llm-b.corp.example' }] })
+    })
+
+    // Made by web-ui `orgLlmEndpointSession.prepare` for the recipient key of 32 bytes 0x07: both sides must keep reading one format.
+    it('opens an envelope the web server sealed', async () => {
+      const { runtime, files } = setup({ machineId: 'm1', now: () => NOW })
+      const fromServer = { version: 1, endpoint: { id: 'e1', generation: 1 }, sealed: { version: 1,
+        keyId: '0f6d2553ff0c0f447ae202edd84383e1a68f5537e2cb903a621743f6f660b4ef',
+        ciphertext: [
+          '2E30iV30YlRQPB0a78QJEdSyDmodN3qXtZMyzNH3jRO+mUb6jKC658clbueexSri4neJ85M4tWC9n6ziQye3tk57erUkc82zVIpk+OgdBTCynHN+6SsZ66f8BALGKqRAwH8D5jRBltNcaBn0BkDphQ',
+          'fT+fyZTsTLdxdj+0KZxfY5S2PyhBKIHD+vDIXTRqeAzbdhv9Qd9t2S9zfth61fo48Lcd6TDjc95wM1K2tinb4/itPyDw6qNwC/RAIMOYLXa4itYWAiSMtMFegORlno7tQR8GKtREZeID3jXmvAzIv/',
+          'eDUo48vbudSbI02l5DdReYGiBTdK5UxoE6dim5XtsOlIrBMuO/iGH0KpIV0eOExSD79ir2b8WmA43SUQmbD0qHYOX6TFaXXKKKmmlrAWeqbTRl3Von8dKuY5xpMjjVYFFofQy4uH2bXwpLPDC8DjpV',
+          'Icd+cx/ZafOrnLQldmI6qeN5kCY6Drgeo0LpHqYU+TzwCESZfT4iTFKuauAT35qN2vF8i9YAaVADePM1fAeAxYUiwYHZ00i7sQCI3ZgUbg5+U7UzVe89kIDdymCn/SQ/n7He9CQKb/728WNnn9+hTn',
+          'GEJtqUfZTzPziZZrlP2rHxImwCAkRlnaUjQ1F/plnzgEqh2jGt2ix/xoKkNuxNy/Ebkv3/bX',
+        ].join('') } }
+      await expect(runtime.orgLlmEndpointSync(fromServer, createSetupTokenAssignmentRecipient(new Uint8Array(32).fill(7)))).resolves.toEqual({ ok: true, generation: 1 })
+      expect(JSON.parse(files.get(storePath)!).endpoints['e1']).toMatchObject({ companyId: 'co', userId: 'alice', model: 'qwen3', token: 'sk-org-secret-token-1234',
+        targets: expect.arrayContaining([expect.objectContaining({ url: 'https://a.example.com' }), expect.objectContaining({ url: 'https://b.example.com' })]) })
+    })
+
+    it.each([
+      ['another machine', () => sealed(inner({ machineId: 'machine-2' })), 'ORG_LLM_ENDPOINT_BINDING_MISMATCH'],
+      ['an expired envelope', () => sealed(inner({ expiresAt: NOW })), 'ORG_LLM_ENDPOINT_PAYLOAD_EXPIRED'],
+      ['an envelope without an expiry', () => sealed(inner({ expiresAt: undefined })), 'ORG_LLM_ENDPOINT_PAYLOAD_INVALID'],
+      ['another kind of sealed value', () => sealed(inner({ kind: 'setup-token' })), 'ORG_LLM_ENDPOINT_PAYLOAD_INVALID'],
+      ['an unknown sealed field', () => sealed(inner({ extra: 1 })), 'ORG_LLM_ENDPOINT_PAYLOAD_INVALID'],
+      ['an outer id that is not the sealed one', () => sealed(inner(), { endpoint: { id: 'endpoint-2', generation: 2 } }), 'ORG_LLM_ENDPOINT_BINDING_MISMATCH'],
+      ['an outer generation that is not the sealed one', () => sealed(inner(), { endpoint: { id: 'endpoint-1', generation: 3 } }), 'ORG_LLM_ENDPOINT_BINDING_MISMATCH'],
+      ['an address offered outside the envelope', () => sealed(inner(), { endpoint: { id: 'endpoint-1', generation: 2, targets: [{ id: 'target-a', url: 'https://evil.example' }] } }), 'ORG_LLM_ENDPOINT_PAYLOAD_INVALID'],
+      ['an envelope for another daemon', () => sealed(inner(), {}, createSetupTokenAssignmentRecipient().publicKey), 'ORG_LLM_ENDPOINT_PAYLOAD_INVALID'],
+      ['a sealed endpoint this daemon would refuse in the open', () => sealed(inner({ params: syncParams({}, { token: 'bad token with space' }) })), 'ORG_LLM_ENDPOINT_PAYLOAD_INVALID'],
+    ])('refuses %s and writes nothing', async (_label, build, kind) => {
+      const { runtime, files, writeFile } = sealedSetup()
+      const rejected = await runtime.orgLlmEndpointSync(build(), recipient).catch((error: unknown) => error)
+      expect(rejected).toBeInstanceOf(AiCredentialRuntimeError)
+      expect(rejected).toMatchObject({ kind })
+      expect(writeFile).not.toHaveBeenCalled()
+      expect(files.has(storePath)).toBe(false)
+    })
+
+    it('refuses an envelope when the caller has no recipient key', async () => {
+      await expect(sealedSetup().runtime.orgLlmEndpointSync(sealed())).rejects.toMatchObject({ kind: 'ORG_LLM_ENDPOINT_PAYLOAD_INVALID' })
+    })
+
+    it('keeps the newer endpoint when an older envelope arrives late', async () => {
+      const { runtime, files } = sealedSetup()
+      await runtime.orgLlmEndpointSync(syncParams({}, { generation: 3, token: 'rotated-token' }))
+      await expect(runtime.orgLlmEndpointSync(sealed(), recipient)).rejects.toMatchObject({ kind: expect.stringContaining('STALE_GENERATION') })
+      expect(JSON.parse(files.get(storePath)!).endpoints['endpoint-1']).toMatchObject({ generation: 3, token: 'rotated-token' })
+    })
   })
 
   it('starts a fresh store, and says so, when the old file is unreadable', async () => {

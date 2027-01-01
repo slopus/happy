@@ -26,21 +26,21 @@ export const REFRESH_THRESHOLD_MS = 2 * 60 * 60 * 1000
  */
 export const REFRESH_CHECK_INTERVAL_MS = 15 * 60 * 1000
 
-function readGrantExpiry(grant: string): number | null {
+function readGrantTiming(grant: string): { exp: number; automation: boolean } | null {
     const encoded = grant.split('.')[0]
     if (!encoded) return null
     try {
-        const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as { exp?: unknown }
-        return typeof payload?.exp === 'number' ? payload.exp : null
+        const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as { exp?: unknown; automation?: unknown }
+        return typeof payload?.exp === 'number' && Number.isFinite(payload.exp)
+            ? { exp: payload.exp, automation: payload.automation === true } : null
     } catch {
         return null
     }
 }
 
 export function grantExpiresWithin(grant: string, withinMs: number, now: number): boolean {
-    const exp = readGrantExpiry(grant)
-    if (exp === null) return false
-    return exp - now <= withinMs
+    const timing = readGrantTiming(grant)
+    return timing !== null && timing.exp - now <= withinMs
 }
 
 export function readConfigProjectId(configUrl: string): string | undefined {
@@ -135,7 +135,8 @@ export async function refreshMcpCallerGrantIfExpiring(
     // grant 는 발급 시점 scope 에 묶여 있다. 호출부가 추측하지 않고 실제 설정
     // URL 의 scope 를 그대로 쓴다.
     const projectId = context.projectId ?? readConfigProjectId(configUrl)
-    const sessionBound = !context.workMachineExecution && Boolean(projectId && context.sessionId)
+    // chat: is a signed personal Chat scope, never a Project registered with lesson-host.
+    const sessionBound = !context.workMachineExecution && Boolean(projectId && !projectId.startsWith('chat:') && context.sessionId)
     let refreshUrl = resolveRefreshUrl(configUrl)
     if (!refreshUrl) return false
     if (sessionBound) {
@@ -201,13 +202,34 @@ export function startMcpCallerGrantRefreshTimer(
     intervalMs = REFRESH_CHECK_INTERVAL_MS,
 ): () => void {
     let running = false
-    const timer = setInterval(() => {
+    const check = () => {
         if (running) return
         running = true
         void refresh()
             .catch(() => logger.debug('[aplus] caller grant 주기 교환 실패 — 다음 주기에 재시도'))
             .finally(() => { running = false })
-    }, intervalMs)
+    }
+    const timer = setInterval(check, intervalMs)
     timer.unref?.()
-    return () => clearInterval(timer)
+
+    // 예약으로 재개한 대화의 첫 grant는 회차 임대 시간과 2분 중 짧은 쪽이다.
+    // 첫 정기 확인 전에 만료되므로 유효한 동안 두 번 기회를 둔다. 교환·거절 판정은
+    // 턴 경계와 같은 서버 경로가 맡고, 교체된 grant에는 이전 예약이 관여하지 않는다.
+    const initial = readMcpCallerGrant()
+    const timing = initial && readGrantTiming(initial)
+    const early: NodeJS.Timeout[] = []
+    if (timing && timing.automation) {
+        const remaining = timing.exp - Date.now()
+        if (remaining > 0 && remaining <= intervalMs) {
+            for (const part of [1, 2]) {
+                early.push(setTimeout(() => {
+                    if (Date.now() < timing.exp && readMcpCallerGrant() === initial) check()
+                }, remaining * part / 3).unref())
+            }
+        }
+    }
+    return () => {
+        clearInterval(timer)
+        for (const attempt of early) clearTimeout(attempt)
+    }
 }

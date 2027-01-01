@@ -72,7 +72,7 @@ export function createAgentCallerLaunches(deps: {
     /** Bindings kept across a restart (Desktop #3924). Absent: a restart forgets every binding. */
     store?: AgentCallerBindingStore;
     /** OS start time of a process (getProcessStartedAt); undefined cannot tell the host from a process reusing its pid. */
-    processStartedAt?(pid: number): number | undefined;
+    processStartedAt?(pid: number): number | undefined | Promise<number | undefined>;
 }) {
     type Bound = { pid: number; caller: Caller; identity: Identity; processStartedAt?: number; restored?: true };
     const bound = new Map<string, Bound>();
@@ -87,9 +87,9 @@ export function createAgentCallerLaunches(deps: {
     const restored = (async () => {
         if (!deps.enabled || !deps.store || !deps.processStartedAt) return;
         for (const record of await deps.store.load()) {
-            // Only a launch the daemon already recovered as running is worth a blocking `ps` (run.ts recovers them first).
+            // Only a launch the daemon already recovered as running is worth a `ps` (run.ts recovers them first).
             if (bound.has(record.caller.sessionId) || !running(record.pid, record.caller.sessionId, true)
-                || deps.processStartedAt(record.pid) !== record.processStartedAt) continue;
+                || await deps.processStartedAt(record.pid) !== record.processStartedAt) continue;
             bound.set(record.caller.sessionId, { pid: record.pid, caller: record.caller, identity: record.identity,
                 processStartedAt: record.processStartedAt, restored: true });
         }
@@ -203,6 +203,8 @@ export function createAgentCallerLaunches(deps: {
             // An owned child binds only itself, with its own key: never its parent's session or contact key.
             if (record.owned && report.sessionId !== record.owned.sessionId) throw new Error('caller-not-running');
             unique(report, record.owned);
+            // Read before the identity and the checks below: the launch may end while `ps` runs.
+            const processStartedAt = await deps.processStartedAt?.(report.hostPid);
             const identity = await deps.identity();
             if (!identity) throw new Error('identity-unknown');
             launch(report.sessionId, report.hostPid, false);
@@ -210,7 +212,6 @@ export function createAgentCallerLaunches(deps: {
             const caller = OwnershipCallerBindingSchema.parse({ callerBindingId: randomUUID(), sessionId: report.sessionId,
                 runtimeId: report.runtimeId, machineId: identity.machineId, happyAccountId: identity.happyAccountId,
                 scope: realpath(record.cwd), depth: record.depth, hostEpoch: randomUUID(), callerPublicKey: report.callerPublicKey });
-            const processStartedAt = deps.processStartedAt?.(report.hostPid);
             bound.set(report.sessionId, { pid: report.hostPid, caller, identity, ...(processStartedAt === undefined ? {} : { processStartedAt }) });
             issuedIds.add(caller.callerBindingId);
             await persist();

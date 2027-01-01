@@ -91,6 +91,13 @@ function parse(raw:string|null):Journal {
 }
 const receipt=(entry:Entry)=>({version:1 as const,scope:entry.scope, ...(principalType(entry)==='machine' ? {principalType:'machine' as const,machineId:entry.machineId} : {userId:entry.userId}),provider:entry.provider,generation:entry.generation,fingerprint:entry.fingerprint,payloadDigest:entry.payloadDigest,reconciled:!entry.pending,
   assignmentGeneration:entry.assignmentGeneration??entry.generation,leaseId:entry.leaseId??null,appliedCredentials:[...(entry.appliedCredentials??[])]})
+/** The CLI store is shared across machine ids. Isolated setup-token slots cannot supply a native CLI login. */
+export function hasCompetingGroupLogin(raw: string | null, provider: GroupProvider) {
+  return parse(raw).entries.some(entry => entry.provider === provider && (entry.pending ||
+    entry.desired.some(id => !entry.managed?.includes(id)) ||
+    entry.owned.some(id => !entry.managed?.includes(id) && !entry.managedHeld?.includes(id))))
+}
+
 export function createCredentialGroupSync(deps:CredentialGroupDeps) {
   /**
    * The journal is shared by every daemon on one OS home, like the account manager's pool it records:

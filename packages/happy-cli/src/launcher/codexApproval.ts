@@ -129,3 +129,30 @@ export function isManagedBrokerServer(input: {
     }
     return registered.has(input.serverName);
 }
+
+/**
+ * Whether a messenger may answer this approval request (Saycode specs/channel-dm-approval-details R6·R17).
+ *
+ * A messenger shows the command, the files or the tool name, and takes a yes or a no. So this is true only for a
+ * request that asks for exactly that: anything more it would grant (network, wider permissions, a folder from now
+ * on) or ask for (a form, a page to open) would be agreed to unseen. Unknown shapes are refused.
+ */
+export function codexApprovalFitsMessenger(request:
+    | { type: 'exec'; params: unknown }
+    | { type: 'patch'; params: unknown; fileChanges: unknown }
+    | { type: 'mcp'; params: unknown; toolName: string | null },
+): boolean {
+    if (!request.params || typeof request.params !== 'object' || Array.isArray(request.params)) return false;
+    const params = request.params as Record<string, unknown>;
+    if (request.type === 'mcp') {
+        return request.toolName !== null && params.mode === 'form'
+            && metaOf(params).codex_approval_kind === 'mcp_tool_call' && isEmptyFormSchema(params.requestedSchema);
+    }
+    if (request.type === 'patch') {
+        const { fileChanges } = request;
+        return params.grantRoot == null && !!fileChanges && typeof fileChanges === 'object' && Object.keys(fileChanges).length > 0;
+    }
+    return (params.kind == null || params.kind === 'command')
+        && params.networkApprovalContext == null && params.additionalPermissions == null
+        && typeof params.command === 'string' && params.command.trim().length > 0;
+}

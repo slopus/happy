@@ -1,5 +1,6 @@
 import * as moduleApi from 'node:module';
-import { TERMINAL_ATTACH_ENV } from './terminalAttachSpawn';
+import { settleLentScreen, TERMINAL_ATTACH_ENV } from './terminalAttachSpawn';
+import { terminalAttachRecordPath } from '@/utils/terminalAttachEndpoint';
 import { AGENT_PLAN_DESCRIPTOR_ENV } from '@/launcher/agentPlanLaunch';
 import { bundledSeccompFilterPresent, residentModulesEnabled, startResidentModuleHost } from './residentModuleHost';
 import { bindPersonalEndpointLease, assertPersonalEndpointWorkspace, personalEndpointEnvironment, releasePersonalEndpointEnvironment, personalEndpointMarker, PERSONAL_ENDPOINT_BINDING_ENV, type PersonalEndpointSelection } from './personalLlmEndpoint';
@@ -32,7 +33,10 @@ import { openWorkMachineCredentials, readWorkMachineExecutionBinding, watchWorkM
 import { prepareWorkMachineNewSession } from './workMachineNewSession';
 import { deliverAutomationConversation } from './automations/automationConversationRunner';
 import { scopeResumeSelection } from './sessionWriteScopeRestart';
-import { createSessionWriteScopeRuntime, isSessionWriteScopeLaunch, type SessionWriteScopeRuntime } from './sessionWriteScopeRuntime';
+import { guestCapability, guestMatches, readGuestPolicy } from '@/sandbox/sharedSimulator';
+import { applySimulatorLaunch, simulatorLaunch } from '@/sandbox/iosSimulator';
+import { readMachineSandboxPolicyMode } from '@/sandbox/sandboxPolicy';
+import { scopedMacLaunchRefusal, createSessionWriteScopeRuntime, isSessionWriteScopeLaunch, type SessionWriteScopeRuntime } from './sessionWriteScopeRuntime';
 import { CheckpointRetention } from '@/checkpoint/checkpointRetention';
 import { CheckpointRetentionSchedule } from '@/checkpoint/checkpointRetentionSchedule';
 /** Happy daemon lifecycle, child-session spawning and resumption, and browser attention delivery. */
@@ -58,9 +62,8 @@ import { runManagedScript } from './automations/managedScriptRunner';
 
 import { ApiClient } from '@/api/api';
 import { TrackedSession, SessionEncryptionData } from './types';
-import { CHAT_ATTACHMENT_MCP_NAME, createChatAttachmentLaunches, type ChatAttachmentLaunch, type ChatAttachmentLaunchBinding } from './chatAttachmentLaunch';
+import { CHAT_ATTACHMENT_MCP_NAME, createChatAttachmentLaunches, stageOnOwnPc, type ChatAttachmentLaunch, type ChatAttachmentLaunchBinding } from './chatAttachmentLaunch';
 import { createChatAttachmentExecutions } from './chatAttachmentExecutions';
-import { createFasooAttachmentApproval } from './fasooAttachmentApproval';
 import { MachineMetadata, DaemonState, Metadata, Machine, Session, SPAWN_SESSION_KEY_CAPABILITY } from '@/api/types';
 import {
   type RecoverSessionOptions,
@@ -82,6 +85,7 @@ import { createMachineControlIo } from '@/datakey/machineControlIo';
 import { configuration } from '@/configuration';
 import { startCaffeinate, stopCaffeinate } from '@/utils/caffeinate';
 import { normalizeSessionSource, type SessionSource } from '@/utils/sessionSource';
+import { capabilitiesBeforeStart } from '@/utils/createSessionMetadata';
 import packageJson from '../../package.json';
 import { getEnvironmentInfo } from '@/ui/doctor';
 import { captureSpawnOutputStdio, closeCapturedSpawnOutputStdio, ownSpawnLogFileName, preflightInstalledHappyCLI, readCapturedSpawnOutputTail, resolveHappyCliSpawnCommand, spawnHappyCLI, startDetachedHappyCLI } from '@/utils/spawnHappyCLI';
@@ -118,21 +122,12 @@ import { createRemoteFolderApproval } from './remoteFolderApproval';
 import { resolveMachineLockdownPolicy } from './machineLockdownPolicy';
 import { createLocalCodexSkillControl } from './localCodexSkills';
 import { approvedCodexSkillDirectory, createCodexSkillListHandler } from '@/codex/codexSkillCatalog';
-import { BrowserBridge } from './browserBridge';
-import { BrowserLocalSetup, shouldEnableBrowserLocalSetup } from './browserLocalSetup';
-import { fetchBrowserExtensionScope } from './browserExtensionScope';
-import { writeBrowserBridgeOwnerHome } from './browserBridgeOwner';
-import { readBrowserSetupPolicy, writeBrowserSetupPolicy, localBrowserExtensionMetadata } from './browserLocalSetupStore';
-import { BrowserSessionBrokerClient } from './browserSessionBrokerContract';
+import { startBrowserBridgeRuntime } from './browserBridgeRuntime';
 import { getBusyDaemonTerminalCount, getDaemonTerminalSessionCount, type DaemonTerminalEntry } from './daemonTerminalSessions';
 import { TerminalWorkerHost } from './terminalWorker/workerHost';
 import { decideTerminalSurvival, keepsWorkerTerminalsOnExit, terminalWorkersEnabled, type TerminalSurvivalDecision } from './terminalWorker/survivalDecision';
 import { installedWorkerProtocolMatches } from './terminalWorker/installedProtocol';
 import { isWorkerPtySession } from './terminalWorker/workerPtySession';
-import { startBrowserBridgeServer, retryBrowserBridgeServer, DEFAULT_BROWSER_BRIDGE_PORT, resolveBrowserBridgeHost } from './browserBridgeServer';
-import { readOrCreateBrowserBridgeToken } from './browserBridgeToken';
-import { prepareBrowserNativeMessaging, registerBrowserNativeHost } from './browserNativeHostRegistration';
-import { resolveExtensionDir, resolveExtensionId } from '@/commands/browser';
 import { handoffToReplacedBundle, prepareDaemonStartup, resolveStatePreservation } from './handoff';
 import { createBundleRemovalWatcher, createBundleReplacementWatcher, readOwnDaemonIdentity } from './daemonIdentity';
 import { daemonRestartingRefusal } from './restartDrainLifecycle';
@@ -142,7 +137,7 @@ import type { RestartDrainControlPort } from './restartDrainRoutes';
 import { resolveDaemonStateOwnership } from './daemonStateOwnership';
 import { createPortRegistry } from './portRegistry';
 import { stageUserCredentials, unstageUserCredentials, sweepOrphanUserHomeDirs } from './stageUserCredentials';
-import { existsSync, statSync } from 'fs';
+import { existsSync, rmSync, statSync } from 'fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'path';
 import { projectPath } from '@/projectPath';
 import { getTmuxUtilities, isTmuxAvailable, parseTmuxSessionIdentifier, formatTmuxSessionIdentifier } from '@/utils/tmux';
@@ -262,6 +257,7 @@ import {
 } from './sessionIdleReaper';
 import { machineIdentityMetadataUpdate } from './machineIdentityMetadata';
 import { listMachineIdTwins } from './machineIdTwins';
+import { probePageView } from './agentBrowserSealedConsole';
 import { agentBrowserMachineCapability, agentBrowserMetadataUpdate, browserTaskLineage, browserTaskSpawnSeed, createBrowserTaskSessionBroker, spawnResumedWithBrowserTaskRegistration, startBrowserTaskReconciliation, type BrowserTaskRegistration, type BrowserTaskSessionBroker } from './browserTaskBroker';
 import { forgetInheritedPersonalBrowserEnv, readPersonalBrowserRuntime, watchPersonalBrowserRuntime } from './personalBrowserRuntime';
 import { checkDesktopBrowserLoginSocket, createDesktopBrowserLoginClient, desktopBrowserLoginDescriptor, type DesktopBrowserLoginDescriptor } from '@/browserRuntime/desktopBrowserLogin';
@@ -359,6 +355,8 @@ import {
 import { createServerAutomationRuntimeStore } from './automations/serverAutomationRuntimeStore';
 import { createAutomationDeliveryCoordinator, type AutomationDeliveryOutcome, type AutomationDeliveryRequest } from './automations/automationDelivery';
 import { createAutomationDeliveryStore } from './automations/automationDeliveryStore';
+import { createUsageLimitHolds } from './automations/usageLimitHolds';
+import { readLiveOauthAccount } from '@/claude/aiAuthObservation';
 import { fetchAutomationProjectEnvironment } from './automations/automationProjectEnvironment';
 import {
   runServerAutomationTick,
@@ -394,7 +392,9 @@ import { AgentPlanGrantEnvelopeConsumer, agentPlanCapabilityForPlatform, prepare
 import { agentPlanThreadsDir, isAgentPlanThread } from '@/launcher/agentPlanThreads';
 import { createSetupTokenBindingVerifier, readTrustedStudioOrigin } from './setupTokenBindingProof';
 import { createClaudeSwapSupervisor } from './claudeSwapSupervisor';
-import { createNodeAiCredentialRuntime } from './aiCredentialRuntime';
+import { createNodeAiCredentialRuntime, runAiCredentialCommand } from './aiCredentialRuntime';
+import { confirmAttachmentLogin } from './chatAttachmentLogin';
+import { createRequire as createAttachmentRequire } from 'node:module';
 import { hasActiveClaudeUse } from './personalProbeScheduler';
 import { resolveReconnectableSession, type ReconnectableHappySession } from '@/resume/resolveHappySession';
 import { claudeCheckSession } from '@/claude/utils/claudeCheckSession';
@@ -1466,7 +1466,7 @@ export async function startDaemon(): Promise<void> {
           pid: persisted.pid,
           recordedStartedAt: persisted.startedAt,
           isPidAlive,
-          getProcessStartedAt,
+          processStartedAt: isPidAlive(persisted.pid) ? await getProcessStartedAt(persisted.pid) : undefined,
         });
         if (processIdentity === 'verified') {
           const recovered: TrackedSession = {
@@ -1688,7 +1688,7 @@ export async function startDaemon(): Promise<void> {
     // every startup, not just when the previous state was lost — a partially
     // written state file leaves the same gap.
     try {
-      const startupOrphans = collectStartupOrphans({
+      const startupOrphans = await collectStartupOrphans({
         persistedSessions,
         trackedPids: new Set(pidToTrackedSession.keys()),
         isPidAlive,
@@ -1749,7 +1749,7 @@ export async function startDaemon(): Promise<void> {
     };
 
     // Handle webhook from happy session reporting itself
-    const onHappySessionWebhook = (sessionId: string, sessionMetadata: Metadata, encryption?: SessionEncryptionData) => {
+    const onHappySessionWebhook = async (sessionId: string, sessionMetadata: Metadata, encryption?: SessionEncryptionData): Promise<void> => {
       logger.debugLargeJson(`[DAEMON RUN] Session reported`, sessionMetadata);
 
       const pid = sessionMetadata.hostPid;
@@ -1757,6 +1757,10 @@ export async function startDaemon(): Promise<void> {
         logger.debug(`[DAEMON RUN] Session webhook missing hostPid for sessionId: ${sessionId}`);
         return;
       }
+
+      // Looked up first, and only for a recovered placeholder: everything below reads and writes the
+      // tracking maps in one turn, so another report cannot land in between.
+      const processStartedAt = recoveredPendingSpawnStartedAt.has(pid) ? await getProcessStartedAt(pid) : undefined;
 
       logger.debug(`[DAEMON RUN] Session webhook: ${sessionId}, PID: ${pid}, started by: ${sessionMetadata.startedBy || 'unknown'}, hasEncryption: ${!!encryption}`);
       logger.debug(`[DAEMON RUN] Current tracked sessions before webhook: ${Array.from(pidToTrackedSession.keys()).join(', ')}`);
@@ -1785,7 +1789,7 @@ export async function startDaemon(): Promise<void> {
           resumable: preserved,
           recoveredPendingStartedAt,
           isPidAlive,
-          getProcessStartedAt,
+          processStartedAt,
         });
         if (decision.action === 'promote') {
           existingSession = decision.session;
@@ -1902,7 +1906,7 @@ export async function startDaemon(): Promise<void> {
       return session;
     };
 
-    const onHappySessionRuntime = (
+    const onHappySessionRuntime = async (
       sessionId: string,
       runtime: {
         reportSeq?: number;
@@ -1921,7 +1925,10 @@ export async function startDaemon(): Promise<void> {
         updatedAt: number;
       },
       reporter?: { hostPid?: number },
-    ) => {
+    ): Promise<void> => {
+      // Same order as the webhook: look up first, then decide on current state in one turn.
+      const processStartedAt = reporter?.hostPid !== undefined && recoveredPendingSpawnStartedAt.has(reporter.hostPid)
+        ? await getProcessStartedAt(reporter.hostPid) : undefined;
       let trackedSession = getCurrentChildren().find(session => session.happySessionId === sessionId);
       if (!trackedSession && reporter?.hostPid !== undefined) {
         const promotion = resolveRecoveredPendingPromotion({
@@ -1931,7 +1938,7 @@ export async function startDaemon(): Promise<void> {
           resumable: sessionIdToFinishedSession.get(sessionId),
           recoveredPendingStartedAt: recoveredPendingSpawnStartedAt.get(reporter.hostPid),
           isPidAlive,
-          getProcessStartedAt,
+          processStartedAt,
         });
         if (promotion.promoted) {
           trackedSession = promotion.session;
@@ -2073,7 +2080,6 @@ export async function startDaemon(): Promise<void> {
     let publishAgentBrowserCapability: (() => void) | undefined;
     let browserNativeDeviceSigner: BrowserNativeDeviceSigner | undefined;
     let stageChatAttachmentLaunch: ((input: ChatAttachmentLaunch) => Promise<string | null>) | undefined;
-    let approveChatAttachmentRead: ReturnType<typeof createFasooAttachmentApproval> | undefined;
     let personalDesktopLogin: DesktopBrowserLoginDescriptor | undefined;
     const personalBrowserWatch = browserTaskBroker || process.env.HAPPY_BROWSER_TASK_RUNTIME_URL ? undefined : watchPersonalBrowserRuntime({
       desktopLogin: () => personalDesktopLogin,
@@ -2221,7 +2227,9 @@ export async function startDaemon(): Promise<void> {
       homeDir: os.homedir(), happyHomeDir: configuration.happyHomeDir, happyLibDir: projectPath(), happyToolsDir: join(projectPath(), 'tools', 'unpacked'),
       flavor: options.agent ?? 'claude', startedFromDaemon: true, startedBy: 'daemon', lifecycleState: 'running', lifecycleStateSince: Date.now(),
       // T4RT-03: an owned session's creator and source, as a legacy child records them.
-      ...ownedSessionAuthorship(options) });
+      ...ownedSessionAuthorship(options),
+      // What the child advertises at every start, for a client that writes the first message before the child is up.
+      ...capabilitiesBeforeStart(options.agent ?? 'claude') });
     const persistDaemonCreatedSession = async (session: Session) => {
       // Rotation has already persisted its execution binding; retain that trusted resume state.
       const prior = readPersistedSessions()[session.id];
@@ -2793,14 +2801,6 @@ export async function startDaemon(): Promise<void> {
         });
         Object.assign(extraEnv, launchMcp.environment);
 
-        // The plan grant is spent only now, once nothing else can refuse this spawn before a child is launched:
-        // web-ui and Desktop retry a refused spawn (an unreadable MCP envelope after a key rotation) with the
-        // same params, and that retry must not read as a replay.
-        const agentPlanClaimRefusal = agentPlanLaunch.claim();
-        if (agentPlanClaimRefusal) {
-          return await finishSpawn(Promise.resolve({ type: 'error', errorMessage: `Agent plan grant rejected (${agentPlanClaimRefusal})` }));
-        }
-
         // Isolated sessions must not inherit unrelated daemon credentials.
         const hasSandbox = extraEnv.HAPPY_PROJECT_SANDBOX_CONFIG !== undefined;
         const filterInheritedCredentials = shouldFilterSpawnCredentials({
@@ -2813,6 +2813,28 @@ export async function startDaemon(): Promise<void> {
           env: process.env,
           filterCredentials: filterInheritedCredentials,
         });
+
+        const simulator = options[simulatorLaunch];
+        if (simulator) {
+          const account = typeof simulator === 'string' ? await authenticatedAccountId(credentials.token) : '';
+          const policy = readGuestPolicy(machineId);
+          if (simulator === true ? policy !== undefined
+            : !hasAuthoritativeProjectBinding || !guestMatches(policy, simulator, mcpConfigProjectId, account)) {
+            throw Error('IOS_SIMULATOR_UNAVAILABLE');
+          }
+        }
+        applySimulatorLaunch(extraEnv, {
+          requested: !!simulator, managed: managedIdentity.status === 'active',
+          writeScope: !!writeScopeRuntime, staged: !!stagedUserHomeDir, automation: !!trustedMcpContext,
+        });
+
+        // The plan grant is spent only now, once nothing else can refuse this spawn before a child is launched:
+        // web-ui and Desktop retry a refused spawn (an unreadable MCP envelope after a key rotation) with the
+        // same params, and that retry must not read as a replay.
+        const agentPlanClaimRefusal = agentPlanLaunch.claim();
+        if (agentPlanClaimRefusal) {
+          return await finishSpawn(Promise.resolve({ type: 'error', errorMessage: `Agent plan grant rejected (${agentPlanClaimRefusal})` }));
+        }
 
         // Get tmux session name from environment variables (now set by profile system)
         // Empty string means "use current/most recent session" (tmux default behavior)
@@ -2999,6 +3021,38 @@ export async function startDaemon(): Promise<void> {
             }));
           }
 
+          // Only the staged reader needs proof for an unselected, native CLI login.
+          // This does not override provider choice, selection rejection or the child's usage ledger.
+          let acknowledgedSource = spawnSelection.appliedSource;
+          if (process.platform === 'win32' && chatAttachmentLaunch && acknowledgedSource === 'unknown'
+            && !options.aiAuthSelection && !options.agentPlan && !preparedMachineLaunch && !Object.keys(managedAiCredentialEnvironment).length
+            && !options.resumeClaudeSessionId && !options.resumeCodexThreadId) {
+            const confirmed = await confirmAttachmentLogin(agentCommand, {
+              env: spawnEnvironment, home: os.homedir(), cwd: directory,
+              read: path => fs.readFile(path, 'utf8').catch(error => {
+                if (error.code === 'ENOENT') return null;
+                throw error;
+              }),
+              claude: async () => {
+                const fromCli = createAttachmentRequire(join(projectPath(), 'package.json'));
+                const fromSdk = createAttachmentRequire(fromCli.resolve('@anthropic-ai/claude-agent-sdk'));
+                const exe = fromSdk.resolve(`@anthropic-ai/claude-agent-sdk-win32-${process.arch}/claude.exe`);
+                return (await runAiCredentialCommand(exe, ['auth', 'status', '--json'], {
+                  cwd: directory, environment: spawnEnvironment, maxOutputBytes: 32768, timeoutMs: 10000,
+                })).stdout;
+              },
+              codex: async cwd => {
+                const client = new CodexAppServerClient();
+                try {
+                  await client.connect();
+                  return await client.hasPersonalSkillLogin(cwd);
+                } finally { await client.disconnect(); }
+              },
+            });
+            logger.debug(`[chat-attachment] native ${agentCommand} login confirmed=${confirmed}`);
+            if (confirmed) acknowledgedSource = 'personal-subscription';
+          }
+
           if (writeScopeRuntime && isSessionWriteScopeLaunch({ provider: agentCommand, userHomeDir: stagedUserHomeDir,
             sandboxConfig: spawnEnvironment.HAPPY_PROJECT_SANDBOX_CONFIG })) {
             spawnEnvironment.HAPPY_WRITE_SCOPE_SESSION = '1';
@@ -3023,7 +3077,7 @@ export async function startDaemon(): Promise<void> {
             directoryCreated,
             message: directoryCreated ? `The path '${directory}' did not exist. We created a new folder and spawned a new session there.` : undefined,
             userHomeDir: stagedUserHomeDir,
-          }), spawnSelection.appliedSource);
+          }), acknowledgedSource);
         }
 
         // This should never be reached, but TypeScript requires a return statement
@@ -3093,6 +3147,11 @@ export async function startDaemon(): Promise<void> {
       }
       // Its launcher takes no extra pipe, so the launch capability could not reach the child (not advertised there).
       if (appWarmLaunchToken && standaloneWindows) return { type: 'error', errorMessage: 'A warm app session cannot start on this launcher' };
+      const sandboxRefusal = await scopedMacLaunchRefusal(env.HAPPY_WRITE_SCOPE_SESSION);
+      if (sandboxRefusal) {
+        logger.debug('[DAEMON RUN] PROJECT_SANDBOX_APPLY_DENIED');
+        return sandboxRefusal;
+      }
       const workspaceReservation = contextWorkspace && !onOwnedChild
         ? await contextWorkspace.beginManualLaunch([cwd, ...readAdditionalDirectoriesEnvironment(env)]) : null;
       if (workspaceReservation && !workspaceReservation.acquired) return manualLaunchRefusal(workspaceReservation);
@@ -3418,6 +3477,8 @@ export async function startDaemon(): Promise<void> {
       checkpointRestart?: true;
       /** Desktop extension MCP servers for the respawned process, checked at the RPC boundary. */
       launchMcpServers?: LaunchMcpRequest;
+      /** `scode resume`: the resumed runner lends its native screen (terminalAttachSpawn.ts). */
+      terminalAttach?: true;
       /** Daemon-internal only; never deserialized from a machine RPC. */
       writeScopeEnvironment?: Record<string, string>;
       writeScopeValidate?: () => Promise<void>;
@@ -3830,6 +3891,7 @@ export async function startDaemon(): Promise<void> {
                 HAPPY_AUTOMATION_RESUME_PROMPT: '1',
                 HAPPY_AUTOMATION_RUN_ONCE: '1',
               } : {}),
+              ...(options?.terminalAttach ? { [TERMINAL_ATTACH_ENV]: '1' } : {}),
               // Always written: a resume request cannot announce a move the daemon did not make.
               [SETUP_TOKEN_RESUME_REBOUND_ENV]: resumedCredentials.unassigned ? 'unassigned' : resumedCredentials.rebound ? '1' : '',
               ...orgScopeHintEnvironment(resumeMcpConfigProjectId),
@@ -4039,8 +4101,22 @@ export async function startDaemon(): Promise<void> {
       }
     };
 
-    const resumeSession = (happySessionId: string, options?: ResumeSessionOptions): Promise<ResumeSessionResult> =>
-      shareResumeInFlight(resumeInFlight, happySessionId, options?.aiAuthRequirement, () => spawnResumedSession(happySessionId, options));
+    const lentScreen = (sessionId: string) => ({
+      lending: () => hasLiveDaemonChild(sessionId, [...pidToTrackedSession.values()].filter((session) => session.terminalAttach), isPidAlive, ownsUnresolvedJob),
+      published: () => existsSync(terminalAttachRecordPath(configuration.happyHomeDir, sessionId)),
+    });
+    const resumeSession = async (happySessionId: string, options?: ResumeSessionOptions): Promise<ResumeSessionResult> => {
+      if (options?.terminalAttach) {
+        const screen = await settleLentScreen({ underway: () => resumeInFlight.get(happySessionId), ...lentScreen(happySessionId) });
+        if (screen === 'lent') return { type: 'success', sessionId: happySessionId };
+        if (screen === 'unsettled' || hasLiveDaemonChild(happySessionId, pidToTrackedSession.values(), isPidAlive, ownsUnresolvedJob)) {
+          return { type: 'error', code: 'SESSION_LIVE', errorMessage: `Session ${happySessionId} is running without a terminal screen to attach to.` };
+        }
+        // A runner that crashed leaves its record, and `scode` would attach to a socket nobody serves.
+        rmSync(terminalAttachRecordPath(configuration.happyHomeDir, happySessionId), { force: true });
+      }
+      return shareResumeInFlight(resumeInFlight, happySessionId, options?.aiAuthRequirement, () => spawnResumedSession(happySessionId, options));
+    };
 
     const queueCheckpointRestart = createCheckpointRestartQueue();
     const restartCheckpointSession = (authority: CheckpointRpcSessionAuthority, preserveProtection = false): Promise<void> =>
@@ -4269,8 +4345,10 @@ export async function startDaemon(): Promise<void> {
       restartRefusal('resume') ?? admittedLaunches.track(() => resumeSession(happySessionId, { ...options, fromApp: true }));
     const resumeRememberingEnvironment = requestEnvironments.rememberResume(
       resumeSessionAdmitted,
-      sessionId => !resumeInFlight.has(sessionId)
-        && !hasLiveDaemonChild(sessionId, pidToTrackedSession.values(), isPidAlive, ownsUnresolvedJob),
+      // `scode resume` waits for the runner of the screen that just closed and then starts a new one.
+      (sessionId, options) => !resumeInFlight.has(sessionId)
+        && (!hasLiveDaemonChild(sessionId, pidToTrackedSession.values(), isPidAlive, ownsUnresolvedJob)
+          || (options?.terminalAttach === true && !lentScreen(sessionId).published())),
     );
 
     const recoverSession = (
@@ -4643,8 +4721,17 @@ export async function startDaemon(): Promise<void> {
     let automationDeliverySend: ((request: AutomationDeliveryRequest, onRefused: (code: string) => void) => Promise<AutomationDeliveryOutcome>) | null = null;
     // Saycode specs/automation-result-delivery-shared-pc R4 — set once the server connection exists below.
     let automationDeliveryRecord: ((runId: string, code: string | null) => void) | null = null;
+    // Saycode specs/scheduled-usage-limit-hold — keyed to the login sessions on this PC share.
+    const usageLimitHolds = createUsageLimitHolds({
+      readAccount: async () => {
+        const account = await readLiveOauthAccount({ env: process.env, homeDir: os.homedir(), readFile: (file) => fs.readFile(file, 'utf8') });
+        return account && JSON.stringify([account.email, account.organizationUuid]);
+      },
+      now: () => Date.now(),
+    });
     const automationDelivery = createAutomationDeliveryCoordinator({
       machineId,
+      hitUsageLimit: usageLimitHolds.hitLimit,
       store: createAutomationDeliveryStore({ filePath: join(configuration.happyHomeDir, 'automation-delivery.json') }),
       payloadFor: (automationId) => {
         const automation = serverAutomationCache.read().automations.find((item) => item.automationId === automationId);
@@ -4755,107 +4842,9 @@ export async function startDaemon(): Promise<void> {
       logDebug: (message) => logger.debug(`[DAEMON RUN] ${message}`),
     });
 
-    // Prepare/migrate the token before exposing the helper manifest. Chrome
-    // can launch the helper as soon as the manifest exists, and must not race
-    // legacy-token migration by creating a different machine-wide token.
-    const nativeMessagingHelperPath = join(projectPath(), 'bin', 'happy-browser-native-host.mjs');
-    const nativeMessaging = await prepareBrowserNativeMessaging({
-      readToken: () => readOrCreateBrowserBridgeToken(configuration.browserBridgeTokenFile, {
-        migrateFrom: configuration.legacyBrowserBridgeTokenFile
-      }),
-      registerHost: () => registerBrowserNativeHost({
-        platform: process.platform,
-        homeDir: os.homedir(),
-        extensionId: resolveExtensionId(resolveExtensionDir()),
-        helperPath: nativeMessagingHelperPath,
-      }),
-      // Browser control can still be paired manually through `happy browser`.
-      // A registration failure must not take the whole daemon down.
-      onRegistrationError: (err) => logger.debug(`[DAEMON RUN] Browser Native Messaging host registration failed: ${err instanceof Error ? err.message : String(err)}`),
+    const { browserBridge, browserLocalSetup, stopBrowserBridge } = await startBrowserBridgeRuntime({
+      machineId, getToken: () => credentials.token, standaloneWindows: !!standaloneWindows,
     });
-    if (nativeMessaging.manifestPath) {
-      logger.debug(`[DAEMON RUN] Browser Native Messaging host registered at ${nativeMessaging.manifestPath}`);
-    }
-
-    // Chrome extension bridge (specs/chrome-extension-bridge/). Listens on a
-    // fixed loopback port because the extension cannot read daemon.state.json
-    // to discover an ephemeral one. A bind failure (port taken) must not take
-    // the daemon down — browser control is unavailable until the port is released, then retried.
-    const browserSessionBroker = !standaloneWindows && process.env.HAPPY_BROWSER_BROKER_SOCKET
-      ? new BrowserSessionBrokerClient(process.env.HAPPY_BROWSER_BROKER_SOCKET)
-      : null;
-    const browserSetupPolicyFile = join(configuration.happyHomeDir, 'browser-local-setup.v1.json');
-    const browserSetupPolicy = await readBrowserSetupPolicy(browserSetupPolicyFile).catch(() => {
-      logger.warn(`[DAEMON RUN] BROWSER_SETUP_POLICY_CORRUPT: ${browserSetupPolicyFile} could not be read; browser bridge disabled until it is repaired or removed`);
-      return null;
-    });
-    const browserBridge = new BrowserBridge({
-      authToken: nativeMessaging.token,
-      setupPolicy: browserSetupPolicy ?? {},
-      ...(browserSessionBroker ? {
-        onViewerActivity: (viewerKey: string) => {
-          void browserSessionBroker.request({ op: 'touch', viewerKey }).then((response) => {
-            if (!response.ok) logger.debug(`[DAEMON RUN] Browser bridge activity touch failed: ${response.code}`);
-          }).catch((error) => {
-            logger.debug(`[DAEMON RUN] Browser bridge activity touch failed: ${error instanceof Error ? error.message : String(error)}`);
-          });
-        },
-      } : {}),
-    });
-    // Offered only while this daemon owns the bridge port: another daemon's extension connection
-    // could otherwise complete a pairing this daemon reports and revokes.
-    let browserLocalSetup = shouldEnableBrowserLocalSetup({
-      policy: browserSetupPolicy,
-      host: resolveBrowserBridgeHost(process.env),
-    })
-      ? new BrowserLocalSetup({
-        bridge: browserBridge, readToken: async () => nativeMessaging.token,
-        port: DEFAULT_BROWSER_BRIDGE_PORT, extension: localBrowserExtensionMetadata,
-        persistPolicy: policy => writeBrowserSetupPolicy(browserSetupPolicyFile, policy),
-        extensionScope: (signal, projectCaller) => fetchBrowserExtensionScope({
-          origin: readTrustedStudioOrigin(process.env), machineId, token: credentials.token, signal, projectCaller,
-        }),
-        settingsScope: async (token, studioOrigin, signal) => {
-          const origin = readTrustedStudioOrigin(process.env);
-          if (studioOrigin !== origin) throw new Error('SCOPE_UNAVAILABLE');
-          return (await fetchBrowserExtensionScope({ origin, machineId, token, signal })).viewerKey;
-        },
-      }) : undefined;
-    let stopBrowserBridge: () => Promise<void> = async () => {};
-    // Chrome's native host finds this daemon through this record when its home is not a documented one.
-    const recordBrowserBridgeOwner = () => writeBrowserBridgeOwnerHome(os.homedir(), configuration.happyHomeDir)
-      .catch(error => logger.warn(`[DAEMON RUN] Browser bridge owner not recorded; extension connection may not find this daemon: ${error instanceof Error ? error.message : String(error)}`));
-    try {
-      if (browserSetupPolicy !== null) {
-        const bridgeHost = resolveBrowserBridgeHost(process.env);
-        const setupCandidate = browserLocalSetup;
-        const bridgeServer = await startBrowserBridgeServer({
-          bridge: browserBridge,
-          port: DEFAULT_BROWSER_BRIDGE_PORT,
-          host: bridgeHost
-          ,consumeSetup: setupCandidate ? id => setupCandidate.consume(id) : undefined
-        });
-        stopBrowserBridge = bridgeServer.stop;
-        if (setupCandidate) await recordBrowserBridgeOwner();
-        if (bridgeHost !== '127.0.0.1') {
-          logger.debug(`[DAEMON RUN] Browser bridge bound to ${bridgeHost} (HAPPY_BROWSER_BRIDGE_HOST) — not loopback-only`);
-        }
-      }
-    } catch (err) {
-      logger.debug(`[DAEMON RUN] Browser bridge failed to start on ${DEFAULT_BROWSER_BRIDGE_PORT}: ${err instanceof Error ? err.message : String(err)}`);
-      // Local setup follows port ownership: its routes refuse while another process holds the port
-      // and open once this daemon takes it over, so an owner that lost the port across a restart gets it back.
-      if ((err as NodeJS.ErrnoException)?.code === 'EADDRINUSE') {
-        const setupCandidate = browserLocalSetup;
-        stopBrowserBridge = retryBrowserBridgeServer({
-          bridge: browserBridge, port: DEFAULT_BROWSER_BRIDGE_PORT, host: resolveBrowserBridgeHost(process.env),
-          consumeSetup: setupCandidate ? id => setupCandidate.consume(id) : undefined,
-          onListening: setupCandidate ? recordBrowserBridgeOwner : undefined,
-        }).stop;
-      } else {
-        browserLocalSetup = undefined;
-      }
-    }
 
     // /terminal (local-direct) needs the machine's E2EE key to decrypt open
     // params / encrypt frames the same way the relay path does, but the
@@ -4934,8 +4923,6 @@ export async function startDaemon(): Promise<void> {
       getSetupTokenAccountSwitch: () => setupTokenAccountSwitch,
       stageChatAttachmentLaunch: input => stageChatAttachmentLaunch?.(input) ?? Promise.resolve(null),
       readChatAttachmentExecution: chatAttachmentExecutions.read,
-      rememberChatAttachmentUpload: chatAttachmentExecutions.rememberUpload,
-      approveChatAttachmentRead: input => approveChatAttachmentRead?.(input) ?? Promise.resolve(null),
       getChildren: getCurrentChildren,
       stopSession,
       spawnSession: requestEnvironments.rememberSpawn(spawnSessionAdmitted),
@@ -4946,6 +4933,7 @@ export async function startDaemon(): Promise<void> {
         void automationDelivery.turnFinished({ sessionId, result })
           .catch((error) => logger.debug(`[DAEMON RUN] [automation-delivery] turn result not handled: ${error}`));
       },
+      onUsageLimit: usageLimitHolds.report,
       portRegistry,
       browserBridge,
       browserLocalSetup,
@@ -5047,6 +5035,8 @@ export async function startDaemon(): Promise<void> {
 
     // Prepare initial daemon state
     const initialDaemonState: DaemonState = {
+      iosSimulatorAccess: process.platform === 'darwin' && !writeScopeRuntime && managedIdentity.status !== 'active'
+        && readMachineSandboxPolicyMode() === 'owner-choice' ? guestCapability(readGuestPolicy(machineId)) : undefined,
       status: 'offline',
       pid: process.pid,
       httpPort: controlPort,
@@ -5170,18 +5160,8 @@ export async function startDaemon(): Promise<void> {
     if (deviceKeys && deviceEnrollment) {
       const enrollment = deviceEnrollment;
       browserNativeDeviceSigner = createBrowserNativeDeviceProof({ keys: deviceKeys, pin: companyId => enrollment.orgPin(companyId) });
-      if (process.platform === 'win32' && autoConfirmOrigin) {
-        stageChatAttachmentLaunch = async input => {
-          const eligible = await machineTypeMarker.read() === 'dedicated' && !!await enrollment.orgPin(input.companyId);
-          return eligible ? chatAttachmentLaunches.stage(input) : null;
-        };
-        approveChatAttachmentRead = createFasooAttachmentApproval({
-          machineId, studioOrigin: autoConfirmOrigin, bearer: () => credentials.token,
-          proof: createBrowserNativeDeviceProof({ keys: deviceKeys, pin: companyId => enrollment.orgPin(companyId), proofKind: 'fasoo-native-device-proof' }),
-          readExecution: input => chatAttachmentExecutions.readForApproval(input.sessionId, input.executionId, input.documentSha256, input),
-        });
-      }
     }
+    if (process.platform === 'win32') stageChatAttachmentLaunch = stageOnOwnPc(chatAttachmentLaunches, machineTypeMarker.read);
     const apiMachine = contextWorkspace
       ? api.machineSyncClient(machine, deviceKeys, deviceEnrollment ?? undefined, initialDaemonState,
         createFilesystemWriteAdmission({ home: configuration.happyHomeDir }), admitSubprocess, reserveLegacyDispatch)
@@ -5219,15 +5199,14 @@ export async function startDaemon(): Promise<void> {
     }
     // An existing machine keeps the metadata it first registered with: publish the agent browser capability
     // (Studio sends session-user attestations only to machines that report it).
-    if (agentBrowserMetadataUpdate(machine.metadata, agentBrowserMachineCapability())) {
-      void apiMachine.updateMachineMetadata((metadata) => agentBrowserMetadataUpdate(metadata, agentBrowserMachineCapability()) ?? metadata!)
-        .catch((error) => logger.debug('[DAEMON RUN] agent browser capability not published', error));
-    }
-    // A personal runtime activated later (Desktop installed it after sign-in) is published then.
-    publishAgentBrowserCapability = () => {
-      void apiMachine.updateMachineMetadata((metadata) => agentBrowserMetadataUpdate(metadata, agentBrowserMachineCapability()) ?? metadata!)
+    publishAgentBrowserCapability = async () => {
+      const probe = await probePageView(process.env)
+      const capability = agentBrowserMachineCapability(process.env, !!probe)
+      if (!agentBrowserMetadataUpdate(machine.metadata, capability, probe === null)) return
+      await apiMachine.updateMachineMetadata((metadata) => agentBrowserMetadataUpdate(metadata, capability, probe === null) ?? metadata!)
         .catch((error) => logger.debug('[DAEMON RUN] agent browser capability not published', error));
     };
+    void publishAgentBrowserCapability();
     // Same for the tool policy capability (aplus-dev-studio specs/agent-tool-policy): Desktop must not
     // claim enforcement the daemon is not doing, nor miss enforcement it is.
     if (toolPolicyMetadataUpdate(machine.metadata, toolPolicyMachineCapability(process.env))) {
@@ -6164,6 +6143,7 @@ export async function startDaemon(): Promise<void> {
         }),
         isSessionRunning: isAutomationSessionRunning,
         isSessionWaitingForUser: isAutomationSessionWaitingForUser,
+        usageLimitHold: usageLimitHolds.held,
         getSessionRuntime: sessionId => getCurrentChildren().find(child => child.happySessionId === sessionId)?.runtime,
         stopSession: (sessionId) => {
           stopSession(sessionId, {
@@ -6526,7 +6506,7 @@ export async function startDaemon(): Promise<void> {
         const persisted = readPersistedSessions()[sessionId];
         return persisted ? { encryptionKey: persisted.encryptionKey, encryptionVariant: persisted.encryptionVariant } : null;
       },
-      daemonSessionState: createDaemonSessionStateHandler(getCurrentChildren),
+      daemonSessionState: createDaemonSessionStateHandler(getCurrentChildren, (sessionId) => { const screen = lentScreen(sessionId); return screen.lending() && screen.published(); }),
       byosOfflineReceive,
       difficultyRouting: difficultyRoutingHost,
       ...(channelHost ? { channelHostCall: channelHost.call } : {}),
@@ -6901,6 +6881,7 @@ export async function startDaemon(): Promise<void> {
       }
       heartbeatRunning = true;
       void checkpointRetentionSchedule.tick();
+      if (process.env.HAPPY_BROWSER_TASK_RUNTIME_URL) void publishAgentBrowserCapability?.();
 
       if (process.env.DEBUG) {
         logger.debug(`[DAEMON RUN] Health check started at ${new Date().toLocaleString()}`);

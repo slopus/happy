@@ -72,7 +72,7 @@ export function createOrgRequirementsSnapshot(options: {
     const audit = (item: string, applied: string | null, reason: Parameters<OrgRequirementsAuditLog['record']>[0]['reason'], companyId: string | null, revision: number | null, once = false) =>
         options.audit.record({ at: now(), item, requested: null, applied, reason, revision, companyId }, { once });
 
-    const fingerprint = (value: OrgRequirementsDocument | null) => value ? JSON.stringify([value.companyId, value.revision, value.items]) : null;
+    const fingerprint = (value: OrgRequirementsDocument | null) => value ? JSON.stringify([value.companyId, value.revision, value.items, value.personalEndpointsExempt]) : null;
     const replace = (next: OrgRequirementsDocument | null, nextReceivedAt: number) => {
         const effective = next && Object.keys(next.items).length > 0 ? next : null;
         const changed = fingerprint(effective) !== fingerprint(document);

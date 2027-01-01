@@ -33,6 +33,12 @@ describe('parseOrgRequirements (shared case table: parse)', () => {
         const parsed = parseOrgRequirements({ schemaVersion: 1, companyId: 'c1', revision: 1, modelPolicyUpdatedAt: null, issuedAt: 1, items });
         expect(parsed.document.items).toEqual({});
     });
+
+    it('keeps the personal endpoint exemption only when Studio says exactly true, and never rejects the document over it', () => {
+        const document = { schemaVersion: 1, companyId: 'c1', revision: 1, modelPolicyUpdatedAt: null, issuedAt: 1, items: {} };
+        expect(parseOrgRequirements({ ...document, personalEndpointsExempt: true }).document.personalEndpointsExempt).toBe(true);
+        for (const value of [false, 'true', 1, null]) expect(parseOrgRequirements({ ...document, personalEndpointsExempt: value }).document).not.toHaveProperty('personalEndpointsExempt');
+    });
 });
 
 describe('permission mode ranks and clamping (shared case table)', () => {

@@ -159,6 +159,21 @@ describe('daemon launch caller bindings', () => {
         expect(await ask()).toEqual({ current: false, reason: 'caller-lost-on-restart' });
         await expect(h.launches.query({ sessionId: 'source', nonce })).rejects.toThrow('caller-unavailable');
     });
+    it('issues no binding to a host that ended while its start time was being read', async () => {
+        const sessions = new Map([[42, { startedBy: 'daemon', pid: 42, directory: '/project', happySessionId: 'source' } as TrackedSession]]);
+        let answer!: (startedAt: number) => void;
+        const save = vi.fn(async () => undefined);
+        const launches = createAgentCallerLaunches({ enabled: true, trust: () => trust, realpath: path => path,
+            identity: async () => ({ machineId: 'machine', happyAccountId: 'account', epoch: 'e1' }),
+            trackedByPid: pid => sessions.get(pid), live: () => true, store: { load: async () => [], save },
+            processStartedAt: () => new Promise<number>(resolve => { answer = resolve; }) });
+        const { capability } = await spawnHost(launches, 42);
+        const issued = launches.issue({ sessionId: 'source', runtimeId: 'runtime', hostPid: 42, callerPublicKey: key(), capability });
+        await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+        sessions.delete(42); answer(1_000);
+        await expect(issued).rejects.toThrow('caller-not-running');
+        expect(save).not.toHaveBeenCalled();
+    });
     it('stores no binding it could not recognise again, and forgets a revoked one', async () => {
         const unknown = harness({ durable: true }); unknown.processStartedAt(42, undefined); await unknown.spawn();
         await unknown.launches.issue(unknown.report());

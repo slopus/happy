@@ -85,6 +85,8 @@ export async function startTerminalWorker(options: TerminalWorkerOptions): Promi
     let controller: FramedSocket | null = null
     let controllerlessSince: number | null = Date.now()
     let exiting = false
+    // Looked up before listening, so the record is still written in the same turn the socket opens.
+    const startedAt = await getProcessStartedAt(process.pid) ?? null
 
     const liveCount = () => [...terminals.values()].filter((terminal) => terminal.exit === null).length
 
@@ -104,7 +106,7 @@ export async function startTerminalWorker(options: TerminalWorkerOptions): Promi
     const record: TerminalWorkerRecord = {
         recordId: options.recordId,
         pid: process.pid,
-        startedAt: getProcessStartedAt(process.pid) ?? null,
+        startedAt,
         bootId: readCurrentBootIdSync() ?? null,
         socketPath,
         secret: secretText,

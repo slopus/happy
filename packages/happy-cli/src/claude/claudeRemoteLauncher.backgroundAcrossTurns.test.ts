@@ -5,6 +5,8 @@ import type { Session } from './session';
 import type { EnhancedMode } from './loop';
 import type { Metadata } from '@/api/types';
 import { MessageQueue2 } from '@/utils/MessageQueue2';
+import { wrapClientTurnPrompt } from '@slopus/happy-wire';
+import { logger } from '@/ui/logger';
 import { hashObject } from '@/utils/deterministicJson';
 
 vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
@@ -116,8 +118,145 @@ describe('background work across the turns of one Claude process', () => {
         expect.soft(launches[1]).toMatchObject({ model: 'claude-fable-5-2' });
     }, 15_000);
 
-    it.each(['profile', 'override', 'isolated command'])('preserves a live shell across a %s change without stalling the next compatible input', async change => {
-        const before: EnhancedMode = { permissionMode: 'default', sessionPromptHash: 'first', appendSystemPrompt: '개발 서버' };
+    it.each([
+        ['plain', '사용자 지침'],
+        ['wrapped', wrapClientTurnPrompt('사용자 지침')!],
+    ])('keeps the shell and accepts identical %s instructions after capability discovery', async (_, legacy) => {
+        const queue = new MessageQueue2<EnhancedMode>(hashObject);
+        const handlers = new Map<string, () => Promise<unknown>>();
+        const { client } = recordingClient('late-capability', handlers);
+        const before: EnhancedMode = { permissionMode: 'default', appendSystemPrompt: `공통\n\n${legacy}` };
+        const promptText = '공통\n\n사용자 지침';
+        const received: string[] = [];
+        const stop = vi.fn(async () => {});
+        vi.mocked(query).mockImplementation(({ prompt }) => engine((async function* () {
+            for await (const message of prompt as AsyncIterable<SDKUserMessage>) {
+                received.push(String(message.message.content));
+                yield INIT;
+                if (received.length === 1) yield listed([SERVER]);
+                yield result(received.length);
+                if (received.length === 2) { void handlers.get('switch')!(); return; }
+                queue.push('next', { ...before, appendSystemPrompt: promptText, sessionPromptHash: hashObject(promptText) });
+                queue.push('fallback', before);
+            }
+            throw new Error('closed the live shell');
+        })(), [], stop));
+        queue.push('start', before);
+        await claudeRemoteLauncher(sessionOf(queue, client));
+        expect(received).toEqual(['start', 'next']);
+        expect(stop).not.toHaveBeenCalled();
+        expect(client.closeClaudeSessionTurn).not.toHaveBeenCalledWith('failed');
+    });
+
+    it.each([
+        // A Saycode update adds or rewrites a standing block while a dev server runs.
+        ['another profile', { sessionPromptHash: 'second', appendSystemPrompt: '공통\n\n새 안내', saycodeSystemPromptEnabled: true }],
+        // The mobile app sends no profile and archives nothing.
+        ['a client without a profile', { sessionPromptHash: undefined, appendSystemPrompt: '공통\n\n새 안내', saycodePromptBlocks: { nextSteps: true } }],
+    ] as const)('answers a message with %s on the live shell and restarts once the shell ends', async (_, change) => {
+        const before: EnhancedMode = {
+            permissionMode: 'default', sessionPromptHash: 'first', appendSystemPrompt: '공통\n\n이전 안내',
+            saycodePromptBlocks: { nextSteps: true, archiveRequest: true },
+        };
+        const after: EnhancedMode = { ...before, ...change };
+        const queue = new MessageQueue2<EnhancedMode>(hashObject);
+        const handlers = new Map<string, () => Promise<unknown>>();
+        const { client } = recordingClient('instructions-travel', handlers);
+        const received: Array<{ text: string; generation: number; archives: boolean | undefined }> = [];
+        const launches: Options[] = [];
+        const stop = vi.fn(async () => {});
+        let archives: boolean | undefined;
+        vi.mocked(query).mockImplementation(({ prompt, options }) => {
+            launches.push(options!);
+            const generation = launches.length;
+            return engine((async function* () {
+                for await (const message of prompt as AsyncIterable<SDKUserMessage>) {
+                    const { content } = message.message;
+                    const text = typeof content === 'string' ? content : content.map(block => 'text' in block ? block.text : '').join('');
+                    received.push({ text, generation, archives });
+                    yield INIT;
+                    if (received.length === 1) yield listed([SERVER]);
+                    if (received.length === 4) yield listed([]);
+                    yield result(received.length);
+                    if (received.length === 1) queue.push('changed', after);
+                    if (received.length === 2) queue.push('original', before);
+                    if (received.length === 3) queue.push('again', before);
+                    if (received.length === 4) queue.push('restarted', after);
+                    if (received.length === 5) { void handlers.get('switch')!(); return; }
+                }
+            })(), [], stop);
+        });
+        queue.push('start', before);
+        await claudeRemoteLauncher(Object.assign(sessionOf(queue, client), {
+            // An organization adds its blocked tools at the turn boundary: the same ones on every turn.
+            orgRequirements: { checkTurn: (mode: EnhancedMode) => ({ kind: 'run', mode: { ...mode, disallowedTools: ['WebFetch'] }, modeClamped: false }) },
+            turnCards: { runner: 'claude', drawn: () => true, archives: () => archives === true, set: () => {}, setArchives: (value: boolean) => { archives = value; } },
+        }));
+        expect(client.closeClaudeSessionTurn).not.toHaveBeenCalledWith('failed');
+        expect(stop).not.toHaveBeenCalled();
+        expect(received.map(({ generation }) => generation)).toEqual([1, 1, 1, 1, 2]);
+        expect(received[1].text).toContain('changed');
+        expect(received[1].text).toContain('새 안내');
+        expect(received[1].text).toContain('- 이전 안내');
+        expect(received[1].text).not.toContain('공통');
+        // The model keeps following a replacement until told otherwise: going back is said once.
+        expect(received[2].text).toContain('original');
+        expect(received[2].text).toContain('apply again');
+        expect(received[3].text).toBe('again');
+        // The restart puts the new instructions in the system prompt.
+        expect(received[4].text).toBe('restarted');
+        expect(JSON.stringify(launches[1].systemPrompt)).toContain('새 안내');
+        expect(received.map(({ archives }) => archives)).toEqual([true, !('saycodePromptBlocks' in change), true, true, !('saycodePromptBlocks' in change)]);
+    }, 15_000);
+
+    it('revokes an earlier update when a later turn brings different instructions on the same live shell', async () => {
+        const launched: EnhancedMode = { permissionMode: 'default', sessionPromptHash: 'first', appendSystemPrompt: '공통\n\n이전 안내' };
+        const second: EnhancedMode = { ...launched, sessionPromptHash: 'second', appendSystemPrompt: '공통\n\n이전 안내\n\nB 지침: 모든 답을 영어로' };
+        const third: EnhancedMode = { ...launched, sessionPromptHash: 'third', appendSystemPrompt: '공통\n\n이전 안내\n\nC 지침' };
+        // A mobile message after a profile one: runClaude has cleared the profile prompt.
+        const mobile: EnhancedMode = { permissionMode: 'default' };
+        const queue = new MessageQueue2<EnhancedMode>(hashObject);
+        const handlers = new Map<string, () => Promise<unknown>>();
+        const { client } = recordingClient('instructions-superseded', handlers);
+        const received: string[] = [];
+        vi.mocked(query).mockImplementation(({ prompt }) => engine((async function* () {
+            for await (const message of prompt as AsyncIterable<SDKUserMessage>) {
+                const { content } = message.message;
+                received.push(typeof content === 'string' ? content : content.map(block => 'text' in block ? block.text : '').join(''));
+                yield INIT;
+                if (received.length === 1) yield listed([SERVER]);
+                yield result(received.length);
+                if (received.length === 1) queue.push('second', second);
+                if (received.length === 2) queue.push('third', third);
+                if (received.length === 3) queue.push('third again', third);
+                if (received.length === 4) queue.push('mobile', mobile);
+                if (received.length === 5) { void handlers.get('switch')!(); return; }
+            }
+        })(), []));
+        queue.push('start', launched);
+        await claudeRemoteLauncher(sessionOf(queue, client));
+        expect(received).toHaveLength(5);
+        expect(received[1]).toContain('B 지침');
+        expect(received[1]).not.toContain('no longer applies');
+        // C replaces B: the model is told B is gone, not only that C applies.
+        expect(received[2]).toContain('C 지침');
+        expect(received[2]).toContain('no longer applies');
+        // The same update again revokes nothing new.
+        expect(received[3]).toContain('C 지침');
+        expect(received[3]).not.toContain('no longer applies');
+        expect(received[4]).toContain('- 이전 안내');
+        expect(received[4]).toContain('no longer applies');
+    }, 15_000);
+
+    it.each(['override', 'master', 'custom', 'upgrade override', 'upgrade master', 'isolated command', 'slash command', 'plan', 'tools'] as const)('preserves a live shell across a %s change without stalling the next compatible input', async change => {
+        const debug = vi.spyOn(logger, 'debug');
+        const upgrade = ['custom', 'upgrade override', 'upgrade master'].includes(change);
+        const before: EnhancedMode = {
+            permissionMode: 'default',
+            sessionPromptHash: upgrade ? undefined : 'first',
+            appendSystemPrompt: '개발 서버',
+        };
+        const next = upgrade ? { ...before, sessionPromptHash: hashObject('개발 서버'), appendSystemPrompt: '개발 서버' } : before;
         const queue = new MessageQueue2<EnhancedMode>(hashObject);
         const handlers = new Map<string, () => Promise<unknown>>();
         const { client } = recordingClient('preserve-server', handlers);
@@ -132,8 +271,12 @@ describe('background work across the turns of one Claude process', () => {
                 yield result(received.length);
                 if (text !== 'start') { void handlers.get('switch')!(); return; }
                 if (change === 'isolated command') queue.pushIsolated('/compact', before);
-                else queue.push('incompatible', change === 'profile' ? { ...before, sessionPromptHash: 'second', appendSystemPrompt: '새 설정' }
-                    : { ...before, saycodePromptBlocks: { agentOrchestration: false } });
+                else if (change === 'master' || change === 'upgrade master') queue.push('incompatible', { ...next, saycodeSystemPromptEnabled: false });
+                else if (change === 'custom') queue.push('incompatible', { ...next, customSystemPrompt: '새 설정' });
+                else if (change === 'override' || change === 'upgrade override') queue.push('incompatible', { ...next, saycodePromptBlocks: { agentOrchestration: false } });
+                // New instructions alone would travel with the turn; these also need what only a launch can change.
+                else queue.push(change === 'slash command' ? '/incompatible' : 'incompatible', { ...before, sessionPromptHash: 'second', appendSystemPrompt: '새 설정',
+                    ...(change === 'plan' ? { permissionMode: 'plan' as const } : change === 'tools' ? { disallowedTools: ['Write'] } : {}) });
                 queue.push('compatible', before);
             }
             // A real development server could wait forever here. Fail promptly on premature input closure.
@@ -146,7 +289,26 @@ describe('background work across the turns of one Claude process', () => {
         expect(client.closeClaudeSessionTurn).toHaveBeenCalledWith('failed');
         const notice = JSON.stringify(client.sendClaudeSessionMessage.mock.calls);
         expect(notice).toContain('background');
-        if (change === 'isolated command') expect(notice).not.toContain('instructions changed');
+        const logs = debug.mock.calls.map(([line]) => String(line)).filter(line => line.includes('background shell refused'));
+        debug.mockRestore();
+        if (change === 'isolated command') {
+            expect(notice).not.toContain('instructions changed');
+            expect(logs).toEqual([]);
+        } else {
+            expect(notice).toContain('Conversation instructions changed.');
+            expect(logs).toHaveLength(1);
+            expect(logs[0]).toContain({
+                'slash command': 'standing context [-5 +4]',
+                plan: 'standing context [-5 +4]',
+                tools: 'standing context [-5 +4]',
+                custom: 'customChanged=true',
+                'upgrade master': 'masterChanged=true',
+                'upgrade override': 'blocks=agentOrchestration',
+                master: 'masterChanged=true',
+                override: 'blocks=agentOrchestration',
+            }[change]);
+            expect(logs[0]).not.toMatch(/개발 서버|새 설정|incompatible|first|second/);
+        }
     }, 10_000);
 
     it.each(['plan', 'profile', 'remove'])('starts a fresh process for a %s change with background work listed', async change => {

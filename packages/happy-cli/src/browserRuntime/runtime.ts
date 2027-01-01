@@ -23,8 +23,7 @@ const HISTORY_READ_OPERATIONS: ReadonlySet<Operation> = new Set<Operation>(['get
 export interface BrowserRuntimeOptions {
     /** Personal PC only: a new, authorized task starts the owned browser on demand. */
     ensureBrowser?: (profileId: ProfileId) => Promise<void>
-    /** Enabled only by the personal macOS GUI runtime wrapper. */
-    pageViewEnabled?: boolean
+    pageViewMode?: 'personal' | 'shared-tabs' | 'dedicated'
     store: TaskStore
     drivers: Map<ProfileId, BrowserDriver> | Record<string, BrowserDriver>
     clock?: RuntimeClock
@@ -120,7 +119,8 @@ function withoutDisposition(space: SpaceRecord, tabId: TabId): SpaceRecord['tabD
 export class BrowserRuntime implements BrowserRuntimeApi {
     private localClientValidator: ((id: string) => boolean) | undefined
     setLocalClientValidator(check: (id: string) => boolean): void { this.localClientValidator = check }
-    readonly leases = new InputLeaseManager()
+    readonly leases: InputLeaseManager
+    private readonly sharedTabs: boolean
     readonly pageViews: PageViews
     private readonly pageViewBoot = randomUUID()
     private readonly drivers: Map<ProfileId, BrowserDriver>
@@ -152,6 +152,8 @@ export class BrowserRuntime implements BrowserRuntimeApi {
     private readonly recovery: Promise<void>
     private readonly cleanup: Promise<void>
     constructor(private readonly options: BrowserRuntimeOptions) {
+        this.sharedTabs = options.pageViewMode === 'shared-tabs'
+        this.leases = new InputLeaseManager(this.sharedTabs ? 'tab' : 'profile')
         this.drivers = options.drivers instanceof Map ? options.drivers : new Map(Object.entries(options.drivers) as [
             ProfileId,
             BrowserDriver
@@ -160,7 +162,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         this.pageViews = new PageViews({ now: () => this.clock.now(), binding: id => this.pageViewBinding(id),
             authorize: async (auth, op, id) => { await this.recovery; await this.authorizeTask(auth, op, this.requireTask(id)) },
             validate: (auth, op, id) => this.validatePageViewTask(auth, op, this.requireTask(id)),
-            task: id => this.requireTask(id), driver: id => options.pageViewEnabled ? this.drivers.get(id)?.pageView : undefined,
+            task: id => this.requireTask(id), driver: id => options.pageViewMode ? this.drivers.get(id)?.pageView : undefined,
             leases: this.leases, journal: (id, action, state) => this.journalPageInput(id, action, state) })
         // Both reject (every API call then fails RUNTIME_UNAVAILABLE) when another assignment's state could not be ended.
         this.cleanup = this.settleAssignments()
@@ -172,7 +174,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         await this.recovery
         if (auth.credential.kind !== 'interactive') throw new BrowserRuntimeError('SCOPE_DENIED', 'Page views require interactive authority')
         this.checkCredential(auth, 'pageViewInfo', req.profileId)
-        const supported = !!this.options.pageViewEnabled && !!this.drivers.get(req.profileId)?.pageView
+        const supported = !!this.options.pageViewMode && !!this.drivers.get(req.profileId)?.pageView
         return { schemaVersion: 1 as const, supported, input: supported, runtimeBindingId: this.pageViewBinding(req.profileId) }
     }
     openPageView(auth: AuthContext, req: PageViewOpen) { return this.pageViews.open(auth, req) }
@@ -212,6 +214,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
     /** Broker-only enrollment: existing owner membership authorizes a separate, narrowly scoped client. */
     async attachLocalClient(owner: AuthContext, client: AgentGrant, expiresAtMs: number): Promise<void> {
         await this.recovery
+        if (this.sharedTabs) throw new BrowserRuntimeError('SCOPE_DENIED', 'Shared page views require a single session')
         const spaceId = client.taskSpaceIds[0]
         if (client.taskSpaceIds.length !== 1 || !spaceId || client.principalId !== owner.credential.principalId
             || client.workspaceId !== owner.credential.workspaceId || client.machineId !== owner.credential.machineId
@@ -265,7 +268,8 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         await this.recovery
         this.checkCredential(auth, 'listSpaces', req.profileId)
         const owner = identity(auth), all = this.options.store.listSpaces(req.profileId)
-        const visible = all.filter(space => !space.owner || (space.owner.principalId === owner.principalId && space.owner.workspaceId === owner.workspaceId && space.owner.machineId === owner.machineId))
+        const visible = all.filter(space => this.sharedTabs ? this.matchesConversation(auth, space)
+            : !space.owner || (space.owner.principalId === owner.principalId && space.owner.workspaceId === owner.workspaceId && space.owner.machineId === owner.machineId))
         const tasks = this.options.store.listTasks()
         const open = all.filter(s => !s.closed), reclaiming = open.filter(s => s.reclaimingSinceMs !== undefined).length
         const used = open.length
@@ -342,7 +346,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
     }> {
         await this.recovery
         this.checkCredential(auth, 'createSpace', req.profileId)
-        const requestKeyValue = requestKey(auth, req.requestId)
+        const requestKeyValue = this.requestKey(auth, req.requestId)
         const existing = this.options.store.listSpaces().find((space) => space.requestKey === requestKeyValue)
         if (existing) {
             if (existing.requestHash !== payloadHash({ operation: 'createSpace', ...req }))
@@ -463,7 +467,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
                             leaseEpoch: epoch,
                             browserInstanceId: driver.browserInstanceId(),
                         } },
-                        dedupe: { ...current.dedupe, [requestKey(auth, req.requestId)]: {
+                        dedupe: { ...current.dedupe, [this.requestKey(auth, req.requestId)]: {
                             hash: payloadHash({ operation: 'openPage', ...req }),
                             result: redact({ tabId: reservation, actionId, url: req.url,
                                 task: this.view({ ...current, ...next,
@@ -750,7 +754,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         const batchId = `batch-${randomUUID()}` as BatchId
         let accepted: StoredTask | null
         const hash = payloadHash({ operation: 'submitBatch', ...req })
-        const key = requestKey(auth, req.requestId)
+        const key = this.requestKey(auth, req.requestId)
         try {
             accepted = await this.options.store.mutate(task.taskId, (current) => {
                 const prior = current.dedupe[key]
@@ -869,7 +873,8 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         const tasks = this.options.store.listTasks()
             .filter((task) => task.profileId === req.profileId && task.owner.principalId === principalId
                 && task.owner.workspaceId === workspaceId && task.owner.machineId === machineId && !FINISHED_STATUSES.has(task.status)
-                && (!pageViewScope || task.agentSessionId === pageViewScope.agentSessionId))
+                && (!pageViewScope || task.agentSessionId === pageViewScope.agentSessionId)
+                && (!this.sharedTabs || this.matchesConversation(auth, this.options.store.getSpace(task.taskSpaceId))))
             .sort((a, b) => b.createdAtMs - a.createdAtMs || (a.taskId < b.taskId ? -1 : 1))
             .slice(0, LIST_TASKS_LIMIT)
         return { tasks: tasks.map((task) => this.view(task)) }
@@ -1606,7 +1611,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         // no user owns this profile, and the same approval still blocks the task.
         const recoveredApprovalLease = lease.owner.kind === 'none'
             && (task.status === 'awaiting-user' || task.status === 'paused' && task.pauseReason === 'grant-expired') && task.waitReason === 'approval'
-            && !this.leases.isUserFenced(task.profileId)
+            && !this.leases.isUserFenced(task.profileId, approvedStep.tabId)
             && lease.leaseEpoch > Number(approval.leaseEpoch)
             && task.tabLeaseEpochs?.[approvedStep.tabId] === lease.leaseEpoch
         if ((!sameLiveApprovalLease && !recoveredApprovalLease) || driver.browserInstanceId() !== approval.browserInstanceId
@@ -1700,7 +1705,16 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         const owner: InputOwner = { kind: 'user', principalId: interactive.principalId, viewerSessionId: interactive.viewerSessionId }
         const settling = this.inFlightDriverCalls.has(task.taskId)
         const epoch = this.leases.fenceForTakeover(req.tabId, task.profileId, task.taskId, owner)
-        await this.persistTabLease(task.taskId, task.taskSpaceId, req.tabId, epoch, { tabId: req.tabId, owner })
+        try {
+            await this.persistTabLease(task.taskId, task.taskSpaceId, req.tabId, epoch, { tabId: req.tabId, owner })
+        } catch (error) {
+            if (this.sharedTabs && !settling) {
+                const current = this.leases.owner(req.tabId, task.profileId)
+                if (current.leaseEpoch === epoch && current.owner.kind === 'none')
+                    this.leases.release(req.tabId, task.profileId)
+            }
+            throw error
+        }
         await this.persistProfileUserOwner(task.profileId, { tabId: req.tabId, owner })
         if (!settling)
             this.leases.completePendingTakeovers(task.taskId)
@@ -1724,6 +1738,8 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         const space = this.requireSpace(task.taskSpaceId)
         if (space.closed || !space.tabs.includes(req.tabId))
             throw new BrowserRuntimeError('CONFLICT', 'Tab is no longer open in its task space')
+        if (this.sharedTabs && space.tabs.some(tabId => tabId !== req.tabId && this.leases.isUserFenced(task.profileId, tabId)))
+            throw new BrowserRuntimeError('STALE_LEASE', 'Release the other tab in this space first')
         if (this.leases.owner(req.tabId, task.profileId).leaseEpoch !== req.expectedEpoch)
             throw new BrowserRuntimeError('STALE_LEASE', 'Lease epoch changed')
     }
@@ -1751,20 +1767,24 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         const drainedTask = this.requireTask(task.taskId)
         // Only human page input holds the release. An agent write left uncertain by a takeover is never
         // cleared, and refusing on it would keep this lease fencing the profile for good.
-        if (drainedTask.uncertainActions.some(id => id.startsWith('page-input-')) || this.leases.userControl(task.profileId).settling)
+        if (drainedTask.uncertainActions.some(id => id.startsWith('page-input-')) || this.leases.userControl(task.profileId, req.tabId).settling)
             throw new BrowserRuntimeError('OUTCOME_UNKNOWN', 'Human input has not safely drained', false, true)
         const stillOwned = this.leases.owner(req.tabId, task.profileId)
         if (stillOwned.leaseEpoch !== req.expectedEpoch || stillOwned.owner.kind !== 'user'
             || stillOwned.owner.viewerSessionId !== interactive.viewerSessionId)
             throw new BrowserRuntimeError('STALE_LEASE', 'User lease changed during input drain')
-        const epoch = this.leases.release(req.tabId, task.profileId)
-        await this.persistTabLease(task.taskId, task.taskSpaceId, req.tabId, epoch, null)
-        await this.persistProfileUserOwner(task.profileId, null)
-        if (finished)
-            return { leaseEpoch: epoch, owner: { kind: 'none' }, task: this.view(this.requireTask(task.taskId)) }
-        const next = await this.commit(task, { status: 'paused', pauseReason: 'user-input-complete' }, 'input-owner-changed',
-            { tabId: req.tabId, owner: 'none', attention: 'takeover-released' }, epoch)
-        return { leaseEpoch: epoch, owner: { kind: 'none' }, task: this.view(next) }
+        const finishRelease = this.sharedTabs ? this.leases.fencePageInput(task.profileId, req.tabId) : undefined
+        try {
+            const epoch = this.leases.release(req.tabId, task.profileId)
+            await this.persistTabLease(task.taskId, task.taskSpaceId, req.tabId, epoch, null)
+            await this.persistProfileUserOwner(task.profileId, null)
+            const next = finished ? this.requireTask(task.taskId)
+                : await this.commit(task, { status: 'paused', pauseReason: 'user-input-complete' }, 'input-owner-changed',
+                    { tabId: req.tabId, owner: 'none', attention: 'takeover-released' }, epoch)
+            return { leaseEpoch: epoch, owner: { kind: 'none' }, task: this.view(next) }
+        } finally {
+            finishRelease?.()
+        }
     }
     private async resumeImpl(auth: AuthContext, req: {
         taskId: TaskId
@@ -1935,7 +1955,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
      * uncertain writes, cancel requests and browser replacement are never released here.
      */
     private async userResume(task: StoredTask): Promise<TaskView> {
-        if (this.leases.isUserFenced(task.profileId) || task.pageViewInputOpen)
+        if (this.taskInputFenced(task) || task.pageViewInputOpen)
             throw new BrowserRuntimeError('CONFLICT', 'Human page input is still draining')
         if (task.status === 'paused' && task.pauseReason === 'awaiting-agent')
             return this.view(task)
@@ -1950,7 +1970,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         const unchanged = (current: StoredTask) => {
             if (current.stateVersion !== task.stateVersion || current.status !== task.status || current.pauseReason !== task.pauseReason
                 || current.cancelRequested || current.uncertainActions.length || current.pendingApproval
-                || this.leases.isUserFenced(current.profileId) || current.pageViewInputOpen
+                || this.taskInputFenced(current) || current.pageViewInputOpen
                 || current.tabs.some((tabId) => this.leases.owner(tabId, current.profileId).owner.kind === 'user'))
                 throw new BrowserRuntimeError('CONFLICT', 'Task changed during resume')
             const currentGrant = current.agentGrant as AgentGrant | undefined
@@ -2127,6 +2147,14 @@ export class BrowserRuntime implements BrowserRuntimeApi {
                     confirmed ? 'action-confirmed' : 'action-uncertain', { actionId, reconciled: confirmed })
         return this.view(updated)
     }
+    private requestKey(auth: AuthContext, requestId: string): string {
+        const { credential } = auth
+        if (!this.sharedTabs)
+            return `${credential.principalId}/${credential.workspaceId}/${credential.machineId}/${requestId}`
+        return JSON.stringify([credential.principalId, credential.workspaceId, credential.machineId, credential.profileId,
+            this.options.profileAssignments?.get(credential.profileId), credential.kind,
+            credential.kind === 'agent-grant' ? credential.agentSessionId : [credential.pageViewScope?.agentSessionId, credential.viewerSessionId], requestId])
+    }
     private async withRequestFlight<T>(
         auth: AuthContext,
         requestId: RequestId,
@@ -2135,7 +2163,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
     ): Promise<T> {
         await this.recovery
         await this.assertMutationScope(auth, payload)
-        const key = requestKey(auth, requestId)
+        const key = this.requestKey(auth, requestId)
         const hash = payloadHash(payload)
         const stored = this.findDurableRequest(key)
         if (stored) {
@@ -2248,6 +2276,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
     }
     private async persistProfileUserOwner(profileId: ProfileId,
         profileUserOwner: SpaceRecord['profileUserOwner']): Promise<void> {
+        if (this.sharedTabs) return
         for (const space of this.options.store.listSpaces(profileId))
             await this.options.store.updateSpace(space.taskSpaceId, { profileUserOwner })
     }
@@ -2263,7 +2292,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
             catch {
                 currentInstance = undefined
             }
-            const profileOwner = this.options.store.listSpaces(space.profileId)
+            const profileOwner = this.sharedTabs ? space.profileUserOwner : this.options.store.listSpaces(space.profileId)
                 .map((item) => item.profileUserOwner)
                 .find((owner) => owner != null) ?? undefined
             for (const tabId of [...space.tabs]) {
@@ -2506,7 +2535,9 @@ export class BrowserRuntime implements BrowserRuntimeApi {
     private async recoverExistingTasks(): Promise<void> {
         // A runtime crash cannot prove that a previously held key/button was released.
         for (const task of this.options.store.listTasks()) if (task.pageViewInputOpen) {
-            this.leases.fenceProfile(task.profileId)
+            if (this.sharedTabs && task.tabs.length)
+                for (const tabId of task.tabs) this.leases.fencePageInput(task.profileId, tabId)
+            else this.leases.fenceProfile(task.profileId)
             await this.journalPageInput(task.taskId, 'page-input-recovery', 'unknown')
         }
         await this.restorePersistedTabs().catch(() => undefined)
@@ -3318,19 +3349,43 @@ export class BrowserRuntime implements BrowserRuntimeApi {
             if (rebound) Object.assign(task, rebound)
         }
     }
+    private taskInputFenced(task: StoredTask): boolean {
+        return this.sharedTabs && task.tabs.length > 0
+            ? task.tabs.some(tabId => this.leases.isUserFenced(task.profileId, tabId))
+            : this.leases.isUserFenced(task.profileId)
+    }
+    private matchesConversation({ credential }: AuthContext, space: SpaceRecord | undefined): boolean {
+        const sessionId = credential.kind === 'agent-grant' ? credential.agentSessionId : credential.pageViewScope?.agentSessionId
+        return !!sessionId && !!space?.owner && space.agentSessionId === sessionId
+            && space.profileId === credential.profileId && space.owner.principalId === credential.principalId
+            && space.owner.workspaceId === credential.workspaceId && space.owner.machineId === credential.machineId
+            && (!this.options.profileAssignments || space.assignmentId === this.options.profileAssignments.get(space.profileId))
+            && (!space.memberSessionIds || space.memberSessionIds.length === 1 && space.memberSessionIds[0] === sessionId)
+            && (credential.kind !== 'agent-grant' || !credential.taskSpaceIds.length || credential.taskSpaceIds.includes(space.taskSpaceId))
+    }
     private checkCredential(auth: AuthContext, op: Operation, profileId: ProfileId, taskSpaceId?: TaskSpaceId): void {
         const credential = auth.credential
         assertOperation(auth, op, { principalId: credential.principalId, workspaceId: credential.workspaceId,
             machineId: credential.machineId, profileId, ...(taskSpaceId ? { taskSpaceId } : {}) })
         if (!this.isCredentialLive(auth))
             throw new BrowserRuntimeError('UNAUTHORIZED', 'Credential has expired or been revoked')
+        const dedicatedScope = this.options.pageViewMode === 'dedicated' && credential.kind === 'interactive' && credential.pageViewScope
+        if (dedicatedScope && credential.pageSessionVerified !== 1)
+            throw new BrowserRuntimeError('SCOPE_DENIED', 'Dedicated page views require a verified session')
+        const space = taskSpaceId && (this.sharedTabs || this.options.profileAssignments && !HISTORY_READ_OPERATIONS.has(op))
+            ? this.options.store.getSpace(taskSpaceId) : undefined
+        if (this.sharedTabs) {
+            if (credential.kind === 'interactive' && op !== 'pageViewInfo' && (!credential.pageViewScope || credential.sharedSessionVerified !== 1))
+                throw new BrowserRuntimeError('SCOPE_DENIED', 'Shared page views require a signed session scope')
+            if (taskSpaceId && !this.matchesConversation(auth, space))
+                throw new BrowserRuntimeError('SCOPE_DENIED', 'Task space is not exclusive to this session')
+        }
         // Defense in depth behind the token check: nothing of another assignment is usable.
         const assignment = this.options.profileAssignments?.get(profileId)
         if (this.options.profileAssignments) {
             if (credential.kind === 'agent-grant' && (!assignment || credential.assignmentId !== assignment))
                 throw new BrowserRuntimeError('SCOPE_DENIED', 'Grant belongs to an earlier assignment of the profile')
             // The owner may still read an earlier assignment's records (owner checks apply); nothing else.
-            const space = taskSpaceId && !HISTORY_READ_OPERATIONS.has(op) ? this.options.store.getSpace(taskSpaceId) : undefined
             if (space && space.assignmentId !== assignment)
                 throw new BrowserRuntimeError('SCOPE_DENIED', 'Task space belongs to an earlier assignment of the profile')
         }
@@ -3395,19 +3450,19 @@ export class BrowserRuntime implements BrowserRuntimeApi {
             ...(auto ? { expiresAtMs: auto.expiresAtMs } : {}) },
         tabLeases: task.tabs.map((tabId) => ({ tabId, ...this.leases.owner(tabId, task.profileId) })) }); }
     private taskRequest(task: StoredTask, auth: AuthContext, requestId: string,
-        payload: unknown): unknown | undefined { const key = requestKey(auth, requestId); const old = task.dedupe[key]; if (!old)
+        payload: unknown): unknown | undefined { const key = this.requestKey(auth, requestId); const old = task.dedupe[key]; if (!old)
         return; if (old.hash !== payloadHash(payload))
         throw new BrowserRuntimeError('CONFLICT', 'requestId was already used with different input'); return old.result; }
     private spaceRequest(space: NonNullable<ReturnType<TaskStore['getSpace']>>, auth: AuthContext, requestId: string,
-        payload: unknown): unknown | undefined { const old = space.dedupe?.[requestKey(auth, requestId)]; if (!old)
+        payload: unknown): unknown | undefined { const old = space.dedupe?.[this.requestKey(auth, requestId)]; if (!old)
         return; if (old.hash !== payloadHash(payload))
         throw new BrowserRuntimeError('CONFLICT', 'requestId was already used with different input'); return old.result; }
     private spaceDedupe(space: NonNullable<ReturnType<TaskStore['getSpace']>>, auth: AuthContext, requestId: string, payload: unknown,
         result: unknown): NonNullable<NonNullable<ReturnType<TaskStore['getSpace']>>['dedupe']> { return { ...space.dedupe,
-            [requestKey(auth, requestId)]: { hash: payloadHash(payload), result: redact(result) } }; }
+            [this.requestKey(auth, requestId)]: { hash: payloadHash(payload), result: redact(result) } }; }
     private async saveTaskRequest(task: StoredTask, auth: AuthContext, requestId: string, payload: unknown,
         result: unknown): Promise<StoredTask> {
-        const key = requestKey(auth, requestId)
+        const key = this.requestKey(auth, requestId)
         const hash = payloadHash(payload)
         const redactedResult = redact(result)
         const committed = await this.options.store.mutate(task.taskId, (current) => {
@@ -3437,7 +3492,7 @@ export class BrowserRuntime implements BrowserRuntimeApi {
         hash: string
         result: unknown
     } | undefined {
-        const key = requestKey(auth, requestId)
+        const key = this.requestKey(auth, requestId)
         return this.options.store.listTasks().map((task) => task.dedupe[key]).find(Boolean)
     }
     private async authorizeSpace(auth: AuthContext, space: NonNullable<ReturnType<TaskStore['getSpace']>>): Promise<void> {
@@ -3522,9 +3577,6 @@ function rebaseTaskPatch(base: StoredTask, current: StoredTask, patch: Partial<S
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
     return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-function requestKey(auth: AuthContext, requestId: string): string {
-    return `${auth.credential.principalId}/${auth.credential.workspaceId}/${auth.credential.machineId}/${requestId}`
 }
 function safeError(error: unknown): RuntimeErrorBody {
     const body = error instanceof BrowserRuntimeError ? error.toBody() : {

@@ -19,6 +19,7 @@ import { readMcpCallerGrant } from './mcpCallerGrantPipe'
 import { grantExpiresWithin, reportMcpCallerGrantExpired } from './refreshMcpCallerGrant'
 import { defaultIntegrationPolicyDir, noteSaycodeMcpServerNames, recordIntegrationPolicy } from '@/integrationPolicy/rule'
 import { noteIntegrationReportRequest } from '@/integrationPolicy/report'
+import { noteInputControlReportTarget } from '@/inputControl/report'
 import { defaultInputControlPolicyDir, recordInputControlPolicy } from '@/inputControl/rule'
 
 type McpHttpServerEntry = {
@@ -254,7 +255,10 @@ export async function fetchAplusMcpConfigSnapshot(
     if (!unasked) recordInputControlPolicy(token, answer, defaultInputControlPolicyDir(), conversation)
     if (fetched.result.ok) noteSaycodeMcpServerNames(Object.keys(fetched.servers))
     const configUrl = context.configUrl ?? process.env.HAPPY_APLUS_MCP_CONFIG_URL
-    if (integration.body && configUrl) noteIntegrationReportRequest(integration.body, { configUrl, token, machineId })
+    if (integration.body && configUrl) {
+        noteIntegrationReportRequest(integration.body, { configUrl, token, machineId })
+        noteInputControlReportTarget(integration.body, { configUrl, token, machineId })
+    }
     return fetched
 }
 

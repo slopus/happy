@@ -3,6 +3,31 @@ import { InputLeaseManager } from './inputLease'
 import { FakeBrowserDriver } from './testing/fakeDriver'
 
 describe('input lease fencing', () => {
+    it('isolates pending, owned and draining tabs without weakening an explicit profile fence', () => {
+        const leases = new InputLeaseManager('tab')
+        const profile = 'profile' as never, first = 'first' as never, second = 'second' as never
+        const agent = { kind: 'agent' as const, agentSessionId: 'a2' as never, taskId: 'task-2' as never, segmentId: 'batch-2' as never }
+        const viewer = { kind: 'user' as const, principalId: 'alice' as never, viewerSessionId: 'one' }
+        const epoch = leases.acquire(second, profile, agent)
+        const assertSecond = () => leases.assert(second, profile, agent.taskId, agent.segmentId, epoch)
+        leases.fenceForTakeover(first, profile, 'task-1' as never, viewer)
+        expect(leases.userControl(profile, first).settling).toBe(true)
+        expect(leases.userControl(profile, second).settling).toBe(false)
+        expect(() => leases.acquire(first, profile, agent)).toThrowError(expect.objectContaining({ code: 'STALE_LEASE' }))
+        expect(assertSecond).not.toThrow()
+        leases.completePendingTakeovers('task-1' as never)
+        expect(assertSecond).not.toThrow()
+        const drained = leases.fencePageInput(profile, first)
+        leases.release(first, profile)
+        expect(() => leases.acquire(first, profile, agent)).toThrowError(expect.objectContaining({ code: 'STALE_LEASE' }))
+        expect(assertSecond).not.toThrow()
+        const clear = leases.fenceProfile(profile)
+        drained()
+        expect(assertSecond).toThrowError(expect.objectContaining({ code: 'STALE_LEASE' }))
+        clear()
+        expect(assertSecond).not.toThrow()
+    })
+
     it('refuses a second task in the same agent session and invalidates the old epoch on takeover', () => {
         const leases = new InputLeaseManager(); const profile = 'p' as never; const tab = 't' as never
         const first = { kind: 'agent' as const, agentSessionId: 'same-agent' as never, taskId: 'task-1' as never, segmentId: 'batch-1' as never }

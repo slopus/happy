@@ -1,6 +1,6 @@
 {
   "name": "@buzzni/happy-cli",
-  "version": "1.1.10-aplus.501",
+  "version": "1.1.10-aplus.516",
   "happyTerminalWorkerProtocol": 1,
   "saycodeTerminalBrokerProtocol": 1,
   "saycodeTerminalBrokerWindowsProtocol": 1,
@@ -129,7 +129,7 @@
     "@anthropic-ai/claude-agent-sdk": "0.3.346",
     "@anthropic-ai/sandbox-runtime": "0.0.37",
     "@anthropic-ai/sdk": "0.96.0",
-    "@buzzni/saycode-cli": "0.9.26",
+    "@buzzni/saycode-cli": "0.9.27",
     "@modelcontextprotocol/sdk": "1.29.0",
     "@noble/ed25519": "^3.0.0",
     "@noble/hashes": "^2.0.1",

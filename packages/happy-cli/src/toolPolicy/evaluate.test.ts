@@ -238,12 +238,14 @@ describe('MCP tool defaults (policy-tables §4, R8)', () => {
         expect(verbOf(tool)).toBe(verb);
     });
 
-    // VF1 cross review #1: past the old two-word window a dictionary noun after a read verb names what is read.
+    // VF1 cross review #1: a dictionary noun after a read verb names what is read.
     it.each([
         ['get_latest_release', null], ['get_user_email', null], ['email_get_message', null], ['fetch_customer_payment_methods', null],
         ['get_thread_message_count', null],
-        // Inside the old window the noun still counts as it did there.
-        ['slack_message_search', 'high'], ['get_release_by_tag', 'high'],
+        // Right after the read verb too: Gmail and Outlook `get_message` only read, yet no machine rule could open them.
+        ['get_message', null], ['getMessage', null], ['get_email', null], ['get_release_by_tag', null], ['read-mail', null],
+        // A second word with no read verb before it still counts, whatever follows.
+        ['slack_message_search', 'high'], ['get_and_post', 'high'], ['get_send', 'high'],
         // No read verb before it: the noun counts. `edit_message` writes outward, so high is the intended conservative grade.
         ['edit_message', 'high'], ['add_comment_to_post', 'high'], ['create_draft_email', 'high'],
         // Only the noun drops out; a verb after it still counts.
@@ -251,8 +253,15 @@ describe('MCP tool defaults (policy-tables §4, R8)', () => {
         // Review bot #930: a read verb only covers its own clause; after `and`/`then`/`or` the noun is an action again.
         ['get_quote_and_trade', 'high'], ['search_and_post_message', 'high'], ['list_items_then_release', 'high'], ['get_or_charge_payment', 'high'],
         ['items_and_list_payment', null],
-    ] as const)('verbOf(%s) is %s with nouns past the second word', (tool, verb) => {
+    ] as const)('verbOf(%s) is %s with nouns after the first word', (tool, verb) => {
         expect(verbOf(tool)).toBe(verb);
+    });
+
+    it('reading one mail runs without a prompt while sending and deleting still ask a person', () => {
+        expect(decide(mcp('mcp__gmail__get_message'))).toMatchObject({ decision: 'allow', reasonCode: 'default_allow' });
+        for (const tool of ['send_message', 'delete_message', 'reply_message']) {
+            expect(decide(mcp(`mcp__gmail__${tool}`))).toMatchObject({ decision: 'ask', reasonCode: 'high_risk_write', humanOnly: true });
+        }
     });
 
     it('a real read tool with readOnlyHint stays allowed', () => {

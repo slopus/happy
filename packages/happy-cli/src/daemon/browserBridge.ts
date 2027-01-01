@@ -312,7 +312,7 @@ export class BrowserBridge {
         if (!connection && this.heldPort !== null) {
             return Promise.reject(new BridgeRequestError(
                 'BRIDGE_PORT_IN_USE',
-                `another process holds browser bridge port ${this.heldPort}, so Chrome is connected to it instead of this daemon`
+                `another process holds browser bridge port ${this.heldPort}`
             ))
         }
         if (!connection && opts.viewerKey && !opts.profile

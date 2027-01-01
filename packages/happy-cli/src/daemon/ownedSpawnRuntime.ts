@@ -218,8 +218,20 @@ export function createOwnedSpawnRuntime(deps: OwnedSpawnRuntimeDependencies): Ow
         if (latest.epoch !== state.epoch || latest.machineId !== state.machineId) throw new Error('identity-changed');
         return response.json();
     }
-    async function scope() {
+    /*
+     * How long each step of an owned start took, logged in one line once the provider was asked to start. The last
+     * step of creating a conversation spent most of its time before that, and nothing said where (Saycode
+     * specs/chat-response-wait R4). Kept by the record's `spawn`: one object for one operation, so the steps of a
+     * prepare or commit, which end in no start, are dropped with it. Step names and milliseconds only.
+     */
+    const stepTimes = new WeakMap<object, string[]>();
+    function took(operation: object, step: string, since: number) {
+        stepTimes.set(operation, [...(stepTimes.get(operation) ?? []), `${step} ${Math.round(performance.now() - since)}ms`]);
+    }
+    async function scope(spawn?: Record<string, unknown>) {
+        const since = performance.now();
         const verified = await readOwnedSpawnPrincipal(deps.happyOrigin, deps.registration, fetcher);
+        if (spawn) took(spawn, 'identity', since);
         local = verified;
         return { machineId: verified.machineId, machineAccountId: verified.happyAccountId, sessionAccountId: verified.happyAccountId };
     }
@@ -239,7 +251,19 @@ export function createOwnedSpawnRuntime(deps: OwnedSpawnRuntimeDependencies): Ow
             agentState: raw.agentState ? decrypt(encryptionKey, encryptionVariant, decodeBase64(raw.agentState)) as Session['agentState'] : null,
             agentStateVersion: raw.agentStateVersion };
     }
+    /** The session with this id alone. null when the server has no such route, cannot be asked or does not answer
+     * with it; the caller then pages the account's sessions, which reports what is actually wrong. */
+    async function lookup(sessionId: string): Promise<RawSession | null> {
+        try {
+            const page = z.object({ sessions: z.array(rawSessionSchema) }).parse(await json('/v2/sessions/lookup', { ids: [sessionId] }));
+            return page.sessions.find(raw => raw.id === sessionId) ?? null;
+        } catch { return null; }
+    }
     async function find(record: OwnedSpawnRecord): Promise<RawSession | null> {
+        // Once the creation is recorded its id is known. Paging the account 200 sessions at a time read every one of
+        // their encrypted bodies to find the one just created (Saycode specs/chat-response-wait R4).
+        const known = record.created && await lookup(record.created.sessionId);
+        if (known) return known;
         const seen = new Set<string>(); let cursor: string | null = null, candidate: RawSession | null = null;
         for (;;) {
             const page = z.object({ sessions: z.array(rawSessionSchema), nextCursor: z.string().nullable(), hasNext: z.boolean() })
@@ -387,16 +411,24 @@ export function createOwnedSpawnRuntime(deps: OwnedSpawnRuntimeDependencies): Ow
             return { sessionId: raw.id, createDigest: await sessionCreateBodyHash(record.snapshot!.body) };
         },
         async caller(record) {
-            if (!hostCallers()) return bind(record);
-            lineages.set(record.created!.sessionId, await lineageOf(record));
-            return null;
+            const since = performance.now();
+            try {
+                if (!hostCallers()) return await bind(record);
+                lineages.set(record.created!.sessionId, await lineageOf(record));
+                return null;
+            } finally { took(record.spawn, 'caller', since); }
         },
         async prepareStart(record) {
+            let since = performance.now();
             const raw = await find(record); if (!raw) throw new Error('created-session-unavailable');
+            took(record.spawn, 'session', since);
             const created = session(record.snapshot!, raw), opts = options(record);
             if (created.metadata.path !== opts.directory) throw new Error('created-session-scope-changed');
+            since = performance.now();
             const launch = await recoverLaunch(record, created);
+            took(record.spawn, 'launch', since); since = performance.now();
             if ((await deps.persist(created)).status !== 'committed') throw new Error('session-persistence-failed');
+            took(record.spawn, 'persist', since);
             const reconnectEnvironment = { ...buildReconnectSessionEnvironment({ sessionId: created.id, encryption: created, serverSnapshot: created, baselineSeq: 0 }), [RECONNECT_FRESH_LAUNCH_ENV]: '1' };
             startPrepared.set(record.preparationId, { options: { ...opts, reconnectEnvironment }, launch });
         },
@@ -404,22 +436,31 @@ export function createOwnedSpawnRuntime(deps: OwnedSpawnRuntimeDependencies): Ow
             const prepared = startPrepared.get(record.preparationId); if (!prepared) throw new Error('start-not-prepared');
             startPrepared.delete(record.preparationId);
             if (hostCustody(record)) pipeLaunches.add(prepared.options);
-            const result = await deps.start(prepared.options, prepared.launch);
-            launchFlights.delete(record.preparationId);
-            const created = { id: record.created!.sessionId };
-            if (result.type !== 'success' || result.sessionId !== created.id) throw new Error('provider-start-unknown');
-            if (result.additionalDirectories) await reported(result.additionalDirectories);
-            if (hostCustody(record)) {
-                // Unconfirmed until the child host binds itself; status recovers it without another launch.
-                // Short: main's start RPC has a 20s deadline and the webhook wait already spent part of it.
-                const found = await hostStarted(record, deps.hostBindingWaitMs ?? 5_000);
-                if (!found) throw new Error('provider-start-unknown');
-                return found;
+            let since = performance.now();
+            try {
+                const result = await deps.start(prepared.options, prepared.launch);
+                took(record.spawn, 'spawn', since);
+                launchFlights.delete(record.preparationId);
+                const created = { id: record.created!.sessionId };
+                if (result.type !== 'success' || result.sessionId !== created.id) throw new Error('provider-start-unknown');
+                if (result.additionalDirectories) await reported(result.additionalDirectories);
+                if (hostCustody(record)) {
+                    // Unconfirmed until the child host binds itself; status recovers it without another launch.
+                    // Short: main's start RPC has a 20s deadline and the webhook wait already spent part of it.
+                    since = performance.now();
+                    const found = await hostStarted(record, deps.hostBindingWaitMs ?? 5_000);
+                    took(record.spawn, 'binding', since);
+                    if (!found) throw new Error('provider-start-unknown');
+                    return found;
+                }
+                const tracked = deps.tracked(created.id), entry = running.get(created.id);
+                if (!tracked || !deps.live(tracked) || !entry) throw new Error('provider-start-unknown');
+                entry.stamp = stamp(tracked);
+                return { providerRuntimeId: entry.binding.runtimeId, caller: entry.binding };
+            } finally {
+                logger.debug(`[owned-spawn] start steps: ${(stepTimes.get(record.spawn) ?? []).join(', ')}`);
+                stepTimes.delete(record.spawn);
             }
-            const tracked = deps.tracked(created.id), entry = running.get(created.id);
-            if (!tracked || !deps.live(tracked) || !entry) throw new Error('provider-start-unknown');
-            entry.stamp = stamp(tracked);
-            return { providerRuntimeId: entry.binding.runtimeId, caller: entry.binding };
         },
         async observeStart(record) {
             const tracked = deps.tracked(record.created!.sessionId); if (!tracked || !deps.live(tracked)) return null;

@@ -5,7 +5,7 @@ import type { SandboxPolicyMode } from '@/sandbox/sandboxPolicy';
 import type { ClaudeLessonReviewLifecycle } from './session';
 import type { LessonProposalTurn } from '@/utils/lessonProposalTurn';
 import type { TurnCardSwitch } from './utils/turnCardTools';
-import { isPromptCommand, turnReference, clientTurnPromptChange, isSaycodePromptBlockEnabled, splitTurnOnlyPromptBlocks } from '@/prompt/promptProvenance';
+import { isPromptCommand, turnReference, clientTurnPromptChange, isSaycodePromptBlockEnabled, splitTurnOnlyPromptBlocks, standingPromptUpdate, STANDING_PROMPT_RESTORED, STANDING_PROMPT_SUPERSEDED } from '@/prompt/promptProvenance';
 import { createCarryOverPromptBlocks, type CarryOverTurn } from '@/prompt/carryOverPromptBlocks';
 import { EnhancedMode } from "./loop";
 import { endManagedTurnInput } from '@/managed/managedGracefulStop';
@@ -52,11 +52,11 @@ import { ORCHESTRATOR_SYSTEM_PROMPT } from "@/orchestrator/workerMcp";
 import { McpRuntimeRecovery } from './mcpRuntimeRecovery';
 import { McpConfigSynchronizer, type McpConfigSource } from './mcpConfigSynchronizer';
 import type { McpRuntimeServerStatus } from '@slopus/happy-wire';
-import { isAutomationExecutionSessionId } from '@slopus/happy-wire';
+import { isAutomationExecutionSessionId, wrapClientTurnPrompt } from '@slopus/happy-wire';
 import { buildWorkerAgents, readWorkerConfigFromEnv } from "@/orchestrator/workerAgents";
 import { buildSkillGovernanceOptions, readSkillGovernanceConfigFromEnv } from "@/orchestrator/skillGovernance";
 import { isConnectorPlatformConfigured, readExpectedConnectors, readExpectedMcpServices } from '@/aplus/fetchAplusMcpServers';
-import { buildConnectorToolGuidance, listExpectedMcpServices } from '@/aplus/connectorToolGuidance';
+import { buildConnectorToolGuidance, integrationPolicyChangeGuidance, listExpectedMcpServices } from '@/aplus/connectorToolGuidance';
 import { buildAgentEnvKeyGuidance } from '@/aplus/agentEnvKeyGuidance';
 import { readEnvKeyReport } from '@/aplus/envKeyReport';
 import { sanitizeChildEnv } from '@/utils/childEnv';
@@ -298,7 +298,10 @@ export async function claudeRemote(opts: {
      * effort are switched in place, as between turns. Everything else stays what the profile fixed. Only with `appProfile`.
      */
     appWarm?: ClaudeAppWarmStart,
-    /** Receives this query's launch options so an off-turn title runs with the same payer and sandbox. */
+    /**
+     * Receives this query's launch options so an off-turn title runs with the same payer and sandbox. Passed only
+     * where the off-turn job titles the chat; a launch that hands it its options starts without the title instruction.
+     */
     offTurnTitle?: ClaudeTitleBridge,
     /** The live query's `/btw` side-question channel, then `null` once the query ends. */
     onSideQuestionChannelReady?: (channel: ClaudeSideQuestionChannel | null) => void,
@@ -542,11 +545,13 @@ async function runClaudeRemote(
         ...opts.mcpServers,
         ...(opts.orchestratorMode ? opts.orchestratorMcpServers : {}),
     };
+    const integrationRule = currentIntegrationRule();
     const connectorGuidance = buildConnectorToolGuidance(listExpectedMcpServices({
         expectedConnectors: readExpectedConnectors(),
         expectedMcpServices: readExpectedMcpServices(),
         configuredServerNames: Object.keys(mergedMcpServers),
-    }), { connectorPlatformConfigured: isConnectorPlatformConfigured() });
+        integrationRule,
+    }), { connectorPlatformConfigured: isConnectorPlatformConfigured(), integrationRule });
     // query() hands the agent exactly this (sdk/query.ts). Only the mandatory launcher (encodeLauncherInput) then keeps
     // a fixed set; the write-scope launcher (sessionWriteScopeClaude.ts) passes the environment through.
     const inSessionEnv = sanitizeChildEnv(process.env, { boundary: 'in-session' });
@@ -556,14 +561,18 @@ async function runClaudeRemote(
         agentEnv: envNarrowedBySandbox ? filterClaudeProcessEnv(inSessionEnv) : inSessionEnv,
         sandboxed: envNarrowedBySandbox,
     });
-    // Every message this process takes shares the initial mode's hash (a different
-    // `nextSteps` restarts it), so the tool and the prompt agree turn by turn.
+    // Set again for every turn: a provider kept for its background work also answers another client's
+    // message, and the tools refuse what that client does not do whatever the launched prompt says.
     // No switch means no next_steps tool (mandatory sandbox), so no guidance for it either.
-    const turnCardsDrawn = Boolean(opts.turnCards)
-        && isSaycodePromptBlockEnabled('nextSteps', initial.mode.saycodePromptBlocks, initial.mode.saycodeSystemPromptEnabled);
-    opts.turnCards?.set(turnCardsDrawn);
-    // A capability of this turn's client, not under the Saycode instructions switch.
-    opts.turnCards?.setArchives(initial.mode.saycodePromptBlocks?.archiveRequest === true);
+    const switchTurnCards = (turnMode: EnhancedMode) => {
+        const drawn = Boolean(opts.turnCards)
+            && isSaycodePromptBlockEnabled('nextSteps', turnMode.saycodePromptBlocks, turnMode.saycodeSystemPromptEnabled);
+        opts.turnCards?.set(drawn);
+        // A capability of this turn's client, not under the Saycode instructions switch.
+        opts.turnCards?.setArchives(turnMode.saycodePromptBlocks?.archiveRequest === true);
+        return drawn;
+    };
+    const turnCardsDrawn = switchTurnCards(initial.mode);
     // A block marked for one turn goes with that turn's input, never into the prompt this provider keeps.
     const launchedPrompt = splitTurnOnlyPromptBlocks(initial.mode.appendSystemPrompt, initial.mode.turnOnlyPromptTokens);
     /*
@@ -574,10 +583,23 @@ async function runClaudeRemote(
     const carryOver = createCarryOverPromptBlocks();
     // Assigned by `withTurnPrompt`, which control-flow narrowing does not follow.
     let carryOverTurn = null as CarryOverTurn | null;
+    /** The replacement the last turn that could carry instructions sent, if it replaced the launched ones. */
+    let sentStandingPromptUpdate: string | undefined;
+    // A scoped process sandbox and a managed run keep the in-turn title: their
+    // boundary is the outer process wrapper or the approved plan, which a
+    // second query would not share.
+    // An app session has no chat to title; the side query would also run outside its profile.
+    const titleBridge = !processSandbox && opts.managedRun !== true && !opts.appProfile ? opts.offTurnTitle : undefined;
     const promptOptions = buildClaudeSystemPromptOptions({
         customSystemPrompt: initial.mode.customSystemPrompt,
         appendSystemPrompt: launchedPrompt.provider,
-        chatTitlePrompt: CHAT_TITLE_SYSTEM_PROMPT,
+        /*
+         * The off-turn job titles this chat, so the standing prompt does not ask the model to as well: with both,
+         * the model spent a round trip on a title that was already set (Saycode specs/chat-response-wait R8).
+         * Decided by what this launch is, never by how the job went: a prompt that changes during a conversation
+         * is written to the cache again in full. A failed job leaves the next turn its own title instruction.
+         */
+        chatTitlePrompt: titleBridge ? undefined : CHAT_TITLE_SYSTEM_PROMPT,
         saycodeSystemPrompt: saycodeOwnedSystemPrompt,
         agentOrchestrationPrompt: AGENT_ORCHESTRATION_SYSTEM_PROMPT,
         orchestratorPrompt,
@@ -619,7 +641,6 @@ async function runClaudeRemote(
     // A process sandbox loads no user plugins or servers (`settingSources: []`), so there is nothing to turn off.
     // R14·R29: the same read feeds the organization's report, sent in the background when Studio asked for it.
     const claudeConfigDir = opts.claudeEnvVars?.CLAUDE_CONFIG_DIR || process.env.CLAUDE_CONFIG_DIR;
-    const integrationRule = currentIntegrationRule();
     const reportRequested = integrationReportRequested();
     const integrations = processSandbox || (!integrationRule && !reportRequested) ? [] : await readClaudeIntegrations({
         configDir: claudeConfigDir || join(homedir(), '.claude'),
@@ -884,7 +905,19 @@ function readTurnText(content: unknown): string {
         // A scheduled turn whose result the app sends (Saycode specs/automation-result-channel-delivery R9) carries
         // its guidance the same way: a provider kept for background work never reads a new system prompt.
         carryOverTurn = carryOver.prepare(clientTurnPromptChange(launchedPrompt.provider, turnMode.appendSystemPrompt).added, turnMode.carryOverPromptTokens);
+        // Every turn while it differs: a compaction may drop an earlier one, and a restart puts it in the prompt.
+        const policyChange = integrationPolicyChangeGuidance(integrationRule, currentIntegrationRule());
+        // The same for a session profile the launcher could not restart for (specs/claude-background-refusal).
+        // Between two messages without one, the change waits for the restart as before.
+        const changedPrompt = initial.mode.sessionPromptHash === turnMode.sessionPromptHash ? undefined
+            : standingPromptUpdate(launchedPrompt.provider, turnMode.appendSystemPrompt);
+        const promptUpdate = changedPrompt === undefined ? (sentStandingPromptUpdate !== undefined ? STANDING_PROMPT_RESTORED : undefined)
+            : sentStandingPromptUpdate !== undefined && sentStandingPromptUpdate !== changedPrompt ? `${STANDING_PROMPT_SUPERSEDED}\n\n${changedPrompt}`
+            : changedPrompt;
+        sentStandingPromptUpdate = changedPrompt;
         const turnPrompt = [
+            policyChange && wrapClientTurnPrompt(policyChange),
+            promptUpdate && wrapClientTurnPrompt(promptUpdate),
             turnMode.saycodePromptBlocks?.automationDelivery === true ? AUTOMATION_DELIVERY_PROMPT : undefined,
             carryOverTurn.send,
             reference,
@@ -948,13 +981,8 @@ function readTurnText(content: unknown): string {
         prompt: messages,
         options: sdkOptions,
     });
-    // A scoped process sandbox and a managed run keep the in-turn title: their
-    // boundary is the outer process wrapper or the approved plan, which a
-    // second query would not share.
-    // An app session has no chat to title; the side query would also run outside its profile.
     // Avoid two simultaneous Claude cold starts on Windows. The title keeps the
     // original launch options and never holds up delivery of the main output.
-    const titleBridge = !processSandbox && opts.managedRun !== true && !opts.appProfile ? opts.offTurnTitle : undefined;
     titleBridge?.provide(sdkOptions, process.platform === 'win32');
     // A managed run answers only the prompt its envelope admitted; a side question would be a second one.
     const sideQuestionRequest = opts.managedRun === true ? null : sideQuestionRequestOf(response);
@@ -1582,6 +1610,7 @@ function readTurnText(content: unknown): string {
                             logger.debug('[claudeRemote] In-place model/effort switch failed', error);
                         }
                         mode = { ...next.mode, model, effort };
+                        switchTurnCards(mode);
                         // Content can be structured blocks; only plain text is
                         // usable as a recall query or as review evidence — but
                         // the blocks themselves are what gets sent, so recall

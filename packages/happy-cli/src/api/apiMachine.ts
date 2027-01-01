@@ -1,6 +1,7 @@
+import { checkPersonalAiPolicy } from '@/daemon/personalAiPolicy';
 import { isDeepStrictEqual } from 'node:util';
 import { testPersonalEndpoint } from '@/daemon/personalEndpointProbe';
-import { assertTerminalAttachSpawn } from '@/daemon/terminalAttachSpawn';
+import { assertTerminalAttachSpawn, TERMINAL_ATTACH_RESUME_CAPABILITY } from '@/daemon/terminalAttachSpawn';
 import { callPersonalEndpointBroker, parsePersonalEndpointSelection, type PersonalEndpointSelection } from '@/daemon/personalLlmEndpoint';
 import { readPersonalClaudeCredentials } from '@/claude/personalClaudeCredential';
 import { registerOwnedSpawnRpc, type OwnedSpawnRpc } from '@/daemon/ownedSpawnRpc';
@@ -38,6 +39,7 @@ import {
     type SpawnSessionOptions,
     type SpawnSessionResult,
 } from '../modules/common/registerCommonHandlers';
+import { simulatorLaunch, simulatorRequested } from '@/sandbox/iosSimulator';
 import { LIST_FILES_PAGE_CAPABILITY } from '../modules/common/listFilesPageCapability';
 import { BASH_PREFIX_MATCHER_CAPABILITY } from '../claude/utils/bashPrefixMatcher';
 import { createManagedProjectWriteScopePolicy, TRUSTED_MACHINE_RUN_PROFILE_REGISTRY } from '../modules/common/machineRunProfile';
@@ -94,7 +96,7 @@ import {
     type SessionExitVerification,
 } from '@/daemon/sessionExitVerification';
 import { proxyHttp, PreviewProxyError } from '@/daemon/previewProxy';
-import { AGENT_BROWSER_CONSOLE_METHOD, forwardSealedConsoleRequest, sealedConsoleRuntimeUrl } from '@/daemon/agentBrowserSealedConsole';
+import { AGENT_BROWSER_CONSOLE_METHOD, forwardSealedConsoleRequest, sealedConsoleRuntimeUrl, pageViewRuntimeUrl } from '@/daemon/agentBrowserSealedConsole';
 /**
  * Bound preview requests travel on their own Socket.IO event. Kept as a
  * constant so the daemon and happy-server cannot drift apart silently — a
@@ -676,6 +678,8 @@ type MachineRpcHandlers = {
         personalEndpoint?: PersonalEndpointSelection;
         /** Checked at this boundary (launchMcpServers.ts); absent = no injected MCP servers. */
         launchMcpServers?: LaunchMcpRequest;
+        /** `scode resume`: the runner lends its native screen (daemon/terminalAttachSpawn.ts). */
+        terminalAttach?: true;
     }) => Promise<ResumeSessionResult>;
     recoverSession?: (sessionId: string, options: RecoverSessionOptions) => Promise<RecoverSessionResult>;
     stopSession: (sessionId: string, context?: StopSessionContext) => StopSessionResult;
@@ -1047,6 +1051,8 @@ export class ApiMachineClient {
         personalEndpoint?: PersonalEndpointSelection;
         /** Checked at this boundary (launchMcpServers.ts); absent = no injected MCP servers. */
         launchMcpServers?: LaunchMcpRequest;
+        /** `scode resume`: the runner lends its native screen (daemon/terminalAttachSpawn.ts). */
+        terminalAttach?: true;
     }) => Promise<ResumeSessionResult>) | null = null;
     private recoverSessionHandler: ((sessionId: string, options: RecoverSessionOptions) => Promise<RecoverSessionResult>) | null = null;
     private linkSpawnedSessionHandler: ((input: { sessionId: string; directory: string }) => void | Promise<void>) | null = null;
@@ -1104,7 +1110,7 @@ export class ApiMachineClient {
     private disconnectedSince: number | null = null;
 
     /** Process identity is not replicated state: a server conflict can contain the previous daemon. */
-    private readonly processState: Readonly<Pick<DaemonState, 'pid' | 'httpPort' | 'startedAt' | 'mcpCallerGrantPublicKey' | 'launchMcpServers'>>;
+    private processState: Readonly<Pick<DaemonState, 'pid' | 'httpPort' | 'startedAt' | 'mcpCallerGrantPublicKey' | 'launchMcpServers' | 'terminalAttachResume' | 'iosSimulatorAccess'>>;
 
     constructor(
         private token: string,
@@ -1123,6 +1129,8 @@ export class ApiMachineClient {
             startedAt: processState?.startedAt ?? Date.now(),
             mcpCallerGrantPublicKey: processState?.mcpCallerGrantPublicKey,
             launchMcpServers: LAUNCH_MCP_SERVERS_CAPABILITY,
+            terminalAttachResume: TERMINAL_ATTACH_RESUME_CAPABILITY,
+            iosSimulatorAccess: processState?.iosSimulatorAccess,
         });
         // Initialize RPC handler manager
         this.rpcHandlerManager = new RpcHandlerManager({
@@ -1193,7 +1201,7 @@ export class ApiMachineClient {
         // time: a personal runtime Desktop sets up after sign-in exports its address into this process then. Its own
         // nonce budget: a console polls page frames, and must not refuse the machine's other control requests.
         this.rpcHandlerManager.registerHandler(AGENT_BROWSER_CONSOLE_METHOD,
-            params => forwardSealedConsoleRequest(params, sealedConsoleRuntimeUrl(process.env)), { customerBound: true, ownNonceBudget: true });
+            async params => forwardSealedConsoleRequest(params, sealedConsoleRuntimeUrl(process.env) ?? await pageViewRuntimeUrl(process.env)), { customerBound: true, ownNonceBudget: true });
         // aplus-dev-studio specs/e2ee-machine-control-boundary 4b-3 preview stage 2: a preview the
         // browser starts with the env the server sealed for this machine. Customer lane only.
         this.rpcHandlerManager.registerHandler(
@@ -1246,6 +1254,7 @@ export class ApiMachineClient {
         };
         this.rpcHandlerManager.registerHandler(WORKSPACE_GIT_STATUS_METHOD, createWorkspaceGitStatusHandler(workspaceGitDeps));
         this.rpcHandlerManager.registerHandler(WORKSPACE_CURRENT_PR_METHOD, createWorkspaceCurrentPrHandler(workspaceGitDeps));
+        this.rpcHandlerManager.registerHandler('personal-ai-policy', params => checkPersonalAiPolicy(params, this.machine.id));
         this.rpcHandlerManager.registerHandler(MACHINE_AI_USAGE_METHOD, createMachineAiUsageHandler({
             runFile: runFileWithoutShell,
             nodePath: process.execPath,
@@ -1302,6 +1311,8 @@ export class ApiMachineClient {
     /** Internal opt-in trial policy; install before connecting the machine transport. */
     setWindowsStandaloneTrial(): void {
         this.windowsStandaloneTrial = true;
+        // Its stop only starts a drain: a conversation the app runs would end without its screen opening.
+        this.processState = Object.freeze({ ...this.processState, terminalAttachResume: undefined, iosSimulatorAccess: undefined });
         // Only audited operations that cannot create unfenced host children are admitted.
         // Session launch/resume use the daemon's native owner; recovery's preflight refuses separately.
         const allowed = new Set(['spawn-happy-session', 'resume-happy-session', 'recover-happy-session',
@@ -1473,7 +1484,10 @@ export class ApiMachineClient {
         this.rpcHandlerManager.registerHandler('ai-credential:personal-claude-accounts', async () => ({ version: 1, accounts: (await readPersonalClaudeCredentials()).map(({ accountRef, label, roster }) => ({ accountRef, label, roster })) }), { customerBound: true });
         this.rpcHandlerManager.registerHandler('ai-credential:capabilities', async () => {
             const baseCapabilities = await aiCredentialRuntime.capabilities(this.machine.id);
-            const capabilities = { ...baseCapabilities, ...(orgSubagent && !this.windowsStandaloneTrial ? { orgEndpointSubagentVersion: 1 } : this.machine.encryptionVariant !== 'dataKey' ? { orgEndpointSubagentReason: 'ORG_LLM_ENDPOINT_MACHINE_KEY_REQUIRED' } : {}), ...(setupTokenCapacityBarrier ? { setupTokenUserCapacityVersion: 1 } : {}), ...(baseCapabilities.newSessionProfileBinding ? { personalClaudeSelectionVersion: 1 } : {}) };
+            const capabilities = { ...baseCapabilities,
+                // aplus specs/org-llm-endpoints r5 — the server seals an endpoint's token to this key when it may not deliver it itself.
+                orgLlmEndpointSealedSync: { version: 1, ...setupTokenRecipientCapability(this.setupTokenAssignmentRecipient) },
+                ...(orgSubagent && !this.windowsStandaloneTrial ? { orgEndpointSubagentVersion: 1 } : this.machine.encryptionVariant !== 'dataKey' ? { orgEndpointSubagentReason: 'ORG_LLM_ENDPOINT_MACHINE_KEY_REQUIRED' } : {}), ...(setupTokenCapacityBarrier ? { setupTokenUserCapacityVersion: 1 } : {}), ...(baseCapabilities.newSessionProfileBinding ? { personalClaudeSelectionVersion: 1 } : {}) };
             if (!setupTokenAssignmentKillSwitchEnabled()
                 && capabilities.setupTokenVersion === 1 && capabilities.setupTokenStatusVersion === 1) {
                 return {
@@ -1502,7 +1516,7 @@ export class ApiMachineClient {
         // aplus specs/org-llm-endpoints C4 — carries the endpoint's token, so it stays off SERVER_LANE_METHODS like group-sync.
         this.rpcHandlerManager.registerHandler('ai-credential:org-llm-model-binding-sync', (params) => aiCredentialRuntime.orgLlmModelBindingSync(params));
         this.rpcHandlerManager.registerHandler('ai-credential:org-llm-endpoint-sync', (params) => (
-            aiCredentialRuntime.orgLlmEndpointSync(params)
+            aiCredentialRuntime.orgLlmEndpointSync(params, this.setupTokenAssignmentRecipient)
         ));
         this.rpcHandlerManager.registerHandler('ai-credential:apply', (params) => (
             aiCredentialRuntime.apply(params)
@@ -1707,7 +1721,15 @@ export class ApiMachineClient {
             // Entries are kept or dropped one by one, never thrown: values can be secrets and must not reach an error.
             const validLaunchMcpServers = parseLaunchMcpServers(launchMcpServers);
 
+            const requestedSimulator = params.iosSimulatorAccess !== undefined;
+            const capability = this.processState.iosSimulatorAccess;
+            const guest = (params.iosSimulatorAccess as { guest?: unknown } | undefined)?.guest;
+            if (requestedSimulator && (!capability || (capability === 1 ? guest !== undefined : guest !== capability)
+                || !simulatorRequested(params, this.machine.id))) {
+                throw new Error('IOS_SIMULATOR_UNAVAILABLE');
+            }
             const result = await spawnSession({
+                ...(requestedSimulator ? { [simulatorLaunch]: typeof capability === 'string' ? capability : true as const } : {}),
                 directory,
                 sessionId,
                 machineId,
@@ -1823,7 +1845,7 @@ export class ApiMachineClient {
             const context: StopSessionContext = {
                 ...(typeof source === 'string' ? { source } : {}),
                 ...(typeof reason === 'string' ? { reason } : {}),
-                ...(mode === 'force' || mode === 'if-idle' ? { mode } : {}),
+                ...(mode === 'force' || mode === 'if-idle' || mode === 'if-not-busy' ? { mode } : {}),
             };
             const effectiveMode = resolveStopSessionMode(context);
             logger.debug(`[API MACHINE] Stop session request ${sessionId}`, {
@@ -3924,11 +3946,13 @@ export class ApiMachineClient {
                         aiAuthSelection,
                         personalEndpoint,
                         launchMcpServers,
+                        terminalAttach,
                     } = params || {};
 
                     if (!sessionId || typeof sessionId !== 'string') {
                         throw new Error('Session ID is required');
                     }
+                    assertTerminalAttachSpawn({ terminalAttach });
                     // Unlike spawn, an empty list is meaningful here: it withdraws the roots.
                     const validAdditionalDirectories = Array.isArray(additionalDirectories) && additionalDirectories.length === 0
                         ? []
@@ -3973,6 +3997,7 @@ export class ApiMachineClient {
                         ...(validAiAuthRequirement ? { aiAuthRequirement: validAiAuthRequirement } : {}),
                         ...(validAiAuthSelection ? { aiAuthSelection: validAiAuthSelection } : {}),
                         ...(validLaunchMcpServers ? { launchMcpServers: validLaunchMcpServers } : {}),
+                        ...(terminalAttach ? { terminalAttach: true as const } : {}),
                     });
                     switch (result.type) {
                         case 'success':
@@ -5199,7 +5224,7 @@ export class ApiMachineClient {
 
     private scheduleReconnectDial(overrideDelayMs?: number) {
         const delayMs = overrideDelayMs ?? reconnectDelayMs(this.reconnectAttempts);
-        this.reconnectInterval = setTimeout(() => {
+        const timer = setTimeout(async () => {
             this.reconnectInterval = null;
             /*
              * Every condition is re-read when the timer fires, not when it was
@@ -5218,7 +5243,13 @@ export class ApiMachineClient {
                 this.scheduleReconnectDial();
                 return;
             }
-            if (!shouldReconnect()) {
+            // The check can take seconds. This timer keeps the slot meanwhile, so nothing starts a second
+            // cadence; a connect, a stop or a shutdown clears the slot, and then this dial is void.
+            this.reconnectInterval = timer;
+            const ready = await shouldReconnect();
+            if (this.reconnectInterval !== timer) return;
+            this.reconnectInterval = null;
+            if (!ready) {
                 logger.debug('[API MACHINE] Still not ready to reconnect');
                 // Not a failed dial: `reconnectAttempts` stays where it is, so
                 // the backoff cannot pace this branch. Poll on its own clock
@@ -5233,6 +5264,7 @@ export class ApiMachineClient {
             this.socket.connect();
             this.scheduleReconnectDial();
         }, delayMs);
+        this.reconnectInterval = timer;
     }
 
     private stopKeepAlive() {

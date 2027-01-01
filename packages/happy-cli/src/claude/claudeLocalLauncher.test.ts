@@ -385,6 +385,23 @@ describe('claudeLocalLauncher', () => {
         await launcher;
     });
 
+    // Saycode Desktop specs/terminal-native-agent R10: Claude Code names the resumed conversation only through its start
+    // hook, and a scanner that learns the id then would send its whole history to the app again.
+    it('starts the scanner of a screen lent again on the conversation it resumes', async () => {
+        mockClaudeLocal.mockImplementation(async () => {});
+        const session = (terminalAttach?: object) => ({
+            sessionId: null, path: '/tmp/project', terminalAttach,
+            client: { getMetadata: () => ({ claudeSessionId: 'resumed-1' }), sendClaudeSessionMessageFromLocalTranscript: vi.fn(async () => {}), closeClaudeSessionTurn: vi.fn(), rpcHandlerManager: { registerHandler: vi.fn() } },
+            queue: { reset: vi.fn(), setOnMessage: vi.fn(), size: vi.fn(() => 0) },
+            addSessionFoundCallback: vi.fn(), removeSessionFoundCallback: vi.fn(), onAbort: vi.fn(), onSessionFound: vi.fn(),
+            onThinkingChange: vi.fn(), consumeOneTimeFlags: vi.fn(), mcpServers: {}, allowedTools: [], hookSettingsPath: '/tmp/hook-settings.json',
+        });
+        await claudeLocalLauncher(session({ notice: vi.fn(), say: vi.fn() }) as any);
+        expect(mockCreateSessionScanner).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: 'resumed-1' }));
+        await claudeLocalLauncher(session() as any);
+        expect(mockCreateSessionScanner).toHaveBeenLastCalledWith(expect.objectContaining({ sessionId: null }));
+    });
+
     // Saycode Desktop specs/terminal-native-agent: Claude Code writes the transcript only once the person sends the first
     // request, so a terminal screen left idle for a minute must still reach the app when they finally type.
     it('keeps waiting for the transcript of a terminal Claude screen the person has not typed into yet', async () => {

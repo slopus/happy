@@ -496,8 +496,8 @@ function keyCheck(tool: string, args: Record<string, unknown>, platform: NodeJS.
 /**
  * R8 verb dictionary: every word of the tool name (`_`, `-`, `.` and camelCase boundaries) against the
  * dictionary, the strongest grade winning — high > write. A dictionary noun (`message`, `email`) is a noun,
- * not a verb, as the first word before a read verb (`message_list`, the old two-word window, unchanged) and
- * from the third word on after a read verb in the same clause (`get_latest_release`, not `get_quote_and_trade`).
+ * not a verb, as the first word before a read verb (`message_list`) and anywhere after a read verb in the
+ * same clause (`get_message`, `get_latest_release`, not `get_quote_and_trade`).
  * Splitting acronyms (`bulkURLDelete`) or not (`DElete`) are both tried, so no name reads weaker than before.
  */
 export function verbOf(tool: string, tables: ToolPolicyTables = BUILTIN_TABLES): 'high' | 'write' | null {
@@ -518,7 +518,7 @@ function verbGrade(name: string, tables: ToolPolicyTables): number {
         return clause.slice(start).some((word) => mcp.readVerbs.includes(word));
     };
     const noun = (word: string, index: number) => mcp.nounFirstWords.includes(word)
-        && (index === 0 ? mcp.readVerbs.includes(words[1]) : index >= 2 && readBefore(index));
+        && (index === 0 ? mcp.readVerbs.includes(words[1]) : readBefore(index));
     return Math.max(0, ...words.map((word, index) => noun(word, index) ? 0
         : mcp.highRiskVerbs.includes(word) ? 2 : mcp.writeVerbs.includes(word) ? 1 : 0));
 }

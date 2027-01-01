@@ -37,6 +37,7 @@ vi.mock('@/modules/common/registerCommonHandlers', () => ({ registerCommonHandle
 vi.mock('@/daemon/controlClient', () => ({
     notifyDaemonSessionRuntime: vi.fn(async () => ({ status: 'ok' })),
     notifyDaemonAutomationTurnResult: vi.fn(async () => ({ status: 'ok' })),
+    notifyDaemonUsageLimit: vi.fn(async () => ({ status: 'ok' })),
 }));
 
 const MODEL = 'claude-sonnet-4-5-20250929';

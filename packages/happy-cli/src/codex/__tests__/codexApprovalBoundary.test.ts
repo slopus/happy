@@ -37,12 +37,14 @@ function createBoundary(options: {
     const written: string[] = [];
     let state: Record<string, any> = {};
     let answer: ((response: unknown) => Promise<unknown>) | null = null;
+    let answerChannel: ((response: unknown) => Promise<unknown>) | null = null;
 
     const session = {
         runtimeId: 'runtime-1',
         rpcHandlerManager: {
             registerHandler: vi.fn((name: string, fn: (response: unknown) => Promise<unknown>) => {
                 if (name === 'permission') answer = fn;
+                if (name === 'channel-permission') answerChannel = fn;
             }),
         },
         updateAgentState: vi.fn((updater: (s: Record<string, any>) => Record<string, any>) => {
@@ -83,12 +85,12 @@ function createBoundary(options: {
      * Exactly what the app server writes on its stdout for an exec approval. Decisions are read
      * back in the v2 wire spelling the provider actually receives (`accept`/`decline`).
      */
-    const requestApproval = async (params: Record<string, unknown>) => {
+    const requestApproval = async (params: Record<string, unknown>, method = 'item/commandExecution/requestApproval') => {
         (client as any).handleLine(JSON.stringify({
             jsonrpc: '2.0',
             id: 7,
-            method: 'item/commandExecution/requestApproval',
-            params: { itemId: 'call_exec_1', command: ['ls'], ...params },
+            method,
+            params: { itemId: 'call_exec_1', command: 'ls', ...params },
         }));
         // handleLine dispatches the request without awaiting it, as the readline callback does.
         await Promise.resolve();
@@ -101,6 +103,12 @@ function createBoundary(options: {
         decisions: () => written.map((line) => JSON.parse(line).result?.decision),
         pending: () => state.requests ?? {},
         completed: () => state.completedRequests ?? {},
+        answerFromMessenger: async (approved: boolean, id = 'call_exec_1') => {
+            const ack = await answerChannel!({ id, approved,
+                channelClaim: { turnId: PROTOCOL_TURN, channelRequestId: REQUEST_ID, runtimeId: 'runtime-1' } });
+            for (let hop = 0; hop < 4; hop += 1) await Promise.resolve();
+            return ack;
+        },
         answer: async (approved: boolean) => {
             if (!answer) throw new Error('permission RPC handler was never registered');
             await answer({ id: 'call_exec_1', approved });
@@ -127,11 +135,55 @@ describe('Codex approval boundary', () => {
             kind: 'desktop-only',
             createdAt: expect.any(Number),
         }]);
-        expect(boundary.pending().call_exec_1).toMatchObject({ tool: 'CodexBash' });
+        expect(boundary.pending().call_exec_1).toMatchObject({ tool: 'CodexBash', messengerAnswer: 'approval' });
         await boundary.answer(true);
         expect(boundary.decisions()).toEqual(['accept']);
         expect(boundary.events().map((event: any) => event.t))
             .toEqual(['channel-permission', 'channel-permission-withdrawn']);
+    });
+
+    it.each([[true, 'accept'], [false, 'decline']])('sends a messenger answer to the provider as the app would (approved=%s)', async (approved, wire) => {
+        const boundary = createBoundary();
+        await boundary.requestApproval(OWNED);
+        expect(await boundary.answerFromMessenger(approved)).toEqual({ applied: true });
+        // `decline`, never `cancel`: the turn goes on without this one command.
+        expect(boundary.decisions()).toEqual([wire]);
+    });
+
+    // A messenger shows the command and nothing else, so consent there covers a command and nothing else.
+    const MCP = { serverName: 'files', mode: 'form', message: 'Allow the files MCP server to run tool "delete"?',
+        _meta: { codex_approval_kind: 'mcp_tool_call', tool_params: { path: 'a' } }, requestedSchema: { type: 'object', properties: {} } };
+    it.each<[string, string, Record<string, unknown>, boolean]>([
+        ['a command', 'item/commandExecution/requestApproval', { kind: 'command' }, true],
+        ['text for a running program', 'item/commandExecution/requestApproval', { kind: 'writeStdin' }, false],
+        ['network access', 'item/commandExecution/requestApproval', { networkApprovalContext: { host: 'example.com', protocol: 'https' } }, false],
+        ['more permissions', 'item/commandExecution/requestApproval', { additionalPermissions: { fileSystem: { write: ['/'] } } }, false],
+        ['a command it does not name', 'item/commandExecution/requestApproval', { command: null }, false],
+        ['a file change', 'item/fileChange/requestApproval', { fileChanges: { 'a.ts': {} } }, true],
+        ['a file change it does not name', 'item/fileChange/requestApproval', {}, false],
+        ['writes under a folder from now on', 'item/fileChange/requestApproval', { fileChanges: { 'a.ts': {} }, grantRoot: '/' }, false],
+        ['one MCP tool call', 'mcpServer/elicitation/request', MCP, true],
+        ['an MCP form to fill in', 'mcpServer/elicitation/request', { ...MCP, requestedSchema: { type: 'object', properties: { token: { type: 'string' } } } }, false],
+        ['an MCP page to open', 'mcpServer/elicitation/request', { ...MCP, mode: 'url' }, false],
+        ['another MCP approval', 'mcpServer/elicitation/request', { ...MCP, _meta: { codex_approval_kind: 'codex_sensitive_action' } }, false],
+        ['an MCP tool it does not name', 'mcpServer/elicitation/request', { ...MCP, message: 'Continue?' }, false],
+    ])('%s: a messenger may answer it only when it can be shown whole', async (_name, method, params, answerable) => {
+        const boundary = createBoundary();
+        await boundary.requestApproval({ ...OWNED, ...params }, method);
+        const [event] = boundary.events();
+        // Never `generic`: an app that knows only that would offer the button in a channel too.
+        expect(event).toMatchObject({ t: 'channel-permission', kind: 'desktop-only' });
+        expect(boundary.pending()[event.permissionId].messengerAnswer).toBe(answerable ? 'approval' : undefined);
+        expect(await boundary.answerFromMessenger(true, event.permissionId)).toMatchObject({ applied: answerable });
+        expect(Object.keys(boundary.pending())).toHaveLength(answerable ? 0 : 1);
+    });
+
+    it('keeps two approvals of one command apart', async () => {
+        const boundary = createBoundary();
+        await boundary.requestApproval({ ...OWNED, approvalId: 'callback-1', command: 'git fetch' });
+        await boundary.requestApproval({ ...OWNED, approvalId: 'callback-2', command: 'rm -rf build' });
+        expect(Object.values(boundary.pending()).map((request: any) => request.arguments.command)).toEqual([['git fetch'], ['rm -rf build']]);
+        expect(boundary.events().map((event) => event.permissionId)).toEqual(['callback-1', 'callback-2']);
     });
 
     it('publishes nothing for another thread carrying the same turn id', async () => {

@@ -35,6 +35,7 @@ import type { AutomationDeliveryTarget } from '@slopus/happy-wire'
 import type { AutomationTurnResult } from '@/api/automationTurnTracker'
 
 import type { ServerAutomationPayload } from './serverAutomationCache'
+import { USAGE_LIMIT_FAILURE } from './usageLimitHolds'
 
 export const AUTOMATION_FAILURE_REPEAT_MS = 24 * 60 * 60_000
 /** A scheduled turn longer than this is not waited for. */
@@ -115,7 +116,7 @@ export function decideFailureAlert(
 type Words = {
   failure: (name: string, reason: string) => string
   repeat: (hours: number) => string
-  reasons: { turnFailed: string; targetGone: string; preparation: string; generic: string }
+  reasons: { turnFailed: string; usageLimit: string; targetGone: string; preparation: string; generic: string }
 }
 
 const WORDS: Record<'en' | 'ko' | 'ja' | 'zh', Words> = {
@@ -124,6 +125,7 @@ const WORDS: Record<'en' | 'ko' | 'ja' | 'zh', Words> = {
     repeat: (hours) => ` · still failing for the same reason after ${hours}h`,
     reasons: {
       turnFailed: 'the agent could not finish its answer',
+      usageLimit: 'the AI account reached its usage limit; runs pause until it resets',
       targetGone: 'the conversation it runs in is not available',
       preparation: 'it could not be prepared',
       generic: 'it could not run',
@@ -134,6 +136,7 @@ const WORDS: Record<'en' | 'ko' | 'ja' | 'zh', Words> = {
     repeat: (hours) => ` · ${hours}시간째 같은 이유로 실패 중`,
     reasons: {
       turnFailed: '에이전트가 답을 끝내지 못했습니다',
+      usageLimit: 'AI 계정이 사용 한도에 도달했습니다. 한도가 풀릴 때까지 쉽니다',
       targetGone: '실행할 대화를 찾지 못했습니다',
       preparation: '실행을 준비하지 못했습니다',
       generic: '실행하지 못했습니다',
@@ -144,6 +147,7 @@ const WORDS: Record<'en' | 'ko' | 'ja' | 'zh', Words> = {
     repeat: (hours) => ` · 同じ理由で${hours}時間失敗が続いています`,
     reasons: {
       turnFailed: 'エージェントが回答を完了できませんでした',
+      usageLimit: 'AIアカウントが使用上限に達しました。上限が解除されるまで休止します',
       targetGone: '実行先の会話が見つかりません',
       preparation: '実行の準備ができませんでした',
       generic: '実行できませんでした',
@@ -154,6 +158,7 @@ const WORDS: Record<'en' | 'ko' | 'ja' | 'zh', Words> = {
     repeat: (hours) => ` · 已因同一原因持续失败 ${hours} 小时`,
     reasons: {
       turnFailed: '代理未能完成回答',
+      usageLimit: 'AI 账号已达到使用上限，恢复前将暂停运行',
       targetGone: '找不到要运行的对话',
       preparation: '无法准备运行',
       generic: '无法运行',
@@ -175,6 +180,7 @@ export function buildAutomationDeliveryText(input:
   if (input.kind === 'result') return `🗓 ${input.name}\n\n${input.answer}`
   const words = wordsFor(input.locale)
   const reason = input.code === TURN_FAILED ? words.reasons.turnFailed
+    : input.code === USAGE_LIMIT_FAILURE ? words.reasons.usageLimit
     : input.code === 'CONVERSATION_TARGET_UNAVAILABLE' ? words.reasons.targetGone
       : PREPARATION_CODES.has(input.code) ? words.reasons.preparation
         : words.reasons.generic
@@ -212,6 +218,8 @@ export function createAutomationDeliveryCoordinator(deps: {
   send(request: AutomationDeliveryRequest, onRefused: (code: string) => void): Promise<AutomationDeliveryOutcome>
   /** Writes the refusal on the run's history; `null` clears it after a retry went through. Never awaited. */
   recordRefusal?(runId: string, code: string | null): void
+  /** Whether this conversation's last turn was refused for a usage limit (Saycode specs/scheduled-usage-limit-hold). */
+  hitUsageLimit?(sessionId: string): boolean
   now(): number
   logDebug?(message: string): void
   /** Defaults to an unref'd timer. */
@@ -302,12 +310,15 @@ export function createAutomationDeliveryCoordinator(deps: {
   }
 
   const finishTurn = async (
-    entry: { runId: string; automationId: string; principalUserId?: string; targetDigest?: string },
+    entry: { runId: string; automationId: string; sessionId: string; principalUserId?: string; targetDigest?: string },
     result: AutomationTurnResult,
   ): Promise<AutomationDeliveryOutcome | 'skipped'> => {
     if (result.status === 'cancelled') return 'skipped'
     const payload = deps.payloadFor(entry.automationId)
-    if (result.status === 'failed') return alertFailure(entry.automationId, entry.runId, payload, TURN_FAILED, entry.principalUserId)
+    if (result.status === 'failed') {
+      const cause = deps.hitUsageLimit?.(entry.sessionId) ? USAGE_LIMIT_FAILURE : TURN_FAILED
+      return alertFailure(entry.automationId, entry.runId, payload, cause, entry.principalUserId)
+    }
     closeIncident(entry.automationId)
     if (result.silent || !result.finalAnswer) return 'skipped'
     return deliverResult(entry, result.finalAnswer, 0)
@@ -355,7 +366,7 @@ export function createAutomationDeliveryCoordinator(deps: {
       const startedTarget = resultTarget(payload)
       const pinned = { ...(principalUserId ? { principalUserId } : {}), ...(startedTarget ? { targetDigest: targetDigest(startedTarget) } : {}) }
       if (arrived && arrived.sessionId === sessionId && deps.now() - arrived.at < EARLY_RESULT_MS) {
-        void finishTurn({ runId, automationId, ...pinned }, arrived.result)
+        void finishTurn({ runId, automationId, sessionId, ...pinned }, arrived.result)
           .catch((error) => deps.logDebug?.(`[automation-delivery] run=${runId} early result not handled: ${error}`))
         return
       }

@@ -11,7 +11,7 @@
  * 관측된 본 턴 사용량이 0 뿐이면(Z.AI 호환 경로) 나눌 수 없어 재지 않는다.
  */
 import type { ClaudeUsageLike } from '@/usage/claudeTurnUsage';
-import { inputControlRefusal } from '@/inputControl/rule';
+import { refuseInputControlled } from '@/inputControl/report';
 
 export const SIDE_QUESTION_MAX_CHARS = 8000;
 export const SIDE_QUESTION_TIMEOUT_MS = 100_000;
@@ -254,7 +254,7 @@ export function createSideQuestionRpcHandler(deps: {
         if (deps.isManagedRun()) return fail('managed-run');
         const question = typeof params?.question === 'string' ? params.question : '';
         // The organization's input control judges a side question like a turn (aplus-dev-studio-desktop specs/org-input-control R9).
-        const blocked = inputControlRefusal(question);
+        const blocked = refuseInputControlled(question);
         if (blocked !== null) return { success: false, error: blocked };
         const gate = deps.gate();
         if (gate?.isClosed()) return fail('shutting-down');

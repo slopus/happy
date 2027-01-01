@@ -30,7 +30,7 @@ describe('the daemon reports requested project keys to each new session process'
   })
 
   it('resume: reports the resume and automation requests after the MCP environment is prepared, before the child launches', async () => {
-    const resume = await runSource('const spawnResumedSession = async (', 'const resumeSession = (')
+    const resume = await runSource('const spawnResumedSession = async (', 'const resumeSession = async (')
     const prepared = resume.indexOf('if (!mcpEnvironment.ok)')
     const report = resume.search(/const requestedResumeEnvironment = \{ \.\.\.options\?\.environmentVariables, \.\.\.options\?\.automation\?\.environmentVariables \};\s*mcpEnvironment\.environmentVariables\[ENV_KEY_REPORT_ENV\] = encodeEnvKeyReport\(buildEnvKeyReport\(\{\s*origin: 'resume',\s*requested: requestedResumeEnvironment,\s*forwarded: requestEnvironmentReachingSession\(requestedResumeEnvironment, managedAiCredentialEnvironment\),\s*isUnsafe: isUnsafeRequestKey/)
     expect(prepared).toBeGreaterThan(-1)

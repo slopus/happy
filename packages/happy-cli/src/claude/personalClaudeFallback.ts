@@ -5,6 +5,8 @@ import type { PersonalClaudeCredential } from './personalClaudeCredential'
 const BINDING = 'HAPPY_AI_AUTH_SETUP_TOKEN_BINDING'
 export const AUTH_KEYS = [...CLAUDE_AUTH_OVERRIDE_ENV_KEYS, BINDING, 'HAPPY_AI_AUTH_SOURCE', 'HAPPY_AI_AUTH_CONNECTION_VERSION', 'HAPPY_AI_AUTH_MANUAL_PERSONAL']
 export const PERSONAL_RECHECK_NOTICE = 'The next request was not sent because Claude account availability could not be verified. Check the account and send again.'
+/** Sent once in place of a turn the PC's personal login refused, after that login proved to be renewed since the provider started. */
+export const PERSONAL_RENEWED_CONTINUE_PROMPT = 'The previous request stopped because the Claude login it was using had been renewed on this computer. The session now uses the renewed login — continue from where you stopped.'
 export class PersonalClaudeRecheckRequired extends Error { constructor() { super('CLAUDE_PERSONAL_FALLBACK_RECHECK_REQUIRED') } }
 type Reason = 'manual-selection' | 'quota-exhausted' | 'organization-authentication' | 'organization-lookup'
 type Availability = { allLimited: boolean; availableAccountIds: string[]; consentApproved?: boolean; fallbackReason?: Reason }

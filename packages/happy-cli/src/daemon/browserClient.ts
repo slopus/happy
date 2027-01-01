@@ -75,7 +75,7 @@ export async function fetchBrowserStatus(
     /** ADR-061 — the control server rejects every request without this. */
     controlSecret: string,
     viewerKey?: string,
-): Promise<{ connections: BrowserConnectionStatus[]; hasRecentAuthFailure: boolean } | null> {
+): Promise<{ connections: BrowserConnectionStatus[]; hasRecentAuthFailure: boolean; bridgeError?: 'BRIDGE_PORT_IN_USE' | 'BRIDGE_DISABLED' } | null> {
     try {
         const query = viewerKey ? `?viewerKey=${encodeURIComponent(viewerKey)}` : ''
         const response = await fetch(`http://127.0.0.1:${port}/browser/status${query}`, {
@@ -83,8 +83,9 @@ export async function fetchBrowserStatus(
             signal: AbortSignal.timeout(2_000),
         })
         if (!response.ok) return null
-        const body = await response.json() as { connections?: BrowserConnectionStatus[]; hasRecentAuthFailure?: boolean }
+        const body = await response.json() as { connections?: BrowserConnectionStatus[]; hasRecentAuthFailure?: boolean; bridgeError?: unknown }
         return {
+            ...(body.bridgeError === 'BRIDGE_PORT_IN_USE' || body.bridgeError === 'BRIDGE_DISABLED' ? { bridgeError: body.bridgeError } : {}),
             connections: (body.connections ?? []).filter((connection) => connection.viewerKey === viewerKey),
             hasRecentAuthFailure: body.hasRecentAuthFailure ?? false,
         }

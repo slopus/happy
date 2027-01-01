@@ -1,4 +1,5 @@
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
+import { execFileWithin } from '@/utils/execFileWithin';
 
 /**
  * Wall-clock time a process started, in epoch milliseconds.
@@ -10,20 +11,18 @@ import { execFile, execFileSync } from 'node:child_process';
  *
  * `ps -o lstart=` is available on macOS and Linux and reports whole seconds,
  * which is fine here: the comparison it feeds has seconds of slack by design.
- * It is also a blocking subprocess, so callers should filter to PIDs worth
- * asking about (e.g. live ones) before calling it in a loop.
+ * It costs a subprocess, so callers should filter to PIDs worth asking about
+ * (e.g. live ones) before calling it in a loop.
  */
-export function getProcessStartedAt(pid: number): number | undefined {
+export async function getProcessStartedAt(pid: number): Promise<number | undefined> {
   try {
-    const output = execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
-      encoding: 'utf-8',
-      timeout: 2_000,
-      stdio: ['ignore', 'pipe', 'ignore'],
+    const output = (await execFileWithin('ps', ['-o', 'lstart=', '-p', String(pid)], {
+      timeoutMs: 2_000,
       // `lstart` prints month/day names, and Date.parse only understands the C
       // locale's. Without this a non-English LC_TIME yields NaN, which we would
       // read as "cannot verify" and silently stop adopting anything.
       env: { ...process.env, LC_ALL: 'C' },
-    }).trim();
+    })).trim();
     if (!output) return undefined;
 
     const parsed = Date.parse(output);

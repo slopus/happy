@@ -116,7 +116,8 @@ export async function stopTrackedSessionProcesses(
     const stopping: PersistedTrackedSession[] = [];
     for (const session of tracked) {
         const label = `Session ${session.happySessionId ?? 'starting'} (pid ${session.pid})`;
-        const identity = classifyRecoveredTrackedProcess({ pid: session.pid, recordedStartedAt: session.startedAt, isPidAlive, getProcessStartedAt });
+        const identity = classifyRecoveredTrackedProcess({ pid: session.pid, recordedStartedAt: session.startedAt, isPidAlive,
+            processStartedAt: isPidAlive(session.pid) ? await getProcessStartedAt(session.pid) : undefined });
         if (identity === 'unverified') throw new Error(`${label} is running and cannot be identified; stop it, then export again`);
         if (identity !== 'verified') continue;
         process.kill(session.pid, 'SIGTERM');

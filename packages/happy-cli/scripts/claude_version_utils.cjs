@@ -16,6 +16,7 @@ const { execSync, execFileSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const { createRequire } = require('module');
 
 /**
  * Safely resolve symlink or return path if it exists
@@ -459,8 +460,33 @@ function findLatestVersionBinary(versionsDir, binaryName = null) {
 }
 
 /**
+ * The Claude Code that ships with Happy: the binary the Agent SDK runs the app's conversations on, looked up in the
+ * SDK's own order (its lookup is not exported).
+ * @returns {string|null} Path to the binary, or null when this platform's package is not installed
+ */
+function findBundledClaudePath({
+    platform = process.platform,
+    arch = process.arch,
+    preferMusl = platform === 'linux' && process.report?.getReport?.()?.header?.glibcVersionRuntime === undefined,
+    resolve = (request) => createRequire(require.resolve('@anthropic-ai/claude-agent-sdk')).resolve(request),
+    exists = fs.existsSync,
+} = {}) {
+    const name = `@anthropic-ai/claude-agent-sdk-${platform}-${arch}`;
+    const packages = platform !== 'linux' ? [name] : preferMusl ? [`${name}-musl`, name] : [name, `${name}-musl`];
+    for (const pkg of packages) {
+        try {
+            const binary = resolve(`${pkg}/claude${platform === 'win32' ? '.exe' : ''}`);
+            if (exists(binary)) return binary;
+        } catch (e) {
+            // Not installed for this platform.
+        }
+    }
+    return null;
+}
+
+/**
  * Find path to globally installed Claude Code CLI
- * Priority: HAPPY_CLAUDE_PATH env var > PATH > npm > Bun > Homebrew > Native
+ * Priority: HAPPY_CLAUDE_PATH env var > (screen lent to `scode`: bundled) > PATH > npm > Bun > Homebrew > Native
  * @returns {{path: string, source: string}|null} Path and source, or null if not found
  */
 function findGlobalClaudeCliPath() {
@@ -481,6 +507,14 @@ function findGlobalClaudeCliPath() {
     if (envPath && fs.existsSync(envPath)) {
         const resolved = resolvePathSafe(envPath) || envPath;
         return { path: resolved, source: 'HAPPY_CLAUDE_PATH' };
+    }
+
+    // Saycode Desktop specs/terminal-native-agent R15: a screen lent to `scode` runs the Claude Code the app's
+    // conversations run. An older one on this PC offers other models (2026-12-24, Homebrew 2.0.34). On Windows the
+    // Desktop checks and installs the CLI of the screen itself (above, R6a).
+    if (process.platform !== 'win32' && process.env.HAPPY_TERMINAL_ATTACH === '1') {
+        const bundledPath = findBundledClaudePath();
+        if (bundledPath) return { path: bundledPath, source: 'Saycode' };
     }
 
     // 2. Check PATH (respects user's shell config)
@@ -513,7 +547,8 @@ function getVersion(cliPath) {
         const pkgPath = path.join(path.dirname(cliPath), 'package.json');
         if (fs.existsSync(pkgPath)) {
             const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-            return pkg.version;
+            // The Agent SDK's platform package is versioned as the SDK; ask the binary inside it instead.
+            if (!String(pkg.name).startsWith('@anthropic-ai/claude-agent-sdk-')) return pkg.version;
         }
     } catch (e) {}
 
@@ -729,6 +764,7 @@ function runClaudeCli(cliPath) {
 }
 
 module.exports = {
+    findBundledClaudePath,
     findGlobalClaudeCliPath,
     findClaudeInPath,
     detectSourceFromPath,

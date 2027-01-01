@@ -1,5 +1,5 @@
 import os from 'os'
-import { execSync } from 'child_process'
+import { execFileWithin } from '@/utils/execFileWithin'
 
 export function hasNetworkConnectivity(): boolean {
     const interfaces = os.networkInterfaces()
@@ -11,26 +11,20 @@ export function hasNetworkConnectivity(): boolean {
     return false
 }
 
-export function isLidClosed(): boolean {
+export async function isLidClosed(): Promise<boolean> {
     if (process.platform !== 'darwin') return false
     try {
-        const output = execSync('ioreg -r -k AppleClamshellState -d 4', {
-            timeout: 5000,
-            encoding: 'utf-8',
-        })
+        const output = await execFileWithin('ioreg', ['-r', '-k', 'AppleClamshellState', '-d', '4'], { timeoutMs: 5000 })
         return output.includes('"AppleClamshellState" = Yes')
     } catch {
         return false
     }
 }
 
-export function hasExternalDisplay(): boolean {
+export async function hasExternalDisplay(): Promise<boolean> {
     if (process.platform !== 'darwin') return false
     try {
-        const output = execSync('system_profiler SPDisplaysDataType -json 2>/dev/null', {
-            timeout: 10000,
-            encoding: 'utf-8',
-        })
+        const output = await execFileWithin('system_profiler', ['SPDisplaysDataType', '-json'], { timeoutMs: 10000 })
         const data = JSON.parse(output)
         const gpus: any[] = data.SPDisplaysDataType || []
         for (const gpu of gpus) {
@@ -48,8 +42,8 @@ export function hasExternalDisplay(): boolean {
     }
 }
 
-export function shouldReconnect(): boolean {
+export async function shouldReconnect(): Promise<boolean> {
     if (!hasNetworkConnectivity()) return false
-    if (isLidClosed() && !hasExternalDisplay()) return false
+    if (await isLidClosed() && !await hasExternalDisplay()) return false
     return true
 }

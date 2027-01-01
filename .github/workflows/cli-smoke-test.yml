@@ -491,5 +491,12 @@ jobs:
           createdb -h 127.0.0.1 -p 55432 -U scheduled_fixture scheduled_fixture
           export HAPPY_SCHEDULED_TOOLS_DATABASE_URL="postgresql://scheduled_fixture@127.0.0.1:55432/scheduled_fixture"
           pnpm --filter @buzzni/happy-cli exec vitest run --project integration-scheduled-tools
+      - name: Verify protected Claude Project startup and follow-up against a local model
+        timeout-minutes: 8
+        env:
+          HAPPY_SCOPE_PROJECT_SMOKE: '1'
+        run: >-
+          pnpm --filter @buzzni/happy-cli exec vitest run --project integration-write-scope
+          src/daemon/sessionWriteScope.integration.test.ts
       - name: Run unit tests including real Git sandbox enforcement
         run: pnpm --filter @buzzni/happy-cli exec vitest run --project unit

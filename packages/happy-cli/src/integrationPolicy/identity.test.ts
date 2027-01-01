@@ -166,3 +166,23 @@ describe('Say Browser by its feature', () => {
         expect(launchMcpServerLabel('docs', undefined)).toBe('docs 확장');
     });
 });
+
+/**
+ * Desktop specs/org-integration-control R34 — Saymi is a part of Saycode, not an integration: no organization's rule
+ * turns its server off. Desktop leaves the Say Browser tools out of it where the organization blocks Say Browser.
+ */
+describe('Saymi, a part of Saycode', () => {
+    const nothing = { allowed: new Set<string>(), customMcp: false };
+    const saymi = { transport: 'http' as const, url: 'http://127.0.0.1:53128/mcp', headers: { Authorization: 'Bearer x' }, featureId: 'saymi' as const };
+    const loaded = { saymi_0123456789abcdef: { type: 'http', url: 'http://127.0.0.1:53128/mcp', headers: { Authorization: 'Bearer x' } } };
+
+    it('stays on when the organization allows nothing', () => {
+        expect(launchMcpEntryAllowed(nothing, saymi)).toBe(true);
+        expect(blockedLaunchMcpServers(nothing, { saymi_0123456789abcdef: saymi }, loaded)).toEqual([]);
+        expect(hostMcpEntryAllowed(nothing, { saymi_0123456789abcdef: saymi }, 'saymi_0123456789abcdef', loaded.saymi_0123456789abcdef)).toBe(true);
+    });
+
+    it('is not a name an extension can take', () => {
+        expect(launchMcpEntryAllowed(nothing, { ...saymi, extensionId: 'acme.tools' })).toBe(false);
+    });
+});

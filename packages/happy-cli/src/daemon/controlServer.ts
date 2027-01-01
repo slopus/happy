@@ -3,7 +3,7 @@ import type { createDeviceEnrollment } from './deviceEnrollment';
 import { attachLocalToolAgentRelayRoutes } from './localToolAgentRelay';
 import { attachStandaloneDrain, type StandaloneDrain } from './standaloneDrain';
 import { attachRestartDrainRoutes, RESTART_DRAIN_HANDING_OFF, type RestartDrainControlPort } from './restartDrainRoutes';
-import { attachBrowserLocalSetupRoutes } from './browserLocalSetupRoutes';
+import { attachBrowserLocalSetupRoutes, attachDisabledBrowserSetupRoutes } from './browserLocalSetupRoutes';
 import { attachBrowserCookieImportRoutes } from './browserCookieImportRoutes';
 import type { BrowserLocalSetup } from './browserLocalSetup';
 import { chromeBasicGrantSchema } from './chromeBasicAccess';
@@ -41,7 +41,6 @@ import type { AppWarmTurnTake } from './appWarmTurnGrants';
 import { chatAttachmentLaunchSchema, type ChatAttachmentLaunch } from './chatAttachmentLaunch';
 import type { ChatAttachmentExecution } from './chatAttachmentExecutions';
 import { chatAttachmentUploads } from '@/modules/common/chatAttachmentUploads';
-import { fasooApprovalRequest, type FasooApprovalRequest } from './fasooAttachmentApproval';
 
 /**
  * The only control-server paths a managed runtime may serve, and even these
@@ -133,6 +132,7 @@ export function startDaemonControlServer({
   onHappySessionWebhook,
   onHappySessionRuntime = () => {},
   onAutomationTurnResult = () => {},
+  onUsageLimit = () => {},
   portRegistry,
   browserBridge,
   allowedRoot = homedir(),
@@ -157,8 +157,6 @@ export function startDaemonControlServer({
   takeAppWarmTurnGrant,
   stageChatAttachmentLaunch,
   readChatAttachmentExecution,
-  rememberChatAttachmentUpload,
-  approveChatAttachmentRead,
 }: {
   admitSubprocess?: (roots: readonly string[]) => Promise<void>;
   /**
@@ -168,8 +166,6 @@ export function startDaemonControlServer({
   takeAppWarmTurnGrant?: (sessionId: string, launchToken: string) => AppWarmTurnTake;
   stageChatAttachmentLaunch?: (input: ChatAttachmentLaunch) => Promise<string | null>;
   readChatAttachmentExecution?: (sessionId: string) => ChatAttachmentExecution | null;
-  rememberChatAttachmentUpload?: (sessionId: string, executionId: string, documentSha256: string) => boolean;
-  approveChatAttachmentRead?: (input: FasooApprovalRequest) => Promise<{ payload: string; signature: string } | null>;
   /** aplus terminal-survive-runner-restart — terminal workers for the direct terminal route. */
   terminalWorkers?: TerminalWorkerHost;
   reserveLegacyDispatch?: TerminalOpenAdmissionInput['reserveLegacyDispatch'];
@@ -191,20 +187,22 @@ export function startDaemonControlServer({
   stopSession: (sessionId: string, context?: StopSessionContext) => StopSessionResult;
   spawnSession: (options: SpawnSessionOptions) => Promise<SpawnSessionResult>;
   requestShutdown: () => void;
-  onHappySessionWebhook: (sessionId: string, metadata: Metadata, encryption?: SessionEncryptionData) => void;
+  onHappySessionWebhook: (sessionId: string, metadata: Metadata, encryption?: SessionEncryptionData) => void | Promise<void>;
   /** `reporter` carries facts about the process that sent the report (not about
    *  the conversation) — the daemon uses it to adopt sessions it isn't tracking. */
   onHappySessionRuntime?: (
     sessionId: string,
     runtime: Partial<SessionRuntimeState> & { updatedAt: number; providerIdentity?: ProviderIdentity },
     reporter?: { hostPid?: number },
-  ) => void;
+  ) => void | Promise<void>;
   /**
    * The turn that answered a scheduled prompt (Saycode specs/_archive/automation-result-delivery D1). Not a
    * managed report path: a managed child holds no bearer for it, so a managed runtime never
    * delivers. Only the cut answer travels (`automationTurnTracker`).
    */
   onAutomationTurnResult?: (sessionId: string, result: AutomationTurnResult) => void;
+  /** A turn refused for a usage limit (epoch seconds of its reset), or null once one completed. */
+  onUsageLimit?: (sessionId: string, resetsAt: number | null) => void;
   portRegistry: PortRegistry;
   browserBridge?: BrowserBridge;
   /** `/terminal` PTY cwd fallback boundary (decideTerminalCwd) — same value
@@ -298,7 +296,9 @@ export function startDaemonControlServer({
         const path = new URL(request.url, 'http://127.0.0.1').pathname;
         const allowed = new Set(['/session-started', '/session-runtime', '/list', '/spawn-session', '/stop-session', '/stop',
           '/allocate-port', '/release-port', '/get-port', '/port-registry', '/standalone-drain/capabilities',
-          '/standalone-drain/begin', '/standalone-drain/status', '/standalone-drain/commit', '/standalone-drain/terminate']);
+          '/standalone-drain/begin', '/standalone-drain/status', '/standalone-drain/commit', '/standalone-drain/terminate',
+          // Starts nothing on this host: it only holds Desktop's loopback port and secret (30 s).
+          '/local-tools/relay']);
         if (!allowed.has(path)) {
           await reply.code(403).send({ error: 'Endpoint unavailable in the standalone Windows Codex trial',
             code: 'STANDALONE_WINDOWS_TRIAL_UNSUPPORTED' });
@@ -523,6 +523,13 @@ export function startDaemonControlServer({
       return { status: 'ok' as const };
     });
 
+    typed.post('/session-usage-limit', {
+      schema: { body: z.object({ sessionId: z.string().min(1).max(200), resetsAt: z.number().int().positive().nullable() }).strict() },
+    }, async (request) => {
+      onUsageLimit(request.body.sessionId, request.body.resetsAt);
+      return { status: 'ok' as const };
+    });
+
     typed.post('/session-runtime', {
       schema: {
         body: z.object({
@@ -572,7 +579,7 @@ export function startDaemonControlServer({
         return refusal;
       }
 
-      onHappySessionRuntime(sessionId, {
+      await onHappySessionRuntime(sessionId, {
         ...(reportSeq !== undefined ? { reportSeq } : {}),
         ...(thinking !== undefined ? { thinking } : {}),
         ...(hasOpenToolCall !== undefined ? { hasOpenToolCall } : {}),
@@ -719,17 +726,8 @@ export function startDaemonControlServer({
         if (!execution || execution.executionId !== executionId) return reply.code(404).send();
         const documentSha256 = await chatAttachmentUploads.read(execution.workspaceRoot, relativePath);
         if (!documentSha256 || readChatAttachmentExecution(sessionId)?.executionId !== executionId) return reply.code(404).send();
-        if (rememberChatAttachmentUpload && !rememberChatAttachmentUpload(sessionId, executionId, documentSha256)) return reply.code(404).send();
         return { version: 1, documentSha256 };
       });
-      if (approveChatAttachmentRead) {
-        typed.post('/chat-attachment/approve', { bodyLimit: 8192, schema: { body: fasooApprovalRequest } }, async (request, reply) => {
-          reply.header('Cache-Control', 'no-store');
-          if (request.headers.origin !== undefined) return reply.code(403).send();
-          const approval = await approveChatAttachmentRead(request.body);
-          return approval ? { version: 1, approval } : reply.code(403).send();
-        });
-      }
     }
 
     // List all tracked sessions
@@ -1199,12 +1197,14 @@ export function startDaemonControlServer({
                 viewerKey: z.string().optional(),
                 chromeBasicAccess: chromeBasicGrantSchema.partial({ policyRevision: true }).optional(),
               })),
+              bridgeError: z.literal('BRIDGE_PORT_IN_USE').optional(),
               hasRecentAuthFailure: z.boolean()
             })
           }
         }
       }, async (request) => {
         return {
+          ...(browserBridge.heldPort !== null ? { bridgeError: 'BRIDGE_PORT_IN_USE' as const } : {}),
           connections: browserBridge.connections(request.query.viewerKey, true).map(connection => ({
             ...connection,
             chromeBasicAccess: browserLocalSetup && request.query.viewerKey && connection.connectionId
@@ -1313,6 +1313,14 @@ export function startDaemonControlServer({
     }
     attachLocalToolAgentRelayRoutes(app);
     if (browserLocalSetup && browserBridge) attachBrowserLocalSetupRoutes(app, browserLocalSetup, browserBridge);
+    if (!browserBridge && process.env.HAPPY_DISABLE_BROWSER_BRIDGE === '1') {
+      typed.get('/browser/status', async () => ({
+        connections: [], hasRecentAuthFailure: false, bridgeError: 'BRIDGE_DISABLED',
+      }));
+      typed.post('/browser/request', async (_request, reply) =>
+        reply.code(503).send({ code: 'BRIDGE_DISABLED', error: 'Chrome extension disabled by this build' }));
+      attachDisabledBrowserSetupRoutes(app, configuration.happyHomeDir);
+    }
     attachStandaloneDrain(app, managedRuntime ? undefined : standaloneDrain, requestShutdown);
     attachRestartDrainRoutes(app, managedRuntime ? undefined : restartDrain, { standaloneDrainActive: Boolean(standaloneDrain) });
 

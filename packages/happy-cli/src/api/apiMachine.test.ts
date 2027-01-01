@@ -1,4 +1,6 @@
 import nacl from 'tweetnacl';
+import { applySimulatorLaunch, simulatorLaunch } from '@/sandbox/iosSimulator';
+import { buildSpawnRequestEnvironment } from '@/daemon/sessionEnv';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTOMATION_PROTOCOL_VERSION, RPC_BINDING_CAPABILITY, SEALED_SPAWN_ENV_CAPABILITY, TERMINAL_BINDING_CAPABILITY, VIEWER_CHANNEL_CAPABILITY, WORKSPACE_SYNC_CAPABILITY, WORKTREE_OPS_CAPABILITY, bindRpcRequest, terminalFrameKeyInfo } from '@slopus/happy-wire';
 import { configuration } from '@/configuration';
@@ -40,7 +42,7 @@ const {
     registeredCommonHandlers,
 } = vi.hoisted(() => ({
     mockIo: vi.fn(),
-    mockShouldReconnect: vi.fn(() => true),
+    mockShouldReconnect: vi.fn((): boolean | Promise<boolean> => true),
     rpcManagerConfigs: [] as RpcHandlerConfig[],
     registeredCommonHandlers: vi.fn(),
 }));
@@ -1357,6 +1359,64 @@ describe('ApiMachineClient socket reconnection', () => {
         }
     });
 
+    it.each(['vm', 'mac'])('requires the %s binding and forwards it only on the internal launch symbol', async kind => {
+        const machine = makeMachine();
+        const guest = kind + ':["org","me","p"]';
+        const client = new ApiMachineClient('fake-token', machine, undefined, undefined, { status: 'running', iosSimulatorAccess: guest });
+        const dispatched = vi.fn();
+        client.setRPCHandlers({
+            spawnSession: async options => {
+                dispatched(options[simulatorLaunch]);
+                return { type: 'success', sessionId: 'session-1' };
+            },
+            stopSession: vi.fn(() => ({ stopped: true as const })), requestShutdown: vi.fn(),
+            portRegistry: {} as any, aiCredentialRuntime: {} as any,
+        });
+        const spawn = (client as any).rpcHandlerManager.registerHandler.mock.calls
+            .find(([method]: [string]) => method === 'spawn-happy-session')[1];
+        const root = { directory: '/work', agent: 'codex', sessionSource: 'user', mcpConfigProjectId: 'p',
+            environmentVariables: { SAYCODE_AGENT_DEPTH: '0', HAPPY_PROJECT_SANDBOX_CONFIG: '{"enabled":true}' } };
+        const target = { machineId: machine.id, projectId: 'p' };
+        await expect(spawn({ ...root, iosSimulatorAccess: target })).rejects.toThrow('IOS_SIMULATOR_UNAVAILABLE');
+        await spawn({ ...root, iosSimulatorAccess: { ...target, guest } });
+        expect(dispatched).toHaveBeenCalledExactlyOnceWith(guest);
+    });
+
+    it('admits only the bound simulator request through the machine RPC and daemon environment', async () => {
+        const machine = makeMachine();
+        const client = new ApiMachineClient('fake-token', machine, undefined, undefined, { status: 'running', iosSimulatorAccess: 1 });
+        const received: NodeJS.ProcessEnv[] = [];
+        const dispatched = vi.fn();
+        client.setRPCHandlers({
+            spawnSession: async options => {
+                dispatched();
+                const env = buildSpawnRequestEnvironment({}, options.environmentVariables);
+                applySimulatorLaunch(env, { requested: options[simulatorLaunch] === true,
+                    managed: false, writeScope: false, staged: false, automation: false });
+                received.push(env);
+                return { type: 'success', sessionId: 'session-1' };
+            },
+            stopSession: vi.fn(() => ({ stopped: true as const })), requestShutdown: vi.fn(),
+            portRegistry: {} as any, aiCredentialRuntime: {} as any,
+        });
+        const spawn = (client as any).rpcHandlerManager.registerHandler.mock.calls
+            .find(([method]: [string]) => method === 'spawn-happy-session')[1];
+        const root = { directory: '/work', agent: 'codex', sessionSource: 'user', mcpConfigProjectId: 'p', environmentVariables: {
+            SAYCODE_AGENT_DEPTH: '0', SAYCODE_AGENT_ROOT: '/work', SAYCODE_AGENT_ENV: '1',
+            HAPPY_PROJECT_SANDBOX_CONFIG: '{"enabled":true}', HAPPY_INITIAL_IOS_SIMULATOR: '1',
+        } };
+        const grant = { machineId: machine.id, projectId: 'p' };
+        await spawn(root);
+        await spawn({ ...root, iosSimulatorAccess: grant });
+        expect(received[0]).not.toHaveProperty('HAPPY_INITIAL_IOS_SIMULATOR');
+        expect(received[1]).toHaveProperty('HAPPY_INITIAL_IOS_SIMULATOR', '1');
+        await expect(spawn({ ...root, iosSimulatorAccess: grant, parentSessionId: 'p' })).rejects.toThrow('IOS_SIMULATOR_UNAVAILABLE');
+        await expect(spawn({ ...root, iosSimulatorAccess: grant, environmentVariables: { SAYCODE_AGENT_DEPTH: '0' } }))
+            .rejects.toThrow('IOS_SIMULATOR_UNAVAILABLE');
+        expect(dispatched).toHaveBeenCalledTimes(2);
+        expect(received).toHaveLength(2);
+    });
+
     it('validates and forwards additional directories through the spawn RPC result', async () => {
         const client = new ApiMachineClient('fake-token', makeMachine());
         const manager = (client as any).rpcHandlerManager;
@@ -1481,7 +1541,8 @@ describe('ApiMachineClient socket reconnection', () => {
         expect(registration[2]).toBeUndefined();
         const params = { version: 1, companyId: 'c', userId: 'u', endpoint: {} };
         expect(await registration[1](params)).toEqual({ ok: true, generation: 4 });
-        expect(runtime.orgLlmEndpointSync).toHaveBeenCalledWith(params);
+        // The recipient opens an envelope relayed to a strict PC; it is the key the capability below advertises.
+        expect(runtime.orgLlmEndpointSync).toHaveBeenCalledWith(params, expect.objectContaining({ keyId: expect.any(String), secretKey: expect.any(Uint8Array) }));
     });
 
     it('routes machine-scoped group receipts without changing the legacy status request', async () => {
@@ -1551,7 +1612,8 @@ describe('ApiMachineClient socket reconnection', () => {
         });
         const handler = (client as any).rpcHandlerManager.registerHandler.mock.calls
             .find(([method]: [string]) => method === 'ai-credential:capabilities')?.[1];
-        await expect(handler({})).resolves.toEqual({ version: 1, applyModes: ['merge', 'replace'], orgEndpointSubagentReason: 'ORG_LLM_ENDPOINT_MACHINE_KEY_REQUIRED' });
+        await expect(handler({})).resolves.toEqual({ version: 1, applyModes: ['merge', 'replace'], orgEndpointSubagentReason: 'ORG_LLM_ENDPOINT_MACHINE_KEY_REQUIRED',
+            orgLlmEndpointSealedSync: { version: 1, keyId: expect.any(String), publicKey: expect.any(String) } });
         // The handler passes this machine's id so collector capability can be machine-scoped.
         expect(capabilities).toHaveBeenCalledWith(expect.any(String));
     });
@@ -1586,6 +1648,17 @@ describe('ApiMachineClient socket reconnection', () => {
         expect(first).toMatchObject({ setupTokenAssignmentVersion: 1, setupTokenSealedPayloadVersion: 1, sharedMachineSetupTokenVersion: 1, setupTokenRecipient: { keyId: expect.any(String), publicKey: expect.any(String) } });
         expect(second).toMatchObject({ setupTokenRecipient: { keyId: expect.any(String), publicKey: expect.any(String) } });
         expect((first.setupTokenRecipient as { keyId: string }).keyId).not.toBe((second.setupTokenRecipient as { keyId: string }).keyId);
+    });
+
+    it('offers its key for a sealed organization endpoint even where setup-tokens are unsupported', async () => {
+        const deviceKeys = { signing: nacl.sign.keyPair(), recipient: nacl.box.keyPair() };
+        const client = new ApiMachineClient('fake-token', makeMachine(), deviceKeys);
+        client.setRPCHandlers({ spawnSession: vi.fn(), stopSession: vi.fn(), requestShutdown: vi.fn(), portRegistry: {} as any,
+            aiCredentialRuntime: { capabilities: vi.fn(async () => ({ version: 1, orgLlmEndpointVersion: 1 })) } as any });
+        const handler = (client as any).rpcHandlerManager.registerHandler.mock.calls.find(([method]: [string]) => method === 'ai-credential:capabilities')[1];
+        const answer = await handler();
+        expect(answer.orgLlmEndpointSealedSync).toEqual({ version: 1, keyId: expect.stringMatching(/^[a-f0-9]{64}$/), publicKey: Buffer.from(deviceKeys.recipient.publicKey).toString('base64') });
+        expect(answer).not.toHaveProperty('setupTokenRecipient');
     });
 
     it('keeps the persistent recipient and publishes only public device keys across client restarts', async () => {
@@ -1692,7 +1765,7 @@ describe('ApiMachineClient socket reconnection', () => {
      * never moves and the backoff cannot pace that branch. Rescheduling from
      * the backoff there re-asks `shouldReconnect()` every base delay for as
      * long as the machine stays shut, and the predicate is not free: on macOS
-     * it shells out synchronously on the daemon's only thread.
+     * it starts `ioreg` and `system_profiler`.
      */
     it('polls the not-ready check on its own clock rather than at the base delay', async () => {
         vi.useFakeTimers();
@@ -1720,6 +1793,48 @@ describe('ApiMachineClient socket reconnection', () => {
         expect(mockSocket.connect).not.toHaveBeenCalled();
 
         client.shutdown();
+    });
+
+    /*
+     * The readiness check runs `ioreg` on macOS and can take seconds, so the
+     * socket may connect, drop or be shut down while it is still pending.
+     */
+    it('does not stack a second cadence while the readiness check is pending', async () => {
+        vi.useFakeTimers();
+        const answers: Array<(ready: boolean) => void> = [];
+        mockShouldReconnect.mockImplementation(() => new Promise<boolean>(resolve => { answers.push(resolve); }));
+
+        const client = new ApiMachineClient('fake-token', makeMachine());
+        client.connect();
+        emitSocketEvent('connect_error', new Error('ECONNREFUSED'));
+        await vi.advanceTimersByTimeAsync(1_000);
+        expect(answers).toHaveLength(1);
+
+        emitSocketEvent('connect_error', new Error('ECONNREFUSED'));
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(answers).toHaveLength(1);
+
+        answers[0](true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(mockSocket.connect).toHaveBeenCalledTimes(1);
+
+        client.shutdown();
+    });
+
+    it('does not dial after a shutdown that arrives during the readiness check', async () => {
+        vi.useFakeTimers();
+        let answer!: (ready: boolean) => void;
+        mockShouldReconnect.mockImplementation(() => new Promise<boolean>(resolve => { answer = resolve; }));
+
+        const client = new ApiMachineClient('fake-token', makeMachine());
+        client.connect();
+        emitSocketEvent('connect_error', new Error('ECONNREFUSED'));
+        await vi.advanceTimersByTimeAsync(1_000);
+
+        client.shutdown();
+        answer(true);
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(mockSocket.connect).not.toHaveBeenCalled();
     });
 
     /*
@@ -2321,7 +2436,7 @@ describe('ApiMachineClient socket reconnection', () => {
             portRegistry: {} as any, aiCredentialRuntime: {} as any,
         });
         const registered = (client as any).rpcHandlerManager.registerHandler.mock.calls.map(([name]: [string]) => name);
-        expect(registered).toEqual(expect.arrayContaining(['workspace-git-status', 'workspace-current-pr', 'machine-ai-usage', 'agent-login-status', 'codex-cli-status']));
+        expect(registered).toEqual(expect.arrayContaining(['workspace-git-status', 'workspace-current-pr', 'machine-ai-usage', 'personal-ai-policy', 'agent-login-status', 'codex-cli-status']));
         client.connect();
 
         socketHandlers.connect![0]!();
@@ -3233,6 +3348,16 @@ describe('stop-session verifyExit contract', () => {
         const result = await stopHandler(client)({ sessionId: 'session-1' });
         expect(result).toMatchObject({ stopped: false, reason, detail: 'unavailable', error: expect.stringContaining('no') });
         expect(result.message).toBeUndefined();
+    });
+
+    // Dropped here, the mode was inferred from the source: a stop that asked to spare a working session forced it.
+    it.each(['if-not-busy', 'if-idle', 'force'])('hands the daemon the %s mode the caller asked for', async (mode) => {
+        const client = new ApiMachineClient('fake-token', makeMachine());
+        const stopSession = vi.fn(() => ({ stopped: false, reason: 'active', guard: 'thinking', activity: { thinking: true, hasOpenToolCall: false, pendingUserInput: false } }));
+        client.setRPCHandlers(handlers({ stopSession }) as any);
+
+        await expect(stopHandler(client)({ sessionId: 'session-1', source: 'desktop-terminal-resume', mode })).resolves.toMatchObject({ stopped: false, reason: 'active' });
+        expect(stopSession).toHaveBeenCalledWith('session-1', { source: 'desktop-terminal-resume', mode });
     });
 
     it('answers a legacy request exactly as before, with no verification field', async () => {

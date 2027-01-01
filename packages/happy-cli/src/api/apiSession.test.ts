@@ -40,6 +40,7 @@ const {
     mockShouldReconnect,
     mockNotifyDaemonSessionRuntime,
     mockNotifyDaemonAutomationTurnResult,
+    mockNotifyDaemonUsageLimit,
     sessionRpcConfigs,
     sessionRpcMethods,
     registeredCommonHandlers,
@@ -60,9 +61,10 @@ const {
         throw lastError;
     }),
     mockDelay: vi.fn(async () => undefined),
-    mockShouldReconnect: vi.fn(() => true),
+    mockShouldReconnect: vi.fn((): boolean | Promise<boolean> => true),
     mockNotifyDaemonSessionRuntime: vi.fn(async () => ({ status: 'ok' })),
     mockNotifyDaemonAutomationTurnResult: vi.fn(async () => ({ status: 'ok' })),
+    mockNotifyDaemonUsageLimit: vi.fn(async () => ({ status: 'ok' })),
     sessionRpcConfigs: [] as Array<{ requireBoundRequests?: boolean }>,
     sessionRpcMethods: [] as string[],
     registeredCommonHandlers: vi.fn(),
@@ -127,6 +129,7 @@ vi.mock('@/utils/lidState', () => ({
 vi.mock('@/daemon/controlClient', () => ({
     notifyDaemonSessionRuntime: mockNotifyDaemonSessionRuntime,
     notifyDaemonAutomationTurnResult: mockNotifyDaemonAutomationTurnResult,
+    notifyDaemonUsageLimit: mockNotifyDaemonUsageLimit,
 }));
 
 type SocketHandler = (...args: any[]) => void;
@@ -988,7 +991,7 @@ describe('ApiSessionClient v3 messages API migration', () => {
     // 닫히지 않은 세션이 "아직 붙을 때가 아니다"라고 답하는 것은 실패한 dial 이
     // 아니다 — reconnectAttempts 가 움직이지 않으므로 백오프가 이 분기를 늦출 수
     // 없고, 백오프에서 다시 예약하면 기계가 닫혀 있는 내내 base delay 마다
-    // shouldReconnect() 를 다시 묻게 된다. macOS 에서 이 술어는 동기 execSync 다.
+    // shouldReconnect() 를 다시 묻게 된다. macOS 에서 이 술어는 매번 프로세스를 띄운다.
     it('polls the not-ready check on its own clock rather than at the base delay', async () => {
         vi.useFakeTimers();
         mockShouldReconnect.mockReturnValue(false);
@@ -1017,6 +1020,28 @@ describe('ApiSessionClient v3 messages API migration', () => {
         }
 
         await client.close();
+    });
+
+    // 준비 확인은 macOS 에서 몇 초 걸릴 수 있다. 그 사이의 재연결 신호가 cadence 를
+    // 하나 더 만들거나, 닫힌 세션이 뒤늦게 다시 붙으면 안 된다.
+    it('keeps one cadence and stays closed when the readiness check is slow', async () => {
+        vi.useFakeTimers();
+        const answers: Array<(ready: boolean) => void> = [];
+        mockShouldReconnect.mockImplementation(() => new Promise<boolean>(resolve => { answers.push(resolve); }));
+
+        const client = new ApiSessionClient('fake-token', session);
+        mockSocket.connected = false;
+        mockSocket.connect.mockClear();
+        emitSocketEvent('disconnect', 'transport close');
+        await vi.advanceTimersByTimeAsync(1_000);
+        emitSocketEvent('connect_error', new Error('ECONNREFUSED'));
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(answers).toHaveLength(1);
+
+        await client.close();
+        answers[0](true);
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(mockSocket.connect).not.toHaveBeenCalled();
     });
 
     it('registers core socket handlers and connects', () => {
@@ -2882,6 +2907,41 @@ describe('ApiSessionClient v3 messages API migration', () => {
         client.sendSessionProtocolMessage(createEnvelope('agent', { t: 'turn-start' }, { turn: 'turn-2' }));
         client.sendSessionProtocolMessage(createEnvelope('agent', { t: 'turn-end', status: 'completed' }, { turn: 'turn-2' }));
         expect(mockNotifyDaemonAutomationTurnResult).toHaveBeenCalledTimes(1);
+    });
+
+    // Saycode specs/scheduled-usage-limit-hold R1
+    it('tells the daemon when the machine login ran out and when it answers again, but not for a token of its own', () => {
+        const end = (client: ApiSessionClient, turn: string, ev: Record<string, unknown>, subagent?: string) => client.sendSessionProtocolMessage(
+            createEnvelope('agent', { t: 'turn-end', ...ev } as never, { turn, ...(subagent ? { subagent } : {}) }));
+        const limit = { status: 'failed', failureReason: 'usage_limit', resetsAt: 1_800_000_000 };
+        for (const key of ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'CLAUDE_CODE_OAUTH_TOKEN']) vi.stubEnv(key, '');
+        try {
+            const client = new ApiSessionClient('fake-token', session);
+            mockNotifyDaemonUsageLimit.mockClear();
+            end(client, 'turn-1', limit);
+            end(client, 'turn-2', { status: 'failed', failureReason: 'usage_limit' });
+            end(client, 'turn-3', { status: 'failed' });
+            end(client, 'turn-4', { status: 'completed' });
+            end(client, 'turn-5', { status: 'completed' });
+            expect(mockNotifyDaemonUsageLimit.mock.calls).toEqual([['test-session-id', 1_800_000_000], ['test-session-id', null]]);
+
+            vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'organization-token');
+            end(client, 'turn-6', limit);
+            expect(mockNotifyDaemonUsageLimit).toHaveBeenCalledTimes(2);
+
+            // Moved to an organization account after the limit: the conversation answers again, so nothing is held.
+            vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', '');
+            end(client, 'turn-7', limit);
+            vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'organization-token');
+            end(client, 'turn-8', { status: 'completed' });
+            expect(mockNotifyDaemonUsageLimit).toHaveBeenLastCalledWith('test-session-id', null);
+
+            // A later failure of another kind is not the limit's, so its alert must not name the limit.
+            vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', '');
+            end(client, 'turn-9', limit);
+            end(client, 'turn-10', { status: 'failed', failureReason: 'provider_unavailable' });
+            expect(mockNotifyDaemonUsageLimit).toHaveBeenLastCalledWith('test-session-id', null);
+        } finally { vi.unstubAllEnvs(); }
     });
 
     it('waits for the automatic retry of a temporary API failure before reporting a scheduled turn', async () => {

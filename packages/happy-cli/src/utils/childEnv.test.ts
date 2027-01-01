@@ -81,6 +81,14 @@ describe('sanitizeChildEnv', () => {
         expect(scrubbed).toEqual({ PATH: '/usr/bin' })
     })
 
+    // A daemon restarted from the shell of a screen lent to `scode` would start every later conversation as a terminal one.
+    it('keeps the lent-screen marker inside the session and drops it at a session boundary', () => {
+        const env = { PATH: '/usr/bin', HAPPY_TERMINAL_ATTACH: '1' }
+        expect(sanitizeChildEnv(env)).toEqual({ PATH: '/usr/bin' })
+        // The launcher inside the session picks the Claude Code of the screen by it.
+        expect(sanitizeChildEnv(env, { boundary: 'in-session' })).toEqual(env)
+    })
+
     it('keeps the MCP bearer inside the session, the connector grant in the runner, and drops both at a session boundary', () => {
         const env = {
             HAPPY_APLUS_MCP_CONFIG_URL: 'https://studio.example/api/me/mcp-config',

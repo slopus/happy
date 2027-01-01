@@ -2,7 +2,8 @@
  * aplus specs/org-llm-endpoints r2 — who can reach `ai-credential:capabilities` and `ai-credential:org-llm-endpoint-sync`.
  *
  * The browser relays both for an endpoint without a token, over its own end-to-end channel; the server sends both for a
- * token endpoint, over the only channel it holds. Production lanes and a real manager, handlers registered the way
+ * token endpoint, over the only channel it holds. A strict machine refuses that delivery, so there the browser relays the
+ * token endpoint too, sealed to the daemon (r5). Production lanes and a real manager, handlers registered the way
  * `apiMachine` registers these two (no `customerBound`, see `apiMachine.test.ts`).
  */
 import { describe, expect, it } from 'vitest';

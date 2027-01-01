@@ -706,6 +706,25 @@ describe('claudeRemote', () => {
             await run({ offTurnTitle, sandboxPolicyMode: 'mandatory', scopeProcessSandbox: { spawn: vi.fn(), close: vi.fn() } });
             expect(offTurnTitle.provide).not.toHaveBeenCalled();
         });
+
+        // Saycode specs/chat-response-wait R8 — with both the job and the standing instruction, the model spent a
+        // round trip calling change_title for a title that was already set: in 92 of 140 sessions over one week
+        // on one machine. The job never failed in those 140.
+        const launchedPrompt = () => vi.mocked(query).mock.calls.at(-1)?.[0].options?.appendSystemPrompt;
+
+        it('starts Claude without the title instruction when the off-turn job titles the chat', async () => {
+            await run({ offTurnTitle: bridge() });
+            expect(launchedPrompt()).toBeTruthy();
+            expect(launchedPrompt()).not.toContain('mcp__happy__change_title');
+        });
+
+        it('keeps the title instruction when nothing titles the chat off the turn', async () => {
+            await run({});
+            expect(launchedPrompt()).toContain('mcp__happy__change_title');
+            // The bridge is there, but this launch does not hand it its options: the job cannot run.
+            await run({ offTurnTitle: bridge(), sandboxPolicyMode: 'mandatory', scopeProcessSandbox: { spawn: vi.fn(), close: vi.fn() } });
+            expect(launchedPrompt()).toContain('mcp__happy__change_title');
+        });
     });
 
     describe('side question channel', () => {
@@ -3065,6 +3084,33 @@ describe('client-turn prompt blocks on a running provider', () => {
         expect(options.appendSystemPrompt).toContain(preview);
         expect(options.appendSystemPrompt).not.toContain(guide);
         expect(sent).toEqual(['first', `${guide}\n\nhow do I open settings?`, 'thanks']);
+    });
+
+    // aplus-dev-studio-desktop specs/org-integration-control R39 — the administrator stops allowing Notion while the
+    // conversation is open: its tools leave with the next turn's sync, and the prompt it started with does not say why.
+    it('tells the model about an integration rule that changed after the conversation started', async () => {
+        const { recordIntegrationPolicy, resetIntegrationPolicyForTest } = await import('@/integrationPolicy/rule');
+        const root = mkdtempSync(join(tmpdir(), 'claude-연동-rule-'));
+        const allow = (...allowed: string[]) => recordIntegrationPolicy('token-a', { kind: 'response', body: { integrationPolicy: { version: 1, allowed, customMcp: false } } }, root);
+        vi.stubEnv('HAPPY_APLUS_MCP_CONFIG_URL', 'https://studio.test/api/me/mcp-config');
+        resetIntegrationPolicyForTest();
+        allow('connector:notion');
+        try {
+            const { sent, options } = await sentFor([
+                { message: '첫 질문', mode: started },
+                { message: '이어서', mode: started },
+                { get message() { allow(); return '해당 내용 노션에 정리해줘'; }, mode: started },
+            ]);
+
+            expect(options.appendSystemPrompt).toContain('Connectors it allows: notion.');
+            expect(sent.slice(0, 2)).toEqual(['첫 질문', '이어서']);
+            expect(sent[2]).toContain('Connectors it allows: none.');
+            expect(sent[2]).toMatch(/해당 내용 노션에 정리해줘$/);
+        } finally {
+            vi.unstubAllEnvs();
+            resetIntegrationPolicyForTest();
+            rmSync(root, { recursive: true, force: true });
+        }
     });
 
     it('keeps the typed text in a separate block from scoped reference material', async () => {

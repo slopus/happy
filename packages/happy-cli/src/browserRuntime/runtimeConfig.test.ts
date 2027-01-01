@@ -18,6 +18,24 @@ const valid = () => ({
 })
 
 describe('parseRuntimeConfig', () => {
+    it('preserves the dedicated Linux viewer until the installation switches to pages', () => {
+        expect(parseRuntimeConfig(valid(), 'linux').dedicatedPageView).toBe(false)
+        expect(parseRuntimeConfig({ ...valid(), dedicatedPageView: true }, 'linux').dedicatedPageView).toBe(true)
+        expect(parseRuntimeConfig(valid(), 'darwin').dedicatedPageView).toBe(false)
+        expect(parseRuntimeConfig({ ...valid(), dedicatedPageView: false }, 'linux').dedicatedPageView).toBe(false)
+        expect(() => parseRuntimeConfig({ ...valid(), tenancyMode: 'shared', profiles: [], dedicatedPageView: true }, 'linux')).toThrow(/dedicatedPageView/)
+    })
+    it('defaults only shared Linux production to page views and preserves explicit opt-out', () => {
+        const shared = { ...valid(), tenancyMode: 'shared', profiles: [] }
+        expect(parseRuntimeConfig(shared, 'linux').sharedPageView).toBe(true)
+        expect(parseRuntimeConfig(shared, 'darwin').sharedPageView).toBe(false)
+        expect(parseRuntimeConfig(valid(), 'linux').sharedPageView).toBe(false)
+        expect(parseRuntimeConfig({ ...shared, sharedPageView: false }, 'linux').sharedPageView).toBe(false)
+        expect(parseRuntimeConfig({ ...shared, sharedPageView: true }).sharedPageView).toBe(true)
+        expect(() => parseRuntimeConfig({ ...valid(), sharedPageView: true })).toThrow(/sharedPageView/)
+        expect(() => parseRuntimeConfig({ ...shared, authMode: 'harness', sharedPageView: true })).toThrow(/sharedPageView/)
+    })
+
     it('admits native production only with distinct service identities, local API and signed broker authority', () => {
         const nativeService = { platform: 'darwin', runtimeUid: 472, runtimeGid: 472, browserUid: 471, browserGid: 471, policyEpoch: 1, proxyPort: 18789 }
         const input = { ...valid(), daemonTokenSha256: undefined, runtimeHost: '127.0.0.1', nativeService,
@@ -36,6 +54,9 @@ describe('parseRuntimeConfig', () => {
     it('admits a personal desktop runtime as a separate same-user mode that never reads as a native service', () => {
         const personalDesktop = { platform: 'darwin', browserExecutable: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' }
         const input = { ...valid(), daemonTokenSha256: undefined, runtimeHost: '127.0.0.1', personalDesktop }
+        const windows = { ...input, personalDesktop: { platform: 'win32', browserExecutable: 'C:\\사용자\\개발 팀\\chrome.exe' } }
+        expect(parseRuntimeConfig(windows, 'win32').dedicatedPageView).toBe(true)
+        expect(parseRuntimeConfig({ ...windows, dedicatedPageView: false }, 'win32').dedicatedPageView).toBe(false)
         const config = parseRuntimeConfig(input)
         expect(config.personalDesktop).toEqual(personalDesktop)
         expect(config.nativeService).toBeUndefined()

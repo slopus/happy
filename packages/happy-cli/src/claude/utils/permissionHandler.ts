@@ -12,11 +12,13 @@ import {
     type ChannelApprovalWithdrawalReason,
 } from '@/channel/channelApprovalEvent';
 import {
+    channelClaimMatches,
     externalAnswerCarriesPersistentGrant,
+    isChannelQuestionTool,
     isExternallyAnswerableTool,
-    verifyChannelPermissionClaim,
     type ChannelPermissionBinding,
 } from '@/channel/channelPermissionBinding';
+import { CHANNEL_QUESTION_METHOD, channelQuestionAnswers, isMessengerAnswerableQuestion, type ChannelQuestionMessage } from '@/channel/channelQuestionAnswer';
 import { logger } from "@/lib";
 import { PermissionResult } from "../sdk/types";
 import { Session } from "../session";
@@ -179,6 +181,7 @@ export class PermissionHandler implements PolicyApprover {
             // so the turn's wait can be published and withdrawn (R8/R9); `answerable: false` is
             // what stops it from ever being answered.
             answerable: isExternallyAnswerableTool(input.toolName),
+            question: isChannelQuestionTool(input.toolName),
         };
         this.channelBindings.set(input.permissionId, binding);
         // An in-app prompt is bound (so a messenger answer is refused as `not-channel-owned`) but
@@ -547,6 +550,7 @@ export class PermissionHandler implements PolicyApprover {
                         createdAt,
                         ...(policy ? { policy } : {}),
                         ...(wait.kind === 'timed' ? { expiresAt: wait.expiresAt } : {}),
+                        ...(isChannelQuestionTool(toolName) && isMessengerAnswerableQuestion(input) ? { messengerAnswer: 'question' as const } : {}),
                     }
                 }
             }));
@@ -756,6 +760,29 @@ export class PermissionHandler implements PolicyApprover {
                 return this.consumeAnswer(id, message, pending);
             },
         );
+
+        /*
+         * One option of one question (specs/channel-dm-approval-details R11). The body is never
+         * handed on: the answer is rebuilt from the held question, so nothing else it carries —
+         * a mode, an allowlist, an edited input — can reach the shared consume.
+         */
+        this.session.client.rpcHandlerManager.registerHandler<ChannelQuestionMessage, PermissionAck>(
+            CHANNEL_QUESTION_METHOD,
+            async (message) => {
+                const id = message.id;
+                const pending = this.pendingRequests.get(id);
+                if (!pending) return this.missingRequestAck(id);
+                const verdict = channelClaimMatches(this.channelBindings.get(id), id, message.channelClaim, 'question');
+                const answers = verdict.ok ? channelQuestionAnswers(pending.input, message) : null;
+                if (!answers) {
+                    logger.debug(`Channel question answer refused for ${id}: ${verdict.ok ? 'option-mismatch' : verdict.code}`);
+                    return { applied: false, reason: 'unknown-request' };
+                }
+                return this.consumeAnswer(id, {
+                    id, approved: true, updatedInput: { answers }, channelClaim: message.channelClaim,
+                }, pending, answers);
+            },
+        );
     }
 
     /**
@@ -793,16 +820,7 @@ export class PermissionHandler implements PolicyApprover {
         if (externalAnswerCarriesPersistentGrant(message)) {
             return { applied: false, reason: 'unknown-request' };
         }
-        if (typeof claim.turnId !== 'string' || typeof claim.channelRequestId !== 'string'
-            || typeof claim.runtimeId !== 'string') {
-            return { applied: false, reason: 'unknown-request' };
-        }
-        const verdict = verifyChannelPermissionClaim(this.channelBindings.get(id), {
-            permissionId: id,
-            turnId: claim.turnId,
-            channelRequestId: claim.channelRequestId,
-            runtimeId: claim.runtimeId,
-        });
+        const verdict = channelClaimMatches(this.channelBindings.get(id), id, claim, 'decision');
         if (!verdict.ok) {
             logger.debug(`Channel permission claim refused for ${id}: ${verdict.code}`);
             return { applied: false, reason: 'unknown-request' };
@@ -819,6 +837,8 @@ export class PermissionHandler implements PolicyApprover {
         id: string,
         answer: PermissionResponse,
         pending: PendingRequest,
+        /** What a messenger picked. The app keeps its own answers and has no other way to learn this one. */
+        messengerAnswers?: Record<string, string>,
     ): PermissionAck {
         // An answer cannot widen past the organization's ceiling or name a tool it blocks (R10.3).
         const message = this.session.orgRequirements?.clampAnswer(answer) ?? answer;
@@ -855,6 +875,7 @@ export class PermissionHandler implements PolicyApprover {
                         mode: message.mode,
                         allowTools: message.allowTools,
                         resolution: 'answered',
+                        ...(messengerAnswers ? { answers: messengerAnswers } : {}),
                     }
                 }
             };

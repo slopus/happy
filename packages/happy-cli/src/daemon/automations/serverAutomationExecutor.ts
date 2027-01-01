@@ -33,6 +33,7 @@ import type {
 import type { AutomationMcpCallerGrantResult, AutomationMcpSpawnContext } from './automationMcpCallerGrant'
 import type { AutomationConnectorPreflightResult } from './automationConnectorPreflight'
 import type { AutomationDeliveryCoordinator } from './automationDelivery'
+import { USAGE_LIMIT_FAILURE, type UsageLimitHold } from './usageLimitHolds'
 import { isPermanentGithubTriggerFailure } from './githubTriggerPermanentFailure'
 import {
   forgetUnreachableRetry,
@@ -291,6 +292,8 @@ export interface ServerAutomationExecutorInput {
    * (aplus-dev-studio-desktop #2196). 없으면 게이트는 늘 열린다.
    */
   isSessionWaitingForUser?: (sessionId: string) => boolean
+  /** The limit this conversation's last turn ran into, until it resets (Saycode specs/scheduled-usage-limit-hold). */
+  usageLimitHold?: (sessionId: string) => Promise<UsageLimitHold | null>
   /** 매달린 워커 세션에 종료를 요청한다. 실제 종료는 다음 틱의 isSessionRunning 으로 확인한다. */
   stopSession?: (sessionId: string) => void
   cancelScheduledSession?: (input: { sessionId: string; directory: string }) => Promise<boolean>
@@ -2361,7 +2364,21 @@ export async function runServerAutomationTick(
     const manualAt = automation.runRequestedAt != null
       && (schedule.nextRunAt === automation.runRequestedAt || schedule.deferredRunRequestAt === automation.runRequestedAt)
       ? automation.runRequestedAt : undefined
-    if (!waitingSessionId && !payload.githubTrigger && !payload.conversation
+    // 사용량 한도에 막힌 대화의 예약은 한도가 풀릴 때까지 쉰다. 즉시 실행 요청은 사용자의 뜻이라 막지 않는다.
+    // 한 번만 실행하는 예약은 쉬면 다시 올 회차가 없고, Claude 가 아닌 예약은 이 한도와 무관하다.
+    const limitedSessionId = waitingSessionId || payload.githubTrigger || payload.contextPolicy || retryDue || manualAt != null
+      || isOnceSchedule(payload.schedule) || (payload.agent ?? 'claude') !== 'claude'
+      ? null : payload.conversation?.sessionId ?? schedule.lastSessionId
+    const usageLimitHold = limitedSessionId ? await input.usageLimitHold?.(limitedSessionId) ?? null : null
+    if (usageLimitHold) {
+      // `돌아오면 1회 실행`을 고른 예약은 회차를 그대로 두어, 풀린 뒤 놓친 회차 처리로 한 번 실행한다.
+      if (payload.missedRunPolicy === 'catch_up_once' && cache.missedRunRecord === true && cache.catchUpClaim === true) continue
+      if (usageLimitHold.recorded(automation.automationId)) {
+        advanceSchedule(input, automation.automationId, payload, now)
+        continue
+      }
+    }
+    if (!waitingSessionId && !usageLimitHold && !payload.githubTrigger && !payload.conversation
       && schedule.lastSessionId && input.isSessionRunning(schedule.lastSessionId)
       && (retryDue || manualAt == null || payload.contextPolicy || !finishedRemoteTurn(input, schedule.lastSessionId, payload.agent))) {
       // 보류한 재시도는 그대로 두고 다음 틱에 다시 본다 — 정규 시각을 당기면 재시도가 정규 실행에 밀려 버려진다.
@@ -2389,7 +2406,7 @@ export async function runServerAutomationTick(
       continue
     }
     let reservation: Extract<LegacyDispatchReservation, { acquired: true }> | undefined
-    if (!payload.contextPolicy && !waitingSessionId && input.reserveLegacyDispatch) {
+    if (!payload.contextPolicy && !waitingSessionId && !usageLimitHold && input.reserveLegacyDispatch) {
       try {
         const admission = await input.reserveLegacyDispatch([payload.directory])
         if (!admission.acquired) {
@@ -2462,6 +2479,7 @@ export async function runServerAutomationTick(
       leaseExpiresAt = runLeaseExpiresAt(started.value)
     }
 
+    usageLimitHold?.markRecorded(automation.automationId)
     const trace: RunTrace = { step: 'claimed' }
     let heartbeatRenewals = 0
     const heartbeat = setInterval(() => {
@@ -2492,6 +2510,8 @@ export async function runServerAutomationTick(
     try {
       result = waitingSessionId
         ? { outcome: 'SKIPPED_GATE', sessionId: waitingSessionId }
+        // 서버는 ERROR 에만 failureCode 를 받는다. 같은 원인의 실패 알림은 한 번만 간다(automationDelivery).
+        : usageLimitHold ? { outcome: 'ERROR', sessionId: null, failureCode: USAGE_LIMIT_FAILURE }
         : await executeStartedRun(input, automation, payload, { runId, claimToken }, githubMode, trace, preparedContext)
     } catch (error) {
       if (error instanceof TickAbandonedError) {

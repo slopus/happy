@@ -34,6 +34,16 @@ export interface ChannelPermissionBinding {
    * answerable from outside.
    */
   answerable: boolean;
+  /**
+   * Answerable, but only from the 1:1 conversation that asked. Its wait is published as `desktop-only`,
+   * so an app that does not know `messengerAnswer` offers no button for it anywhere.
+   */
+  directOnly?: boolean;
+  /**
+   * The prompt asks the person to choose. Such a prompt stays `answerable: false` — it is never
+   * consented to — and is reachable only through `channel-question` (channelQuestionAnswer.ts).
+   */
+  question?: boolean;
 }
 
 /** What an external answer must carry to be considered at all. */
@@ -71,6 +81,7 @@ export type ChannelPermissionRefusal =
 export function verifyChannelPermissionClaim(
   binding: ChannelPermissionBinding | undefined,
   claim: ChannelPermissionAnswerClaim,
+  answers: 'decision' | 'question' = 'decision',
 ): ChannelPermissionBindingVerdict {
   // Empty identifiers never match anything real; refusing them here means a producer that forgot
   // to set one cannot accidentally satisfy an equality check against another empty field.
@@ -89,7 +100,7 @@ export function verifyChannelPermissionClaim(
   // Published as guidance, never as a choice. A messenger was told this turn is waiting and to
   // go to Desktop; an answer for it is refused before any identifier is compared, so a caller
   // that guessed the handle learns nothing about the turn or the request.
-  if (!binding.answerable) return { ok: false, code: 'not-externally-answerable' };
+  if (answers === 'question' ? binding.question !== true : !binding.answerable) return { ok: false, code: 'not-externally-answerable' };
   if (binding.runtimeId !== claim.runtimeId) return { ok: false, code: 'runtime-mismatch' };
   if (binding.turnId !== claim.turnId) return { ok: false, code: 'turn-mismatch' };
   if (binding.channelRequestId !== claim.channelRequestId) return { ok: false, code: 'request-mismatch' };
@@ -134,6 +145,30 @@ export function isExternallyAnswerableTool(toolName: unknown): boolean {
     // whose prompt we can claim is a yes/no.
     if (typeof toolName !== 'string' || toolName.trim().length === 0) return false;
     return !NON_BINARY_TOOLS.has(normalizeToolName(toolName));
+}
+
+const QUESTION_TOOLS = new Set(['askuserquestion', 'requestuserinput', '사용자에게질문']);
+
+/** Whether the prompt asks the person to choose, under any name a provider presents it by. */
+export function isChannelQuestionTool(toolName: unknown): boolean {
+    return typeof toolName === 'string' && QUESTION_TOOLS.has(normalizeToolName(toolName));
+}
+
+/**
+ * Whether an RPC body reproduces the whole claim for this prompt. Shared by every handler that
+ * takes a messenger answer, so a missing or malformed identifier is refused the same way in each.
+ */
+export function channelClaimMatches(
+    binding: ChannelPermissionBinding | undefined,
+    permissionId: string,
+    claim: { turnId?: unknown; channelRequestId?: unknown; runtimeId?: unknown } | null | undefined,
+    answers: 'decision' | 'question',
+): ChannelPermissionBindingVerdict {
+    if (typeof claim?.turnId !== 'string' || typeof claim.channelRequestId !== 'string'
+        || typeof claim.runtimeId !== 'string') return { ok: false, code: 'unknown-permission' };
+    return verifyChannelPermissionClaim(binding, {
+        permissionId, turnId: claim.turnId, channelRequestId: claim.channelRequestId, runtimeId: claim.runtimeId,
+    }, answers);
 }
 
 export interface ChannelPermissionAnswerShape {

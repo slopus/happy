@@ -36,6 +36,7 @@ export class BrowserLocalSetup {
     private serial: Promise<unknown> = Promise.resolve()
     constructor(private readonly options: {
         bridge: BrowserBridge
+        ensureHost?(): Promise<void>
         readToken(): Promise<string>
         port: number
         extension(): { directory: string; id: string; version: string }
@@ -114,6 +115,7 @@ export class BrowserLocalSetup {
     }
     async status(viewerKey: string): Promise<LocalBrowserSetupStatus> {
         this.scope(viewerKey)
+        await this.options.ensureHost?.()
         const metadata = this.metadata()
         const policy = this.options.bridge.getSetupPolicy()
         const grant = policy[viewerKey]

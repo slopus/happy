@@ -79,6 +79,8 @@ export const NON_INHERITABLE_ENV: readonly NonInheritableEnvEntry[] = [
     // Which project keys the request asked for (aplus-dev-studio specs/agent-harness-f1-cli-env-key-report): the runner
     // reads it to tell the agent where its keys are; the agent and other sessions have no use for it.
     { prefix: 'HAPPY_ENV_KEY_REPORT', kind: 'spawn-seed' },
+    // This session lends its native screen (daemon/terminalAttachSpawn.ts); its launcher picks the Claude Code by it.
+    { prefix: 'HAPPY_TERMINAL_ATTACH', kind: 'session-scope' },
     { prefix: 'HAPPY_SCOPE_REPORT_', kind: 'session-scope' },
     { prefix: 'HAPPY_WRITE_SCOPE_', kind: 'session-scope' },
     { prefix: 'HAPPY_ADDITIONAL_DIRECTORIES', kind: 'session-scope' },

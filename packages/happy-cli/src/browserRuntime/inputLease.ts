@@ -12,7 +12,13 @@ export class InputLeaseManager {
     private readonly taskTabs = new Map<TaskId, Set<TabId>>()
     private readonly pendingTakeovers = new Map<TabId, PendingTakeover>()
     private readonly listeners = new Set<() => void>()
-    private readonly externalFences = new Map<symbol, ProfileId>()
+    private readonly externalFences = new Map<symbol, { profileId: ProfileId; tabId?: TabId }>()
+
+    constructor(private readonly scope: 'profile' | 'tab' = 'profile') {}
+
+    private covers(tabId?: TabId, target?: TabId): boolean {
+        return this.scope === 'profile' || target === undefined || tabId === undefined || tabId === target
+    }
 
     /**
      * Keeps every new input owner off the profile until the returned function
@@ -22,8 +28,16 @@ export class InputLeaseManager {
      * control was lost (D2). Setting and lifting notify subscribers.
      */
     fenceProfile(profileId: ProfileId): () => void {
+        return this.fence(profileId)
+    }
+
+    fencePageInput(profileId: ProfileId, tabId: TabId): () => void {
+        return this.fence(profileId, tabId)
+    }
+
+    private fence(profileId: ProfileId, tabId?: TabId): () => void {
         const token = Symbol('fence')
-        this.externalFences.set(token, profileId)
+        this.externalFences.set(token, { profileId, tabId })
         this.changed()
         return () => {
             if (this.externalFences.delete(token)) this.changed()
@@ -37,18 +51,18 @@ export class InputLeaseManager {
     }
 
     /** The profile's user-owned tabs, and whether a takeover still waits for an in-flight driver call or a drain fence. */
-    userControl(profileId: ProfileId): { tabs: Array<{ tabId: TabId; leaseEpoch: number; owner: Extract<InputOwner, { kind: 'user' }> }>; settling: boolean } {
+    userControl(profileId: ProfileId, target?: TabId): { tabs: Array<{ tabId: TabId; leaseEpoch: number; owner: Extract<InputOwner, { kind: 'user' }> }>; settling: boolean } {
         const tabs: Array<{ tabId: TabId; leaseEpoch: number; owner: Extract<InputOwner, { kind: 'user' }> }> = []
         for (const [tabId, lease] of this.tabs) {
-            if (lease.profileId === profileId && lease.owner.kind === 'user') tabs.push({ tabId, leaseEpoch: lease.epoch, owner: structuredClone(lease.owner) })
+            if (lease.profileId === profileId && lease.owner.kind === 'user' && this.covers(tabId, target)) tabs.push({ tabId, leaseEpoch: lease.epoch, owner: structuredClone(lease.owner) })
         }
-        const settling = this.isDrainFenced(profileId)
-            || [...this.pendingTakeovers.keys()].some((tabId) => this.tabs.get(tabId)?.profileId === profileId)
+        const settling = this.isDrainFenced(profileId, target)
+            || [...this.pendingTakeovers.keys()].some((tabId) => this.covers(tabId, target) && this.tabs.get(tabId)?.profileId === profileId)
         return { tabs, settling }
     }
 
     acquire(tabId: TabId, profileId: ProfileId, owner: Extract<InputOwner, { kind: 'agent' }>): number {
-        if (this.isUserFenced(profileId)) throw new BrowserRuntimeError('STALE_LEASE', 'User input fences the whole profile')
+        if (this.isUserFenced(profileId, tabId)) throw new BrowserRuntimeError('STALE_LEASE', 'User input fences this tab')
         const lease = this.get(tabId, profileId)
         if (lease.owner.kind !== 'none' && (lease.owner.kind !== 'agent' || lease.owner.taskId !== owner.taskId || lease.owner.segmentId !== owner.segmentId)) {
             throw new BrowserRuntimeError('STALE_LEASE', 'Tab input is owned by another segment')
@@ -68,9 +82,7 @@ export class InputLeaseManager {
     }
 
     takeOver(tabId: TabId, profileId: ProfileId, owner: Extract<InputOwner, { kind: 'user' }>): number {
-        this.assertNotDrainFenced(profileId)
-        const priorUser = [...this.tabs.values()].find((tab) => tab.profileId === profileId && tab.owner.kind === 'user')
-        if (priorUser?.owner.kind === 'user' && (priorUser.owner.principalId !== owner.principalId || priorUser.owner.viewerSessionId !== owner.viewerSessionId)) throw new BrowserRuntimeError('STALE_LEASE', 'Another viewer owns profile input')
+        this.assertTakeover(tabId, profileId, owner)
         const lease = this.get(tabId, profileId)
         lease.epoch += 1
         lease.owner = owner
@@ -80,11 +92,7 @@ export class InputLeaseManager {
 
     fenceForTakeover(tabId: TabId, profileId: ProfileId, taskId: TaskId,
         owner: Extract<InputOwner, { kind: 'user' }>): number {
-        this.assertNotDrainFenced(profileId)
-        const priorUser = [...this.tabs.values()].find((tab) => tab.profileId === profileId && tab.owner.kind === 'user')
-        if (priorUser?.owner.kind === 'user'
-            && (priorUser.owner.principalId !== owner.principalId || priorUser.owner.viewerSessionId !== owner.viewerSessionId))
-            throw new BrowserRuntimeError('STALE_LEASE', 'Another viewer owns profile input')
+        this.assertTakeover(tabId, profileId, owner)
         const lease = this.get(tabId, profileId)
         lease.epoch += 1
         lease.owner = { kind: 'none' }
@@ -119,8 +127,8 @@ export class InputLeaseManager {
     }
 
     assert(tabId: TabId, profileId: ProfileId, taskId: TaskId, segmentId: string, epoch: number): void {
-        if (this.isUserFenced(profileId))
-            throw new BrowserRuntimeError('STALE_LEASE', 'User input fences the whole profile')
+        if (this.isUserFenced(profileId, tabId))
+            throw new BrowserRuntimeError('STALE_LEASE', 'User input fences this tab')
         const lease = this.get(tabId, profileId)
         if (lease.owner.kind !== 'agent' || lease.owner.taskId !== taskId || lease.owner.segmentId !== segmentId || lease.epoch !== epoch) {
             throw new BrowserRuntimeError('STALE_LEASE', 'Input lease changed before dispatch')
@@ -152,18 +160,24 @@ export class InputLeaseManager {
         return { owner: structuredClone(owner), leaseEpoch: epoch }
     }
 
-    isUserFenced(profileId: ProfileId): boolean {
-        return this.isDrainFenced(profileId)
-            || [...this.tabs.values()].some((tab) => tab.profileId === profileId && tab.owner.kind === 'user')
-            || [...this.pendingTakeovers.keys()].some((tabId) => this.tabs.get(tabId)?.profileId === profileId)
+    isUserFenced(profileId: ProfileId, target?: TabId): boolean {
+        if (this.scope === 'tab' && target !== undefined) {
+            const lease = this.tabs.get(target)
+            return this.isDrainFenced(profileId, target) || (lease?.profileId === profileId && (this.pendingTakeovers.has(target) || lease.owner.kind === 'user'))
+        }
+        const control = this.userControl(profileId)
+        return control.settling || control.tabs.length > 0
     }
 
-    private isDrainFenced(profileId: ProfileId): boolean {
-        return [...this.externalFences.values()].includes(profileId)
+    private isDrainFenced(profileId: ProfileId, target?: TabId): boolean {
+        return [...this.externalFences.values()].some(fence => fence.profileId === profileId && this.covers(fence.tabId, target))
     }
 
-    private assertNotDrainFenced(profileId: ProfileId): void {
-        if (this.isDrainFenced(profileId)) throw new BrowserRuntimeError('STALE_LEASE', 'Earlier viewer input is still draining', true)
+    private assertTakeover(tabId: TabId, profileId: ProfileId, owner: Extract<InputOwner, { kind: 'user' }>): void {
+        if (this.isDrainFenced(profileId, tabId) || this.scope === 'tab' && this.pendingTakeovers.has(tabId))
+            throw new BrowserRuntimeError('STALE_LEASE', 'Earlier viewer input is still draining', true)
+        if (this.userControl(profileId, tabId).tabs.some(prior => prior.owner.principalId !== owner.principalId || prior.owner.viewerSessionId !== owner.viewerSessionId))
+            throw new BrowserRuntimeError('STALE_LEASE', 'Another viewer owns input')
     }
 
     private changed(): void {

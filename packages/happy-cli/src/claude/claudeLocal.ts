@@ -178,6 +178,12 @@ export async function claudeLocal(opts: {
             }
         }
     }
+    // Saycode Desktop specs/terminal-native-agent R10·R16: Claude Code writes a conversation with its first request. One
+    // the person left without writing has nothing to resume, and `--resume` of it exits before a screen opens.
+    if (startFrom && opts.ptyHost && !claudeCheckSession(startFrom, opts.path, opts.claudeEnvVars?.CLAUDE_CONFIG_DIR)) {
+        logger.debug(`[ClaudeLocal] ${startFrom} was never written; the lent screen opens a new conversation`);
+        startFrom = null;
+    }
     // Checked where it is picked: another session's conversation can become this directory's last after runClaude's
     // check, and an endpoint conversation must not go on under this machine's login (aplus specs/org-llm-endpoints r3).
     if (startFrom && isOrgEndpointConversation(projectDir, startFrom)) throw new Error(ORG_ENDPOINT_LOCAL_MODE_REFUSAL);

@@ -352,12 +352,14 @@ describe('controlServer POST /session-automation-turn', () => {
   let baseUrl: string
   let stopServer: () => Promise<void>
   let results: Array<{ sessionId: string; result: unknown }>
+  let limits: Array<[string, number | null]>
   let controlSecret = ''
   const fetch = makeAuthedFetch(() => controlSecret)
 
   beforeEach(async () => {
     dir = mkdtempSync(path.join(tmpdir(), 'control-server-'))
     results = []
+    limits = []
     const { port, stop, controlSecret: secret } = await startDaemonControlServer({
       getChildren: () => [],
       stopSession: () => ({ stopped: false, reason: 'not-found' }),
@@ -365,6 +367,7 @@ describe('controlServer POST /session-automation-turn', () => {
       requestShutdown: () => {},
       onHappySessionWebhook: () => {},
       onAutomationTurnResult: (sessionId, result) => { results.push({ sessionId, result }) },
+      onUsageLimit: (sessionId, resetsAt) => { limits.push([sessionId, resetsAt]) },
       portRegistry: createPortRegistry({
         filePath: path.join(dir, 'port-registry.json'), portMin: 30000, portMax: 30010, isPortBindable: async () => true,
       }),
@@ -387,6 +390,17 @@ describe('controlServer POST /session-automation-turn', () => {
     const res = await post({ sessionId: 'session-1', runId: 'run-1', status: 'completed', finalAnswer: 'Done.', silent: false })
     expect(res.status).toBe(200)
     expect(results).toEqual([{ sessionId: 'session-1', result: { runId: 'run-1', status: 'completed', finalAnswer: 'Done.', silent: false } }])
+  })
+
+  // Saycode specs/scheduled-usage-limit-hold R1
+  it('hands a usage limit and its end to the daemon, and nothing malformed', async () => {
+    const limit = (body: unknown) => fetch(`${baseUrl}/session-usage-limit`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    })
+    expect((await limit({ sessionId: 'session-1', resetsAt: 1_800_000_000 })).status).toBe(200)
+    expect((await limit({ sessionId: 'session-1', resetsAt: null })).status).toBe(200)
+    expect((await limit({ sessionId: 'session-1', resetsAt: 'soon' })).status).toBe(400)
+    expect(limits).toEqual([['session-1', 1_800_000_000], ['session-1', null]])
   })
 
   it('refuses a report that carries more than the cut answer', async () => {
@@ -1397,6 +1411,17 @@ describe('standalone Windows control admission', () => {
       expect((await request('/stop')).status).toBe(409)
       expect((await request('/list')).status).toBe(200)
       expect((await request('/standalone-drain/capabilities')).status).toBe(200)
+      // Desktop registers its computer-control relay here and conversations look it up. The route only keeps
+      // a loopback port and secret for 30 seconds; the control itself runs in Desktop.
+      const relay = (method: string, body?: object) => realFetch(`http://127.0.0.1:${server.port}/local-tools/relay`, {
+        method, headers: { Authorization: `Bearer ${server.controlSecret}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+      const relaySecret = 'a'.repeat(43)
+      expect((await relay('PUT', { version: 1, port: 12345, secret: relaySecret })).status).toBe(200)
+      expect(await (await relay('GET')).json()).toMatchObject({ version: 1, port: 12345, secret: relaySecret })
+      expect((await relay('DELETE', { secret: relaySecret })).status).toBe(200)
+      expect((await relay('GET')).status).toBe(404)
       expect((await request('/list', 'wrong-secret')).status).toBe(401)
       // W0-5h: every shell is rooted in the runtime's pty host and closed on drain, so the
       // loopback terminal socket is available; it keeps the same secret check.

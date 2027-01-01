@@ -358,7 +358,7 @@ describe('Claude model changes across provider restarts', () => {
         await launcher;
     });
 
-    it('fails the turn of a launch that dies before its first message, after flushing, and keeps the session', async () => {
+    it.each([true, false])('reports a provider crash and exits only for run-once sessions (exitAfterFirstTurn=%s)', async (exitAfterFirstTurn) => {
         // Desktop specs/headless-standalone-server R21: root makes Claude Code exit at once; clients
         // stayed on "responding" because no turn was open to close.
         const queue = new MessageQueue2<EnhancedMode>(hashObject);
@@ -378,6 +378,7 @@ describe('Claude model changes across provider restarts', () => {
         vi.mocked(query).mockImplementation(({ prompt }) => {
             const response = (async function* () {
                 for await (const _message of prompt as AsyncIterable<SDKUserMessage>) {
+                    if (exitAfterFirstTurn) throw new Error('Claude Code process exited with code 143');
                     throw new Error('Claude Code process exited with code 1. stderr: --dangerously-skip-permissions cannot be used with root/sudo privileges for security reasons');
                 }
             })();
@@ -387,19 +388,22 @@ describe('Claude model changes across provider restarts', () => {
         const session = {
             lessonReviewLifecycle: { controller: new AbortController(), completedAssistantTurns: 0 },
             cancelLessonReview: vi.fn(),
-            sessionId: null, path: process.cwd(), queue, client, mcpServers: {},
+            exitAfterFirstTurn, sessionId: null, path: process.cwd(), queue, client, mcpServers: {},
             api: { push: () => ({ sendSessionNotification: vi.fn() }) },
             consumeOneTimeFlags: vi.fn(), onThinkingChange: vi.fn(),
         } as unknown as Session;
         const running = claudeRemoteLauncher(session);
         await vi.waitFor(() => expect(client.failClaudeLaunchTurn).toHaveBeenCalledOnce());
-        // Still waiting for the next prompt rather than exiting.
-        void handlers.get('switch')!();
-        await running;
-        expect(order).toEqual([expect.stringMatching(/^event:Claude Code could not start: .*root/), 'fail-turn']);
+        if (exitAfterFirstTurn) {
+            await expect(running).resolves.toBe('exit');
+        } else {
+            await handlers.get('switch')!();
+            await running;
+        }
+        expect(order).toEqual([expect.stringMatching(exitAfterFirstTurn ? /^event:.+/ : /^event:Claude Code could not start: .*root/), 'fail-turn']);
         expect(client.closeClaudeSessionTurn).not.toHaveBeenCalledWith('failed');
         // Saycode specs/channel-turn-failure-reasons — R2: refusing to run as root has its own cause, not a crash.
-        expect(client.failClaudeLaunchTurn).toHaveBeenCalledWith(undefined);
+        expect(client.failClaudeLaunchTurn).toHaveBeenCalledWith(exitAfterFirstTurn ? { failureReason: 'runtime_crashed' } : undefined);
     });
 
     it('fails one turn for a malformed --plugin-dir and then waits for the next message (specs/cli-plugin-dir-and-env-scrub R5-a)', async () => {

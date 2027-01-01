@@ -3,6 +3,7 @@ import type { SandboxRuntimeConfig } from '@anthropic-ai/sandbox-runtime';
 import type { SandboxConfig } from '@/persistence';
 import { buildSandboxRuntimeConfig } from './config';
 import { allowElectronInSeatbelt } from './electronSeatbelt';
+import { simulatorPolicyAllows } from './iosSimulator';
 import type { SandboxPolicyMode } from './sandboxPolicy';
 
 /**
@@ -35,6 +36,7 @@ async function withoutRuntimeMandatoryDenies(config: SandboxRuntimeConfig, cwd: 
  * SandboxManager 가 프로세스 단위 싱글턴이므로 같은 수명으로 둔다.
  */
 let egoBrowserAllowed = false;
+let simulatorAllowed = false;
 
 /**
  * The runtime (and lodash-es under it) takes about 0.09s to load, and only a sandboxed session uses
@@ -54,16 +56,20 @@ export async function initializeSandbox(
     sessionPath: string,
     /** 생략하면 개인 머신(owner-choice)으로 본다 — sandboxPolicy.ts */
     policyMode: SandboxPolicyMode = 'owner-choice',
+    iosSimulator = false,
 ): Promise<() => Promise<void>> {
+    simulatorAllowed = false;
     const { SandboxManager } = await loadSandboxRuntime();
     const runtimeConfig = await withoutRuntimeMandatoryDenies(
         buildSandboxRuntimeConfig(sandboxConfig, sessionPath, policyMode),
         process.cwd(),
     );
     await SandboxManager.initialize(runtimeConfig);
+    simulatorAllowed = iosSimulator && simulatorPolicyAllows(sandboxConfig, policyMode);
     egoBrowserAllowed = sandboxConfig.networkMode === 'allowed' && policyMode === 'owner-choice';
 
     return async () => {
+        simulatorAllowed = false;
         egoBrowserAllowed = false;
         await SandboxManager.reset();
     };
@@ -73,7 +79,12 @@ export async function wrapCommand(command: string): Promise<string> {
     // macOS seatbelt 는 Electron 부팅에 필요한 mach 서비스를 닫아 둔다 — electronSeatbelt.ts 참조.
     // Linux(bwrap) 등 다른 래퍼에는 손대지 않는다.
     const { SandboxManager } = await loadSandboxRuntime();
-    return allowElectronInSeatbelt(await SandboxManager.wrapWithSandbox(command), { egoBrowser: egoBrowserAllowed });
+    const wrapped = allowElectronInSeatbelt(await SandboxManager.wrapWithSandbox(command),
+        { egoBrowser: egoBrowserAllowed, iosSimulator: simulatorAllowed });
+    if (simulatorAllowed && !wrapped.includes('com.apple.CoreSimulator.CoreSimulatorService')) {
+        throw new Error('CoreSimulator seatbelt profile unavailable');
+    }
+    return wrapped;
 }
 
 export async function wrapForMcpTransport(

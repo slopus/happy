@@ -15,6 +15,7 @@ import { registerOwnedSpawnRpc } from './ownedSpawnRpc';
 import { createOwnedSpawnJournal } from './ownedSpawnJournal';
 import { ownedSpawnRecordSchema } from './ownedSpawn';
 import { ownershipTrustEnv } from './sessionOwnershipTrust';
+import { logger } from '@/ui/logger';
 const homes: string[] = [];
 afterEach(async () => { vi.restoreAllMocks(); await Promise.all(homes.splice(0).map(home => rm(home, { recursive: true, force: true }))); });
 async function fixture(options: { parent?: string; spawn?: Record<string, unknown>; startExtra?: Record<string, unknown> } = {}) {
@@ -60,7 +61,10 @@ async function fixture(options: { parent?: string; spawn?: Record<string, unknow
         ...extra,
     });
     const trust = { issuer: signed.issuer, audience: signed.audience, publicKeys: { [signed.keyId]: Buffer.from(keys.publicKey).toString('base64url') } };
-    return { home, spawn, intent, trust, build, persist, onStart: (hook: () => Promise<void>) => { onStart = hook; },
+    /** What the runtime asked the server for, in order. */
+    const requests = () => vi.mocked(fetcher).mock.calls.map(([url, init]) => ({ method: init?.method ?? 'GET', path: String(url).replace(signed.audience, ''),
+        ...(init?.body ? { body: JSON.parse(String(init.body)) as unknown } : {}) }));
+    return { home, spawn, intent, trust, build, persist, fetch: fetcher, requests, onStart: (hook: () => Promise<void>) => { onStart = hook; },
         setAlive: (value: boolean) => { alive = value; }, lastStart: () => lastStart, journal: createOwnedSpawnJournal(home), clearAgentState: () => { raw!.agentState = null }, counts: () => ({ posts, starts }), lose: () => { lose = true }, logout: () => { current = false },
         proof: (p: { sessionCreateBodyHash: string; sessionTagHash: string }) => signOwnership({ ...signed, ...scope, type: 'saycode-session-ownership',
             nonce: Buffer.alloc(32, 1).toString('base64url'), createBodyHash: p.sessionCreateBodyHash, tagHash: p.sessionTagHash }, keys.secretKey) };
@@ -161,6 +165,57 @@ it('recovers exact encrypted create after lost response and restart, starts pend
     expect(await next.status({ creationRequestId: 'creation' })).toMatchObject({ state: 'created', sessionId: 'session', ownershipOutcome: 'pending' });
     await next.start({ creationRequestId: 'creation', preparationId: p.preparationId, sessionId: 'session' });
     expect(f.counts()).toEqual({ posts: 1, starts: 1 });
+});
+
+// Saycode specs/chat-response-wait R4 — the last step of creating a conversation spent most of its time before the
+// provider process was started. One part: to read the session it had just created, whose id it knew, the daemon paged
+// the account's sessions 200 at a time, encrypted bodies included.
+describe('reading the created session before the start', () => {
+    const created = async (f: Awaited<ReturnType<typeof fixture>>, runtime: ReturnType<Awaited<ReturnType<typeof fixture>>['build']>) => {
+        const p = await runtime.prepare({ spawn: f.spawn, intent: f.intent });
+        await runtime.commit({ creationRequestId: 'creation', preparationId: p.preparationId, unprovenReason: 'ownership-timeout' });
+        return { creationRequestId: 'creation', preparationId: p.preparationId, sessionId: 'session' };
+    };
+    const sessionReads = (f: Awaited<ReturnType<typeof fixture>>, from: number) => f.requests().slice(from).filter(request => request.path.startsWith('/v2/sessions'));
+
+    it('asks for that session by its id', async () => {
+        const f = await fixture(), runtime = f.build();
+        const start = await created(f, runtime), before = f.requests().length;
+
+        expect(await runtime.start(start)).toMatchObject({ state: 'started', sessionId: 'session' });
+
+        expect(sessionReads(f, before)).toEqual([{ method: 'POST', path: '/v2/sessions/lookup', body: { ids: ['session'] } }]);
+        expect(f.persist).toHaveBeenCalledWith(expect.objectContaining({ id: 'session' }));
+    });
+
+    it.each([
+        ['has no such route', () => new Response('{}', { status: 404 })],
+        ['does not answer with it', () => Response.json({ sessions: [] })],
+        ['answers with something else', () => Response.json({ sessions: 'nothing' })],
+        ['cannot be reached for it', () => { throw new Error('connection reset'); }],
+    ] as const)('pages the account as before when the server %s', async (_case, answer) => {
+        const f = await fixture();
+        const runtime = f.build({ fetch: (async (url: string | URL | Request, init?: RequestInit) =>
+            String(url).endsWith('/v2/sessions/lookup') ? answer() : f.fetch(url, init)) as typeof fetch });
+        const start = await created(f, runtime), before = f.requests().length;
+
+        expect(await runtime.start(start)).toMatchObject({ state: 'started', sessionId: 'session' });
+
+        expect(sessionReads(f, before)).toEqual([{ method: 'GET', path: '/v2/sessions?limit=200' }]);
+        expect(f.counts()).toEqual({ posts: 1, starts: 1 });
+    });
+
+    it('logs once how long each step before and including the start took, and nothing else', async () => {
+        const f = await fixture(), runtime = f.build();
+        const start = await created(f, runtime);
+        const debug = vi.spyOn(logger, 'debug');
+
+        await runtime.start(start);
+
+        const lines = debug.mock.calls.map(([line]) => String(line)).filter(line => line.startsWith('[owned-spawn] start steps'));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toMatch(/^\[owned-spawn\] start steps: identity \d+ms, session \d+ms, launch \d+ms, persist \d+ms, identity \d+ms, caller \d+ms, spawn \d+ms$/);
+    });
 });
 
 it('recovers an unsigned creation with null server agentState after a lost response and daemon restart without duplicating it', async () => {

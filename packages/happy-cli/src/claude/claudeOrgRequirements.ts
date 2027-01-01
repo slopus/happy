@@ -135,7 +135,7 @@ export function createClaudeOrgRequirements(gate: OrgRequirementsGate, deps: {
 }): ClaudeOrgRequirements {
     return {
         checkTurn: (mode) => {
-            if (process.env.HAPPY_AI_AUTH_SOURCE === 'personal-endpoint' && gate.restrictsModels()) return { kind: 'refuse', message: 'PERSONAL_ENDPOINT_POLICY_DENIED' };
+            if (process.env.HAPPY_AI_AUTH_SOURCE === 'personal-endpoint' && gate.restrictsModels()) return { kind: 'refuse', message: '조직이 쓸 수 있는 모델을 제한해 개인 LLM 서버로는 이 메시지를 실행하지 않았어요. 관리자에게 개인 LLM 서버 허용을 요청해 주세요.' };
             const verdict = gate.checkTurn({
                 permissionMode: mode.permissionMode,
                 model: mode.orgModel?.requested ?? null,

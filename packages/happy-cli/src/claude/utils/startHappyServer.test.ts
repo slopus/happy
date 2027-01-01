@@ -925,7 +925,28 @@ describe('approved Desktop computer tools in the session MCP', () => {
             expect(names.includes('local_tool_capabilities')).toBe(eligible);
             expect(names.includes('local_tool_control')).toBe(eligible);
             expect(server.toolNames.includes('local_tool_control')).toBe(eligible);
+            expect(names.includes('desktop_action')).toBe(eligible);
+            expect(server.toolNames.includes('desktop_action')).toBe(eligible);
             expect(requestLocalToolAgent).not.toHaveBeenCalled();
+            if (eligible) {
+                await callTool(server, 2, 'desktop_action', { kind: 'inspect', sessionId: 'other' });
+                await callTool(server, 3, 'desktop_action', { kind: 'settings', tab: 'security' });
+                await callTool(server, 4, 'desktop_action', { kind: 'click', x: 1, y: 2 });
+                expect(requestLocalToolAgent).not.toHaveBeenCalled();
+                await callTool(server, 5, 'desktop_action', { kind: 'inspect' });
+                expect(requestLocalToolAgent).toHaveBeenCalledWith(context, { action: 'desktop', parameters: { kind: 'inspect' } }, expect.any(AbortSignal));
+                for (const id of ['delete', 'approve', 'password', '#button']) {
+                    await callTool(server, 7, 'desktop_action', { kind: 'click', id });
+                    await callTool(server, 8, 'desktop_action', { kind: 'fill', id, text: '한글' });
+                }
+                expect(requestLocalToolAgent).toHaveBeenCalledTimes(1);
+                const id = '89c6ec4f-8753-45c1-a358-46528e499489';
+                for (const parameters of [{ kind: 'start', text: '변경을 검토해 주세요', model: 'claude-opus-5-6', effort: 'high' }, { kind: 'click', id }, { kind: 'fill', id, text: '한글' },
+                    { kind: 'drag', id, delta: -40 }, { kind: 'scroll', id, delta: 300 }]) {
+                    await callTool(server, 6, 'desktop_action', parameters);
+                    expect(requestLocalToolAgent).toHaveBeenLastCalledWith(context, { action: 'desktop', parameters }, expect.any(AbortSignal));
+                }
+            }
         } finally {
             server.stop();
             const actual = await vi.importActual<typeof import('@/daemon/localToolAgentRelay')>('@/daemon/localToolAgentRelay');

@@ -230,11 +230,11 @@ import { CUA_DRIVER_SERVER, CUA_SHADOW_TOOL_TIMEOUT_SECONDS, codexCuaShadowConfi
 import { REMOTE_GRANT_TTL_MS } from '@/toolPolicy/grants';
 import { toolPolicyAdapterEnv } from '@/toolPolicy/policyClient';
 import { createToolPolicyRuntime, type ToolPolicyRuntime } from '@/toolPolicy/runtime';
-import { consumeDelegatedAttendance, delegatedAttendanceFor, initialPromptAttendance, inputAttendanceFromMeta, TurnAttendanceState } from '@/api/turnAttendance';
+import { consumeDelegatedAttendance, delegatedAttendanceFor, initialPromptAttendance, inputAttendanceFromMeta, liftsToolRefusal, acceptsDesktopInput, TurnAttendanceState } from '@/api/turnAttendance';
 import { isDelegatedDifficultyRoutingMessage } from '@/difficultyRouting';
 import { blockedLaunchMcpServers, hostMcpEntryAllowed, launchMcpServerLabel } from '@/integrationPolicy/identity';
 import { currentIntegrationRule } from '@/integrationPolicy/rule';
-import { inputControlRefusal } from '@/inputControl/rule';
+import { refuseInputControlled } from '@/inputControl/report';
 
 /** See the Claude counterpart. */
 const CODEX_INITIAL_PROMPT_ACK_TIMEOUT_MS = 30_000;
@@ -485,7 +485,10 @@ export async function runCodex(opts: {
             agentState: state,
         };
     } else {
-        response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
+        response = await api.getOrCreateSession({
+            tag: sessionTag, metadata, state,
+            ...(preparedInitialPrompt.exitAfterFirstTurn ? { retryGatewayErrors: true } : {}),
+        });
     }
     assertCodexAutomationServerAvailable({
         automationRunOnceRequested,
@@ -748,12 +751,20 @@ export async function runCodex(opts: {
 
     let activeLatency: ReturnType<typeof createCodexTurnLatency> = null;
     let inputEpoch = 0;
+    const canReceiveDesktop = (meta: unknown) => {
+        if (!meta || typeof meta !== 'object' || !Object.hasOwn(meta, 'desktopInputMode')) return true;
+        const effective = currentPermissionMode && orgGate ? orgGate.displayPermissionMode(currentPermissionMode) : currentPermissionMode;
+        const allowed = acceptsDesktopInput(meta, effective, !toolPolicy || toolPolicy.grants.list().length > 0 || additionalDirectories.length > 0);
+        if (!allowed) logger.warn('[desktop-action] input refused: permission scope changed or additional access active');
+        return allowed;
+    };
     const handleUserMessage = createSerialAsyncHandler<ClaimedUserMessage>(async ({ inputEpoch: admittedAt, message, attachmentsPromise, latencyTrace }) => {
         const delegatedDifficultyRoutingMessage = isDelegatedDifficultyRoutingMessage(message);
 
         const attachmentsForThisMessage = await attachmentsPromise;
         const profile = message.meta?.sessionPrompt !== undefined ? await session.resolveSessionPrompt(message) : undefined;
         if (admittedAt !== inputEpoch) return; // Stop while waiting for attachments or cold profile recovery.
+        if (!canReceiveDesktop(message.meta)) return;
         if (profile === null) {
             messageQueue.pushIsolated(message.content.text, { permissionMode: currentPermissionMode || 'default', promptError: SESSION_PROMPT_ERROR },
                 undefined, undefined, undefined, undefined, session.queueInput(message));
@@ -1029,8 +1040,6 @@ export async function runCodex(opts: {
     const delegatedAttendance = consumeDelegatedAttendance(process.env);
     let turnAttendance: TurnAttendanceState | null = null;
     session.onUserMessage((message) => {
-        // R13: the person's next message lifts "you just declined this" memory.
-        toolPolicy?.grants.onUserMessage();
         // A managed run answers exactly the prompt its envelope was admitted
         // for. A message posted to this session by the account owner arrives
         // here as an ordinary user turn: it would change the model, the
@@ -1046,6 +1055,8 @@ export async function runCodex(opts: {
             logger.debug('[managed] Refusing a user turn that did not come from an admitted run');
             return;
         }
+        if (!canReceiveDesktop(message.meta)) return;
+        if (liftsToolRefusal(message.meta)) toolPolicy?.grants.onUserMessage();
         // A person writing lifts the running turn's unattended waits; automatic input does not (R10).
         turnAttendance?.inputArrived(inputAttendanceFromMeta(message.meta, session.getMetadata()?.source));
         const latencyTrace = captureCodexLatencyTrace(message.meta?.latencyTrace, diagnostic => session.sendTurnLatency(diagnostic));
@@ -1053,7 +1064,7 @@ export async function runCodex(opts: {
             preemptLessonReview();
             cancelCapacityRetry();
             capacityRetry.reset();
-            const attachmentsPromise = session.drainAttachmentsForUserMessage();
+            const attachmentsPromise = message.meta?.desktopInputMode !== undefined ? Promise.resolve([]) : session.drainAttachmentsForUserMessage();
             return handleUserMessage({ message, attachmentsPromise, latencyTrace, inputEpoch });
         };
         return runtimeGate ? runtimeGate.admit(accept).catch(error => {
@@ -2028,8 +2039,8 @@ export async function runCodex(opts: {
     // Approval handler: routes server → client approval requests to our permission handler.
     // Installed from its own module so the path an app-server request takes is the tested one.
     installCodexUserInputBoundary({ client, permissionHandler, session,
-        protocolTurnId: nativeTurnId => codexProtocolTurnFor({ currentTurnId,
-            providerTurnToProtocol: codexProviderTurnToProtocol }, nativeTurnId)?.turnId,
+        protocolTurnFor: nativeTurnId => codexProtocolTurnFor({ currentTurnId, currentRequestId: codexCurrentRequestId,
+            providerTurnToProtocol: codexProviderTurnToProtocol }, nativeTurnId),
     });
     installCodexApprovalBoundary({
         // The boundary installs the handler; shutdown also needs the pending-approval
@@ -2456,6 +2467,7 @@ export async function runCodex(opts: {
         expectedConnectors: readExpectedConnectors(),
         expectedMcpServices: readExpectedMcpServices(),
         configuredServerNames: Object.keys(mcpServers),
+        integrationRule: currentIntegrationRule(),
     });
     const listConfiguredExternalServices = (mcpServers: Record<string, unknown>) => listExpectedMcpServices({
         expectedConnectors: [],
@@ -2464,7 +2476,7 @@ export async function runCodex(opts: {
     });
     const buildConnectorGuidance = (mcpServers: Record<string, unknown>) => buildConnectorToolGuidance(
         listExternalServices(mcpServers),
-        { connectorPlatformConfigured: isConnectorPlatformConfigured() },
+        { connectorPlatformConfigured: isConnectorPlatformConfigured(), integrationRule: currentIntegrationRule() },
     );
     // The app-server gets this environment (codexAppServerClient); it does not change while this process runs.
     const envKeyGuidance = buildAgentEnvKeyGuidance({
@@ -3083,7 +3095,7 @@ export async function runCodex(opts: {
                      * from it. A refused one ends as a turn — the reason, then failed — like a requirements refusal, and
                      * the `finally` below closes what this turn opened.
                      */
-                    const inputRefusal = inputControlRefusal(message.message);
+                    const inputRefusal = refuseInputControlled(message.message);
                     if (inputRefusal !== null) {
                         latency?.finish('control');
                         refuseInput(message, inputRefusal);

@@ -69,7 +69,7 @@ export class PageViews {
         if (req.statusOnly || view.closed) return { schemaVersion: 1 as const, status: this.status(view) }
         if (this.captures.has(view.profileId)) fail('CONFLICT', 'A page capture is still running')
         const now = this.host.now()
-        const control = this.host.leases.userControl(view.profileId)
+        const control = this.host.leases.userControl(view.profileId, view.tabId)
         const interval = control.tabs.some(t => t.tabId === view.tabId) && !control.settling ? 200 : 500
         const budget = this.budgets.get(view.profileId) ?? { at: now, bytes: 0, quality: 55, dimension: 1280 }
         if (now - budget.at >= 1000) { budget.at = now; budget.bytes = 0 }
@@ -180,7 +180,7 @@ export class PageViews {
         this.validate(view, auth, 'dispatchPageInput')
         const lease = this.host.leases.owner(view.tabId, view.profileId)
         const c = auth.credential as InteractiveCapability
-        if (view.draining || this.host.task(view.taskId).uncertainActions.length || this.host.leases.userControl(view.profileId).settling
+        if (view.draining || this.host.task(view.taskId).uncertainActions.length || this.host.leases.userControl(view.profileId, view.tabId).settling
             || lease.leaseEpoch !== epoch || lease.owner.kind !== 'user' || lease.owner.principalId !== c.principalId || lease.owner.viewerSessionId !== c.viewerSessionId)
             fail('STALE_LEASE', 'Page input requires settled user control')
     }
@@ -193,7 +193,7 @@ export class PageViews {
         if (view.closed && (!view.activeInput || view.unknown)) return Promise.resolve()
         view.closed = true // synchronous admission fence, before any await or lease notification
         view.frame = undefined
-        const releaseFence = this.host.leases.fenceProfile(view.profileId)
+        const releaseFence = this.host.leases.fencePageInput(view.profileId, view.tabId)
         const drain = (async () => {
             try {
                 await view.pending

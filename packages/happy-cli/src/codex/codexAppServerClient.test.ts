@@ -1306,7 +1306,7 @@ describe('CodexAppServerClient sandbox integration', () => {
         const client = new CodexAppServerClient();
         client.setOutputStorageGate({ wait: async () => {}, onFailure: vi.fn() });
         client.setApprovalHandler(async () => 'denied', () => permissions.closeForShutdown());
-        installCodexUserInputBoundary({ client, permissionHandler: permissions, session: session as any, protocolTurnId: () => 'protocol-turn' });
+        installCodexUserInputBoundary({ client, permissionHandler: permissions, session: session as any, protocolTurnFor: () => ({ turnId: 'protocol-turn', requestId: null }) });
         await client.connect(); (client as any)._threadId = 'thread';
         pushJsonLine(proc.stdout, { id: 83, method: 'item/tool/requestUserInput', params: {
             threadId: 'thread', turnId: 'turn', itemId: 'item', questions: [
@@ -1835,6 +1835,26 @@ describe('CodexAppServerClient sandbox integration', () => {
         }]);
 
         await client.disconnect();
+    });
+
+    it('keeps the simulator grant in the runner and refuses an unwrapped fallback', async () => {
+        const { CodexAppServerClient } = await import('./codexAppServerClient');
+        const client = new CodexAppServerClient(sandboxConfig);
+        const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')!;
+        try {
+            Object.defineProperty(process, 'platform', { ...descriptor, value: 'darwin' });
+            vi.stubEnv('HAPPY_INITIAL_IOS_SIMULATOR', '1');
+            vi.stubEnv('DEVELOPER_DIR', '/explicit');
+            mockWrapForMcpTransport.mockRejectedValueOnce(new Error('invalid simulator profile'));
+            await expect(client.connect()).rejects.toThrow('invalid simulator profile');
+            expect(mockInitializeSandbox).toHaveBeenCalledWith(sandboxConfig, process.cwd(), 'owner-choice', true);
+            expect(mockSandboxCleanup).toHaveBeenCalled();
+            expect(mockSpawn).not.toHaveBeenCalled();
+        } finally {
+            vi.unstubAllEnvs();
+            Object.defineProperty(process, 'platform', descriptor);
+            await client.disconnect();
+        }
     });
 
     it('adapts MCP startup notifications and paginated tool/auth inventory', async () => {

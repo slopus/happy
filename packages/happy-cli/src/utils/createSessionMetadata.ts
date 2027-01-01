@@ -135,3 +135,18 @@ export function createSessionMetadata(opts: CreateSessionMetadataOptions): Sessi
 
     return { state, metadata };
 }
+
+/**
+ * What a session's own process will advertise at every start, written already when the daemon creates the session
+ * for it (owned and work machine launches).
+ *
+ * A client composes each message from what the session advertises. Such a session said nothing until its process
+ * started, so a first message written before that went without the session prompt, and the next one, written with
+ * it, restarted Claude (Saycode specs/chat-response-wait Phase 4).
+ *
+ * Only what every process started on such a session advertises belongs here. Codex decides per launch: the native
+ * screen's empty thread takes no instructions. The other capabilities describe a process that is running.
+ */
+export function capabilitiesBeforeStart(flavor: BackendFlavor): Pick<Metadata, 'runtimeCapabilities'> {
+    return flavor === 'claude' ? { runtimeCapabilities: { sessionPrompt: 'v1' } } : {};
+}

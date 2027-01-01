@@ -106,6 +106,33 @@ describe('install options', () => {
         expect(() => mergeInstallOptions(undefined, { tenancyMode: 'other', machineId: 'm', workspaceId: 'w', issuers: [{ kid: 'k1', publicKeyPem: pem() }] })).toThrow(/tenancyMode/)
     })
 
+    it('keeps dedicated page opt-out across upgrades and excludes x11vnc in page mode', () => {
+        const IMAGE_B = 'sha256:' + '2'.repeat(64)
+        const install = mergeInstallOptions(base(), parseOptionFlags(['--dedicated-page-view', 'true']))
+        const plan = stackLayout(install)
+        expect(browserCreateArgs(plan, plan.browsers[0], IMAGE_B)).toContain('--env=ABP_DISABLE_VNC=1')
+        const held = mergeInstallOptions(install, parseOptionFlags(['--dedicated-page-view', 'false']))
+        const restored = mergeInstallOptions(JSON.parse(JSON.stringify(held)), {})
+        const legacy = stackLayout(restored)
+        expect(browserCreateArgs(legacy, legacy.browsers[0], IMAGE_B)).not.toContain('--env=ABP_DISABLE_VNC=1')
+        expect(runtimeConfig(restored, { sessionGid: 1, daemonTokenSha256: 'b'.repeat(64) })).not.toHaveProperty('dedicatedPageView')
+    })
+
+    it('keeps the shared page rollout switch across installation and runtime config regeneration', () => {
+        const install = mergeInstallOptions(undefined, { tenancyMode: 'shared', machineId: 'machine-1', workspaceId: 'ws-1', issuers: [{ kid: 'k1', publicKeyPem: pem() }] })
+        const secrets = { sessionGid: 1, daemonTokenSha256: 'b'.repeat(64) }
+        expect(parseRuntimeConfig(runtimeConfig(install, secrets), 'linux').sharedPageView).toBe(true)
+        const held = mergeInstallOptions(install, parseOptionFlags(['--shared-page-view', 'false']))
+        const restored = mergeInstallOptions(JSON.parse(JSON.stringify(held)), {})
+        expect(runtimeConfig(restored, secrets).sharedPageView).toBe(false)
+        expect(parseRuntimeConfig(runtimeConfig(restored, secrets), 'linux').sharedPageView).toBe(false)
+        expect(runtimeConfig(mergeInstallOptions(restored, parseOptionFlags(['--shared-page-view', 'true'])), secrets).sharedPageView).toBe(true)
+        expect(runtimeConfig(base(), secrets)).not.toHaveProperty('sharedPageView')
+        expect(() => mergeInstallOptions(base(), { sharedPageView: true })).toThrow(/sharedPageView/)
+        expect(() => mergeInstallOptions(install, { sharedPageView: 'false' })).toThrow(/sharedPageView/)
+        expect(() => parseOptionFlags(['--shared-page-view', 'off'])).toThrow(/--shared-page-view/)
+    })
+
     it('writes tenancyMode to runtime.json for a shared machine only (a pre-contract-3 image refuses it)', () => {
         const shared = mergeInstallOptions(undefined, { tenancyMode: 'shared', machineId: 'machine-1', workspaceId: 'ws-1', issuers: [{ kid: 'k1', publicKeyPem: pem() }] })
         const config = runtimeConfig(shared, { sessionGid: 1, daemonTokenSha256: 'b'.repeat(64) })
@@ -671,7 +698,7 @@ describe('unattended install inputs', () => {
 
     it('reads the install options from one --config file, in the shape install.json keeps', () => {
         const dir = tmp()
-        const config = { serverUrl: 'https://dev-studio.example', tenancyMode: 'shared', workspaceId: 'ws-1', machineId: 'auto',
+        const config = { serverUrl: 'https://dev-studio.example', tenancyMode: 'shared', sharedPageView: false, workspaceId: 'ws-1', machineId: 'auto',
             profiles: [{ profileId: 'main', principalId: 'user-1' }], issuers: [{ kid: 'k1', publicKeyPem: pem() }], sites: SITES }
         writeFileSync(join(dir, 'config.json'), JSON.stringify(config))
         expect(parseOptionFlags(['--config', join(dir, 'config.json')])).toEqual(config)

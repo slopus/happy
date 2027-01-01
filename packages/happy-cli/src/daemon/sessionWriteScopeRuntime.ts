@@ -25,6 +25,28 @@ export function isSessionWriteScopeLaunch(input: { provider: string; userHomeDir
   } catch { return false; }
 }
 
+// A nested Seatbelt denial happens before the provider starts. Detect it before the
+// daemon announces a session. Never disable write scope or replace the actual profile check.
+function probeMacSandboxApplication(): Promise<{ code: unknown; stderr: string }> {
+  return new Promise(resolve => {
+    execFile('/usr/bin/sandbox-exec', [
+      '-p', '(version 1)(deny default)(allow process-exec (literal "/usr/bin/true"))(allow file-read*)', '/usr/bin/true',
+    ], { cwd: '/', env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' }, timeout: 3000, maxBuffer: 8192, windowsHide: true },
+    (error, _stdout, stderr) => resolve({ code: error?.code ?? 0, stderr }));
+  });
+}
+
+export async function scopedMacLaunchRefusal(scope: string | undefined, platform = process.platform, probe = probeMacSandboxApplication) {
+  if (platform !== 'darwin' || scope !== '1') return;
+  try {
+    const { code, stderr } = await probe();
+    if (code === 71 && stderr.trim() === 'sandbox-exec: sandbox_apply: Operation not permitted') {
+      return { type: 'error' as const, errorMessage: 'macOS가 프로젝트 격리 실행을 거부했습니다. Saycode를 완전히 종료한 뒤 Finder나 Dock에서 다시 열고 프로젝트 대화를 시작해 주세요. (PROJECT_SANDBOX_APPLY_DENIED)' };
+    }
+  } catch { /* An inconclusive probe leaves the mandatory child check in charge. */ }
+  return undefined;
+}
+
 export async function supportsSessionWriteScopePlatform(platform: NodeJS.Platform, probeLinux = () => new Promise<boolean>(resolve => {
   execFile('/usr/bin/bwrap', ['--ro-bind', '/', '/', '--proc', '/proc', '--dev', '/dev',
     '--unshare-user', '--unshare-pid', '--unshare-net', '--die-with-parent', '--', '/bin/true'],

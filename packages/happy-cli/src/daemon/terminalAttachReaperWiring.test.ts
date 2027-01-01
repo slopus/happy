@@ -40,3 +40,36 @@ describe('terminal attach reaper wiring', () => {
     expect(guard.slice(0, guard.indexOf('});'))).toContain('...(session.terminalAttach ? { terminalAttach: true } : {}),')
   })
 })
+
+describe('terminal attach resume wiring (R10)', () => {
+  const resumeSource = async () => {
+    const source = await runSource()
+    return source.slice(source.indexOf('const resumeSession = async ('), source.indexOf('const queueCheckpointRestart ='))
+  }
+
+  it('settlesTheLentScreenBeforeAResumeIsSharedOrStarted', async () => {
+    const resume = await resumeSource()
+    const order = ['if (options?.terminalAttach) {', 'await settleLentScreen({ underway: () => resumeInFlight.get(happySessionId),', "if (screen === 'lent') return { type: 'success', sessionId: happySessionId };", "code: 'SESSION_LIVE'", 'rmSync(terminalAttachRecordPath(', 'return shareResumeInFlight(']
+    const positions = order.map((step) => resume.indexOf(step))
+    expect(positions).not.toContain(-1)
+    expect(positions).toEqual([...positions].sort((a, b) => a - b))
+  })
+
+  // A resume that waits for the previous runner still starts a new one: a live runner alone does not mean this request started none.
+  it('remembersTheEnvironmentOfAResumeUnlessTheScreenIsAlreadyLent', async () => {
+    const source = await runSource()
+    const remember = source.slice(source.indexOf('const resumeRememberingEnvironment ='), source.indexOf('const recoverSession = ('))
+    expect(remember).toContain('(options?.terminalAttach === true && !lentScreen(sessionId).published())')
+  })
+
+  it('answersWhetherAScreenIsLentFromTheLiveRunnerAndItsRecord', async () => {
+    const source = await runSource()
+    expect(source).toContain('createDaemonSessionStateHandler(getCurrentChildren, (sessionId) => { const screen = lentScreen(sessionId); return screen.lending() && screen.published(); })')
+  })
+
+  it('asksTheResumedRunnerToLendItsScreenOnlyWhenTheRequestDoes', async () => {
+    const source = await runSource()
+    const explicit = source.slice(source.indexOf('explicit: {\n              ...reconnectEnvironment,'), source.indexOf('agentEnvironment: tracked.agentEnvironment,\n            sessionId: happySessionId,'))
+    expect(explicit).toContain("...(options?.terminalAttach ? { [TERMINAL_ATTACH_ENV]: '1' } : {}),")
+  })
+})

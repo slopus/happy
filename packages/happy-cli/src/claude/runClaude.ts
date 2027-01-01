@@ -31,7 +31,7 @@ import { resolveSessionSandboxConfig } from '@/sandbox/resolveSessionSandboxConf
 import { resolveSessionSandboxPolicyMode } from '@/sandbox/sandboxPolicy';
 import { EnhancedMode, PermissionMode } from './loop';
 import { MessageQueue2, type PendingAttachment, type QueueLatencyTrace } from '@/utils/MessageQueue2';
-import { consumeDelegatedAttendance, delegatedAttendanceFor, initialPromptAttendance, inputAttendanceFromMeta, TurnAttendanceState } from '@/api/turnAttendance';
+import { consumeDelegatedAttendance, delegatedAttendanceFor, describeInputSender, initialPromptAttendance, inputAttendanceFromMeta, liftsToolRefusal, acceptsDesktopInput, TurnAttendanceState } from '@/api/turnAttendance';
 import { hashObject } from '@/utils/deterministicJson';
 import { specialCommandResponse } from '@/claude/specialCommandResponse';
 import { getEnvironmentInfo } from '@/ui/doctor';
@@ -528,7 +528,10 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
             agentState: state,
         };
     } else {
-        response = await api.getOrCreateSession({ tag: sessionTag, metadata, state });
+        response = await api.getOrCreateSession({
+            tag: sessionTag, metadata, state,
+            ...(preparedInitialPrompt.exitAfterFirstTurn ? { retryGatewayErrors: true } : {}),
+        });
     }
 
     // A launch that requires confirmed delivery has nothing to confirm against
@@ -1511,6 +1514,13 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
     });
 
     let inputEpoch = 0;
+    const canReceiveDesktop = (meta: unknown) => {
+        if (!meta || typeof meta !== 'object' || !Object.hasOwn(meta, 'desktopInputMode')) return true;
+        const effective = currentPermissionMode && orgGate ? orgGate.displayPermissionMode(currentPermissionMode) : currentPermissionMode;
+        const allowed = acceptsDesktopInput(meta, effective, !toolPolicy || toolPolicy.grants.list().length > 0 || !!currentAllowedTools?.length);
+        if (!allowed) logger.warn('[desktop-action] input refused: permission scope changed or additional access active');
+        return allowed;
+    };
     const handleUserMessage = createSerialAsyncHandler<ClaimedUserMessage>(async ({ inputEpoch: admittedAt, message, attachmentsPromise }) => {
         const capacityActor = readSetupTokenCapacityActor(message.meta?.setupTokenCapacityActor, message.content.text);
         const accountUse: Pick<EnhancedMode, 'setupTokenCapacityActor' | 'personalClaude'> = {
@@ -1531,6 +1541,7 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
         const attachmentsForThisMessage = await attachmentsPromise;
         const profile = message.meta?.sessionPrompt !== undefined ? await session.resolveSessionPrompt(message) : undefined;
         if (admittedAt !== inputEpoch) return; // Stop while waiting for attachments or cold profile recovery.
+        if (!canReceiveDesktop(message.meta)) return;
         if (profile === null) {
             messageQueue.pushIsolated(message.content.text, { permissionMode: currentPermissionMode || 'default', promptError: SESSION_PROMPT_ERROR },
                 undefined, undefined, undefined, undefined, session.queueInput(message));
@@ -1947,7 +1958,9 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
             void runtimeGate.admit(() => offTurnTitle.settled(), 'writer').catch(() => logger.warn('[workspace-context] Title writer unconfirmed'));
         }
         // An app session (aplus agent-app-api T5) has no chat to title: the nudge would reach the end user's answer.
-        if (!coveredTitle && !appProfile && profile === undefined) {
+        // A profile turn relies on Claude's standing title instruction, which an eligible launch leaves out for the
+        // off-turn job; once that job fails, this turn's instruction is the only one left.
+        if (!coveredTitle && !appProfile && (profile === undefined || offTurnTitleEligible)) {
             const withTitle = appendTitleInstruction(pushText);
             if (withTitle !== pushText) {
                 pushText = withTitle;
@@ -2017,6 +2030,9 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
             deferredTurn?.rollback();
             throw error;
         }
+        // Kept in production, unlike the payload below: which client a message came from when the launcher later
+        // restarts Claude for it. Its restart reason names the message by the same sequence number.
+        logger.debug(`[remote]: user message queued (seq ${message.serverSeq ?? '?'}, from ${describeInputSender(message.meta)})`);
         logger.debugLargeJson('User message pushed to queue:', safeUserMessageDebugPayload(message))
     }, (error) => {
         if (error instanceof Error && error.message.startsWith('CAPACITY_')) session.sendSessionEvent({ type: 'message', message: describeClaudeLaunchFailure(error) });
@@ -2025,8 +2041,6 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
         });
     });
     session.onUserMessage((message) => {
-        // R13: the person's next message lifts "you just declined this" memory.
-        toolPolicy?.grants.onUserMessage();
         // A managed run answers exactly the prompt its envelope was admitted
         // for. A message posted to this session by the account owner arrives
         // here as an ordinary user turn: it would change the model, the
@@ -2042,10 +2056,12 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
             logger.debug('[managed] Refusing a user turn that did not come from an admitted run');
             return;
         }
+        if (!canReceiveDesktop(message.meta)) return;
+        if (liftsToolRefusal(message.meta)) toolPolicy?.grants.onUserMessage();
         // A person writing lifts the running turn's unattended waits; automatic input does not (R10).
         turnAttendance.inputArrived(inputAttendanceFromMeta(message.meta, session.getMetadata()?.source));
         currentSession?.cancelLessonReview();
-        const attachmentsPromise = session.drainAttachmentsForUserMessage();
+        const attachmentsPromise = message.meta?.desktopInputMode !== undefined ? Promise.resolve([]) : session.drainAttachmentsForUserMessage();
         const claimed = { message, attachmentsPromise, inputEpoch };
         if (!runtimeGate) return handleUserMessage(claimed);
         // Accepting a message is input work a drain must wait for; after a freeze it is refused.
@@ -2054,6 +2070,34 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
         });
     });
 
+    /*
+     * A start prompt is the conversation's first message, and every message in an AX workspace carries the
+     * stage guide in its instructions. Run without it, the next message changed the system prompt: Claude
+     * restarted and the whole conversation left the prompt cache (Saycode specs/chat-response-wait). So it
+     * starts as that message will. Not a run no later message reaches: a managed run, or one that ends
+     * with this turn.
+     */
+    const prepareStartPromptInstructions = async (): Promise<void> => {
+        if (!preparedInitialPrompt.prompt || managedStartup || exitAfterFirstTurn) return;
+        try {
+            const ax = await applyAxOrchestration({
+                workspaceRoot: workingDirectory,
+                userText: preparedInitialPrompt.prompt,
+                currentAppendSystemPrompt,
+                saycodeSystemPromptEnabled: currentSaycodeSystemPromptEnabled,
+                saycodePromptBlocks: currentSaycodePromptBlocks,
+            });
+            if (!ax) return;
+            currentAppendSystemPrompt = ax.appendSystemPrompt;
+            logger.debug('[ax] orchestration applied to the start prompt');
+            if (ax.step !== 'free' && currentPermissionMode === 'plan') {
+                currentPermissionMode = 'acceptEdits';
+                permissionModePublisher.publish(currentPermissionMode);
+            }
+        } catch (err) {
+            logger.debug(`[ax] orchestration failed for the start prompt, falling through: ${(err as Error).message}`);
+        }
+    };
     // Daemon-spawned initial prompt (HAPPY_INITIAL_PROMPT, e.g. scheduled
     // automations). Consume-then-deliver exactly once: queue the first turn
     // and write the user record to server history ourselves — the daemon has
@@ -2062,7 +2106,7 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
     // prompt. See initialPrompt.ts for the full rationale. Always consumed
     // (so children never inherit the env), delivered only for fresh sessions —
     // a reconnect resumes an existing conversation.
-    const deliverSessionStart = () => deliverPreparedClaudeSessionStart({
+    const deliverSessionStart = () => prepareStartPromptInstructions().then(() => deliverPreparedClaudeSessionStart({
         prepared: preparedInitialPrompt,
         // Only when the daemon asked for it. On every other launch this is
         // undefined and delivery behaves exactly as it always has.
@@ -2120,7 +2164,7 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
                 logger.debug('[START] Failed to report to daemon (may not be running):', error);
             }
         },
-    });
+    }));
     // The initial prompt is input a drain must not freeze past while it is being delivered.
     await (runtimeGate ? runtimeGate.admit(deliverSessionStart) : deliverSessionStart());
     // Setup signal handlers for graceful shutdown
@@ -2531,7 +2575,8 @@ export async function runClaude(principal: RunnerPrincipal, options: StartOption
         sandboxConfig: checkpointComposition.sandboxConfig,
         checkpointComposition,
         hookSettingsPath,
-        offTurnTitle: offTurnTitleBridge,
+        // Only where the job titles the chat: with it, Claude starts without the standing title instruction.
+        offTurnTitle: offTurnTitleEligible ? offTurnTitleBridge : undefined,
         jsRuntime: options.jsRuntime,
         exitAfterFirstTurn,
         outputFormat,

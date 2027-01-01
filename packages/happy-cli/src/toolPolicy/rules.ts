@@ -53,12 +53,13 @@ export interface ToolPolicyTables {
     systemKeyCombos: Partial<Record<NodeJS.Platform, string[]>>;
     mcp: {
         /**
-         * Which words of a tool name the verb rule reads. Only `all` exists (2026-10-23.1, every word). The daemon
+         * Which words of a tool name the verb rule reads. `all-read-nouns` (2026-12-24.1): every
+         * word, a noun after a read verb excepted wherever it stands (`all` still counted it as the second word). The daemon
          * announces it as `verb-words:<value>` in machine metadata `toolPolicy.enforcement`, and Desktop labels tools by
          * it (the runtime file is its fallback); Desktop shows no label for a value it does not know, so a new rule
          * gets a new value here and a Desktop parser update.
          */
-        verbWords: 'all';
+        verbWords: 'all-read-nouns';
         excludedServers: string[];
         highRiskVerbs: string[];
         writeVerbs: string[];

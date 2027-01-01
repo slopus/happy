@@ -8,6 +8,7 @@ import { CLAUDE_TRANSIENT_CONTINUE_PROMPT } from './claudeTransientRetry';
 import { AUTOMATION_DELIVERY_PROMPT } from '@/prompt/automationDeliveryPrompt';
 import { MessageQueue2 } from '@/utils/MessageQueue2';
 import { hashObject } from '@/utils/deterministicJson';
+import { logger } from '@/ui/logger';
 
 vi.mock('@anthropic-ai/claude-agent-sdk', async (original) => ({
     ...await original<typeof import('@anthropic-ai/claude-agent-sdk')>(),
@@ -76,7 +77,13 @@ describe('client-turn prompt blocks across the turns of one Claude process', () 
         const received: Array<{ text: string; generation: number }> = [];
         const launches: Options[] = [];
         let sent = 0;
-        const send = () => { const turn = turns[sent]; queue.push(turn.text ?? `turn-${sent}`, turn.mode); sent += 1; };
+        // Each turn arrives as the server message with the next sequence number, starting at 11.
+        const send = () => {
+            const turn = turns[sent];
+            queue.push(turn.text ?? `turn-${sent}`, turn.mode, undefined, undefined, undefined, undefined,
+                { ref: { kind: 'rest', serverMessageId: `message-${sent}`, serverSeq: 11 + sent } });
+            sent += 1;
+        };
         vi.mocked(query).mockImplementation(({ prompt, options }) => {
             launches.push(options!);
             const generation = launches.length;
@@ -111,6 +118,20 @@ describe('client-turn prompt blocks across the turns of one Claude process', () 
         expect(appended(launches[0])).toContain(preview);
         expect(appended(launches[0])).not.toContain(guide);
         expect(appended(launches[1])).not.toContain(preview);
+    }, 15_000);
+
+    // Saycode specs/chat-response-wait R3 — which message restarted the provider, so the sender logged when it
+    // was queued can be found. The reason stays alone inside the parentheses, where measuring scripts read it.
+    it('says in the restart reason which message asked for the restart', async () => {
+        const debug = vi.spyOn(logger, 'debug');
+        try {
+            await run([{ mode: started }, { mode: withoutPreview }]);
+            const reasons = debug.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('mode has changed, pending message'));
+            expect(reasons).toHaveLength(1);
+            expect(reasons[0]).toMatch(/^\[remote\]: mode has changed, pending message \(prompt: [^)]*\) seq 12$/);
+        } finally {
+            debug.mockRestore();
+        }
     }, 15_000);
 
     // The client knows which block belongs to one turn (`turnOnlyPromptTokens`): that one never

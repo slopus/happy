@@ -4,7 +4,7 @@ import type { PageGeometry, PageImage, PageInput, PageViewDriver } from '../page
 import type { CdpConnection } from './cdpConnection'
 
 interface Tab { sessionId: string; generation: number }
-interface Port { connection(): CdpConnection; tab(tabId: TabId): Tab; checkFrames(tabId: TabId, conn: CdpConnection): Promise<string> }
+interface Port { connection(): CdpConnection; tab(tabId: TabId): Tab; invalidate(tabId: TabId): void; checkFrames(tabId: TabId, conn: CdpConnection): Promise<string> }
 function stale(): never { throw new BrowserRuntimeError('STALE_REF', 'Page document or viewport changed') }
 /** CDP needs a virtual key code for native editing, even when key/code are present. */
 function virtualKey(code: string): number {
@@ -80,6 +80,7 @@ export class CdpPageViewDriver implements PageViewDriver {
         // No browser/OS activation: commands are sent only to this owned page session.
         validate()
         if (this.port.connection() !== conn || this.port.tab(tabId) !== tab || tab.generation !== frame.documentGeneration) stale()
+        this.port.invalidate(tabId)
         const held = this.held.get(tabId) ?? { keys: new Map(), buttons: new Map() }
         this.held.set(tabId, held)
         try {

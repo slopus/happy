@@ -51,7 +51,7 @@ vi.mock('@/utils/lidState', () => ({ shouldReconnect: () => true }));
 vi.mock('@/daemon/controlClient', () => ({ notifyDaemonSessionRuntime: vi.fn(async () => ({ status: 'ok' })),
     requestSetupTokenStart: vi.fn(async () => ({ state: 'allowed', validForMs: 15_000 })),
     reportSetupTokenActivity: vi.fn(async () => ({ ok: true })),
-    notifyDaemonAutomationTurnResult: mocks.report, reportSetupTokenUsage: vi.fn(async () => {}),
+    notifyDaemonAutomationTurnResult: mocks.report, notifyDaemonUsageLimit: vi.fn(async () => ({ status: 'ok' })), reportSetupTokenUsage: vi.fn(async () => {}),
     requestSetupTokenRebind: vi.fn(async () => ({ ok: true, environment: {
         CLAUDE_CODE_OAUTH_TOKEN: 'sk-ant-oat01-second', HAPPY_AI_AUTH_SETUP_TOKEN_BINDING: '{"account":"second"}',
     } })) }));

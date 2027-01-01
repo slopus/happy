@@ -16,6 +16,16 @@ describe('daemon-session-state', () => {
         expect(await handler({ sessionId: 'absent' })).toEqual({ version: 1, state: 'missing' });
     });
 
+    // Saycode Desktop specs/terminal-native-agent R10: asked before a resume is prepared. The answer to everyone else stays as it was.
+    it('says whether a native screen is lent only when asked', async () => {
+        const lent = vi.fn((sessionId: string) => sessionId === 'live');
+        const handler = createDaemonSessionStateHandler(() => [tracked('live'), tracked('other')], lent);
+        expect(await handler({ sessionId: 'live' })).toEqual({ version: 1, state: 'present' });
+        expect(lent).not.toHaveBeenCalled();
+        expect(await handler({ sessionId: 'live', terminalScreen: true })).toEqual({ version: 1, state: 'present', terminalScreen: true });
+        expect(await handler({ sessionId: 'other', terminalScreen: true })).toEqual({ version: 1, state: 'present', terminalScreen: false });
+    });
+
     it('reads the current children on every call, including an empty daemon', async () => {
         const children = [tracked('live')];
         const handler = createDaemonSessionStateHandler(() => children);

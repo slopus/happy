@@ -173,7 +173,10 @@ execution received the Desktop attachment reader at launch. The reply contains
 only the session ID, an execution ID and the applied authentication source.
 A child replacement, account change or exit retires the record. The daemon does
 not restore these records from disk. Desktop must check organization policy,
-attachment registration and the native reader's approval separately.
+attachment registration and the native reader's approval separately. Desktop
+main requests that approval from Studio with the signed-in person's login. The
+daemon neither signs nor forwards it, and needs no organization device
+approval; it only refuses to hand the reader to a PC registered as shared.
 
 Revisit this contract if an authentication route can change without a new child
 or a daemon-managed credential update.
@@ -920,6 +923,14 @@ requires the organization then fails with `CLAUDE_SETUP_TOKEN_RESUME_PERSONAL_BL
 the conversation left, the daemon still passes `delivery`, `finish` and `lost` capacity
 reports to Studio, which frees a run's seat only on those.
 [Policy](https://github.com/buzzni/aplus-dev-studio-desktop/blob/main/docs/processes/setup-token-execution.md).
+
+A conversation on personal Claude holds a copy of that login's access token, which a login
+renewed elsewhere revokes. A new message re-reads it before it runs; an answered question or
+long work does not. When Claude refuses the copy, the turn boundary makes the same check
+(authority first, same account only, no refresh token): if it brought another credential, the
+provider restarts on it and the refused turn continues once by itself, not again until an
+answer came through. With the same credential, after a stop, or without authority the turn
+stays failed.
 
 ## Shared-machine setup-token rotation v2
 

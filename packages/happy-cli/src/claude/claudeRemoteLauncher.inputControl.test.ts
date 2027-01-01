@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { query, type SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
+import { noteInputControlReportTarget, resetInputControlReportForTest } from '@/inputControl/report';
 import { recordInputControlPolicy, resetInputControlPolicyForTest } from '@/inputControl/rule';
 import { MessageQueue2 } from '@/utils/MessageQueue2';
 import { hashObject } from '@/utils/deterministicJson';
@@ -26,12 +27,23 @@ const REFUSAL = '조직 보안 정책(입력 통제)으로 이 메시지를 AI�
     + '찾은 항목: 주민·외국인등록번호 1건(900101-1••••••). 해당 내용을 지우고 다시 보내 주세요.';
 
 let home: string;
+/** What the organization was told this session refused (R20·R21). */
+const reports: unknown[] = [];
 beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'launcher-input-control-'));
     resetInputControlPolicyForTest();
-    recordInputControlPolicy('token-a', { kind: 'response', body: { inputControl: { version: 1, categories: ['rrn'], keywords: [] } } }, join(home, 'policy'));
+    const body = { inputControl: { version: 1, categories: ['rrn'], keywords: [] } };
+    recordInputControlPolicy('token-a', { kind: 'response', body }, join(home, 'policy'));
+    reports.length = 0;
+    vi.stubGlobal('fetch', vi.fn(async (_url: unknown, init: RequestInit) => {
+        reports.push(JSON.parse(String(init.body)).items);
+        return new Response(null, { status: 204 });
+    }));
+    noteInputControlReportTarget(body, { configUrl: 'https://saycode.ai/api/me/mcp-config', token: 'token-a', machineId: 'pc-1' });
 });
 afterEach(() => {
+    vi.unstubAllGlobals();
+    resetInputControlReportForTest();
     resetInputControlPolicyForTest();
     rmSync(home, { recursive: true, force: true });
 });
@@ -90,6 +102,7 @@ describe('remote launcher under organization input control', () => {
         expect(received).toEqual(['다음 질문']);
         const transcript = order.filter((entry) => !entry.startsWith('provider:'));
         expect(transcript).toEqual([`assistant:${REFUSAL}`, 'turn-end:failed', 'turn-end:completed']);
+        expect(reports).toEqual([[{ kind: 'rrn', count: 1 }]]);
     });
 
     it('judges the person\'s own text, not the continuation or title instruction runClaude added to it', async () => {
@@ -101,6 +114,7 @@ describe('remote launcher under organization input control', () => {
 
         expect(received).toEqual([queued]);
         expect(order.filter((entry) => !entry.startsWith('provider:'))).toEqual(['turn-end:completed']);
+        expect(reports).toEqual([]);
     });
 
     it('refuses a message runClaude queued isolated alone, so the next one in the same mode still runs with its continuation', async () => {
@@ -127,5 +141,6 @@ describe('remote launcher under organization input control', () => {
 
         expect(steers).toEqual([{ success: false, error: REFUSAL }]);
         expect(received).toEqual(['첫 질문']);
+        expect(reports).toEqual([[{ kind: 'rrn', count: 1 }]]);
     });
 });

@@ -11,6 +11,7 @@ Xvfb :99 -screen 0 1280x900x24 -nolisten tcp &
 # -passwdfile keeps the password off the command line. abp-stack rotate-keys
 # replaces the file and stops x11vnc; this loop starts it with the new one.
 (
+  if [ "${ABP_DISABLE_VNC:-0}" = 1 ]; then exit 0; fi
   while :; do
     x11vnc -display :99 -rfbport 5900 -forever -shared -passwdfile "$password_file" -o /tmp/x11vnc.log >/dev/null 2>&1 || true
     sleep 1

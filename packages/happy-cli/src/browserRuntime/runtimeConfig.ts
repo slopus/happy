@@ -37,6 +37,8 @@ const schema = z.object({
     schemaVersion: z.union([z.literal(1), z.literal(2)]).default(1),
     /** dedicated: one assigned user (default). shared: a profile per user, 0 to 8 (schema 2). */
     tenancyMode: z.enum(TENANCY_MODES).default('dedicated'),
+    sharedPageView: z.boolean().optional(),
+    dedicatedPageView: z.boolean().optional(),
     /** A reassignment awaits verification: task API and broker closed until opened on the admin socket. */
     admissionHold: z.boolean().default(false),
     authMode: z.enum(['harness', 'production']),
@@ -99,6 +101,8 @@ const schema = z.object({
         ctx.addIssue({ code: 'custom', path: ['profiles'], message: 'dedicated tenancy needs one profile' })
     if (config.tenancyMode === 'dedicated' && config.profileTombstones.length > 0)
         ctx.addIssue({ code: 'custom', path: ['profileTombstones'], message: 'only a shared machine removes profiles' })
+    if (config.sharedPageView && (config.tenancyMode !== 'shared' || config.authMode !== 'production'))
+        ctx.addIssue({ code: 'custom', path: ['sharedPageView'], message: 'requires shared production tenancy' })
     if (config.tenancyMode === 'shared') {
         if (config.schemaVersion !== 2) ctx.addIssue({ code: 'custom', path: ['schemaVersion'], message: 'shared tenancy needs schema 2' })
         if (config.profiles.length > MAX_SHARED_PROFILES) ctx.addIssue({ code: 'custom', path: ['profiles'], message: `shared tenancy runs at most ${MAX_SHARED_PROFILES} profiles` })
@@ -147,6 +151,8 @@ const schema = z.object({
 
 export interface RuntimeConfig extends Omit<z.infer<typeof schema>, 'authMode' | 'machineId' | 'workspaceId' | 'trustedIssuers' | 'maxSpacesPerProfile' | 'profileTombstones'> {
     maxSpacesPerProfile: number
+    sharedPageView: boolean
+    dedicatedPageView: boolean
     authMode: AuthMode
     machineId: MachineId
     workspaceId: WorkspaceId
@@ -157,7 +163,7 @@ export interface RuntimeConfig extends Omit<z.infer<typeof schema>, 'authMode' |
     profileAssignments?: ReadonlyMap<ProfileId, string>
 }
 
-export function parseRuntimeConfig(value: unknown): RuntimeConfig {
+export function parseRuntimeConfig(value: unknown, platform: NodeJS.Platform = process.platform): RuntimeConfig {
     const parsed = schema.safeParse(value)
     if (!parsed.success) {
         // Issue messages are ours or zod's generic text; received values are never included.
@@ -165,8 +171,13 @@ export function parseRuntimeConfig(value: unknown): RuntimeConfig {
         throw new Error(`ABP runtime config is invalid: ${detail}`)
     }
     const config = parsed.data
+    const dedicated = config.tenancyMode === 'dedicated' && config.authMode === 'production' && !config.nativeService &&
+        (platform === 'linux' && !config.personalDesktop || platform === 'win32' && config.personalDesktop?.platform === 'win32')
+    if (config.dedicatedPageView && !dedicated) throw new Error('dedicatedPageView requires dedicated Linux or personal Windows production')
     return {
         ...config,
+        dedicatedPageView: config.dedicatedPageView ?? (dedicated && platform === 'win32'),
+        sharedPageView: config.sharedPageView ?? (platform === 'linux' && config.tenancyMode === 'shared' && config.authMode === 'production'),
         maxSpacesPerProfile: config.maxSpacesPerProfile ?? Math.min(4, config.maxAgentWindows),
         machineId: config.machineId as MachineId,
         workspaceId: config.workspaceId as WorkspaceId,
