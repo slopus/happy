@@ -1,0 +1,93 @@
+namespace happy.workspace
+
+priv fn team_sample() -> str {
+    r#"{"teams":[{"id":"members","kind":"members","name":"Members","description":"","color":"gray","people":null,"teams":[],"image":null,"memberCount":16},{"id":"lab","kind":"custom","name":"Lab","description":"Studio","color":"purple","people":["private-account"],"permissions":["private-grant"],"image":{"url":"private-url","digest":"thumb"},"teams":["members"],"memberCount":17}]}"#
+}
+
+priv fn team_store() -> Store {
+    let s = action_sample()
+    s.restored = true
+    s.local_checked = true
+    s.phase = .Ready
+    s.engine.credential = 2
+    teams_begin(mut s)
+    s.actions.teams = TeamRead { id: 18, credential_revision: 2, watching: true }
+    s
+}
+
+test "Only the ordered team summaries survive restart in the same membership" {
+    let s = team_store()
+    let response = happy.ui.Event { kind: .Http, now_ms: 10, id: 18, status: 200, text: team_sample() }
+    teams_response(mut s, response, 2)
+    assert s.teams.phase == .Ready && s.teams.items.len() == 2
+    assert s.teams.items[0].id == "members" && s.teams.items[0].image_digest.is_empty()
+    assert s.teams.items[1].member_count == 17 && s.teams.items[1].child_ids[0] == "members"
+    assert s.teams.items[1].image_digest == "thumb" && s.teams.items[1].description == "Studio"
+    let bytes = actions_encode(s)
+    assert !bytes.contains("private-") && !bytes.contains("permissions") && !bytes.contains("people")
+    let copy = action_sample()
+    let .Some(record) = decode_actions(copy, bytes) else { assert false; return }
+    assert restore_actions(mut copy, move record)
+    assert copy.teams.available && copy.teams.phase == .Ready && copy.teams.items == s.teams.items
+    assert !copy.actions.teams.watching && !copy.actions.teams.pending && !actions_need_proof(copy)
+    copy.user_id = "different-member"
+    assert decode_actions(copy, bytes).is_none()
+    let serial = s.disk.serial
+    let revision = s.revision
+    s.actions.teams.id = 18
+    teams_response(mut s, response, 2)
+    assert s.disk.serial == serial && s.revision == revision && s.teams.revision == 1
+}
+
+test "A newer team event or different credential retires the old directory response" {
+    let s = team_store()
+    let response = happy.ui.Event { kind: .Http, id: 18, status: 200, text: team_sample() }
+    for _ in 0..10000 { teams_changed(mut s) }
+    assert s.actions.teams.pending && s.disk.serial == 0 && s.revision == 0
+    teams_response(mut s, response, 2)
+    assert s.actions.teams.pending && s.actions.teams.id == 0 && s.teams.items.is_empty()
+    s.actions.teams.id = 19
+    s.actions.teams.pending = false
+    assert action_current(s, 19) && !action_current(s, 18)
+    teams_response(mut s, response, 2)
+    assert s.actions.teams.id == 19 && s.teams.items.is_empty()
+    teams_response(mut s, happy.ui.Event { kind: .Http, id: 19, status: 403 }, 3)
+    assert s.teams.available && s.actions.teams.pending
+    s.actions.teams.id = 20
+    actions_retire(mut s.actions)
+    assert s.actions.teams.pending && s.actions.teams.id == 0 && !action_current(s, 20)
+}
+
+test "A temporary error preserves team summaries while a current denial clears them" {
+    for status in [403u32, 404] {
+        let s = team_store()
+        teams_response(mut s, happy.ui.Event { kind: .Http, id: 18, status: 200, text: team_sample() }, 2)
+        let saved = actions_encode(s)
+        s.actions.teams.id = 19
+        teams_response(mut s, happy.ui.Event { kind: .Http, id: 19, status: 503, text: "private-error" }, 2)
+        assert actions_encode(s) == saved && s.teams.phase == .Ready && s.teams.items.len() == 2
+        assert !s.teams.error.is_empty() && !s.teams.error.contains("private-")
+        s.actions.teams.id = 20
+        teams_response(mut s, happy.ui.Event { kind: .Http, id: 20, status: status }, 2)
+        assert !s.teams.available && s.teams.items.is_empty() && saved_teams(s).is_none()
+        assert !actions_encode(s).contains("Studio") && !s.actions.teams.watching
+    }
+}
+
+test "Empty, malformed, rejected and unauthorized directories remain distinct" {
+    let s = team_store()
+    teams_response(mut s, happy.ui.Event { kind: .Http, id: 18, status: 401 }, 2)
+    assert take_unauthorized(mut s) && s.teams.available && s.actions.teams.pending
+    let clean = team_store()
+    teams_response(mut clean, happy.ui.Event { kind: .Http, id: 18, status: 200, text: "{}" }, 2)
+    assert clean.teams.phase == .Failed && !clean.actions.teams.known
+    clean.actions.teams.id = 19
+    teams_response(mut clean, happy.ui.Event { kind: .Http, id: 19, status: 200, text: r#"{"teams":[]}"# }, 2)
+    assert clean.teams.phase == .Ready && clean.teams.error.is_empty() && clean.actions.teams.known
+    let .Some(record) = decode_actions(clean, actions_encode(clean)) else { assert false; return }
+    assert record.teams.is_some()
+    let row = Team { id: "lab", name: "Lab", kind: "custom", color: "gray" }
+    assert !valid_teams([row.clone(), row.clone()])
+    row.child_ids = ["lab"]
+    assert !valid_teams([row])
+}
