@@ -127,10 +127,11 @@ export function createSessions({ picker, webServer, sharedStudio = false, avatar
 
     function offered(account) {
         if (listing === 'empty') return [];
-        return account.servers.map((server, index) => ({
+        const list = listing === 'studioOnly' ? account.servers.filter(server => slug(server) === 'studio') : account.servers;
+        return list.map((server, index) => ({
             id: server.serverId,
             name: slug(server),
-            displayName: avatars && !scale ? { studio: 'Creative Studio', orbit: 'Research Orbit', harbor: 'Quiet Harbor' }[slug(server)] : server.name,
+            displayName: avatars && !scale && listing !== 'studioOnly' ? { studio: 'Creative Studio', orbit: 'Research Orbit', harbor: 'Quiet Harbor' }[slug(server)] : server.name,
             url: resource(server),
             webUrl: `https://${slug(server)}.happybases.com/`,
             image: description(server),
@@ -253,7 +254,7 @@ export function createSessions({ picker, webServer, sharedStudio = false, avatar
             pictures.set(name, mode);
         },
         servers(mode) {
-            if (!['ready', 'empty', 'ineligible', 'mixed'].includes(mode)) throw new Error('Invalid listing');
+            if (!['ready', 'empty', 'ineligible', 'mixed', 'studioOnly'].includes(mode)) throw new Error('Invalid listing');
             listing = mode;
         },
         authorize(mode) {
