@@ -32,6 +32,7 @@ app.welcome.cloud
 common.action.back
 common.action.cancel
 common.action.close
+common.action.copyLink
 common.action.delete
 common.action.open
 common.action.retry
@@ -45,6 +46,7 @@ common.language.description
 common.language.system
 common.language.systemWith
 common.language.title
+common.state.copied
 common.state.on
 common.state.saving
 common.word.name
@@ -101,6 +103,8 @@ settingsGeneral.devices.reading
 settingsGeneral.devices.thisDevice
 settingsGeneral.devices.unavailable
 settingsGeneral.general.appearance
+settingsGeneral.general.avatarsAnimated
+settingsGeneral.general.avatarsAnimatedDescription
 settingsGeneral.general.deviceOnly
 settingsGeneral.general.deviceOnlyDescription
 settingsGeneral.general.linkBrowser
@@ -149,6 +153,9 @@ shell.projectClone.repository
 shell.projectClone.title
 shell.sidebar.unread
 shell.spaceBar.spaces
+shell.splitPanes.close
+shell.splitPanes.separate
+shell.splitPanes.swapSides
 shell.tabs.closeTab
 shell.theme.dark
 shell.theme.light

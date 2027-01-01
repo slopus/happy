@@ -74,6 +74,7 @@ priv fn catalog_label(locale: str, english: str) -> str {
             "Delete" => localized_label(locale, "Löschen", "Supprimer", "Eliminar", "Elimina", "Excluir", "Suprimeix", "Usuń", "Удалить", "削除", "삭제", "删除", "刪除", english),
             "Search" => localized_label(locale, "Suchen", "Rechercher", "Buscar", "Cerca", "Buscar", "Cerca", "Szukaj", "Поиск", "検索", "검색", "搜索", "搜尋", english),
             "System" => localized_label(locale, "System", "Système", "Sistema", "Sistema", "Sistema", "Sistema", "Systemowy", "Системный", "システム", "시스템", "跟随系统", "跟隨系統", english),
+            "Copied" => localized_label(locale, "Kopiert", "Copié", "Copiado", "Copiato", "Copiado", "Copiat", "Skopiowano", "Скопировано", "コピーしました", "복사됨", "已复制", "已複製", english),
             "Memory" => localized_label(locale, "Gedächtnis", "Mémoire", "Memoria", "Memoria", "Memória", "Memòria", "Pamięć", "Память", "メモリー", "메모리", "记忆", "記憶", english),
             "Folder" => localized_label(locale, "Ordner", "Dossier", "Carpeta", "Cartella", "Pasta", "Carpeta", "Folder", "Папка", "フォルダ", "폴더", "文件夹", "資料夾", english),
             "Agents" => localized_label(locale, "Agenten", "Agents", "Agentes", "Agenti", "Agentes", "Agents", "Agenci", "Агенты", "エージェント", "에이전트", "智能体", "代理程式", english),
@@ -130,6 +131,7 @@ priv fn catalog_label(locale: str, english: str) -> str {
             _ => english.clone(),
         },
         9 => match english {
+            "Copy link" => localized_label(locale, "Link kopieren", "Copier le lien", "Copiar enlace", "Copia link", "Copiar link", "Copia l'enllaç", "Kopiuj link", "Копировать ссылку", "リンクをコピー", "링크 복사", "复制链接", "複製連結", english),
             "Try again" => localized_label(locale, "Erneut versuchen", "Réessayer", "Volver a intentarlo", "Riprova", "Tentar novamente", "Torna-ho a provar", "Spróbuj ponownie", "Попробовать снова", "もう一度試す", "다시 시도", "再试一次", "再試一次", english),
             "Saving…" => localized_label(locale, "Wird gespeichert…", "Enregistrement…", "Guardando…", "Salvataggio…", "Salvando…", "S'està desant…", "Zapisywanie…", "Сохранение…", "保存中…", "저장 중…", "正在保存…", "正在儲存…", english),
             "Artifacts" => localized_label(locale, "Artefakte", "Artefacts", "Artefactos", "Artefatti", "Artefatos", "Artefactes", "Artefakty", "Артефакты", "アーティファクト", "아티팩트", "产物", "產物", english),
@@ -144,6 +146,7 @@ priv fn catalog_label(locale: str, english: str) -> str {
             "Appearance" => localized_label(locale, "Darstellung", "Apparence", "Apariencia", "Aspetto", "Aparência", "Aparença", "Wygląd", "Оформление", "外観", "모양", "外观", "外觀", english),
             "Scrollbars" => localized_label(locale, "Scrollbalken", "Barres de défilement", "Barras de desplazamiento", "Barre di scorrimento", "Barras de rolagem", "Barres de desplaçament", "Paski przewijania", "Полосы прокрутки", "スクロールバー", "스크롤 막대", "滚动条", "捲軸", english),
             "No results" => localized_label(locale, "Keine Ergebnisse", "Aucun résultat", "Sin resultados", "Nessun risultato", "Nenhum resultado", "No hi ha resultats", "Brak wyników", "Ничего не найдено", "結果なし", "결과 없음", "无结果", "沒有結果", english),
+            "Swap sides" => localized_label(locale, "Seiten tauschen", "Inverser les côtés", "Intercambiar lados", "Scambia i lati", "Trocar os lados", "Intercanvia els costats", "Zamień strony", "Поменять стороны", "左右を入れ替え", "좌우 바꾸기", "交换左右", "交換左右", english),
             "Everything" => localized_label(locale, "Alles", "Tout", "Todo", "Tutto", "Tudo", "Tot", "Wszystko", "Всё", "すべて", "전체", "全部", "全部", english),
             _ => english.clone(),
         },
@@ -172,6 +175,7 @@ priv fn catalog_label(locale: str, english: str) -> str {
             "Notifications" => localized_label(locale, "Benachrichtigungen", "Notifications", "Notificaciones", "Notifiche", "Notificações", "Notificacions", "Powiadomienia", "Уведомления", "通知", "알림", "通知", "通知", english),
             "Hide subtasks" => localized_label(locale, "Unteraufgaben ausblenden", "Masquer les sous-tâches", "Ocultar subtareas", "Nascondi sottoattività", "Ocultar subtarefas", "Amaga les subtasques", "Ukryj podzadania", "Скрыть подзадачи", "サブタスクを非表示", "하위 작업 숨기기", "隐藏子任务", "隱藏子任務", english),
             "Clone project" => localized_label(locale, "Projekt klonen", "Cloner le projet", "Clonar proyecto", "Clona progetto", "Clonar projeto", "Clona el projecte", "Sklonuj projekt", "Клонировать проект", "プロジェクトをクローン", "프로젝트 클론", "克隆项目", "複製專案", english),
+            "Separate tabs" => localized_label(locale, "Tabs trennen", "Séparer les onglets", "Separar pestañas", "Separa le schede", "Separar abas", "Separa les pestanyes", "Rozdziel karty", "Разделить вкладки", "タブを分ける", "탭 분리", "拆分标签页", "拆分分頁", english),
             _ => english.clone(),
         },
         14 => match english {
@@ -183,6 +187,11 @@ priv fn catalog_label(locale: str, english: str) -> str {
             "No project open" => localized_label(locale, "Kein Projekt geöffnet", "Aucun projet ouvert", "No hay ningún proyecto abierto", "Nessun progetto aperto", "Nenhum projeto aberto", "No hi ha cap projecte obert", "Brak otwartego projektu", "Нет открытого проекта", "プロジェクトが開かれていません", "열린 프로젝트 없음", "未打开项目", "未開啟專案", english),
             "Reconnecting…" => localized_label(locale, "Verbindung wird wiederhergestellt…", "Reconnexion…", "Reconectando…", "Riconnessione…", "Reconectando…", "S'està tornant a connectar…", "Ponowne łączenie…", "Повторное подключение…", "再接続中…", "다시 연결하는 중…", "正在重新连接…", "正在重新連線…", english),
             "Search settings" => localized_label(locale, "Einstellungen durchsuchen", "Rechercher dans les réglages", "Buscar en los ajustes", "Cerca nelle impostazioni", "Buscar nas configurações", "Cerca a la configuració", "Szukaj w ustawieniach", "Поиск по настройкам", "設定を検索", "설정 검색", "搜索设置", "搜尋設定", english),
+            "Close this side" => localized_label(locale, "Diese Seite schließen", "Fermer ce côté", "Cerrar este lado", "Chiudi questo lato", "Fechar este lado", "Tanca aquest costat", "Zamknij tę stronę", "Закрыть эту сторону", "こちら側を閉じる", "이쪽 닫기", "关闭这一侧", "關閉這一側", english),
+            _ => english.clone(),
+        },
+        16 => match english {
+            "Animated avatars" => localized_label(locale, "Animierte Avatare", "Avatars animés", "Avatares animados", "Avatar animati", "Avatares animados", "Avatars animats", "Animowane awatary", "Анимированные аватары", "アバターのアニメーション", "움직이는 아바타", "动态头像", "動態大頭貼", english),
             _ => english.clone(),
         },
         17 => match english {
@@ -295,6 +304,10 @@ priv fn catalog_label(locale: str, english: str) -> str {
         },
         59 => match english {
             "When each one last used your account, to within 15 minutes." => localized_label(locale, "Wann jedes Gerät zuletzt dein Konto genutzt hat, auf 15 Minuten genau.", "La dernière utilisation de votre compte par chaque appareil, à 15 minutes près.", "Cuándo usó cada uno tu cuenta por última vez, con un margen de 15 minutos.", "Quando ognuno ha usato il tuo account l’ultima volta, con un margine di 15 minuti.", "Quando cada um usou sua conta pela última vez, com margem de 15 minutos.", "Quan va fer servir cadascun el teu compte per última vegada, amb una precisió de 15 minuts.", "Kiedy każde z nich ostatnio użyło konta, z dokładnością do 15 minut.", "Когда каждое из них последний раз использовало ваш аккаунт, с точностью до 15 минут.", "各デバイスがあなたのアカウントを最後に使用した時刻（15分単位）。", "각 기기가 마지막으로 내 계정을 사용한 시간이에요(15분 단위).", "每台设备最近一次使用你账户的时间，误差在 15 分钟以内。", "每部裝置最近一次使用你帳號的時間，誤差在 15 分鐘以內。", english),
+            _ => english.clone(),
+        },
+        64 => match english {
+            "Avatars without a picture move. Uses more CPU, GPU, and battery." => localized_label(locale, "Avatare ohne Bild bewegen sich. Verbraucht mehr CPU, GPU und Akku.", "Les avatars sans image bougent. Utilise davantage le processeur, le GPU et la batterie.", "Los avatares sin imagen se mueven. Usa más CPU, GPU y batería.", "Gli avatar senza immagine si muovono. Usa più CPU, GPU e batteria.", "Avatares sem foto se movem. Usa mais CPU, GPU e bateria.", "Els avatars sense imatge es mouen. Fa servir més CPU, GPU i bateria.", "Awatary bez zdjęcia się poruszają. Większe zużycie CPU, GPU i baterii.", "Аватары без изображения двигаются. Больше нагрузка на ЦП, ГП и батарею.", "画像のないアバターが動きます。CPU、GPU、バッテリーの消費が増えます。", "사진이 없는 아바타가 움직여요. CPU, GPU, 배터리를 더 많이 써요.", "没有图片的头像会动起来。会占用更多 CPU、GPU 和电量。", "沒有圖片的大頭貼會動起來。會耗用更多 CPU、GPU 和電量。", english),
             _ => english.clone(),
         },
         65 => match english {
