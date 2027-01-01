@@ -14,3 +14,31 @@ priv fn directory_version(member: Membership) -> str {
     }
     version.clone()
 }
+
+priv fn rail_server(member: Membership) -> happy.session.Server {
+    happy.session.Server {
+        id: member.id.clone()
+        name: display_name(member)
+        slug: member.name.clone()
+        image_version: directory_version(member)
+    }
+}
+
+priv fn avatar_url(s: State, server_id: str) -> str {
+    if !s.native || s.phase != .Ready || s.active.paused || checking(s) { return "" }
+    if s.active.account_id.is_empty() || s.active.account_id != s.saved.account_id || s.saved.account.access_token.is_empty() { return "" }
+    for member in s.roster {
+        if member.id != server_id { continue }
+        let version = directory_version(member)
+        if version.is_empty() { return "" }
+        return "$ACCOUNTS/v1/servers/$server_id/image?v=$version"
+    }
+    ""
+}
+
+/// Call on a visible cache miss only. Keep the directory bearer within auth.
+pub fn directory_avatar(s: State, server_id: str) -> u32 needs { happy.Platform } {
+    let url = avatar_url(s, server_id)
+    if url.is_empty() || s.saved.account_expires <= happy.io.wall_ms() { return 0 }
+    happy.io.avatar_load(url, s.saved.account.access_token)
+}
