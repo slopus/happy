@@ -1,12 +1,12 @@
 namespace happy.settings
 
-/// Keep only stable keys and positions for the visible directory. All row text
-/// comes from the current workspace revision, including role and device status.
+/// The workspace owns an ordered member range and device list. Keep only the
+/// first visible key, never a duplicate directory or a reverse index.
 priv struct Directory {
-    priv ready: bool = false
+    priv epoch: u64 = 0
     priv revision: u64 = 0
-    priv indices: Vec<u64> = []
-    priv keys: Vec<str> = []
+    priv first: u64 = 0
+    priv key: str = ""
 }
 
 priv fn directory_page(s: State) -> bool { !s.filtering && (s.page is .Members | .Devices) }
@@ -15,43 +15,45 @@ priv fn directory_revision(page: Page, store: happy.workspace.Store) -> u64 {
     if page == .Devices { store.devices.revision } else { store.directory_revision }
 }
 
-priv fn first_row(scroll: f64) -> u64 { (std.num.max(0.0, scroll - 34.0) / 60.0).to_u64() }
-
-priv fn directory_index(page: Page, store: happy.workspace.Store, revision: u64) -> Directory {
-    let result = Directory { ready: true, revision: revision }
-    if page == .Members {
-        for i in 0..store.directory.len() {
-            if store.directory[i].kind != .User { continue }
-            result.indices.push(i)
-            result.keys.push(store.directory[i].id.clone())
-        }
-    } else if store.devices.available {
-        for i in 0..store.devices.items.len() {
-            result.indices.push(i)
-            result.keys.push(store.devices.items[i].id.clone())
-        }
-    }
-    result
+priv fn directory_count(page: Page, store: happy.workspace.Store) -> u64 {
+    if page == .Members { return std.num.min(store.member_count, store.directory.len()) }
+    if store.devices.available { store.devices.items.len() } else { 0 }
 }
+
+priv fn same_key(page: Page, store: happy.workspace.Store, index: u64, key: str) -> bool {
+    if page == .Members { store.directory[index].id == key } else { store.devices.items[index].id == key }
+}
+
+priv fn first_row(scroll: f64) -> u64 { (std.num.max(0.0, scroll - 34.0) / 60.0).to_u64() }
 
 priv fn prepare_directory(mut s: State, store: happy.workspace.Store, f: Frame) {
     let revision = directory_revision(s.page, store)
-    if !s.directory.ready || s.directory.revision != revision {
-        let old = first_row(s.scroll)
-        let next = directory_index(s.page, store, revision)
-        if s.scroll > 34.0 && old < s.directory.keys.len() {
-            let anchor = s.directory.keys[old].clone()
-            for i in 0..next.keys.len() {
-                if !anchor.is_empty() && next.keys[i] == anchor {
-                    s.scroll += (i.to_f64() - old.to_f64()) * 60.0
-                    break
-                }
+    let count = directory_count(s.page, store)
+    let old = s.directory.first
+    let changed = s.directory.revision != revision
+    if s.directory.epoch != store.epoch {
+        s.scroll = 0.0
+        s.directory = Directory { epoch: store.epoch }
+    } else if changed && s.scroll > 34.0 && !s.directory.key.is_empty() && (old >= count || !same_key(s.page, store, old, s.directory.key)) {
+        // A channel refresh or a status change keeps the key in place. Only
+        // search the current range after the anchored row actually moved.
+        for i in 0..count {
+            if same_key(s.page, store, i, s.directory.key) {
+                s.scroll += (i.to_f64() - old.to_f64()) * 60.0
+                break
             }
         }
-        s.directory = move next
     }
-    s.form.height = 82.0 + s.directory.indices.len().to_f64() * 60.0
+    s.form.height = 82.0 + count.to_f64() * 60.0
     s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h)
+    let first = first_row(s.scroll)
+    s.directory.revision = revision
+    s.directory.first = first
+    if s.scroll <= 34.0 || first >= count {
+        if !s.directory.key.is_empty() { s.directory.key = "" }
+    } else if old != first || s.directory.key.is_empty() || (changed && !same_key(s.page, store, first, s.directory.key)) {
+        s.directory.key = if s.page == .Members { store.directory[first].id.clone() } else { store.devices.items[first].id.clone() }
+    }
 }
 
 priv fn device_name(item: happy.workspace.Device) -> str {
@@ -87,13 +89,17 @@ priv fn directory_message(page: Page, store: happy.workspace.Store) -> str {
     }
 }
 
-priv fn draw_member(item: happy.workspace.Hit, cy: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn draw_member(item: happy.workspace.Hit, store: happy.workspace.Store, cy: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
     let name = if item.title.is_empty() { "Member" } else { item.title.clone() }
+    let own = item.id == store.user_id && !item.id.is_empty() && store.status.available
     let role = match item.role {
         "owner" => "Owner",
         "member" => "Member",
         "admin" => "Admin",
         _ => item.role.clone(),
+    }
+    if own && (!store.status.text.is_empty() || !store.status.emoji.is_empty()) {
+        role = "${store.status.emoji} ${store.status.text}".trim()
     }
     happy.controls.avatar(name, f.x + 30.0, cy, 36.0, p)
     happy.controls.label(name, f.x + 60.0, if role.is_empty() { cy } else { cy - 9.0 }, f.w - 72.0, 13.0, 600, p.text)
@@ -110,8 +116,7 @@ priv fn draw_device(item: happy.workspace.Device, cy: f64, f: Frame, p: happy.co
 
 priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
     if s.page == .Devices && !store.devices.available { return }
-    if !s.directory.ready || s.directory.revision != directory_revision(s.page, store) { return }
-    let count = s.directory.indices.len()
+    let count = directory_count(s.page, store)
     let top = 82.0 - s.scroll
     let first = std.num.min(count, first_row(s.scroll))
     let last = std.num.min(count, first_row(s.scroll + f.h) + 1)
@@ -128,11 +133,10 @@ priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happ
         let bottom = std.num.min(60.0 + f.h, top + count.to_f64() * 60.0)
         happy.ui.rect(f.x, y, f.w, bottom - y, 10.0, p.inset)
         for i in first..last {
-            let index = s.directory.indices[i]
             let row = top + 60.0 * i.to_f64()
             if i != 0 { happy.ui.rect(f.x + 12.0, row - 1.0, f.w - 24.0, 1.0, 0.0, p.divider) }
-            if s.page == .Members { draw_member(store.directory[index], row + 30.0, f, p) }
-            else { draw_device(store.devices.items[index], row + 30.0, f, p) }
+            if s.page == .Members { draw_member(store.directory[i], store, row + 30.0, f, p) }
+            else { draw_device(store.devices.items[i], row + 30.0, f, p) }
         }
     }
     happy.ui.restore()
