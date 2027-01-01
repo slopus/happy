@@ -1,0 +1,25 @@
+namespace happy.search
+
+test "incidental move events after keyboard input cannot undo keyboard selection" {
+    let s = new()
+    let key = happy.ui.Event { kind: .Key, text: "ArrowDown", x: 400.0, y: 278.0 }
+    let _ = pointer_intent(mut s, key)
+    let motion = happy.ui.Event { kind: .Move, x: 400.0, y: 278.0 }
+    assert !pointer_intent(mut s, motion)
+    motion.x += 1.0
+    assert !pointer_intent(mut s, motion)
+    motion.x += 1.0
+    assert !pointer_intent(mut s, motion)
+    motion.x += 1.0
+    assert pointer_intent(mut s, motion)
+    motion.y += 1.0
+    assert pointer_intent(mut s, motion)
+}
+
+test "mouse presses always take over from text input and allow precise selection" {
+    let s = new()
+    let _ = pointer_intent(mut s, happy.ui.Event { kind: .Text, text: "o", x: 420.0, y: 318.0 })
+    assert !pointer_intent(mut s, happy.ui.Event { kind: .Move, x: 421.0, y: 317.0 })
+    assert pointer_intent(mut s, happy.ui.Event { kind: .Down, x: 420.0, y: 318.0 })
+    assert pointer_intent(mut s, happy.ui.Event { kind: .Move, x: 421.0, y: 317.0 })
+}
