@@ -1,6 +1,6 @@
 namespace happy.workspace
 
-@derive(std.Json)
+@derive(std.Json, Eq)
 priv struct SavedPlacement {
     priv operation: str = "",
     priv space: str = "",

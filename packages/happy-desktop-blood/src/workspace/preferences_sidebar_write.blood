@@ -68,7 +68,10 @@ priv fn sidebar_finish(mut s: Store, message: str) {
     s.sidebar_edit.pending_sync = false
     s.sidebar_edit.error = if partial { "The section was created. Could not confirm the pin." } else { message.clone() }
     s.revision += 1
-    if persist { let _ = disk_actions(mut s) }
+    if persist {
+        s.rows_revision += 1
+        let _ = disk_actions(mut s)
+    }
 }
 
 priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {

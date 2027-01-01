@@ -56,9 +56,16 @@ priv fn disk_conflict(mut s: Store, mut r: DiskRead, c: happy.session.Connection
     }
     let .Some(h) = r.header else { return }
     if !disk_matches(h, c) || h.member != s.user_id || h.instance != s.instance_id ||
-        h.cursor > s.event_cursor || (r.actions != s.disk.baseline && r.actions != actions_encode(s)) {
+        h.cursor > s.event_cursor {
         disk_report(mut s, "A newer saved workspace is in use. Changes are paused.")
         return
+    }
+    if r.actions != s.disk.baseline && r.actions != actions_encode(s) {
+        let base = s.disk.baseline.clone()
+        if !actions_merge(mut s, base, r.actions) {
+            disk_report(mut s, "Another window saved a conflicting change. Changes are paused.")
+            return
+        }
     }
     std.mem.swap(mut s.disk.index, mut r.index)
     s.disk.generation = e.text.clone()

@@ -2,7 +2,7 @@ namespace happy.workspace
 
 // Persist a bounded, typed subset of the workspace. Request IDs, transport
 // data, transient errors, queries, results and read marks never enter it.
-@derive(std.Json)
+@derive(std.Json, Eq)
 priv struct SavedChoice {
     priv key: str,
     priv value: str,
@@ -10,7 +10,7 @@ priv struct SavedChoice {
     priv version: str,
 }
 
-@derive(std.Json)
+@derive(std.Json, Eq)
 priv struct SavedProfile {
     priv available: bool,
     priv text: str,

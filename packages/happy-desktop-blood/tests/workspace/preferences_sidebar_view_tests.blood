@@ -1,0 +1,38 @@
+namespace happy.workspace
+
+test "Pending placement moves a whole subtree without changing live row indexes" {
+    let s = edit_fixture()
+    s.sidebar_edit.saving = true
+    s.actions.layout.command = SidebarCommand {
+        op: .Move, space: "space-1", item: "folder:f", after: "task:recent", revision: 15,
+    }
+    let moved = sidebar_view(s, s.spaces[0])
+    assert moved.row_end == 7 && moved.recents_start == 4
+    assert sidebar_row(moved, 4) == 6 && sidebar_row(moved, 5) == 4 && sidebar_row(moved, 6) == 5
+    s.actions.layout.command = SidebarCommand { op: .Hide, space: "space-1", item: "folder:f", revision: 15 }
+    let hidden = sidebar_view(s, s.spaces[0])
+    assert hidden.row_end == 5 && sidebar_row(hidden, 4) == 6
+    sidebar_finish(mut s, "Refused")
+    let restored = sidebar_view(s, s.spaces[0])
+    assert restored.row_end == 7 && sidebar_row(restored, 4) == 4
+    assert s.rows[4].item == "folder:f" && s.rows[5].item == "task:shared"
+}
+
+test "Pending pins can move in either direction and section order preserves its source ranges" {
+    let s = edit_fixture()
+    s.sidebar_edit.saving = true
+    s.actions.layout.command = SidebarCommand { op: .Move, space: "space-1", item: "task:recent", widget: "small", revision: 15 }
+    let up = sidebar_view(s, s.spaces[0])
+    assert up.recents_start == 5 && up.widgets[1].row_end == 5 && sidebar_row(up, 3) == 6
+    assert sidebar_row(up, 4) == 3 && sidebar_row(up, 5) == 4
+    s.actions.layout.command = SidebarCommand { op: .Move, space: "space-1", item: "bot:one", revision: 15 }
+    let down = sidebar_view(s, s.spaces[0])
+    assert down.recents_start == 3 && sidebar_row(down, 3) == 0 && sidebar_row(down, 2) == 3
+    assert down.widgets[0].row_end == 2 && down.widgets[1].row_start == 2
+    s.actions.layout.command = SidebarCommand { op: .Reorder, space: "space-1", widget: "small", revision: 15 }
+    let order = sidebar_view(s, s.spaces[0])
+    assert order.widgets[0].id == "small" && order.widgets[0].row_start == 3
+    s.sidebar_revision += 1
+    assert sidebar_view(s, s.spaces[0]).widgets[0].id == "large"
+    assert sidebar_row(SidebarView {}, 6) == 6 && sidebar_view(s, Space {}).widgets.is_empty()
+}

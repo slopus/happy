@@ -1,0 +1,102 @@
+namespace happy.workspace
+
+/// Project one pending placement without cloning rows or mutating the
+/// confirmed layout. Every slot still indexes the live authoritative row.
+pub struct SidebarView {
+    pub widgets: Vec<Widget> = [],
+    pub recents_start: u64 = 0,
+    pub row_end: u64 = 0,
+    priv source: u64 = 0,
+    priv length: u64 = 0,
+    priv target: u64 = 0,
+    priv hidden: bool = false,
+}
+
+pub fn sidebar_row(view: SidebarView, position: u64) -> u64 {
+    if view.length == 0 { return position }
+    let at = position
+    if !view.hidden && position >= view.target {
+        if position - view.target < view.length { return view.source + (position - view.target) }
+        at -= view.length
+    }
+    if at >= view.source { at + view.length } else { at }
+}
+
+priv fn ordered_widgets(widgets: Vec<Widget>, id: str, after: str) -> Vec<Widget> {
+    let result: Vec<Widget> = []
+    for moved in widgets {
+        if moved.id != id { continue }
+        if after.is_empty() { result.push(moved.clone()) }
+        for item in widgets {
+            if item.id == id { continue }
+            result.push(item.clone())
+            if item.id == after { result.push(moved.clone()) }
+        }
+        if result.len() == widgets.len() { return result }
+        break
+    }
+    widgets.clone()
+}
+
+priv fn subtree_end(rows: Vec<Row>, root: u64, end: u64) -> u64 {
+    let at = root + 1
+    while at < end && rows[at].depth != 0 { at += 1 }
+    at
+}
+
+// A moved entry carries its full subtree. Only ranges of affected sections
+// change. A newly requested section has no server ID until creation succeeds.
+priv fn preview_entry(mut view: SidebarView, s: Store, space: Space, cmd: SidebarCommand) {
+    let from = space.row_end
+    let anchor = space.row_end
+    for i in space.row_start..space.row_end {
+        if s.rows[i].depth != 0 { continue }
+        if s.rows[i].item == cmd.item { from = i }
+        if !cmd.after.is_empty() && s.rows[i].item == cmd.after && s.rows[i].section == cmd.widget { anchor = i }
+        if from != space.row_end && (cmd.after.is_empty() || anchor != space.row_end) { break }
+    }
+    if from == space.row_end || (!cmd.after.is_empty() && anchor == space.row_end) { return }
+    let count = subtree_end(s.rows, from, space.row_end) - from
+    let target = space.recents_start
+    let destination = cmd.widget.clone()
+    if cmd.op == .Create {
+        destination = "pending:section"
+        view.widgets.push(Widget { id: destination.clone(), kind: pin_name(cmd.style), row_start: target, row_end: target })
+    } else if !destination.is_empty() {
+        let found = false
+        for widget in space.widgets {
+            if widget.id == destination { target = widget.row_start; found = true; break }
+        }
+        if !found { return }
+    }
+    if anchor != space.row_end { target = subtree_end(s.rows, anchor, space.row_end) }
+    if from < target { target -= count }
+    view.source = from
+    view.length = count
+    view.target = target
+    view.hidden = cmd.op == .Hide
+    let at = space.row_start
+    for widget in mut view.widgets {
+        let n = widget.row_end - widget.row_start
+        if from >= widget.row_start && from < widget.row_end { n -= count }
+        if !view.hidden && widget.id == destination { n += count }
+        widget.row_start = at
+        at += n
+        widget.row_end = at
+    }
+    view.recents_start = at
+    if view.hidden { view.row_end -= count }
+}
+
+pub fn sidebar_view(s: Store, space: Space) -> SidebarView {
+    let view = SidebarView { widgets: space.widgets.clone(), recents_start: space.recents_start, row_end: space.row_end }
+    if !s.sidebar_edit.saving || space.row_end > s.rows.len() { return view }
+    let cmd = s.actions.layout.command
+    if cmd.space != space.id || cmd.revision != s.sidebar_revision { return view }
+    match cmd.op {
+        .Reorder => { view.widgets = ordered_widgets(space.widgets, cmd.widget, cmd.after) },
+        .Move | .Hide | .Create => { preview_entry(mut view, s, space, cmd) },
+        .MarkRead | .Pin => {},
+    }
+    view
+}
