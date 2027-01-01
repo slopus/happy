@@ -1,0 +1,69 @@
+namespace happy.workspace
+
+@derive(std.Json)
+priv struct TeamImage { priv digest: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct TeamSummary {
+    priv id: str,
+    priv name: str,
+    priv kind: str,
+    priv description: str,
+    priv color: str,
+    priv member_count: u64,
+    priv teams: Vec<str>,
+    priv image: Option<TeamImage> = .None,
+}
+
+@derive(std.Json)
+priv struct TeamList { priv teams: Vec<TeamSummary> }
+
+// Keep only the ordinary member display fields, never membership arrays,
+// grant lists, arbitrary image URLs, or response and connection metadata.
+priv fn valid_teams(items: Vec<Team>) -> bool {
+    if items.len() > 1024 { return false }
+    let ids: Set<str> = Set.new()
+    for team in items {
+        if team.id.is_empty() || team.id.len() > 256 || !ids.insert(team.id.clone()) ||
+            team.name.is_empty() || team.name.len() > 1024 || team.description.len() > 16384 ||
+            team.color.len() > 32 || team.image_digest.len() > 256 || team.child_ids.len() > 1024 { return false }
+        match team.kind {
+            "owners" | "members" | "shared_bots" | "external_users" | "custom" => {},
+            _ => return false,
+        }
+        for child in team.child_ids {
+            if child.is_empty() || child.len() > 256 || child == team.id { return false }
+        }
+    }
+    std.json.encode(items).len() <= 196608
+}
+
+priv fn team_list(text: str) -> Option<Vec<Team>> {
+    if text.is_empty() || text.len() > 8388608 { return .None }
+    let reply = std.json.decode<TeamList>(text) ?? return .None
+    if reply.teams.len() > 1024 { return .None }
+    let items: Vec<Team> = []
+    for team in reply.teams {
+        let image_digest = if team.image is .Some(img) { img.digest.clone() } else { "" }
+        items.push(Team {
+            id: team.id.clone(), name: team.name.clone(), kind: team.kind.clone(), color: team.color.clone(),
+            description: team.description.clone(), member_count: team.member_count, child_ids: team.teams.clone(), image_digest,
+        })
+    }
+    if !valid_teams(items) { return .None }
+    .Some(move items)
+}
+
+priv fn saved_teams(s: Store) -> Option<Vec<Team>> {
+    if s.teams.available && s.actions.teams.known { return .Some(s.teams.items.clone()) }
+    .None
+}
+
+priv fn restore_teams(mut s: Store, move items: Option<Vec<Team>>) -> bool {
+    let .Some(rows) = items else { return true }
+    if !valid_teams(rows) { return false }
+    s.actions.teams.known = true
+    s.teams = TeamDirectory { available: true, phase: .Ready, items: move rows, revision: s.teams.revision + 1 }
+    true
+}

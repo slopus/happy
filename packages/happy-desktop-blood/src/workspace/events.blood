@@ -89,6 +89,7 @@ priv struct Appearance {
 priv struct Delta {
     priv cursor: str,
     priv change: Change = .Ignore,
+    priv teams_changed: bool = false,
     priv id: str = "",
     priv title: Option<str> = .None,
     priv task_version: str = "",
@@ -273,7 +274,8 @@ priv fn decode_delta(doc: std.json.Cursor, user_id: str, id: str, event: str) ->
     if !valid_cursor(cursor) || (!id.is_empty() && id != cursor) || (!event.is_empty() && event != name) {
         fail event_error()
     }
-    let d = Delta { cursor: move cursor }
+    let d = Delta { cursor: move cursor, teams_changed: name == "member.updated" ||
+        name == "member.removed" || name == "team.created" || name == "team.removed" || name == "team.updated" }
     if name == "user_settings.updated" {
         d.change = .Settings
         d.settings = std.text.from_utf8_slice(doc.raw()?) ?? ""
