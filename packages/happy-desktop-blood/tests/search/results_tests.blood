@@ -1,13 +1,20 @@
+namespace happy.workspace
+
+pub fn search_test_task(id: str, title: str, agent: str, owner: str) -> Row {
+    Row { kind: .Task, id: id.clone(), title: title.clone(), agent_id: agent.clone(), owner_name: owner.clone() }
+}
+
 namespace happy.search
 
 priv fn studio() -> happy.workspace.Store {
     let store = happy.workspace.new()
+    store.restored = true
     store.epoch = 1
     store.account_id = "avery"
     store.server_id = "studio"
     store.rows = [
-        happy.workspace.Row { id: "tokens", kind: .Task, agent_id: "t", title: "Update design tokens", owner_name: "Avery Chen" },
-        happy.workspace.Row { id: "review", kind: .Task, agent_id: "r", title: "Design review", owner_name: "Avery Chen" },
+        happy.workspace.search_test_task("tokens", "Update design tokens", "t", "Avery Chen"),
+        happy.workspace.search_test_task("review", "Design review", "r", "Avery Chen"),
     ]
     store.directory = [
         happy.workspace.Hit { id: "general", kind: .Channel, channel_id: "general", title: "general" },
@@ -28,7 +35,7 @@ test "visits replace actions and numbered shortcuts skip commands" {
     assert recent.lines.len() == 1 && recent.lines[0].heading == "Recent"
     assert recent.lines[0].choice.shortcut == "⌘1"
     assert recent.lines[0].choice.visited_at == 42
-    store.rows.push(happy.workspace.Row { id: "intro", kind: .Task, title: "A New Tab" })
+    store.rows.push(happy.workspace.search_test_task("intro", "A New Tab", "", ""))
     let mixed = project(store, index_for(store), [], true, true, "new tab", .Everything)
     assert mixed.lines[0].choice.action is .NewTask
     assert mixed.numbered.len() == 1 && mixed.numbered[0] == 1
