@@ -147,6 +147,7 @@ priv struct SidebarAbout { priv kind: str }
 @std.Json(rename_all: "camelCase")
 priv struct SidebarRoot {
     priv id: str,
+    priv version: str = "",
     priv name: str,
     priv status: str,
     priv draft: bool = false,
