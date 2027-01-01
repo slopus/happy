@@ -1,0 +1,69 @@
+namespace happy.pane
+
+// QuestNodeView chooses these by node kind, independently of editing rights.
+// This pane is only mounted for a quest. No editing actions are exposed here.
+priv fn section_name(i: u64) -> str {
+    match i {
+        0 => "Overview", 1 => "Missions", 2 => "Updates", 3 => "Artifacts",
+        4 => "Board", 5 => "Workflow", _ => "View",
+    }
+}
+
+priv fn show(mut s: State, i: u64) {
+    if i >= 7 { return }
+    s.focus = .Section(i)
+    if s.section == i { return }
+    s.section = i
+    s.revision += 1
+}
+
+priv fn section_key(mut s: State, key: str) -> bool {
+    let next = match key {
+        "Home" => 0, "End" => 6, "ArrowLeft" => (s.section + 6) % 7, "ArrowRight" => (s.section + 1) % 7,
+        _ => { return false },
+    }
+    show(mut s, next)
+    true
+}
+
+@derive(Copy)
+
+priv struct Slot { x: f64, y: f64, width: f64 }
+
+priv fn next_slot(previous: Slot, f: Frame, width: f64) -> Slot {
+    let x = previous.x + previous.width + 4.0
+    if x + width > f.x + f.main - 6.0 && x > f.x + 6.0 {
+        return Slot { x: f.x + 6.0, y: previous.y + 32.0, width }
+    }
+    Slot { x, y: previous.y, width }
+}
+
+priv fn section_hit(f: Frame, e: happy.ui.Event) -> Control needs { happy.Platform } {
+    if f.main < 1.0 || e.y < 48.0 || e.y >= 272.0 || e.x < f.x || e.x >= f.x + f.main { return .None }
+    let slot = Slot { x: f.x + 2.0, y: 48.0, width: 0.0 }
+    for i in 0..7 {
+        slot = next_slot(slot, f, happy.ui.measure(section_name(i), 13.0, 500, 0) + 20.0)
+        if slot.y > e.y { return .None }
+        if happy.controls.hit(e, slot.x, slot.y, slot.width, 28.0) { return .Section(i) }
+    }
+    .None
+}
+
+priv fn ripple(p: happy.controls.Palette) -> u32 {
+    if !p.dark { 0x00000008 } else if p.surface == 0x121212ff { 0xffffff0f } else { 0xffffff14 }
+}
+
+priv fn sections(s: State, f: Frame, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    happy.ui.clip(f.x, 48.0, f.main, std.num.max(0.0, e.height - 56.0))
+    let slot = Slot { x: f.x + 2.0, y: 48.0, width: 0.0 }
+    for i in 0..7 {
+        let name = section_name(i)
+        slot = next_slot(slot, f, happy.ui.measure(name, 13.0, 500, 0) + 20.0)
+        let current = s.section == i
+        let over = s.hover == .Section(i)
+        if current || over { happy.ui.rect(slot.x, slot.y, slot.width, 28.0, 6.0, if current { p.selected } else { ripple(p) }) }
+        if s.keyboard && s.focus == .Section(i) { happy.ui.stroke(slot.x + 1.0, slot.y + 1.0, slot.width - 2.0, 26.0, 5.0, 2.0, p.focus) }
+        happy.ui.text(name, slot.x + 10.0, slot.y + (if e.native { 13.45 } else { 14.0 }), 13.0, 500, if current || over { p.text } else { p.secondary }, 0)
+    }
+    happy.ui.restore()
+}
