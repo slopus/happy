@@ -288,6 +288,11 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
         owner_left: root.owner_left_at.is_some(), system_key: (root.system_key ?? "").clone(),
         joined: bot || membership.is_some(), bot_tree: bot,
     }
+    // The wire visibility stays "server" even for a private task. Only the
+    // presentation state is retained, never the list of recipient IDs.
+    if !bot && root.private {
+        row.privacy = if root.shared_with.is_empty() { .Private } else { .Shared }
+    }
     if membership is .Some(mark) {
         row.unread_marker = mark.unread
         row.unread_mentioned = mark.mentioned

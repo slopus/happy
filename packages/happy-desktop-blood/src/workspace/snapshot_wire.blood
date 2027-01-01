@@ -158,6 +158,8 @@ priv struct SidebarRoot {
     priv name: str,
     priv status: str,
     priv draft: bool = false,
+    priv private: bool = false,
+    priv shared_with: Vec<str> = [],
     priv owner_user_id: Option<str> = .None,
     priv owner_left_at: Option<u64> = .None,
     priv system_key: Option<str> = .None,
