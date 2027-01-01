@@ -57,7 +57,7 @@ priv struct SidebarChannelJoin {
     priv read: SidebarChannelRead,
 }
 
-@derive(std.Json)
+@derive(std.Json, Copy)
 @std.Json(rename_all: "camelCase")
 priv struct SidebarChannelRead {
     priv unread: u64,
