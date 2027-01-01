@@ -16,7 +16,7 @@ export type LocalAiRecord = {
 }
 
 /** What earlier lines of a file said that later lines depend on. */
-export type FileContext = { origin?: string; model?: string }
+export type FileContext = { origin?: string; model?: string; session?: string; agent?: boolean; labelled?: boolean }
 type FileState = FileContext & { offset: number }
 type State = { since: number; files: Record<string, FileState> }
 export type LineReader<T> = (line: string, context: FileContext) => T | null

@@ -2,11 +2,12 @@
  * Reports what is left of this member's own Claude and ChatGPT subscriptions to their organization, while the
  * organization has that turned on (aplus specs/member-ai-quota). Studio answers first whether to read at all, so
  * nothing starts on a PC whose organization has it off, and it names the wait until the next question. An organization
- * that also asked for direct usage names the time it did (`usageSince`); older conversations are never sent
- * (aplus specs/member-direct-usage).
+ * that also asked for direct usage or typed prompts names the time it did (`usageSince`, `promptsSince`); older
+ * conversations are never sent (aplus specs/member-direct-usage, specs/member-direct-prompts).
  */
 import { logger } from '@/ui/logger'
 import type { LocalAiQuota } from '@/usage/localAiQuota'
+import type { LocalAiPrompt } from '@/usage/localAiPrompts'
 import type { LocalAiUsageEvent } from '@/usage/localAiUsage'
 
 const REQUEST_TIMEOUT_MS = 15_000
@@ -24,12 +25,13 @@ export type MemberAiQuotaScheduleDeps = {
   fetch: typeof fetch
   readers: Array<() => Promise<LocalAiQuota | null>>
   collectUsage(input: { since: number; send: (events: LocalAiUsageEvent[]) => Promise<boolean> }): Promise<void>
+  collectPrompts(input: { since: number; send: (prompts: LocalAiPrompt[]) => Promise<boolean> }): Promise<void>
   now?: () => number
 }
 
 export function createMemberAiQuotaSchedule(deps: MemberAiQuotaScheduleDeps) {
   const now = deps.now ?? Date.now
-  const post = (route: 'due' | 'report' | 'usage', body: object) => deps.fetch(`${deps.studioOrigin}/api/member-ai-quota/daemon/${route}`, {
+  const post = (route: 'due' | 'report' | 'usage' | 'prompts', body: object) => deps.fetch(`${deps.studioOrigin}/api/member-ai-quota/daemon/${route}`, {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: { Authorization: `Bearer ${deps.bearer()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   })
@@ -42,17 +44,25 @@ export function createMemberAiQuotaSchedule(deps: MemberAiQuotaScheduleDeps) {
       if (response.status < 500) nextAt = now() + REFUSED_WAIT_MS
       return
     }
-    const due = await response.json() as { enabled?: unknown; nextCheckMs?: unknown; usageSince?: unknown }
+    const due = await response.json() as { enabled?: unknown; nextCheckMs?: unknown; usageSince?: unknown; promptsSince?: unknown }
     if (typeof due.nextCheckMs === 'number' && due.nextCheckMs >= MINUTE_MS) nextAt = now() + due.nextCheckMs
     if (due.enabled !== true) return
     // Limits first: Studio names the account of direct usage from them.
     await reportLimits()
-    if (typeof due.usageSince !== 'number') return
-    await deps.collectUsage({ since: due.usageSince, send: async events => {
-      const sent = await post('usage', { machineId: deps.machineId, events })
-      logger.debug(`[member-ai-quota] ${events.length} direct response(s), ${sent.ok ? 'sent' : `refused ${sent.status}`}`)
-      return sent.ok
-    } })
+    if (typeof due.usageSince === 'number') {
+      await deps.collectUsage({ since: due.usageSince, send: async events => {
+        const sent = await post('usage', { machineId: deps.machineId, events })
+        logger.debug(`[member-ai-quota] ${events.length} direct response(s), ${sent.ok ? 'sent' : `refused ${sent.status}`}`)
+        return sent.ok
+      } })
+    }
+    if (typeof due.promptsSince === 'number') {
+      await deps.collectPrompts({ since: due.promptsSince, send: async prompts => {
+        const sent = await post('prompts', { machineId: deps.machineId, prompts })
+        logger.debug(`[member-ai-quota] ${prompts.length} direct prompt(s), ${sent.ok ? 'sent' : `refused ${sent.status}`}`)
+        return sent.ok
+      } })
+    }
   }
 
   async function reportLimits() {
