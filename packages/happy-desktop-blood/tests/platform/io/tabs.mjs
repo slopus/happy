@@ -98,3 +98,7 @@ local.removeItem(prefix + 'signal.session');
 assert.equal(get(0, 'signal.session'), '');
 assert.equal(events.length, 2);
 console.log('Current peer session and logout values are visible before events and survive stale events');
+local.getItem = () => { throw Error('Denied'); };
+assert.equal(get(0, 'signal.session'), 'invalid');
+assert.equal(get(0, 'cloud.logout'), 'invalid');
+assert.equal(get(0, 'layout'), 'after-restore');

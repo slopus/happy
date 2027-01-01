@@ -14,19 +14,11 @@ const maxPreferences = 256, maxPreferenceBytes = 4 * MiB;
 // synchronous, so defer writes until after input and coalesce by changed key.
 function createPreferences(storageName, valueCap, countCap, byteCap) {
     const cache = new Map(), saved = new Map(), dirty = new Set();
-    const markers = new Map();
     const immediate = key => storageName === 'localStorage' && (key === sessionSignalKey || key === logoutKey);
     let store, timer, size = 0;
 
     function accept(key, value) {
-        if (immediate(key)) {
-            if (value === null) markers.delete(key);
-            else {
-                const bytes = value.length <= 1024 ? encoder.encode(value) : null;
-                markers.set(key, bytes && bytes.length <= 1024 ? bytes : encoder.encode('invalid'));
-            }
-            return;
-        }
+        if (immediate(key)) return;
         if (dirty.has(key)) return;
         const old = cache.get(key);
         if (old) {
@@ -45,9 +37,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         for (const key of cache.keys()) accept(key, null);
         try {
             store = globalThis[storageName];
-            if (storageName === 'localStorage') {
-                for (const key of [logoutKey, sessionSignalKey]) accept(key, store.getItem(key));
-            } else {
+            if (storageName === 'sessionStorage') {
                 // Pending login or picker state must survive a crowded tab.
                 for (const key of [arrivalKey, prefix + 'cloud.login']) {
                     const value = store.getItem(key);
@@ -130,7 +120,19 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         }
         return 1;
     }
-    return {read: key => markers.get(key) ?? cache.get(key)?.data, available:() => !!store, update, flush, reload, peerChange, removePrefix};
+    function read(key) {
+        if (!immediate(key)) return cache.get(key)?.data;
+        // A different tab may already have committed a newer session while its
+        // storage event is still queued. Read these two boundary markers live.
+        try {
+            const value = store.getItem(key);
+            if (value === null) return undefined;
+            const data = value.length <= 1024 ? encoder.encode(value) : null;
+            if (data && data.length <= 1024) return data;
+        } catch { /* Denied storage must never reuse a previous identity. */ }
+        return encoder.encode('invalid');
+    }
+    return {read, available:() => !!store, update, flush, reload, peerChange, removePrefix};
 }
 
 function hostedURL(input) {

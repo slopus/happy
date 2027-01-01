@@ -39,7 +39,7 @@ function get() {
 function set(value) { return io.hb_store(0, ...key, ...put(128, value)); }
 
 assert.equal(get(), 'café');
-assert.equal(reads, 3);
+assert.equal(reads, 1);
 assert.equal(io.hb_store(1, ...key, ...put(128, 'rejected')), 0);
 assert.equal(io.hb_load(1, ...key, 512, 256), 0);
 assert.equal(io.hb_remove(1, ...key), 0);
@@ -50,7 +50,7 @@ for (let i = 0; i < 10000; i++) {
     assert.equal(get(), layout);
 }
 const ms = performance.now() - start;
-assert.deepEqual([reads, writes, removes], [3, 0, 0]);
+assert.deepEqual([reads, writes, removes], [1, 0, 0]);
 assert.equal(io.hb_flush_preferences(), 1);
 assert.equal(io.hb_flush_preferences(), 1);
 assert.equal(writes, 1);
