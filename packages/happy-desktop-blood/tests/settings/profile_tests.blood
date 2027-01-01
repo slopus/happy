@@ -1,0 +1,128 @@
+namespace happy.settings
+
+priv fn author_store() -> happy.workspace.Store {
+    let store = happy.workspace.new()
+    store.restored = true
+    store.phase = .Ready
+    store.epoch = 6
+    store.profile = happy.workspace.Profile {
+        available: true, saved: true, version: "base", name: "Avery", email: "avery@example.test",
+    }
+    store
+}
+
+test "Profile fields require authorization and a saved member with a version" {
+    let store = author_store()
+    let fields = entries(store, .Account, true, false, "")
+    assert fields[1] == .AuthorName && fields[2] == .GitEmail
+    assert entries(store, .General, true, true, "Git email")[1] == .GitEmail
+    store.profile.version = ""
+    assert entries(store, .Account, true, false, "")[1] == .Identity
+    store.profile.version = "base"
+    store.profile.saved = false
+    assert !has_author(store)
+    store.profile.saved = true
+    store.profile.available = false
+    assert !has_author(store)
+    store.profile.available = true
+    store.restored = false
+    assert !has_author(store)
+}
+
+test "A concurrent profile change preserves the draft and requires review before resubmitting" {
+    let store = author_store()
+    let s = new()
+    reconcile_author(mut s, store)
+    assert !author_enabled(s.author, store, .Save)
+    s.author.name = happy.controls.field("New name")
+    s.author.name.anchor = 1
+    s.author.name.caret = 4
+    store.profile.version = "external"
+    store.profile.email = "new@example.test"
+    reconcile_author(mut s, store)
+    assert author_conflict(s.author, store.profile)
+    assert s.author.version == "base" && s.author.name.value == "New name"
+    assert s.author.name.anchor == 1 && s.author.name.caret == 4
+    review_author(mut s.author, store.profile)
+    assert !author_conflict(s.author, store.profile)
+    assert s.author.version == "external" && s.author.email.value == "new@example.test"
+    assert s.author.name.value == "New name" && s.author.name.caret == 4
+    assert !store.profile.saving && author_enabled(s.author, store, .Save)
+}
+
+test "A status-only revision keeps selections and each pending writer guards the other" {
+    let store = author_store()
+    store.status.available = true
+    let s = new()
+    reconcile_author(mut s, store)
+    reconcile_status(mut s, store)
+    s.author.email = happy.controls.field("draft@example.test")
+    s.author.email.anchor = 3
+    store.profile.version = "status-only"
+    reconcile_author(mut s, store)
+    assert s.author.version == "status-only" && s.author.email.anchor == 3
+    assert !author_conflict(s.author, store.profile)
+    store.status.saving = true
+    assert !author_enabled(s.author, store, .Save)
+    store.status.saving = false
+    s.draft.text = happy.controls.field("At lunch")
+    assert status_enabled(s.draft, store, .Save)
+    store.profile.saving = true
+    assert !status_enabled(s.draft, store, .Save)
+    assert !author_enabled(s.author, store, .Name)
+    assert !author_enabled(s.author, store, .Revert)
+}
+
+test "A rejected revision retains input but access loss and scope change clear it" {
+    let store = author_store()
+    let s = new()
+    s.focus = .Author(.Name)
+    reconcile_author(mut s, store)
+    s.author.name = happy.controls.field("Draft")
+    s.author.submitted = true
+    store.profile.error = "Could not save."
+    reconcile_author(mut s, store)
+    assert s.author.name.value == "Draft" && s.focus == .Author(.Name)
+    assert author_message(s.author, store) == store.profile.error
+    store.epoch = 7
+    store.profile.name = "Taylor"
+    store.profile.error = ""
+    reconcile_author(mut s, store)
+    assert s.author.name.value == "Taylor" && !author_changed(s.author)
+    store.profile.available = false
+    reconcile_author(mut s, store)
+    assert !s.author.loaded && s.author.name.value.is_empty()
+    assert !author_field(s.focus)
+}
+
+test "Git author validation allows Unicode names and checks Desktop's required email" {
+    assert author_validation("Zoë 👋", "zoe@example.test").is_empty()
+    assert !author_validation("", "user@example.test").is_empty()
+    assert !author_validation("Avery", "").is_empty()
+    assert !author_validation("Avery", "local").is_empty()
+    assert !author_validation("Avery\nChen", "a@example.test").is_empty()
+    assert author_valid_text("é👋", 2) && !author_valid_text("é👋", 1)
+}
+
+test "Profile inputs stay reachable at both column sizes and track the current scroll" {
+    let s = new()
+    let store = author_store()
+    reconcile_author(mut s, store)
+    s.author.name = happy.controls.field("Draft")
+    for width in [760.0f64, 1280.0] {
+        let e = happy.ui.Event { width, height: 670.0, native: true }
+        let f = frame(e, 56.0, 396.0)
+        let row = Row { top: 130.0, cy: 160.0, height: 63.0, entry: .GitEmail, lines: [], stacked: false }
+        let g = author_geometry(f, row, f.top - 100.0)
+        assert g.x >= f.x + 16.0 && g.right <= f.x + f.w
+        e.x = g.x + 12.0
+        e.y = g.cy
+        assert author_hit(s, store, g, .GitEmail, e).target == .Author(.Email)
+        e.x = g.right - 24.0
+        e.y = g.buttons
+        assert author_hit(s, store, g, .GitEmail, e).target == .Author(.Save)
+        store.profile.saving = true
+        assert author_hit(s, store, g, .GitEmail, e).target == .None
+        store.profile.saving = false
+    }
+}

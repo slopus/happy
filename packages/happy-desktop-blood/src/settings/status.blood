@@ -67,6 +67,7 @@ priv fn reconcile_status(mut s: State, store: happy.workspace.Store) {
 
 priv fn status_enabled(d: StatusDraft, store: happy.workspace.Store, part: StatusControl) -> bool {
     if !store.restored || !store.status.available || !d.loaded || d.epoch != store.epoch || status_busy(store) { return false }
+    if store.profile.saving && (part == .Save || part == .Clear) { return false }
     match part {
         .Emoji => true,
         .Remove => !d.emoji.is_empty(),

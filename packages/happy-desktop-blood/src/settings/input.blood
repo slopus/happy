@@ -37,6 +37,11 @@ priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event
     let room = f.w - 32.0
     let offset = f.top - s.scroll
     for row in s.form.rows {
+        if row.entry is .AuthorName | .GitEmail {
+            let hit = author_hit(s, store, author_geometry(f, row, offset), row.entry, e)
+            if hit.target != .None { return hit }
+            continue
+        }
         if row.entry == .Status {
             let hit = status_hit(s, store, status_geometry(f, row.cy + offset, row.top + offset + row.height), e)
             if hit.target != .None { return hit }
@@ -98,6 +103,9 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
             } else {
                 s.thumb_offset = e.y - top
             }
+        } else if author_field(hit.target) {
+            s.focus = hit.target
+            author_input(mut s, store, f, e)
         } else if hit.target == .Item(.Status) {
             s.focus = hit.target
             status_field(mut s, f, e)
@@ -116,6 +124,8 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
                 let delta = pos - s.scroll
                 scroll_to(mut s, f, delta, e.now_ms)
             }
+        } else if author_field(s.pressed.target) {
+            author_input(mut s, store, f, e)
         } else if s.pressed.target == .Item(.Status) {
             status_field(mut s, f, e)
             happy.ui.invalidate()
@@ -129,7 +139,8 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
     } else if e.kind == .Up {
         let down = s.pressed
         s.pressed = Hit {}
-        if down.target == .Item(.Status) { status_field(mut s, f, e) }
+        if author_field(down.target) { author_input(mut s, store, f, e) }
+        else if down.target == .Item(.Status) { status_field(mut s, f, e) }
         else if down.target == .Search { field_input(mut s, f, e) }
         else if down == hit && hit.target != .None { return activate(mut s, mut store, hit, e) }
     }
@@ -159,6 +170,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         s.draft.picker = false
         s.motion = ControlMotion {}
         if s.draft.loaded { status_field(mut s, f, happy.ui.Event { kind: .Blur }) }
+        if s.author.loaded { author_input(mut s, store, f, happy.ui.Event { kind: .Blur }) }
         s.pressed = Hit {}
         s.hover = Hit {}
         s.thumb_offset = 0.0
@@ -180,7 +192,8 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
     let action: Action = match e.kind {
         .Key => key(mut s, mut store, e, f),
         .Text => {
-            if s.focus == .Item(.Status) { status_field(mut s, f, e) }
+            if author_field(s.focus) { author_input(mut s, store, f, e) }
+            else if s.focus == .Item(.Status) { status_field(mut s, f, e) }
             else if s.filtering && s.focus == .Search { field_input(mut s, f, e) }
             Action.None
         },

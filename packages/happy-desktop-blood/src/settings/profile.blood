@@ -1,0 +1,135 @@
+namespace happy.settings
+
+@derive(Copy, Eq)
+priv enum AuthorPart { Name, Email, Revert, Save }
+
+/// Only unsent text, selection and its base revision live in the view. The
+/// server-scoped workspace owns confirmed data, durable writes and conflicts.
+priv struct AuthorDraft {
+    priv loaded: bool = false
+    priv epoch: u64 = 0
+    priv name: happy.controls.Field = happy.controls.field("")
+    priv email: happy.controls.Field = happy.controls.field("")
+    priv original_name: str = ""
+    priv original_email: str = ""
+    priv version: str = ""
+    priv validation: str = ""
+    priv submitted: bool = false
+}
+
+priv fn has_author(store: happy.workspace.Store) -> bool {
+    store.restored && store.profile.saved && store.profile.available && !store.profile.version.is_empty()
+}
+
+priv fn read_author(store: happy.workspace.Store) -> AuthorDraft {
+    if !has_author(store) { return AuthorDraft {} }
+    AuthorDraft {
+        loaded: true, epoch: store.epoch, name: happy.controls.field(store.profile.name),
+        email: happy.controls.field(store.profile.email), version: store.profile.version.clone(),
+        original_name: store.profile.name.clone(), original_email: store.profile.email.clone(),
+    }
+}
+
+priv fn author_changed(d: AuthorDraft) -> bool {
+    d.name.value != d.original_name || d.email.value != d.original_email
+}
+
+priv fn author_conflict(d: AuthorDraft, profile: happy.workspace.Profile) -> bool {
+    d.loaded && d.version != profile.version && author_changed(d) &&
+        (d.original_name != profile.name || d.original_email != profile.email)
+}
+
+priv fn author_field(target: Target) -> bool { target is .Author(.Name) | .Author(.Email) }
+
+priv fn author_ready(d: AuthorDraft, store: happy.workspace.Store) -> bool {
+    has_author(store) && d.loaded && d.epoch == store.epoch && !store.profile.saving && !store.status.saving
+}
+
+priv fn author_enabled(d: AuthorDraft, store: happy.workspace.Store, part: AuthorPart) -> bool {
+    if !author_ready(d, store) { return false }
+    if part is .Name | .Email { return true }
+    if part == .Revert { return author_changed(d) || !d.validation.is_empty() }
+    d.name.value.trim() != store.profile.name || d.email.value.trim() != store.profile.email
+}
+
+priv fn author_valid_text(value: str, limit: u64) -> bool {
+    let count: u64 = 0
+    for c in value.chars() {
+        count += 1
+        if count > limit { return false }
+    }
+    for i in 0..value.len() {
+        let c = value.byte(i)
+        if c < 32 || c == 127 { return false }
+        if c == 194 && i + 1 < value.len() && value.byte(i + 1) < 160 { return false }
+    }
+    count > 0
+}
+
+priv fn author_validation(name: str, email: str) -> str {
+    if !author_valid_text(name, 256) { return "Enter a name of up to 256 characters." }
+    if !email.contains("@") || !author_valid_text(email, 320) { return "Enter your Git email address." }
+    ""
+}
+
+priv fn reconcile_author(mut s: State, store: happy.workspace.Store) {
+    if !has_author(store) {
+        if s.author.loaded { s.author = AuthorDraft {} }
+        if s.focus is .Author(_) { s.focus = if s.filtering { .Search } else { .Category(s.page) } }
+        return
+    }
+    if !s.author.loaded || s.author.epoch != store.epoch {
+        s.author = read_author(store)
+        return
+    }
+    if store.profile.saving { return }
+    let acknowledged = s.author.submitted && store.profile.error.is_empty()
+    s.author.submitted = false
+    if !acknowledged && s.author.version == store.profile.version { return }
+    if !acknowledged && author_conflict(s.author, store.profile) { return }
+    if acknowledged || !author_changed(s.author) {
+        if s.author.name.value != store.profile.name { s.author.name = happy.controls.field(store.profile.name) }
+        if s.author.email.value != store.profile.email { s.author.email = happy.controls.field(store.profile.email) }
+        s.author.original_name = store.profile.name.clone()
+        s.author.original_email = store.profile.email.clone()
+        s.author.validation = ""
+    }
+    // A status-only edit advances the shared profile version without changing
+    // either author field. Keeping the input objects preserves selection.
+    s.author.version = store.profile.version.clone()
+}
+
+/// Review never submits. Rebase fields the user left alone, preserve edited
+/// fields and require another deliberate Save against the reviewed revision.
+priv fn review_author(mut d: AuthorDraft, profile: happy.workspace.Profile) {
+    if d.name.value == d.original_name { d.name = happy.controls.field(profile.name) }
+    if d.email.value == d.original_email { d.email = happy.controls.field(profile.email) }
+    d.original_name = profile.name.clone()
+    d.original_email = profile.email.clone()
+    d.version = profile.version.clone()
+    d.validation = "Check your changes, then choose Save."
+}
+
+priv fn author_action(mut s: State, mut store: happy.workspace.Store, part: AuthorPart) needs { happy.Platform } {
+    if !author_enabled(s.author, store, part) { return }
+    if part == .Revert {
+        s.author = read_author(store)
+        s.focus = .Author(.Name)
+        return
+    }
+    if part != .Save { return }
+    if author_conflict(s.author, store.profile) {
+        review_author(mut s.author, store.profile)
+        s.focus = .Author(.Name)
+        return
+    }
+    let name = s.author.name.value.trim()
+    let email = s.author.email.value.trim()
+    s.author.validation = author_validation(name, email)
+    if !s.author.validation.is_empty() {
+        s.focus = if !author_valid_text(name, 256) { .Author(.Name) } else { .Author(.Email) }
+        return
+    }
+    happy.workspace.profile_update(mut store, name, email, s.author.version)
+    s.author.submitted = store.profile.saving
+}
