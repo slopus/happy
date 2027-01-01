@@ -32,6 +32,7 @@ async function launch(name,events) {
         HAPPY_BLOOD_THEME:theme==='light'?'dark':'light',HAPPY_BLOOD_PROFILE:join(root,'profile'),HAPPY_BLOOD_SCRIPT:script,
         HAPPY_BLOOD_QA_ORIGIN:cloud.origin,HAPPY_BLOOD_REDUCED_MOTION:'1',
         HAPPY_BLOOD_SCREENSHOT:join(out,`${name}.png`),HAPPY_BLOOD_SCREENSHOT_MS:'1800',
+        HAPPY_BLOOD_FIRST_PAINT:join(out,`${name}.first.png`),HAPPY_BLOOD_PAINT_WHEN:'workspaceVisible',
         HAPPY_BLOOD_DIAGNOSTICS:report,HAPPY_BLOOD_PROJECTION:snapshot,HAPPY_BLOOD_FRAMES:'1',
     }});
     const timing=JSON.parse(readFileSync(report));

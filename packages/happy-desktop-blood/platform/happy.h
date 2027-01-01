@@ -26,6 +26,9 @@ void hb_frame_next(void);
 void hb_damage(double x, double y, double w, double h);
 uint32_t hb_capture(uint32_t active);
 void hb_title(const uint8_t *value, size_t len);
+void hb_ramp_text(const uint8_t *value, size_t len, double x, double y, double size, uint32_t weight, uint32_t color, uint32_t font, double center, double radius, uint32_t highlight, double fade_start, double fade_end);
+void hb_gradient(double x, double y, double w, double h, double x1, double y1, double x2, double y2, uint32_t from_color, uint32_t to_color);
+void hb_sweep(double x, double y, double w, double h, double x1, double y1, double x2, double y2, uint32_t base_color, uint32_t peak_color);
 void hb_layer(double x, double y, double scale, double alpha);
 void hb_round_clip(double x, double y, double w, double h, double radius);
 uint32_t hb_profile_patch(const uint8_t *url, size_t un, const uint8_t *token, size_t tn,

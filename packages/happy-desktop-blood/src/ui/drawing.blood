@@ -65,3 +65,15 @@ pub fn layer(x: f64, y: f64, scale: f64, alpha: f64) needs { happy.Platform } {
 pub fn round_clip(x: f64, y: f64, w: f64, h: f64, radius: f64) needs { happy.Platform } {
     happy.Platform.round_clip(x, y, w, h, radius)
 }
+
+pub fn ramp_text(value: str, x: f64, y: f64, size: f64, weight: u32, color: u32, font: u32, center: f64, radius: f64, highlight: u32, fade_start: f64, fade_end: f64) needs { happy.Platform } {
+    happy.Platform.ramp_text(value, x, y, size, weight, color, font, center, radius, highlight, fade_start, fade_end)
+}
+
+pub fn gradient(x: f64, y: f64, w: f64, h: f64, x1: f64, y1: f64, x2: f64, y2: f64, from_color: u32, to_color: u32) needs { happy.Platform } {
+    happy.Platform.gradient(x, y, w, h, x1, y1, x2, y2, from_color, to_color)
+}
+
+pub fn sweep(x: f64, y: f64, w: f64, h: f64, x1: f64, y1: f64, x2: f64, y2: f64, base_color: u32, peak_color: u32) needs { happy.Platform } {
+    happy.Platform.sweep(x, y, w, h, x1, y1, x2, y2, base_color, peak_color)
+}
