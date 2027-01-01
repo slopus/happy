@@ -35,6 +35,12 @@ priv fn tile_start(slot: Slot, width: f64) -> f64 {
     (tile_width(width, slot.columns) + 6.0) * slot.column.to_f64()
 }
 
+priv fn held_entry(store: happy.workspace.Store, row: happy.workspace.Row) -> bool {
+    if row.space_id != store.space_id || !happy.workspace.destination_available(row.kind, row.id) { return false }
+    if row.archived && row.kind != .Link { return false }
+    happy.workspace.row_available(store, row)
+}
+
 priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy.workspace.SidebarView, from: u64, to: u64, name: str, tile: Tile, at: f64) -> f64 {
     let first = side.slots.len()
     let limit = std.num.min(to, store.rows.len())
@@ -47,9 +53,22 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy
         side.visited += 1
         let i = happy.workspace.sidebar_row(view, position)
         if i >= store.rows.len() { continue }
+        let depth = happy.workspace.sidebar_depth(view, position, store.rows[i].depth)
+        if !held_entry(store, store.rows[i]) { continue }
+        // Desktop keeps one supported half in the split's original position.
+        // The layout in the store remains untouched for future capability changes.
+        let single = false
+        if store.rows[i].kind == .Split && i + 2 < store.rows.len() {
+            let a = store.rows[i + 1]
+            let b = store.rows[i + 2]
+            if a.parent_kind == .Split && b.parent_kind == .Split && a.parent_id == store.rows[i].id && b.parent_id == store.rows[i].id {
+                let first_ok = held_entry(store, a)
+                let last_ok = held_entry(store, b)
+                if !first_ok && !last_ok { continue }
+                if !first_ok || !last_ok { i += if first_ok { 1 } else { 2 }; single = true }
+            }
+        }
         let row = store.rows[i]
-        let depth = happy.workspace.sidebar_depth(view, position, row.depth)
-        if row.archived || row.space_id != store.space_id || !happy.workspace.destination_available(row.kind, row.id) { continue }
         let key = row_key(row)
         side.identities.insert(key.clone(), i)
         if (depth != 0 && (row.parent_kind == .Split || tile != .None)) || depth > hidden { continue }
@@ -78,18 +97,23 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy
         }
         if split && (leading >= store.rows.len() || trailing >= store.rows.len()) { continue }
         let children = false
-        if !split && position + 1 < limit && !(side.hide_subtasks && conversation_parent(row.kind)) {
-            let next = happy.workspace.sidebar_row(view, position + 1)
-            if next < store.rows.len() { children = happy.workspace.sidebar_depth(view, position + 1, store.rows[next].depth) > depth }
+        if !single && !split && position + 1 < limit && !(side.hide_subtasks && conversation_parent(row.kind)) {
+            let probe = position + 1
+            while probe < limit {
+                let next = happy.workspace.sidebar_row(view, probe)
+                if next >= store.rows.len() || happy.workspace.sidebar_depth(view, probe, store.rows[next].depth) <= depth { break }
+                if held_entry(store, store.rows[next]) { children = true; break }
+                probe += 1
+            }
         }
         let count: u64 = 0
-        if split || (children && side.folded.contains(key)) { hidden = depth }
+        if single || split || (children && side.folded.contains(key)) { hidden = depth }
         if children && hidden == depth {
             let n = position + 1
             while n < limit {
                 let child = happy.workspace.sidebar_row(view, n)
                 if child >= store.rows.len() || happy.workspace.sidebar_depth(view, n, store.rows[child].depth) <= depth { break }
-                count += 1
+                if held_entry(store, store.rows[child]) { count += 1 }
                 n += 1
             }
         }
