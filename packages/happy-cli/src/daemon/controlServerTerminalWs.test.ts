@@ -173,7 +173,8 @@ describe('/terminal WS protocol (T7-T8)', () => {
   afterEach(async () => {
     await stopServer()
     _resetDaemonTerminalSessionsForTest()
-    rmSync(dir, { recursive: true, force: true })
+    // An opened terminal hands its write reservation back asynchronously, so its registry files can still appear here.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   })
 
   function connect(): Promise<WebSocket> {
