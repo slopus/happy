@@ -1,0 +1,84 @@
+namespace happy.auth
+
+// The directory describes what may be opened. The ordered local IDs describe
+// what the person has opened here. IDs are scoped to one verified account.
+priv fn restored_links(roster: Vec<Membership>, saved: Vec<str>, active: str) -> Vec<str> {
+    let available: Set<str> = Set.new()
+    for member in roster { let _ = available.insert(member.id.clone()) }
+    let listed: Set<str> = Set.new()
+    let result: Vec<str> = []
+    for id in saved {
+        if !available.contains(id) || listed.contains(id) { continue }
+        let _ = listed.insert(id.clone())
+        result.push(id.clone())
+    }
+    // An earlier profile only established its chosen workspace. Never infer
+    // other links from membership or the order in which servers were created.
+    if !active.is_empty() && available.contains(active) && !listed.contains(active) { result.push(active.clone()) }
+    result
+}
+
+priv fn retain_links(mut s: State, updated: Vec<Membership>) {
+    let kept: Vec<str> = []
+    for id in s.opened {
+        let .Some(before) = selected(s.roster, id) else { continue }
+        let .Some(after) = selected(updated, id) else { continue }
+        if before.id == id && after.id == id && before.name == after.name { kept.push(id.clone()) }
+    }
+    s.opened = move kept
+}
+
+priv fn preferred_member(s: State, id: str) -> Option<Membership> {
+    if !id.is_empty() {
+        if selected(s.roster, id) is .Some(member) && member.id == id { return .Some(member.clone()) }
+    }
+    if s.native && !s.opened.is_empty() { return selected(s.roster, s.opened[0]) }
+    s.roster.get_cloned(0)
+}
+
+priv fn link_target(mut s: State) {
+    if !s.native || s.target.is_empty() || s.saved.server_id != s.target || s.opened.contains(s.target) { return }
+    s.opened.push(s.target.clone())
+}
+
+priv fn linked_servers(s: State) -> Vec<happy.session.Server> {
+    if !s.native { return selectable_servers(s) }
+    let result: Vec<happy.session.Server> = []
+    for id in s.opened {
+        if selected(s.roster, id) is .Some(member) && member.id == id { result.push(rail_server(member)) }
+    }
+    result
+}
+
+priv fn publish_servers(mut s: State) {
+    s.active.servers = linked_servers(s)
+    s.active.server_directory = selectable_servers(s)
+    s.active.roster_revision += 1
+}
+
+priv fn moved_links(order: Vec<str>, id: str, after_id: str) -> Vec<str> {
+    if id.is_empty() || after_id == id || !order.contains(id) || (!after_id.is_empty() && !order.contains(after_id)) { return [] }
+    let result: Vec<str> = []
+    if after_id.is_empty() { result.push(id.clone()) }
+    for item in order {
+        if item == id { continue }
+        result.push(item.clone())
+        if item == after_id { result.push(id.clone()) }
+    }
+    for i in 0..result.len() { if result[i] != order[i] { return result } }
+    []
+}
+
+/// The empty anchor means the first position. Stale drops have no effect.
+pub fn reorder(mut s: State, id: str, after_id: str) needs { happy.Platform } {
+    if !s.native || s.phase != .Ready || s.saved.account_id != s.active.account_id { return }
+    let moved = moved_links(s.opened, id, after_id)
+    if moved.is_empty() { return }
+    s.opened = move moved
+    s.active.servers = linked_servers(s)
+    s.active.roster_revision += 1
+    s.stored_grant = 0
+    s.writing_grant = 0
+    save_choice(mut s)
+    happy.ui.invalidate()
+}

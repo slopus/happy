@@ -9,6 +9,7 @@ priv fn retryable(op: Operation) -> bool {
 
 priv fn failed(mut s: State, op: Operation, status: u32) needs { happy.Platform } {
     s.previous = op
+    if op == .Add { reject_add(mut s, status); return }
     if op == .Issue && s.switching && !s.queued_server.is_empty() && status != 401 && status != 403 && status != 404 {
         follow_selection(mut s)
         return
@@ -95,6 +96,7 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         .Identity => identity_received(mut s, e.text)
         .Session | .Issue | .RefreshAccount | .RefreshServer => grant_received(mut s, op, e.text)
         .Directory => directory_received(mut s, e.text)
+        .Add => add_received(mut s, e.text)
         .WebSession => web_received(mut s, e.text)
         .WebRefresh => {
             // A rotated cookie does not identify its owner. Verify the profile

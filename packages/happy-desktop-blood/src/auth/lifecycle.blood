@@ -193,6 +193,10 @@ priv fn no_server(mut s: State) needs { happy.Platform } {
 }
 
 priv fn choose(mut s: State) needs { happy.Platform } {
+    if s.native && s.target.is_empty() && s.opened.is_empty() && s.roster.len() > 1 {
+        show_native_chooser(mut s)
+        return
+    }
     let .Some(server) = selected(s.roster, s.target) else { no_server(mut s); return }
     s.target = server.id.clone()
     if !s.native {
@@ -238,6 +242,7 @@ priv fn remove_target(mut s: State) needs { happy.Platform } {
     let revoked = s.target == s.saved.server_id && !s.saved.server_id.is_empty()
     let persist = saved_membership(s)
     s.roster = s.roster.filter { server => server.id != s.target }
+    s.opened = s.opened.filter { id => id != s.target }
     prune_recent(mut s, happy.io.wall_ms())
     s.last_refresh = 0
     s.attempts = 0
@@ -248,10 +253,11 @@ priv fn remove_target(mut s: State) needs { happy.Platform } {
         revoke(s.saved.server.refresh_token)
         discard_server(mut s)
     }
+    if s.target.is_empty() && !s.opened.is_empty() { s.target = s.opened[0].clone() }
     if persist {
         // A selection can be saved before it has a server grant. Retire it
         // before requesting a replacement that may be delayed indefinitely.
-        if selected(s.roster, s.target) is .Some(next) { s.target = next.id.clone() }
+        if !s.opened.is_empty() && preferred_member(s, s.target) is .Some(next) { s.target = next.id.clone() }
         s.after_save = .Issue
         save(mut s)
         return
@@ -274,13 +280,25 @@ pub fn unavailable(mut s: State, epoch: u64) needs { happy.Platform } {
 }
 
 pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
-    if !s.native { select_web(mut s, id); return }
+    if choosing_server(s) { choose_initial(mut s, id); return }
+    if !s.native { return }
+    if s.operation == .Add {
+        if id == s.active.server_id { cancel_add(mut s); return }
+        if selected(s.roster, id) is .Some(queued) && queued.id == id {
+            s.queued_server = if id == s.adding { "" } else { id.clone() }
+        }
+        return
+    }
     if (!s.switching && s.phase != .Ready) || id.is_empty() || s.active.server_id == id { return }
     let .Some(server) = selected(s.roster, id) else { return }
     if server.id != id { return }
     if s.switching {
         queue_selection(mut s, id)
         happy.ui.invalidate()
+        return
+    }
+    if !s.opened.contains(id) {
+        request_add(mut s, id)
         return
     }
     park_server(mut s, happy.io.wall_ms())

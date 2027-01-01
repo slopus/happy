@@ -82,6 +82,7 @@ test "Expired cookies allow one recovery only for the matching locally restored 
 test "A directory change refreshes presentation without changing the selected session" {
     let s = sample_directory()
     s.target = "one"
+    s.opened = ["one"]
     s.active = happy.session.Connection { account_id: "owner", server_id: "one", epoch: 7, credential_revision: 2 }
     s.saved.local = snapshot_profile(s)
     assert !directory_changed(s)
@@ -90,7 +91,9 @@ test "A directory change refreshes presentation without changing the selected se
     assert directory_changed(s)
     let member = s.roster[0].clone()
     refresh_display(mut s, member)
-    assert s.active.servers.len() == 2 && s.active.server_name == "New name"
+    assert s.active.servers.len() == 1 && s.active.servers[0].id == "one"
+    assert s.active.server_directory.len() == 2 && s.active.server_name == "New name"
+    assert s.active.roster_revision == 1
     assert s.active.account_name == "Profile name"
     assert s.active.epoch == 7 && s.active.credential_revision == 2
     s.saved.local = snapshot_profile(s)
