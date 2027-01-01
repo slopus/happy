@@ -48,6 +48,7 @@ pub struct State {
     priv rail_offset: f64 = 0.0
     priv preferred: f64 = 288.0
     priv hidden: bool = false
+    priv settle: Settle = Settle {}
     priv gesture: Gesture = Gesture {}
     priv resizing: bool = false
     priv drag_offset: f64 = 0.0
