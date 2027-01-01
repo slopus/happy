@@ -54,3 +54,22 @@ test "a failed sign-in can return without suggesting an active account" {
     s.phase = .NoServer
     assert view_label(s, 2) == "Sign out"
 }
+
+test "launch holds a neutral cover until a delayed workspace can be displayed" {
+    let s = new()
+    let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 640.0, y: 586.0 }
+    s.view.frame = 15
+    assert launch_frame(s, e) == 15
+    assert view_hit(s.phase, e) == 0
+    s.phase = .Ready
+    assert launch_frame(s, e) == REST_FRAME
+    assert view_count(s.phase) == 0
+    assert view_hit(s.phase, e) == 0
+    e.now_ms = 60000
+    assert launch_frame(s, e) == REST_FRAME
+    s.phase = .Boot
+    e.reduced_motion = true
+    assert launch_frame(s, e) == REST_FRAME
+    s.phase = .SignedOut
+    assert view_hit(s.phase, e) == 1
+}
