@@ -1,0 +1,19 @@
+namespace happy.workspace
+
+test "disk restore preserves the newest linked order and the separate picker before another event" {
+    let loading = Store {}
+    let c = happy.session.Connection { roster_revision: 3,
+        servers: [happy.session.Server { id: "b" }, happy.session.Server { id: "a" }],
+        server_directory: [happy.session.Server { id: "a" }, happy.session.Server { id: "c" }, happy.session.Server { id: "b" }] }
+    roster_update(mut loading, c)
+    let fresh = Store {}
+    disk_roster(mut loading, mut fresh)
+    assert fresh.servers.len() == 2 && fresh.servers[0].id == "b"
+    assert fresh.server_directory.len() == 3 && fresh.server_directory[1].id == "c"
+    assert fresh.roster_revision == 3
+    c.roster_revision = 2
+    c.servers.clear()
+    c.server_directory.clear()
+    roster_update(mut fresh, c)
+    assert fresh.revision == 0 && fresh.servers.len() == 2 && fresh.server_directory.len() == 3
+}
