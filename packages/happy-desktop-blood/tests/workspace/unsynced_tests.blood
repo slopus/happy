@@ -1,0 +1,32 @@
+namespace happy.workspace
+
+test "pending notice never crosses discarded or replaced sessions" {
+    let s = Store { epoch: 8, restored: true }
+    assert !unsynced(s, 8)
+    s.status.saving = true
+    assert unsynced(s, 8) && !unsynced(s, 0) && !unsynced(s, 7)
+    s.status.saving = false
+    s.profile.saving = true
+    assert unsynced(s, 8)
+    s.profile.saving = false
+    s.sidebar_edit.saving = true
+    assert unsynced(s, 8)
+    s.restored = false
+    assert !unsynced(s, 8)
+    s.restored = true
+    s.blocked = .Unavailable
+    assert !unsynced(s, 8)
+    s = Store {}
+    assert !unsynced(s, 8)
+}
+
+test "device settings, local navigation and cached reads alone never count as unsent edits" {
+    let s = Store { epoch: 7, restored: true }
+    s.settings.saving = true
+    s.actions.journal.settings = 2
+    s.task_draft.phase = .Pending
+    s.task_draft.dormant = true
+    assert !unsynced(s, 7)
+    s.task_draft.dormant = false
+    assert unsynced(s, 7)
+}

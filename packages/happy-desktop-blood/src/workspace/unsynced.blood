@@ -1,0 +1,9 @@
+namespace happy.workspace
+
+/// Read once in the window handling a confirmed denial, before discard.
+/// No inspection of values or retained indication for a subsequent account.
+pub fn unsynced(s: Store, epoch: u64) -> bool {
+    if epoch == 0 || epoch != s.epoch || !s.restored || s.blocked == .Unavailable { return false }
+    !s.actions.preferences.edits.is_empty() || s.profile.saving || s.status.saving ||
+        s.sidebar_edit.saving || (s.task_draft.phase == .Pending && !s.task_draft.dormant)
+}
