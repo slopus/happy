@@ -55,3 +55,11 @@ test "origin and server form an unambiguous local scope" {
 pub fn remove_prefix(prefix: str) -> bool needs { happy.Platform } {
     !prefix.is_empty() && happy.Platform.remove(3, prefix) != 0
 }
+
+// Web only. The host binds this transaction to a verified workspace origin,
+// the current owner signal and absence of logout. A queued request confers
+// no access. Only its own successful .Local completion may authorize a view.
+pub fn local_adopt(account: str, signal: str, descriptor: str) -> u32 needs { happy.Platform } {
+    if account.is_empty() || signal.len() != 32 || descriptor.is_empty() { return 0 }
+    happy.Platform.local(7, account, "auth", signal, descriptor)
+}
