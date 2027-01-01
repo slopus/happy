@@ -8,6 +8,7 @@ priv struct LocalProfile {
     account: Account = Account {}
     servers: Vec<Membership> = []
     opened: Vec<str> = []
+    placed: Option<u64> = .None
     target: str = ""
     origin: str = ""
     signal: str = ""
@@ -46,7 +47,7 @@ priv fn snapshot_profile(s: State) -> LocalProfile {
     let .Some(member) = selected(s.roster, s.target) else { return LocalProfile {} }
     if member.id != s.target || s.profile.id.is_empty() || s.profile.id != s.saved.account_id { return LocalProfile {} }
     let origin = if s.native { server_origin(member.name) } else { s.origin.clone() }
-    LocalProfile { version: 1, account: s.profile.clone(), servers: s.roster.clone(), opened: s.opened.clone(), target: s.target.clone(), origin: origin }
+    LocalProfile { version: 1, account: s.profile.clone(), servers: s.roster.clone(), opened: s.opened.clone(), placed: .Some(s.placed), target: s.target.clone(), origin: origin }
 }
 
 priv fn install_profile(mut s: State, profile: LocalProfile) -> bool {
@@ -67,6 +68,9 @@ priv fn install_profile(mut s: State, profile: LocalProfile) -> bool {
     }
     if s.native {
         s.opened = restored_links(profile.servers, profile.opened, profile.target)
+        // Before placement was recorded separately, the saved order might
+        // have come from a drag. Preserve those choices during an upgrade.
+        s.placed = std.num.min(profile.placed ?? profile.opened.len(), s.opened.len())
     }
     s.profile = profile.account.clone()
     s.roster = profile.servers.clone()

@@ -54,6 +54,41 @@ test "The seven Desktop additions keep Beacon active and the picker starts with 
     for i in 0..expected.len() { assert restored.active.servers[i].id == expected[i] }
 }
 
+test "A prefix handle sorts using the scoped connection separator" {
+    assert handle_before("team-2", "team") && handle_before("team2", "team")
+    assert handle_before("team", "teamx") && !handle_before("team", "team-2")
+    assert !handle_before("teamx", "team") && !handle_before("team", "team")
+}
+
+test "New links follow the manually placed group and its removed server loses its rank" {
+    let s = link_state()
+    s.opened = ["one", "two"]
+    s.placed = 2
+    let restored = State { native: true, saved: s.saved.clone() }
+    assert install_profile(mut restored, snapshot_profile(s))
+    restored.target = "three"
+    restored.saved.server_id = "three"
+    restored.saved.server_name = "harbor"
+    link_target(mut restored)
+    assert restored.opened.len() == 3 && restored.opened[0] == "one" && restored.opened[2] == "three"
+    forget_link(mut restored, "one")
+    assert restored.placed == 1 && restored.opened[0] == "two"
+    retain_links(mut restored, [Membership { id: "three", name: "harbor" }])
+    assert restored.placed == 0 && restored.opened.len() == 1 && restored.opened[0] == "three"
+    forget(mut restored)
+    assert restored.placed == 0 && restored.opened.is_empty()
+}
+
+test "A saved order from before drag ranks were tracked stays in place" {
+    let s = link_state()
+    s.opened = ["one", "two"]
+    let profile = snapshot_profile(s)
+    profile.placed = .None
+    let restored = State { native: true, saved: s.saved.clone() }
+    assert install_profile(mut restored, profile)
+    assert restored.placed == 2 && restored.opened[0] == "one" && restored.opened[1] == "two"
+}
+
 test "Saved link order follows IDs when two server names are equal" {
     let s = link_state()
     s.opened = ["three", "two"]

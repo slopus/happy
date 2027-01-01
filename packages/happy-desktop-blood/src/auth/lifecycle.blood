@@ -253,7 +253,7 @@ priv fn remove_target(mut s: State) needs { happy.Platform } {
     let revoked = s.target == s.saved.server_id && !s.saved.server_id.is_empty()
     let persist = saved_membership(s)
     s.roster = s.roster.filter { server => server.id != s.target }
-    s.opened = s.opened.filter { id => id != s.target }
+    forget_link(mut s, s.target.clone())
     prune_recent(mut s, happy.io.wall_ms())
     s.last_refresh = 0
     s.attempts = 0
