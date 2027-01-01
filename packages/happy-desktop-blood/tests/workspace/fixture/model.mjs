@@ -67,7 +67,7 @@ function populate(sidebar, tasks, userId, nested) {
 
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
-  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, taskPicture,
+  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture,
 } = {}) {
   const { userId } = tenant ?? scopes[server];
   let { name, email } = tenant ? (scale.account ?? avery) : scopes[server];
@@ -163,8 +163,8 @@ export function createModel(server, {
         if (i % 2 === 1) task.ownerUserId = task.agent.creatorUserId = sam.id;
         if (i === 1) branch(task.agent);
         if (i === 4) task.avatar = { kind: 'emoji', emoji: '🌱' };
-        if (i === 5) task.avatar = taskPicture;
       }
+      seedPicture?.(task, i + 1);
       home.push(task);
       if (studio && (i === 2 || i < extraMentions)) {
         const agentId = task.agent.id;
@@ -355,5 +355,5 @@ export function createModel(server, {
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead, reorder };
+  return { pictureTask: id => tasks.get(id), seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead, reorder };
 }
