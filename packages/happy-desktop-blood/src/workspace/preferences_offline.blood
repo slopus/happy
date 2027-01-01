@@ -5,6 +5,7 @@ namespace happy.workspace
 @derive(Copy)
 priv struct ActionJournal {
     priv settings: u64 = 0,
+    priv profile: u64 = 0,
     priv status: u64 = 0,
     priv layout: u64 = 0,
 }
@@ -18,6 +19,10 @@ priv fn action_save_failed(mut s: Store, revision: u64) {
     }
     if s.actions.journal.status != 0 && s.actions.journal.status <= revision && s.status.error != local_save_error() {
         s.status.error = local_save_error()
+        s.revision += 1
+    }
+    if s.actions.journal.profile != 0 && s.actions.journal.profile <= revision && s.profile.error != local_save_error() {
+        s.profile.error = local_save_error()
         s.revision += 1
     }
     if s.actions.journal.layout != 0 && s.actions.journal.layout <= revision && s.sidebar_edit.error != local_save_error() {
@@ -43,6 +48,15 @@ priv fn action_commit(mut s: Store, revision: u64) -> bool {
         if s.status.error == local_save_error() { s.status.error = "" }
         if s.status.saving {
             s.status.pending_sync = true
+            s.revision += 1
+            released = true
+        }
+    }
+    if s.actions.journal.profile != 0 && s.actions.journal.profile <= revision {
+        s.actions.journal.profile = 0
+        if s.profile.error == local_save_error() { s.profile.error = "" }
+        if s.profile.saving {
+            s.profile.pending_sync = true
             s.revision += 1
             released = true
         }

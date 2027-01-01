@@ -1,0 +1,91 @@
+namespace happy.workspace
+
+// Current service versions are canonical, ordered UUIDv7 strings. A late
+// bootstrap can carry the same timestamp as a newer successful edit.
+priv fn profile_snapshot_current(s: Store, snap: Snapshot) -> bool {
+    if !s.user_id.is_empty() && snap.user_id != s.user_id { return false }
+    if !s.profile.saved { return true }
+    if !snap.profile_saved || !profile_version(snap.profile_version) { return false }
+    if snap.profile_updated_at != s.actions.profile.updated_at { return snap.profile_updated_at > s.actions.profile.updated_at }
+    return snap.profile_version >= s.profile.version
+}
+
+priv fn profile_accept(mut s: Store, snap: Snapshot, acknowledged: bool) -> bool {
+    if snap.user_id.is_empty() || snap.user_id != s.user_id || !snap.profile_saved || !profile_version(snap.profile_version) { return false }
+    if !profile_snapshot_current(s, snap) { return false }
+    if s.profile.saving && snap.profile_version == s.profile.version { return !acknowledged }
+    if s.profile.available && s.profile.version == snap.profile_version { return true }
+    let matched = s.profile.name == snap.account_name && s.profile.email == snap.email
+    let prior = s.profile.saving
+    s.actions.profile.updated_at = snap.profile_updated_at
+    s.actions.profile.confirmed_name = snap.account_name.clone()
+    s.actions.profile.confirmed_email = snap.email.clone()
+    s.profile.version = snap.profile_version.clone()
+    s.profile.saved = true
+    s.profile.available = true
+    if prior {
+        if acknowledged || matched {
+            s.actions.profile.confirmed_mutation = s.actions.profile.mutation.clone()
+            profile_finish(mut s, "")
+        } else { profile_finish(mut s, profile_conflict()) }
+    } else {
+        s.profile.name = snap.account_name.clone()
+        s.profile.email = snap.email.clone()
+        s.revision += 1
+    }
+    true
+}
+
+priv fn profile_snapshot(mut s: Store, snap: Snapshot) needs { happy.Platform } {
+    if snap.user_id != s.user_id { return }
+    let request = s.actions.profile.id
+    if !snap.profile_saved || !profile_version(snap.profile_version) {
+        if !s.profile.available && !s.profile.saving { return }
+        happy.io.cancel(request)
+        s.profile = Profile {}
+        s.actions.profile = ProfileAction {}
+        s.actions.journal.profile = 0
+        s.revision += 1
+        return
+    }
+    let _ = profile_accept(mut s, snap, false)
+    if request != 0 && s.actions.profile.id == 0 { happy.io.cancel(request) }
+}
+
+priv fn profile_apply(mut s: Store, text: str, acknowledged: bool) -> bool needs { happy.Platform } {
+    if text.len() > 131072 { return false }
+    let .Some(snap) = sidebar_profile_decode(text, s.user_id) else { return false }
+    let id = s.actions.profile.id
+    let version = s.profile.version.clone()
+    if !profile_accept(mut s, snap, acknowledged) { return false }
+    if id != 0 && s.actions.profile.id == 0 { happy.io.cancel(id) }
+    profile_display(mut s, snap.account_name, snap.email, snap.avatar)
+    if s.status.available { status_install(mut s, snap.status_emoji, snap.status_text, snap.status_updated_at) }
+    if version != s.profile.version { let _ = disk_actions(mut s) }
+    true
+}
+
+priv fn profile_received(mut s: Store, text: str) -> bool needs { happy.Platform } {
+    profile_apply(mut s, text, false)
+}
+
+priv fn profile_response(mut s: Store, e: happy.ui.Event, credential: u64) needs { happy.Platform } {
+    if e.id == 0 || e.id != s.actions.profile.id || !s.profile.saving { return }
+    s.actions.profile.id = 0
+    if e.status == 401 {
+        if credential == s.actions.profile.credential_revision { unauthorized(mut s) }
+        return
+    }
+    if e.status == 200 && profile_apply(mut s, e.text, true) { return }
+    if e.status == 0 || e.status == 408 || e.status == 429 || e.status >= 500 {
+        profile_retry(mut s, e.now_ms)
+        return
+    }
+    if e.status == 409 {
+        if profile_apply(mut s, e.text, false) && !s.profile.saving { return }
+        profile_finish(mut s, profile_conflict())
+    } else {
+        profile_finish(mut s, "Could not confirm the profile update. Try again.")
+    }
+    if e.status == 409 || e.status == 200 { profile_changed(mut s, e.now_ms) }
+}

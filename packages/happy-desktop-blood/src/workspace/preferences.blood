@@ -6,6 +6,7 @@ priv struct Actions {
     priv native: bool = false,
     priv search: SearchRequest = SearchRequest {},
     priv devices: DeviceRead = DeviceRead {},
+    priv profile: ProfileAction = ProfileAction {},
     priv status: StatusAction = StatusAction {},
     priv layout: SidebarWrite = SidebarWrite {},
     priv preferences: Preferences = Preferences {},
@@ -24,6 +25,7 @@ priv fn actions_begin(mut s: Store, native: bool) needs { happy.Platform } {
 priv fn actions_pause(mut s: Store) needs { happy.Platform } {
     happy.io.cancel(s.actions.search.id)
     happy.io.cancel(s.actions.devices.id)
+    happy.io.cancel(s.actions.profile.id)
     happy.io.cancel(s.actions.status.id)
     happy.io.cancel(s.actions.layout.id)
     happy.io.cancel(s.actions.preferences.write.id)
@@ -37,6 +39,7 @@ priv fn actions_retire(mut a: Actions) {
         a.search.deadline = 0
     }
     a.devices.id = 0
+    a.profile.id = 0
     a.status.id = 0
     a.layout.id = 0
     if a.preferences.write.id != 0 {
@@ -47,6 +50,7 @@ priv fn actions_retire(mut a: Actions) {
 
 priv fn actions_reset(mut s: Store) needs { happy.Platform } {
     actions_pause(mut s)
+    s.profile = Profile {}
     s.actions = Actions {}
 }
 
@@ -63,8 +67,11 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
             preference_response(mut s, e, connection.credential_revision)
         } else if e.id == s.actions.devices.id {
             devices_response(mut s, e, connection.credential_revision)
+        } else if e.id == s.actions.profile.id {
+            profile_response(mut s, e, connection.credential_revision)
         } else if e.id == s.actions.status.id {
             status_response(mut s, e, connection.credential_revision)
+            if e.status == 200 && s.profile.available { profile_changed(mut s, e.now_ms) }
         } else if e.id == s.actions.layout.id {
             sidebar_response(mut s, e, connection.credential_revision)
         }
@@ -77,6 +84,7 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
     if s.search.phase == .Loading { search_dispatch(mut s, connection, e) }
     if s.settings.saving && s.actions.journal.settings == 0 { preference_dispatch(mut s, connection, e) }
     if s.devices.phase == .Loading || s.actions.devices.refresh { devices_dispatch(mut s, connection, e) }
+    if s.profile.saving && s.actions.journal.profile == 0 { profile_dispatch(mut s, connection, e) }
     if s.status.saving && s.actions.journal.status == 0 { status_dispatch(mut s, connection, e) }
     if s.sidebar_edit.saving && s.actions.journal.layout == 0 { sidebar_dispatch(mut s, connection, e) }
 }
