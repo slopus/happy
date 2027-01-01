@@ -205,6 +205,10 @@ priv fn draw_form(s: State, e: happy.ui.Event, store: happy.workspace.Store, for
 }
 
 pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) needs { happy.Platform } {
+    draw_pictures(s, store, e, rail_width, sidebar_width, Map.new())
+}
+
+pub fn draw_pictures(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_width: f64, sidebar_width: f64, pictures: Map<str, u32>) needs { happy.Platform } {
     if !store.restored { return }
     let f = frame(e, rail_width, sidebar_width)
     let p = happy.controls.palette(store.settings.theme, e.dark)
@@ -220,7 +224,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
     draw_heading(s, store, f, p)
     if page_shareable(s, store) { share_button(s, f, p) }
     if directory_page(s) {
-        draw_directory(s, store, f, p)
+        draw_directory(s, store, f, p, pictures)
     } else if stale(s, store, f, e.native) {
         // Shell may draw the open frame before routing an input event here.
         let form = page_layout(s, store, f, e.native)

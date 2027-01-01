@@ -1,0 +1,69 @@
+namespace happy.settings
+
+test "Members only supplies visible authorized people to the shared picture cache" {
+    let store = linked_store()
+    for i in 0..1000 { store.directory.push(happy.workspace.Hit { id: "person-$i", kind: .User }) }
+    store.member_count = 1000
+    store.directory.push(happy.workspace.Hit { id: "not-a-member", kind: .Channel })
+    let e = happy.ui.Event { native: true, width: 1280.0, height: 690.0 }
+    let f = frame(e, 56.0, 288.0)
+    let s = new()
+    open(mut s, .Members)
+    assert visible_hits(s, store, e).is_empty()
+    prepare_directory(mut s, store, f)
+    let initial = visible_revision(s)
+    assert initial > 0
+    // 634 px inside the clip. The eleventh row starts exactly at the bottom.
+    let people = visible_hits(s, store, e)
+    assert people.len() == 10 && people[9].id == "person-9"
+    assert happy.controls.hit_picture_key(people[1]) == "user:person-1"
+    prepare_directory(mut s, store, f)
+    assert visible_revision(s) == initial
+    s.scroll = 0.5
+    prepare_directory(mut s, store, f)
+    assert visible_revision(s) > initial && visible_hits(s, store, e).len() == 11
+    let visible = visible_revision(s)
+    s.scroll = 4.0
+    prepare_directory(mut s, store, f)
+    assert visible_revision(s) == visible
+    store.directory[0].title = "Changed name"
+    store.directory[0].avatar = "changed-photo"
+    store.directory_revision += 1
+    prepare_directory(mut s, store, f)
+    assert visible_revision(s) > visible && visible_hits(s, store, e)[0].avatar == "changed-photo"
+    s.scroll = 60100.0
+    prepare_directory(mut s, store, f)
+    let end = visible_hits(s, store, e)
+    assert end.len() <= 11 && end[end.len() - 1].id == "person-999"
+    store.restored = false
+    assert visible_hits(s, store, e).is_empty()
+    store.restored = true
+    store.epoch += 1
+    assert visible_hits(s, store, e).is_empty()
+    store.epoch -= 1
+    search(mut s)
+    assert visible_revision(s) == 0 && visible_hits(s, store, e).is_empty()
+    open(mut s, .Devices)
+    assert visible_revision(s) == 0 && visible_hits(s, store, e).is_empty()
+}
+
+test "Hosted and native member lists follow the same clip as painting" {
+    let store = linked_store()
+    let s = new()
+    open(mut s, .Members)
+    for i in 0..120 { store.directory.push(happy.workspace.Hit { id: "person-$i", kind: .User }) }
+    store.member_count = 120
+    let e = happy.ui.Event { native: false, width: 1024.0, height: 706.0 }
+    prepare_directory(mut s, store, frame(e, 0.0, 288.0))
+    assert visible_hits(s, store, e).len() == 10
+    let rev = visible_revision(s)
+    e.height = 766.0
+    prepare_directory(mut s, store, frame(e, 0.0, 288.0))
+    assert visible_hits(s, store, e).len() == 11 && visible_revision(s) > rev
+    store.directory[0].kind = .Channel
+    store.directory[1].id = ""
+    assert visible_hits(s, store, e).len() == 9
+    e.height = 64.0
+    prepare_directory(mut s, store, frame(e, 0.0, 288.0))
+    assert visible_hits(s, store, e).is_empty()
+}

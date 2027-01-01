@@ -6,6 +6,7 @@ priv struct Directory {
     priv owner: Owner = Owner {}
     priv revision: u64 = 0
     priv first: u64 = 0
+    priv end: u64 = 0
     priv key: str = ""
 }
 
@@ -29,6 +30,35 @@ priv fn same_key(page: Page, store: happy.workspace.Store, index: u64, key: str)
 
 priv fn first_row(scroll: f64) -> u64 { (std.num.max(0.0, scroll - 34.0) / 60.0).to_u64() }
 
+/// The bottom boundary is exclusive. Do not fetch another member when the
+/// next row just touches the bottom of the viewport.
+priv fn end_row(bottom: f64, count: u64) -> u64 {
+    let index = first_row(bottom)
+    if index >= count { return count }
+    if bottom > 34.0 + 60.0 * index.to_f64() { index + 1 } else { index }
+}
+
+/// This is sampled by the shared picture manager before drawing. Idle ticks
+/// and scrolling inside the same row interval need no new enrollment.
+pub fn visible_revision(s: State) -> u64 {
+    if !s.filtering && s.page == .Members { s.picture_revision } else { 0 }
+}
+
+pub fn visible_hits(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> Vec<happy.workspace.Hit> {
+    let hits: Vec<happy.workspace.Hit> = []
+    if visible_revision(s) == 0 || !store.restored || !belongs(s.directory.owner, store) { return hits }
+    let h = e.height - body_top(e.native) - 8.0
+    if h <= 0.0 || e.width <= 0.0 || s.directory.end == 0 { return hits }
+    let count = directory_count(.Members, store)
+    let first = std.num.min(count, first_row(s.scroll))
+    let end = end_row(s.scroll + h, count)
+    for i in first..end {
+        let item = store.directory[i]
+        if item.kind == .User && !item.id.is_empty() { hits.push(item.clone()) }
+    }
+    hits
+}
+
 priv fn prepare_directory(mut s: State, store: happy.workspace.Store, f: Frame) {
     let revision = directory_revision(s.page, store)
     let count = directory_count(s.page, store)
@@ -50,6 +80,13 @@ priv fn prepare_directory(mut s: State, store: happy.workspace.Store, f: Frame) 
     s.form.height = 82.0 + count.to_f64() * 60.0
     s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h)
     let first = first_row(s.scroll)
+    if s.page == .Members {
+        let end = if f.h > 0.0 && f.w > 0.0 { end_row(s.scroll + f.h, count) } else { 0 }
+        if changed || old != first || end != s.directory.end || s.picture_revision == 0 {
+            s.picture_revision += 1
+        }
+        s.directory.end = end
+    }
     s.directory.revision = revision
     s.directory.first = first
     if s.scroll <= 34.0 || first >= count {
@@ -130,7 +167,7 @@ priv fn directory_message(page: Page, store: happy.workspace.Store) -> str {
     }
 }
 
-priv fn draw_member(item: happy.workspace.Hit, store: happy.workspace.Store, cy: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn draw_member(item: happy.workspace.Hit, store: happy.workspace.Store, cy: f64, f: Frame, p: happy.controls.Palette, pictures: Map<str, u32>) needs { happy.Platform } {
     let name = if item.title.is_empty() { "Member" } else { item.title.clone() }
     let own = item.id == store.user_id && !item.id.is_empty() && store.status.available
     let role = match item.role {
@@ -142,7 +179,8 @@ priv fn draw_member(item: happy.workspace.Hit, store: happy.workspace.Store, cy:
     if own && (!store.status.text.is_empty() || !store.status.emoji.is_empty()) {
         role = "${store.status.emoji} ${store.status.text}".trim()
     }
-    happy.controls.avatar(name, f.x + 30.0, cy, 36.0, p)
+    let handle = pictures.get(happy.controls.hit_picture_key(item)) ?? 0
+    happy.controls.entity_picture(item, handle, f.x + 30.0, cy, 36.0, p)
     happy.controls.label(name, f.x + 60.0, if role.is_empty() { cy } else { cy - 9.0 }, f.w - 72.0, 13.0, 600, p.text)
     if !role.is_empty() { happy.controls.label(role, f.x + 60.0, cy + 10.0, f.w - 72.0, 12.0, 400, p.secondary) }
 }
@@ -180,13 +218,13 @@ priv fn draw_device(item: happy.workspace.Device, cy: f64, f: Frame, p: happy.co
     }
 }
 
-priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette, pictures: Map<str, u32>) needs { happy.Platform } {
     if s.page == .Teams && !store.teams.available { return }
     if s.page == .Devices && !store.devices.available { return }
     let count = directory_count(s.page, store)
     let top = f.top + 34.0 - s.scroll
     let first = std.num.min(count, first_row(s.scroll))
-    let last = std.num.min(count, first_row(s.scroll + f.h) + 1)
+    let last = end_row(s.scroll + f.h, count)
     happy.ui.clip(f.left, f.top, f.panel, f.h)
     if count == 0 {
         happy.controls.center(directory_message(s.page, store), f.x + f.w / 2.0, f.top + std.num.min(180.0, f.h / 2.0), 13.0, 600, p.secondary)
@@ -202,7 +240,9 @@ priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happ
         for i in first..last {
             let row = top + 60.0 * i.to_f64()
             if i != 0 { happy.ui.rect(f.x + 12.0, row - 1.0, f.w - 24.0, 1.0, 0.0, p.divider) }
-            if s.page == .Members { draw_member(store.directory[i], store, row + 30.0, f, p) }
+            if s.page == .Members {
+                if store.directory[i].kind == .User { draw_member(store.directory[i], store, row + 30.0, f, p, pictures) }
+            }
             else if s.page == .Teams { draw_team(store.teams.items[i], row + 30.0, f, p) }
             else { draw_device(store.devices.items[i], row + 30.0, f, p) }
         }
