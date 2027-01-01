@@ -163,6 +163,8 @@ pub fn update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         begin_check(mut s, e.kind == .Storage)
     } else if e.kind == .Secret && s.choice_write != 0 && e.id == s.choice_write {
         choice_saved(mut s, e.status)
+    } else if e.kind == .Http && s.directory_check != 0 && e.id == s.directory_check {
+        checked_directory(mut s, e)
     } else if s.deadline != 0 && s.now_ms >= s.deadline {
         on_deadline(mut s)
     } else if response_matches(s, e) {

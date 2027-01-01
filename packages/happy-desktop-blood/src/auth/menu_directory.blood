@@ -1,0 +1,36 @@
+namespace happy.auth
+
+// The account directory has no live membership stream. Opening + can ask
+// for new memberships while continuing to present the last verified list.
+priv const DIRECTORY_INTERVAL: u64 = 60000
+
+priv fn can_check_directory(s: State) -> bool {
+    s.native && s.phase == .Ready && !s.local_wait && !s.reconciling && !s.active.paused &&
+    !s.switching && s.operation == .Idle && !s.saved.account.access_token.is_empty() &&
+    !s.active.account_id.is_empty() && s.active.account_id == s.saved.account_id &&
+    s.profile.id == s.saved.account_id && !s.target.is_empty() && s.active.server_id == s.target
+}
+
+priv fn cancel_directory_check(mut s: State) needs { happy.Platform } {
+    if s.directory_check == 0 { return }
+    happy.io.cancel(s.directory_check)
+    s.directory_check = 0
+}
+
+/// Call on the transition into the native + menu. No timer, grant or
+/// per-workspace read is needed. A switch or renewal always takes priority.
+pub fn directory_opened(mut s: State) needs { happy.Platform } {
+    if s.now_ms < s.next_directory_check || !can_check_directory(s) { return }
+    if s.saved.account_expires <= happy.io.wall_ms() + 15000 { return }
+    cancel_directory_check(mut s)
+    s.next_directory_check = s.now_ms + DIRECTORY_INTERVAL
+    s.directory_check = happy.io.http("GET", "$ACCOUNTS/v1/servers", s.saved.account.access_token, "")
+}
+
+priv fn checked_directory(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    s.directory_check = 0
+    if !can_check_directory(s) || e.status != 200 { return }
+    let list = std.json.decode<Directory>(e.text) catch { std.json.Bad { .. } => return }
+    if list.account.id != s.saved.account_id { return }
+    accept_directory(mut s, list, true)
+}

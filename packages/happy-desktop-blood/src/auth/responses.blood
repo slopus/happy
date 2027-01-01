@@ -96,6 +96,11 @@ priv fn loaded(mut s: State, text: str) needs { happy.Platform } {
 priv fn directory_received(mut s: State, text: str) needs { happy.Platform } {
     let list = std.json.decode<Directory>(text) catch { std.json.Bad { .. } => { show_error(mut s, BAD_RESPONSE); return } }
     if list.account.id.is_empty() || list.account.id != s.saved.account_id { show_error(mut s, BAD_RESPONSE); return }
+    accept_directory(mut s, list, false)
+}
+
+priv fn accept_directory(mut s: State, list: Directory, from_menu: bool) needs { happy.Platform } {
+    s.next_directory_check = s.now_ms + DIRECTORY_INTERVAL
     let updated = eligible(list.servers)
     let missing_profile = s.native && s.phase == .Boot && s.roster.is_empty() && !s.saved.server_id.is_empty()
     if s.native {
@@ -144,6 +149,16 @@ priv fn directory_received(mut s: State, text: str) needs { happy.Platform } {
     s.target = server.id.clone()
     let changed = s.native && directory_changed(s)
     if changed && s.phase == .Ready { refresh_display(mut s, server) }
+    if from_menu {
+        // A roster update has no effect on the selected workspace grant.
+        if changed {
+            s.stored_grant = 0
+            s.writing_grant = 0
+            save_choice(mut s)
+            happy.ui.invalidate()
+        }
+        return
+    }
     if s.native && server.id == s.saved.server_id && server.name == s.saved.server_name && valid_grant(s.saved.server, "${server_origin(server.name)}/", s.saved.account_id) {
         if s.saved.server_expires > happy.io.wall_ms() + 15000 {
             let expires = s.saved.server_expires
