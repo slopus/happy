@@ -45,7 +45,8 @@ priv fn index_for(store: happy.workspace.Store) -> Index {
 }
 
 priv fn eligible(hit: happy.workspace.Hit, scope: happy.workspace.SearchScope) -> bool {
-    local_kind(hit.kind) && !hit.archived && !hit.id.is_empty() && !hit.title.is_empty() && in_scope(scope, hit)
+    local_kind(hit.kind) && happy.workspace.destination_available(hit.kind, hit.id) &&
+        !hit.archived && !hit.id.is_empty() && !hit.title.is_empty() && in_scope(scope, hit)
 }
 
 priv fn patch(mut index: Index, store: happy.workspace.Store, row: u64, scope: happy.workspace.SearchScope, text: str) -> bool {

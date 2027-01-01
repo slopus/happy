@@ -64,6 +64,7 @@ priv fn result_icon(hit: happy.workspace.Hit, remote: bool) -> str {
         .Artifact => artifact_icon(hit.artifact_kind),
         .CalendarEvent => "calendar",
         .Todo => "check",
+        .Link => "link",
         .Space => if explicit_face(hit) { "" } else { "space" },
         .Page => page_icon(hit.id),
         _ => "doc",

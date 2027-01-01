@@ -77,6 +77,7 @@ priv fn identity(hit: happy.workspace.Hit) -> str {
     let id = hit.id
     match hit.kind {
         .Task => "task:$id",
+        .Link => "link:$id",
         .Agent => "agent:$id",
         .Bot => "bot:$id",
         .Automaton => "automaton:$id",
@@ -220,6 +221,7 @@ priv fn suggestions(mut out: Results, recent: Vec<Recent>, hidden: bool) {
     for r in recent {
         if out.lines.len() >= 50 { break }
         if r.active || r.title.is_empty() || r.id.is_empty() { continue }
+        if !happy.workspace.destination_available(r.kind, r.id) { continue }
         let hit = visit_hit(r)
         let caption = next_heading(out, 0, "Recent")
         append(mut out, caption, true, choice_for(hit, r.visited_at))
