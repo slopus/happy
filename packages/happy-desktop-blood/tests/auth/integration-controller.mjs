@@ -424,7 +424,11 @@ for (const native of [true, false]) {
         assert.equal(app.calls.length, count);
         app.advance(1000);
         assert.deepEqual(app.calls.slice(count), [native ? 'refresh' : 'webRefresh']);
-        app.ready();
+        if (native) app.ready();
+        else {
+            assert.equal(app.observe(3), 1n);
+            assert.notEqual(app.binding(), 'online');
+        }
         assert.equal(app.observe(2), 1n);
         app.settle();
         app.ready();

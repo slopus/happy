@@ -146,6 +146,111 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             });
         }
     }
+    function pendingRotation(trigger) {
+        const page = initial();
+        page.settle();
+        page.ready();
+        const { saved } = page;
+        const epoch = page.observe(1);
+        const revision = page.observe(2);
+        const marker = saved.signal;
+        const before = page.calls.length;
+        if (trigger === 'scheduled') page.advance(3570000);
+        else for (let i = 0; i < 100; i++) page.action('unauthorized', '', epoch);
+        function paused() {
+            assert.equal(page.observe(1), epoch);
+            assert.equal(page.observe(2), revision);
+            assert.equal(page.observe(3), 1n);
+            assert.equal(page.observe(4, avery.accountId), 1n);
+            assert.notEqual(page.binding(), 'online');
+            assert.ok(saved.signal === marker);
+        }
+        paused();
+        assert.deepEqual(page.calls.slice(before), ['webRefresh']);
+        return { page, saved, epoch, revision, before, paused };
+    }
+    for (const trigger of ['scheduled', 'unauthorized']) {
+        for (const owner of ['same', 'replaced', 'missing', 'denied', 'expired']) {
+            test(`${trigger} rotation waits for a verified browser owner (${owner})`, () => {
+                const { page, saved, epoch, revision, before, paused } = pendingRotation(trigger);
+                if (owner === 'replaced') {
+                    // Another login finishes after the response sets its cookie but
+                    // before this tab processes the completion. No storage notification.
+                    const silent = { ...profile(true), sessions: saved.sessions };
+                    silent.sessions.select('harbor');
+                    const login = open(silent);
+                    login.settle();
+                    login.action('begin');
+                    saved.cookie = silent.cookie;
+                } else if (owner === 'missing') saved.sessions.expire('all');
+                page.advance(300);
+                paused();
+                page.deliver('webRefresh');
+                assert.deepEqual(page.calls.slice(before), ['webRefresh', 'webSession']);
+                page.advance(300);
+                paused();
+                if (owner === 'expired') {
+                    const item = page.queue.find(request => request.name === 'webSession');
+                    item.body = JSON.stringify({ ...JSON.parse(item.body), expiresAt: 1 });
+                }
+                page.deliver('webSession', owner === 'denied' ? 401 : undefined);
+                page.settle();
+                assert.equal(page.calls.slice(before).filter(op => op === 'webRefresh').length, 1);
+                assert.equal(page.calls.slice(before).filter(op => op === 'webSession').length, 1);
+                if (owner === 'same') {
+                    page.ready();
+                    assert.equal(page.observe(1), epoch);
+                    assert.equal(page.observe(2), revision + 1n);
+                    assert.equal(page.binding(), 'online');
+                    assert.equal(saved.signals, 1);
+                    assert.equal(saved.purges.length, 0);
+                } else if (owner === 'replaced') {
+                    page.ready(mina);
+                    assert.notEqual(page.observe(1), epoch);
+                    assert.equal(page.binding(), 'online');
+                    assert.equal(saved.signals, 2);
+                    assert.equal(JSON.parse(saved.descriptor).account.id, mina.accountId);
+                    assert.ok(saved.purges.some(p => p.account === avery.accountId && !p.scope));
+                } else {
+                    assert.equal(page.observe(8), 0n);
+                    assert.equal(page.binding(), 'none');
+                    assert.equal(saved.signal, '');
+                    assert.equal(saved.descriptor, '');
+                    assert.ok(saved.purges.some(p => p.account === avery.accountId && !p.scope));
+                }
+            });
+        }
+    }
+    test('a rejected origin keeps private changes paused and retries after one minute', () => {
+        const { page, saved, before, paused } = pendingRotation('unauthorized');
+        page.deliver('webRefresh', 403);
+        page.advance(59999);
+        paused();
+        assert.equal(saved.purges.length, 0);
+        assert.deepEqual(page.calls.slice(before), ['webRefresh']);
+        page.advance(1);
+        paused();
+        page.deliver('webRefresh');
+        paused();
+        page.deliver('webSession');
+        page.settle();
+        page.ready();
+        assert.deepEqual(page.calls.slice(before).filter(op => op.startsWith('web')), ['webRefresh', 'webRefresh', 'webSession']);
+    });
+    test('a transient post-rotation session error never releases a workspace before retry', () => {
+        const { page, before, paused } = pendingRotation('unauthorized');
+        page.deliver('webRefresh');
+        page.deliver('webSession', 503);
+        page.advance(999);
+        paused();
+        assert.deepEqual(page.calls.slice(before), ['webRefresh', 'webSession']);
+        page.advance(1);
+        paused();
+        page.deliver('webSession');
+        page.settle();
+        page.ready();
+        assert.deepEqual(page.calls.slice(before).filter(op => op.startsWith('web')), ['webRefresh', 'webSession', 'webSession']);
+    });
     for (const trigger of ['resume', 'reconcile', 'recovery']) {
         test(`an unannounced cookie change publishes only the verified account on ${trigger}`, () => {
             const writer = initial();
