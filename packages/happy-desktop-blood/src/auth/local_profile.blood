@@ -38,7 +38,7 @@ priv fn restore_chooser(mut s: State, profile: LocalProfile) -> bool {
     if profile.account.id != s.saved.account_id || eligible(profile.servers).len() != profile.servers.len() { return false }
     s.profile = profile.account.clone()
     s.roster = profile.servers.clone()
-    s.chooser = Chooser { active: true, local_only: true }
+    s.chooser = picker_start(s.roster, true)
     s.phase = .Boot
     true
 }

@@ -37,7 +37,7 @@ priv fn choice_header(s: State, left: f64, width: f64, top: f64, ink: u32, local
     let logout = s.roster.len() + 1
     let right = left + width
     if s.chooser.hover == logout { happy.ui.rect(right - 72.0, cy - 16.0, 72.0, 32.0, 16.0, rgb | 0x14) }
-    if s.chooser.keyboard && s.chooser.focus == logout { happy.ui.stroke(right - 72.0, cy - 16.0, 72.0, 32.0, 16.0, 2.0, ink) }
+    if s.chooser.keyboard && focused_choice(s.chooser, s.roster, logout) { happy.ui.stroke(right - 72.0, cy - 16.0, 72.0, 32.0, 16.0, 2.0, ink) }
     fitted_line(happy.controls.tr(locale, "Sign out"), right - 36.0, cy, 68.0, 12.0, 500, rgb | 0xcc)
 }
 
@@ -46,7 +46,7 @@ priv fn choice_row(s: State, index: u64, left: f64, width: f64, top: f64, ink: u
     let rgb = ink & 0xffffff00
     let cy = top + CHOICE_HEIGHT * 0.5
     if s.chooser.hover == index + 1 { happy.ui.rect(left + 1.0, top, width - 2.0, CHOICE_HEIGHT, 0.0, rgb | 0x14) }
-    if s.chooser.keyboard && s.chooser.focus == index + 1 {
+    if s.chooser.keyboard && focused_choice(s.chooser, s.roster, index + 1) {
         happy.ui.stroke(left + 3.0, top + 2.0, width - 6.0, CHOICE_HEIGHT - 4.0, 16.0, 2.0, ink)
     }
     let handle = choice_handle(s.chooser_images, member.id)
