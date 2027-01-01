@@ -54,7 +54,7 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy
         side.identities.insert(key.clone(), i)
         if (depth != 0 && (row.parent_kind == .Split || tile != .None)) || depth > hidden { continue }
         hidden = std.u64.MAX
-        if side.hide_subtasks && depth > 0 && row.kind == .Agent && conversation_parent(row.parent_kind) {
+        if side.hide_subtasks && depth > 0 && conversation_parent(row.parent_kind) {
             hidden = depth
             continue
         }
