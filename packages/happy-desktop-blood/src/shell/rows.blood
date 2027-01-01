@@ -34,7 +34,7 @@ priv fn row_face(s: State, row: happy.workspace.Row, cx: f64, cy: f64, size: f64
     if !row.emoji.is_empty() {
         happy.controls.center(row.emoji, cx, cy, size * 0.7, 400, p.text)
     } else if row.kind == .Task || row.kind == .Agent || row.kind == .Bot || row.kind == .User {
-        let seed = if row.owner_id.is_empty() { row.id } else { row.owner_id }
+        let seed = if row.kind == .Task && !row.owner_id.is_empty() { row.owner_id } else { row.id }
         happy.ui.image(tile_path(seed), cx - half, cy - half, size, size, 1.0)
     } else {
         happy.controls.icon(route_icon(row), cx, cy, size * 0.8, p.secondary)
@@ -42,29 +42,20 @@ priv fn row_face(s: State, row: happy.workspace.Row, cx: f64, cy: f64, size: f64
 }
 
 priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy: f64, w: f64, hot: bool, now: u64, p: happy.controls.Palette) needs { happy.Platform } {
+    if slot.split { draw_pair(s, store, slot, x, cy, w, hot, p); return }
     let row = store.rows[slot.row]
     let active = selected(s.tabs, row.id, row.kind)
     let unread = !active && row.unread > 0 && (store.settings.subtask_unread || (row.parent_kind != .Task && row.parent_kind != .Agent))
     let color = if active || unread { p.text } else { p.secondary }
     let fill = if active { p.selected } else if hot { p.hover } else { p.ground }
     if active || hot { happy.ui.rect(x, cy - 20.0, w, 40.0, 10.0, fill) }
-    let indent = std.num.min(18.0 * row.depth.to_f64(), std.num.max(0.0, w - 145.0))
-    let cx = x + 16.0 + indent
-    if row.depth > 0 {
-        happy.ui.rect(cx - 18.0, cy - 21.0, 1.0, 21.0, 0.0, p.divider)
-        happy.ui.rect(cx - 18.0, cy, 6.0, 1.0, 0.0, p.divider)
-    }
-    row_face(s, row, cx, cy, 20.0, p)
+    let cx = mark_x(row, slot, x)
+    tree_mark(s, row, slot, cx, cy, p)
     if unread {
         happy.ui.rect(cx + 4.5, cy - 14.5, 10.0, 10.0, 5.0, fill)
         happy.ui.rect(cx + 6.0, cy - 13.0, 7.0, 7.0, 3.5, if p.dark { 0x36b0caff } else { 0x1a7f99ff })
     }
     let right = x + w - 10.0
-    if slot.children {
-        let arrow = if s.side.folded.contains(row_key(row)) { "chevron-right" } else { "chevron-down" }
-        happy.controls.icon(arrow, right - 6.0, cy, 14.0, p.secondary)
-        right -= 22.0
-    }
     if row.running {
         happy.controls.icon("ion:contrast-outline", right - 6.0, cy + 0.5, 12.0, p.secondary)
         right -= 23.0

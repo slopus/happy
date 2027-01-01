@@ -16,6 +16,7 @@ priv enum Control { None, Server, Add, Toggle, Back, Forward, Search, Create, Ro
 priv struct Target {
     priv control: Control = .None
     priv index: u64 = 0
+    priv trailing: bool = false
 }
 
 pub struct State {

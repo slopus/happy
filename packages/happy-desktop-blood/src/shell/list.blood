@@ -10,6 +10,11 @@ priv struct Slot {
     priv height: f64 = 40.0
     priv row: u64 = 0
     priv children: bool = false
+    priv depth: u64 = 0
+    priv first_face: u64 = 0
+    priv second_face: u64 = 0
+    priv split: bool = false
+    priv child_count: u64 = 0
     priv band: u64 = 0
     priv tile: Tile = .None
     priv column: u64 = 0
@@ -74,7 +79,8 @@ pub fn visible_rows(s: State, e: happy.ui.Event) -> Vec<u64> {
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
         if slot_top(s.side, slot) >= end { break }
-        if slot.kind == .Row { rows.push(slot.row) }
+        if slot.split { rows.push(slot.first_face); rows.push(slot.second_face) }
+        else if slot.kind == .Row { rows.push(slot.row) }
         i += 1
     }
     rows

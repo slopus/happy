@@ -35,7 +35,7 @@ priv fn tile_start(slot: Slot, width: f64) -> f64 {
     (tile_width(width, slot.columns) + 6.0) * slot.column.to_f64()
 }
 
-priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, from: u64, to: u64, name: str, tile: Tile, at: f64) -> f64 {
+priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy.workspace.SidebarView, from: u64, to: u64, name: str, tile: Tile, at: f64) -> f64 {
     let first = side.slots.len()
     let limit = std.num.min(to, store.rows.len())
     let height = if tile == .Large { 84.0 } else { 40.0 }
@@ -43,20 +43,56 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, from: u64, 
     let y = at
     let hidden: u64 = std.u64.MAX
     let column: u64 = 0
-    for i in std.num.min(from, limit)..limit {
+    for position in std.num.min(from, limit)..limit {
         side.visited += 1
+        let i = happy.workspace.sidebar_row(view, position)
+        if i >= store.rows.len() { continue }
         let row = store.rows[i]
+        let depth = happy.workspace.sidebar_depth(view, position, row.depth)
         if row.archived || row.space_id != store.space_id { continue }
         let key = row_key(row)
         side.identities.insert(key.clone(), i)
-        if row.parent_kind == .Split || (tile != .None && row.depth > 0) || row.depth > hidden { continue }
+        if (depth != 0 && (row.parent_kind == .Split || tile != .None)) || depth > hidden { continue }
         hidden = std.u64.MAX
-        if side.hide_subtasks && (row.parent_kind == .Task || row.parent_kind == .Agent) {
-            hidden = row.depth
+        if side.hide_subtasks && depth > 0 && (row.parent_kind == .Task || row.parent_kind == .Agent) {
+            hidden = depth
             continue
         }
-        let children = tile == .None && row.kind != .Split && i + 1 < limit && store.rows[i + 1].depth > row.depth && !(side.hide_subtasks && (row.kind == .Task || row.kind == .Agent))
-        if children && side.folded.contains(key) { hidden = row.depth }
+        // Pending pairs refer to the existing physical rows until the server
+        // gives the new split an identity. A lifted member can already be a root.
+        let split = false
+        let leading = i
+        let trailing = i
+        if happy.workspace.sidebar_pair(view, position) is .Some(pair) {
+            leading = pair.leading
+            trailing = pair.trailing
+            split = true
+        } else if row.kind == .Split && i + 2 < store.rows.len() {
+            let a = store.rows[i + 1]
+            let b = store.rows[i + 2]
+            if a.parent_kind == .Split && b.parent_kind == .Split && a.parent_id == row.id && b.parent_id == row.id {
+                leading = i + 1
+                trailing = i + 2
+                split = true
+            }
+        }
+        if split && (leading >= store.rows.len() || trailing >= store.rows.len()) { continue }
+        let children = false
+        if !split && position + 1 < limit && !(side.hide_subtasks && (row.kind == .Task || row.kind == .Agent)) {
+            let next = happy.workspace.sidebar_row(view, position + 1)
+            if next < store.rows.len() { children = happy.workspace.sidebar_depth(view, position + 1, store.rows[next].depth) > depth }
+        }
+        let count: u64 = 0
+        if split || (children && side.folded.contains(key)) { hidden = depth }
+        if children && hidden == depth {
+            let n = position + 1
+            while n < limit {
+                let child = happy.workspace.sidebar_row(view, n)
+                if child >= store.rows.len() || happy.workspace.sidebar_depth(view, n, store.rows[child].depth) <= depth { break }
+                count += 1
+                n += 1
+            }
+        }
         let pos = side.slots.len()
         if pos == first && pos > 1 && side.slots[pos - 1].kind == .Row {
             let previous = side.bands[side.bands.len() - 1]
@@ -67,8 +103,15 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, from: u64, 
             y += height + (if tile == .None { 2.0 } else { 6.0 })
         }
         side.positions.insert(i, pos)
+        if split {
+            side.positions.insert(leading, pos)
+            side.positions.insert(trailing, pos)
+            side.identities.insert(row_key(store.rows[leading]), leading)
+            side.identities.insert(row_key(store.rows[trailing]), trailing)
+        }
         if key == side.focus_id { side.focus = pos }
         side.slots.push(Slot { kind: .Row, top: y, height: height, row: i, children: children,
+            depth: depth, child_count: count, split: split, first_face: leading, second_face: trailing,
             tile: tile, column: column, columns: across, band: side.bands.len() })
         column += 1
     }
@@ -89,22 +132,24 @@ priv fn build_layout(mut side: Sidebar, store: happy.workspace.Store) {
     side.captions = Map.new()
     side.slots.push(Slot { kind: .Search, top: 6.0 })
     let y = 52.0
+    let view = happy.workspace.sidebar_view(store, happy.workspace.Space {})
     let recent: u64 = 0
     let end = if store.spaces.is_empty() { store.rows.len() } else { 0 }
     for space in store.spaces {
         if space.id != store.space_id { continue }
-        end = std.num.min(space.row_end, store.rows.len())
-        recent = std.num.min(end, std.num.max(space.row_start, space.recents_start))
-        for widget in space.widgets {
+        view = happy.workspace.sidebar_view(store, space)
+        end = std.num.min(view.row_end, store.rows.len())
+        recent = std.num.min(end, std.num.max(space.row_start, view.recents_start))
+        for widget in view.widgets {
             let from = std.num.max(space.row_start, widget.row_start)
             let to = std.num.min(widget.row_end, recent)
-            y = append_band(mut side, store, from, to, widget.id, tile_mode(widget.kind), y)
+            y = append_band(mut side, store, view, from, to, widget.id, tile_mode(widget.kind), y)
         }
         break
     }
     if side.slots.len() > 1 { y += 19.0 }
     side.slots.push(Slot { kind: .Create, top: y, band: side.bands.len() })
-    y = append_band(mut side, store, recent, end, "", .None, y + 42.0)
+    y = append_band(mut side, store, view, recent, end, "", .None, y + 42.0)
     side.projects_y = y + 13.0
     side.extent = side.projects_y + (if side.projects_closed { 32.0 } else { 74.0 })
 }

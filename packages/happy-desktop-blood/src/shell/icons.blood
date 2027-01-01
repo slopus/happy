@@ -63,6 +63,8 @@ priv fn glyph(name: str) -> Glyph {
         "home" => Glyph { text: "" }, // home-outline
         "image" => Glyph { text: "" }, // image-outline
         "inbox" => Glyph { text: "" }, // file-tray-outline
+        "ion:key-outline" => Glyph { text: "" },
+        "ion:tablet-portrait-outline" => Glyph { text: "" },
         "ion:arrow-back-outline" => Glyph { text: "" }, // arrow-back-outline
         "ion:chevron-down-outline" => Glyph { text: "" }, // chevron-down-outline
         "ion:color-palette-outline" => Glyph { text: "" }, // color-palette-outline
