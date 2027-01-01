@@ -69,6 +69,25 @@ async function launch(name,events) {
     if (restore) {
         const frame=timing.frames[first];
         assert.equal(frame.shell.effective_theme,theme);
+        // An identical first and last offline capture can hide a lost picture.
+        // Verify the actual source used by the active rail tile against the
+        // online fixture. Fresh sign-in may still be decoding a network photo.
+        const samples=name==='restored' ? [frame,timing.frames.at(-1)] : [timing.frames.at(-1)];
+        for (const sample of samples) {
+            const picture=sample.railPicture;
+            assert.equal(picture.index,0,'missing active server tile');
+            assert.equal(picture.dark,theme==='dark','unexpected server image theme');
+            assert.equal(picture.node,uploaded,'saved server artwork metadata changed');
+            if (uploaded) {
+                assert.equal(picture.selectedNode,true,'server photo replaced by a different source');
+                assert.equal(picture.current,true,'wrong revision, epoch or theme');
+                assert.equal(picture.assigned,true,'retained photo missing from visible rail');
+                assert.equal(picture.state,2,'server photo not ready in workspace');
+            } else {
+                assert.equal(picture.directory,false,'generated fixture unexpectedly has a directory image');
+                assert.equal(picture.state,0,'generated tile reused a scoped image');
+            }
+        }
         if (name==='restored') {
             for (const item of timing.frames.slice(0,first)) {
                 assert.equal(item.drawDark,theme==='dark','launch appeared in the wrong theme');
