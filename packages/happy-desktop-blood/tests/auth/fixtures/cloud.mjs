@@ -60,7 +60,7 @@ function barrier() {
     };
 }
 
-export async function startCloud({ workspace, serve, picker = false, webServer, scale,
+export async function startCloud({ workspace, serve, picker = false, webServer, scale, rail,
     sharedStudio = false, delayMs = 0, avatars = false, localhostPicker = false, pickerOrigin = '' } = {}) {
     if (localhostPicker && !picker) throw new Error('Use localhost only for the isolated picker');
     if (pickerOrigin && (picker || !/^http:\/\/localhost:[1-9][0-9]{0,4}$/.test(pickerOrigin) ||
@@ -68,7 +68,7 @@ export async function startCloud({ workspace, serve, picker = false, webServer, 
     if (!Number.isInteger(delayMs) || delayMs < 0 || delayMs > 30000) throw new Error('Invalid delay');
     const latencies = [];
     const stop = new AbortController();
-    const sessions = createSessions({ picker, webServer, sharedStudio, avatars, scale });
+    const sessions = createSessions({ picker, webServer, sharedStudio, avatars, scale, rail });
     const metrics = {};
     const holds = new Map();
     const pending = new Set();
@@ -167,7 +167,7 @@ export async function startCloud({ workspace, serve, picker = false, webServer, 
     origin = `http://${localhostPicker ? 'localhost' : '127.0.0.1'}:${server.address().port}`;
     return {
         origin, select: sessions.select, member: sessions.member, authorize: sessions.authorize,
-        expire: sessions.expire, servers: sessions.servers,
+        expire: sessions.expire, servers: sessions.servers, roster: sessions.roster,
         stats: () => structuredClone(metrics),
         timings: () => structuredClone(latencies),
         avatar: sessions.avatar,
