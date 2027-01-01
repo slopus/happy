@@ -56,6 +56,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     std.mem.swap(mut fresh.rows, mut snap.rows)
     std.mem.swap(mut fresh.directory, mut snap.directory)
     index_directory(mut fresh)
+    std.mem.swap(mut fresh.index.widget_rows, mut snap.widget_rows)
     std.mem.swap(mut fresh.index.tasks, mut snap.tasks)
     std.mem.swap(mut fresh.index.agents, mut snap.agents)
     std.mem.swap(mut fresh.index.channels, mut snap.channels)
@@ -123,6 +124,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     s.engine.mentions = MentionPages { after: snap.mentions_after.clone(), floor: snap.cursor.clone() }
     s.restored = true
     sync_phase(mut s, .Ready)
+    cards_reconcile(mut s, e.now_ms, true)
     disk_full(mut s)
 }
 

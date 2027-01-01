@@ -13,6 +13,26 @@ priv struct RowIndex {
     priv feed_rows: Vec<u64> = [],
 }
 
+priv fn matching_row(rows: Vec<Row>, index: Map<str, Vec<u64>>, kind: Kind, id: str) -> Option<u64> {
+    if index.get_view(id) is .Some(positions) {
+        for i in positions {
+            if rows[i].kind == kind && rows[i].id == id { return .Some(i) }
+        }
+    }
+    .None
+}
+
+/// Resolve an existing selection without scanning a newly ordered sidebar.
+pub fn search_row_index(s: Store, kind: Kind, id: str) -> Option<u64> {
+    match kind {
+        .Task | .Document | .Artifact | .Quest => matching_row(s.rows, s.index.tasks, kind, id),
+        .Agent => matching_row(s.rows, s.index.agents, kind, id),
+        .Channel => matching_row(s.rows, s.index.channels, kind, id),
+        .Widget => matching_row(s.rows, s.index.widget_rows, kind, id),
+        _ => .None,
+    }
+}
+
 priv fn hit_owner(s: Store, mut hit: Hit) {
     let id = hit.id.clone()
     if hit.kind == .Agent {
@@ -204,7 +224,7 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
             s.dirty.all = true
             if s.dirty.due == 0 { s.dirty.due = now + 16 }
         },
-        .Layout | .Settings | .MemberRemoved | .Profile | .Config | .Sidebar | .Ignore => (),
+        .Layout | .Settings | .MemberRemoved | .Profile | .Config | .Sidebar | .Card | .Ignore => (),
     }
     if s.restored {
         for i in 0..s.dirty.changed.len() {

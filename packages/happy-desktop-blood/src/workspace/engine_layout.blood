@@ -28,6 +28,7 @@ priv fn install_layout(mut s: Store, move snap: Snapshot) {
     if !same_layout(s, snap.rows, snap.spaces) { s.rows_revision += 1 }
     std.mem.swap(mut s.rows, mut snap.rows)
     std.mem.swap(mut s.spaces, mut snap.spaces)
+    std.mem.swap(mut s.index.widget_rows, mut snap.widget_rows)
     std.mem.swap(mut s.index.tasks, mut snap.tasks)
     std.mem.swap(mut s.index.agents, mut snap.agents)
     std.mem.swap(mut s.index.channels, mut snap.channels)
@@ -49,6 +50,7 @@ priv fn layout_accept(mut s: Store, text: str, now: u64) -> bool needs { happy.P
     let .Some(snap) = sidebar_reproject(s.rows, text, s.inbox_unread, s.feed_unread) else { return false }
     if snap.sidebar_revision != revision || snap.spaces.is_empty() { return false }
     install_layout(mut s, move snap)
+    cards_reconcile(mut s, now, false)
     sidebar_covered(mut s)
     true
 }

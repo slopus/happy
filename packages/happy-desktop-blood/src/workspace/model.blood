@@ -212,6 +212,7 @@ pub struct Store {
     /// Settings and layout are ready for the first frame of this identity.
     pub restored: bool = false,
     pub local_checked: bool = false,
+    pub local_error: str = "",
     pub instance_id: str = "",
     pub phase: Phase = .Idle,
     pub error: str = "",

@@ -16,6 +16,10 @@ priv fn advance_cursor(mut s: Store, cursor: str) -> bool {
 priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } {
     if !advance_cursor(mut s, d.cursor) { return }
     if d.change == .Ignore { return }
+    if d.change == .Card {
+        card_hint(mut s, d, now)
+        return
+    }
     if d.change == .Sidebar {
         sidebar_hint(mut s, d, now)
         return
