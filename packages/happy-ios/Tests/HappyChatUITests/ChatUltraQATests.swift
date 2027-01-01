@@ -747,7 +747,9 @@ final class ChatUltraQATests: XCTestCase {
         var tried = Set<String>()
         // Every opened diff's held-back rows, by tool.
         var held: [String: [Int]] = [:]
-        for _ in 0..<12 where !(showMoreDone && stripDone) {
+        // Enough turns to reach the oldest tool from the newest message, where
+        // the search for a group leaves a list that has none.
+        for _ in 0..<24 where !(showMoreDone && stripDone) {
             let report = controls()
             guard let tool = hits(report).first(where: { $0.action.hasPrefix("tool:") && !tried.contains($0.action) && reachable($0.frame, in: report) }) else {
                 step("seek more tools", quiet: 1.2, expect: .scroll) { move(older: true, by: size.height * 0.35) }

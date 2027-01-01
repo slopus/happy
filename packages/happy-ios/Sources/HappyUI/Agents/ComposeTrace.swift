@@ -52,6 +52,8 @@ final class ComposeTrace: NSObject {
     /// How far right of its rest a swipe back has drawn the screen, at most.
     private var swipeX: CGFloat = 0
     private var restX: CGFloat = 0
+    /// Frames from a swipe back's start on without the composer focused.
+    private var swipeUnfocused = 0
     /// From the push's start until it has ended (the keyboard is up by
     /// then): each frame's gap after the one before, against the display's
     /// own frame time, the keyboard and the composer as drawn, the screen's
@@ -131,7 +133,10 @@ final class ComposeTrace: NSObject {
         if let root = window.layer.presentation() {
             let left = layer.convert(CGPoint.zero, to: root).x
             // UIKit drops the screen's coordinator a frame into the swipe.
-            if swipeFrames == 0 { restX = left } else { swipeX = max(swipeX, left - restX) }
+            if swipeFrames == 0 { restX = left } else {
+                swipeX = max(swipeX, left - restX)
+                if responder != "composer" { swipeUnfocused += 1 }
+            }
         }
         // As shown, in the screen: the composer may sit in a dock.
         let composer = screen.traceComposer.map { view in
@@ -223,7 +228,7 @@ final class ComposeTrace: NSObject {
         // Where the composer stands and where its layout says it rests: one
         // and the same with the keyboard down.
         let foot = screen.traceComposerRest.flatMap { rest in screen.traceComposer.map { String(format: "composerBottom=%.1f composerRest=%.1f", $0.frame.maxY, rest) } } ?? ""
-        element.accessibilityValue = "\(openingReport) appearKeyboard=\(appearKeyboard) pushFrames=\(pushFrames) pushKeyboardFrames=\(pushKeyboardFrames) swipeFrames=\(swipeFrames) swipeDrops=\(swipeDrops) swipeX=\(Int(swipeX)) responder=\(screen.traceResponder) panelOffset=\(offset) panelHeight=\(height) barBottom=\(Int(top)) composerTop=\(Int(composerTop)) \(foot)"  // localization: ignore (test probe)
+        element.accessibilityValue = "\(openingReport) appearKeyboard=\(appearKeyboard) pushFrames=\(pushFrames) pushKeyboardFrames=\(pushKeyboardFrames) swipeFrames=\(swipeFrames) swipeDrops=\(swipeDrops) swipeX=\(Int(swipeX)) swipeUnfocused=\(swipeUnfocused) responder=\(screen.traceResponder) panelOffset=\(offset) panelHeight=\(height) barBottom=\(Int(top)) composerTop=\(Int(composerTop)) \(foot)"  // localization: ignore (test probe)
     }
 }
 #endif

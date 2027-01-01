@@ -12,6 +12,7 @@ import XCTest
 @MainActor
 final class NewWorkUITests: XCTestCase {
     private let app = XCUIApplication()
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     override func setUp() {
         super.setUp()
@@ -140,6 +141,15 @@ final class NewWorkUITests: XCTestCase {
         sleep(1)
         let fields = traced()
         capture(name)
+        if isPad, home != .grouped {
+            // Beside the sidebar it takes the main panel's place, with no
+            // push: the keyboard is up, and the composer over it has the focus.
+            let keyboard = app.keyboards.firstMatch
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "no keyboard: \(fields)")
+            XCTAssertEqual(fields["responder"], "composer")
+            XCTAssertLessThanOrEqual(composer.frame.maxY, keyboard.frame.minY + 1, "the keyboard covers the composer")
+            return
+        }
         // On screen as the push ended, and on screen for part of it.
         let appeared = try XCTUnwrap(fields["appearKeyboard"].flatMap(Double.init), "the keyboard wasn't up as the push ended: \(fields)")
         XCTAssertLessThan(appeared, Double(app.windows.firstMatch.frame.height) - 200, "the keyboard was still coming up as the push ended: \(fields)")
@@ -155,7 +165,8 @@ final class NewWorkUITests: XCTestCase {
         assertACancelledSwipeBackKeepsTheKeyboardAndTheFocus("new-work-swipe-cancelled")
     }
 
-    func testLegacyACancelledSwipeBackKeepsTheKeyboardAndTheFocus() {
+    func testLegacyACancelledSwipeBackKeepsTheKeyboardAndTheFocus() throws {
+        try XCTSkipIf(isPad, "an iPad's legacy new work is its main panel's root, with nothing under it to swipe back to")
         launch(.legacy(machines: 1))
         assertACancelledSwipeBackKeepsTheKeyboardAndTheFocus("legacy-new-work-swipe-cancelled")
     }
@@ -171,6 +182,10 @@ final class NewWorkUITests: XCTestCase {
         capture(name)
         XCTAssertGreaterThan(Int(fields["swipeFrames"] ?? "") ?? 0, 0, "no swipe was traced: \(fields)")
         XCTAssertGreaterThan(Int(fields["swipeX"] ?? "") ?? 0, 40, "the swipe didn't move the page: \(fields)")
+        XCTAssertEqual(fields["swipeUnfocused"], "0", "the composer lost the focus on the way: \(fields)")
+        // Only the swipe's first frame: UIKit then draws the keyboard with
+        // the page, out of its own window, where the trace can't follow it.
+        // That it is back afterwards is checked below.
         XCTAssertEqual(fields["swipeDrops"], "0", "the keyboard went or lost the composer during the swipe: \(fields)")
         XCTAssertEqual(fields["responder"], "composer", "the composer lost the keyboard: \(fields)")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
@@ -208,6 +223,7 @@ final class NewWorkUITests: XCTestCase {
         compose()
         sleep(1)
         tapKeys("Swiped")
+        guard !isPad else { return assertAnIPadsDraftSurvivesAnotherSession() }
         swipeBack(to: 0.95, hold: 0)
         XCTAssertTrue(atHome(), "the swipe didn't go back")
         sleep(1)
@@ -228,6 +244,24 @@ final class NewWorkUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Swiped"].exists, "leaving started a session")
         XCTAssertFalse(app.staticTexts["Swiped and"].exists, "leaving started a session")
         capture("legacy-new-work-back-home")
+    }
+
+    /// An iPad's legacy new work is the main panel's root, with no way back:
+    /// it is left for a session in the sidebar and come back to by compose.
+    private func assertAnIPadsDraftSurvivesAnotherSession() {
+        let session = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Release notes'")).firstMatch
+        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        session.tap()
+        XCTAssertTrue(trace.waitForNonExistence(timeout: 10), "the session didn't take new work's place")
+        sleep(1)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard stayed up over the session")
+        capture("legacy-new-work-left-on-ipad")
+        compose()
+        sleep(1)
+        XCTAssertEqual(composer.value as? String, "Swiped", "the draft didn't come back")
+        XCTAssertEqual(traced()["responder"], "composer", "reopened, the composer didn't take the keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["Swiped"].exists, "leaving started a session")
     }
 
     /// With a single computer the panel shows it and its most recent project.
