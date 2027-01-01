@@ -194,3 +194,19 @@ test "confirmed server access loss is scoped to the active request and grant" {
     s.engine.credential = 3
     assert !access_lost(s, e)
 }
+
+
+test "a gap keeps unresolved layout changes durable until an authoritative snapshot" {
+    let s = Store { restored: true, event_cursor: "00000000-0011-7000-8000-000000000000" }
+    s.engine.layout_cursor = "00000000-0010-7000-8000-000000000000"
+    s.engine.layout_due = 250
+    checkpoint_recovery(mut s)
+    assert s.engine.layout_cursor == s.event_cursor && s.engine.layout_due == 0
+    checkpoint_recovery(mut s)
+    assert s.engine.layout_cursor == s.event_cursor && s.engine.layout_due == 0
+    disk_resumed(mut s, 500)
+    assert s.engine.read.kind == .Catchup && s.engine.layout_due == 500
+    let empty = Store {}
+    checkpoint_recovery(mut empty)
+    assert empty.engine.layout_cursor.is_empty() && empty.engine.layout_due == 0
+}

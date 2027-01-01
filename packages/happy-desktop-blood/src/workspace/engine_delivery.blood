@@ -46,6 +46,11 @@ priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } 
         actions_event(mut s, d.settings)
         return
     }
+    if d.children.is_some() && s.engine.order_parent == d.id {
+        happy.io.cancel(s.engine.order.id)
+        s.engine.order = OptionalRead {}
+        s.engine.order_parent = ""
+    }
     project_live(mut s, d, now)
 }
 

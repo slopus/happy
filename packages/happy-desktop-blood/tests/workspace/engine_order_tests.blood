@@ -1,0 +1,38 @@
+namespace happy.workspace
+
+priv fn order_fixture() -> Store {
+    let s = Store { restored: true, rows: [
+        Row { kind: .Task, id: "work", agent_id: "parent" },
+        Row { kind: .Agent, id: "a", agent_id: "a", depth: 1, parent_kind: .Task, parent_id: "work" },
+        Row { kind: .Agent, id: "child", agent_id: "child", title: "New", depth: 2, parent_kind: .Agent, parent_id: "a" },
+        Row { kind: .Agent, id: "b", agent_id: "b", depth: 1, parent_kind: .Task, parent_id: "work" },
+        Row { kind: .Task, id: "other", agent_id: "other" },
+    ] }
+    for i in 0..s.rows.len() { s.index.agents.push_entry(s.rows[i].agent_id.clone(), i) }
+    s
+}
+
+test "confirmed child order moves nested rows and preserves their live content" {
+    let s = order_fixture()
+    let d = Delta { cursor: "c2" }
+    let wire = r#"{"agentId":"parent","changes":{"subtasks":[{"id":"b"},{"id":"hidden","userVisible":false},{"id":"a"}]}}"#
+    decode_payload(mut d, "agent.updated", std.json.Cursor.new(wire), "member")?
+    project_delta(mut s, d, 10)
+    assert s.rows_revision == 1 && s.revision == 1
+    assert s.rows[1].id == "b" && s.rows[2].id == "a" && s.rows[3].id == "child"
+    assert s.rows[3].title == "New" && s.rows[4].id == "other"
+    assert search_row_index(s, .Agent, "b") == .Some(1)
+    assert search_row_index(s, .Agent, "child") == .Some(3)
+    project_delta(mut s, d, 11)
+    assert s.rows_revision == 1 && s.revision == 1
+}
+
+test "a focused parent response must match the requested identity and complete sibling set" {
+    let s = order_fixture()
+    let body = r#"{"agent":{"id":"parent","subtasks":[{"id":"a"},{"id":"b"}]}}"#
+    assert order_body(body, "parent")? == ["a", "b"]
+    assert (try order_body(body, "other")).is_err()
+    assert !reorder_subtasks(mut s, "parent", ["new", "b"])
+    assert !reorder_subtasks(mut s, "parent", ["b", "b"])
+    assert s.rows[1].id == "a" && s.rows[3].id == "b" && s.rows_revision == 0
+}

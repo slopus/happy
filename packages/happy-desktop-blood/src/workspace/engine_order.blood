@@ -1,0 +1,152 @@
+namespace happy.workspace
+
+// Only direct children are ordered here. Their nested rows travel together,
+// retaining content changes which arrived after the parent was read.
+priv fn subtask_ids(tree: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let ids: Vec<str> = []
+    let seen: Set<str> = Set.new()
+    let items = tree
+    while items.next_elem()? is .Some(child) {
+        if !child.bool_or("userVisible", true)? || child.opt_u64("archivedAt")?.is_some() ||
+            child.opt_u64("archivingAt")?.is_some() { continue }
+        let id = child.field("id")?.as_str()?
+        if id.is_empty() || id.len() > 256 || ids.len() >= 4096 || !seen.insert(id.clone()) { fail event_error() }
+        ids.push(id.clone())
+    }
+    ids
+}
+
+priv struct ChildMove {
+    priv start: u64,
+    priv source: Vec<u64> = [],
+}
+
+priv fn child_move(rows: Vec<Row>, parent: u64, ids: Vec<str>) -> Option<ChildMove> {
+    let root = rows[parent]
+    let start = parent + 1
+    // A split stores both faces first, followed by the two sets of descendants.
+    if root.parent_kind == .Split {
+        if start < rows.len() && rows[start].parent_kind == .Split && rows[start].parent_id == root.parent_id {
+            start += 1
+        }
+        while start < rows.len() && rows[start].depth > root.depth &&
+            (rows[start].parent_id != root.id || rows[start].parent_kind != root.kind) { start += 1 }
+    }
+    let index: Map<str, u64> = Map.new()
+    let at = start
+    while at < rows.len() && rows[at].depth > root.depth {
+        let child = rows[at]
+        if child.depth != root.depth + 1 || child.parent_id != root.id || child.parent_kind != root.kind { break }
+        if child.kind != .Agent || index.contains(child.agent_id) { return .None }
+        index.insert(child.agent_id.clone(), at)
+        at += 1
+        while at < rows.len() && rows[at].depth > child.depth { at += 1 }
+    }
+    if ids.len() != index.len() { return .None }
+    let plan = ChildMove { start }
+    for id in ids {
+        let .Some(first) = index.remove(id) else { return .None }
+        plan.source.push(first)
+        let i = first + 1
+        while i < at && rows[i].depth > root.depth + 1 {
+            plan.source.push(i)
+            i += 1
+        }
+    }
+    if plan.source.len() != at - start { return .None }
+    .Some(move plan)
+}
+
+priv fn apply_child_move(mut s: Store, plan: ChildMove) -> bool {
+    let first: u64 = 0
+    let end = plan.source.len()
+    while first < end && plan.source[first] == plan.start + first { first += 1 }
+    if first == end { return false }
+    while end > first && plan.source[end - 1] == plan.start + end - 1 { end -= 1 }
+    let moved: Vec<Row> = []
+    for i in first..end {
+        let source = plan.source[i]
+        let item = Row {}
+        std.mem.swap(mut s.rows[source], mut item)
+        let positions = s.index.agents.remove(item.agent_id) ?? []
+        for j in 0..positions.len() {
+            if positions[j] == source { positions[j] = plan.start + i }
+        }
+        s.index.agents.insert(item.agent_id.clone(), move positions)
+        moved.push(move item)
+    }
+    for i in first..end { std.mem.swap(mut s.rows[plan.start + i], mut moved[i - first]) }
+    if s.restored { disk_layout_range(mut s, plan.start + first, plan.start + end) }
+    true
+}
+
+priv fn reorder_subtasks(mut s: Store, parent: str, ids: Vec<str>) -> bool {
+    let .Some(positions) = s.index.agents.get_view(parent) else { return true }
+    let plans: Vec<ChildMove> = []
+    for at in positions {
+        let .Some(plan) = child_move(s.rows, at, ids) else { return false }
+        plans.push(move plan)
+    }
+    let changed = false
+    for plan in plans {
+        if apply_child_move(mut s, plan) { changed = true }
+    }
+    if s.restored {
+        if changed {
+            s.dirty = Dirty {}
+            s.rows_revision += 1
+            s.revision += 1
+        }
+        sibling_observed(mut s)
+    }
+    true
+}
+
+// A successful reorder response names the child. Give its companion parent
+// event time to arrive before requesting a fresh copy of that parent alone.
+priv fn subtask_changed(mut s: Store, id: str, now: u64) needs { happy.Platform } {
+    if !s.restored { return }
+    if !sidebar_segment(id) || !s.index.agents.contains(id) {
+        sidebar_fallback(mut s, now)
+        happy.ui.wake(1)
+        return
+    }
+    if s.engine.order_parent != id {
+        happy.io.cancel(s.engine.order.id)
+        s.engine.order = OptionalRead {}
+        s.engine.order_parent = id.clone()
+    }
+    optional_request(mut s.engine.order, s.event_cursor, now + 250)
+    happy.ui.wake(250)
+}
+
+priv fn order_dispatch(mut s: Store, c: happy.session.Connection, now: u64) needs { happy.Platform } {
+    if s.engine.order.deferred {
+        s.engine.order = OptionalRead {}
+        s.engine.order_parent = ""
+        sidebar_fallback(mut s, now)
+        return
+    }
+    if s.engine.order.due == 0 || s.engine.order.due > now { return }
+    let path = "/v0/agents/${s.engine.order_parent}"
+    optional_dispatch(mut s.engine.order, c, path, now)
+}
+
+priv fn order_body(text: str, parent: str) -> Vec<str> fails { std.json.Bad } {
+    let input = std.json.Cursor.new(text)
+    let agent = event_doc(mut input)?.field("agent")?
+    if agent.field("id")?.as_str()? != parent { fail event_error() }
+    subtask_ids(agent.field("subtasks")?)?
+}
+
+priv fn order_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
+    if e.status == 401 && s.engine.order.credential == s.engine.credential { unauthorized(mut s) }
+    if !optional_response(mut s.engine.order, e) { return }
+    let id = s.engine.order_parent.clone()
+    s.engine.order_parent = ""
+    s.engine.order = OptionalRead {}
+    if e.text.len() <= 4194304 && (try order_body(e.text, id)) is .Ok(ids) {
+        let delta = Delta { change: .Agent, cursor: s.event_cursor.clone(), id, children: .Some(move ids) }
+        project_live(mut s, delta, e.now_ms)
+    } else { sidebar_fallback(mut s, e.now_ms) }
+}
