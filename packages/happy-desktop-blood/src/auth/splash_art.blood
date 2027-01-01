@@ -40,6 +40,7 @@ priv fn liquid_mark(clock: LaunchClock, x: f64, y: f64, size: f64, scale: f64) n
     happy.ui.clip(x, y, size, size)
     happy.ui.image(metal_path(pose / 12), left, top, pitch * 4.0, pitch * 3.0, 1.0)
     happy.ui.restore()
+    if clock.held { return }
     // A single look-ahead strip bounds the decoded working set while the
     // current strip is on screen. Neither strip is retained after sign-in.
     let next = metal_frame(clock.elapsed_ms + 200) / 12

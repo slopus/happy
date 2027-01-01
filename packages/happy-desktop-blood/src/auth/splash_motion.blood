@@ -5,6 +5,7 @@ namespace happy.auth
 @derive(Copy)
 priv struct LaunchClock {
     initialized: bool = false
+    held: bool = false
     reduced: bool = false
     settled: bool = false
     previous_ms: u64 = 0

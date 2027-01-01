@@ -62,11 +62,14 @@ test "launch holds a neutral cover until a delayed workspace can be displayed" {
     assert !launch_clock(s, e).settled
     assert view_hit(s.phase, e) == 0
     s.phase = .Ready
-    assert launch_clock(s, e).settled
+    let cover = launch_clock(s, e)
+    assert cover.held && !cover.settled
+    assert cover.elapsed_ms == 500
     assert view_count(s.phase) == 0
     assert view_hit(s.phase, e) == 0
     e.now_ms = 60000
-    assert launch_clock(s, e).settled
+    assert launch_clock(s, e).elapsed_ms == 500
+    assert !launch_clock(s, e).settled
     s.phase = .Boot
     e.reduced_motion = true
     assert launch_clock(s, e).settled
@@ -85,8 +88,30 @@ test "a delayed workspace respects motion changes without advancing the cover" {
     e.reduced_motion = false
     e.now_ms = 100000
     let resumed = launch_clock(s, e)
-    assert !resumed.reduced && resumed.settled
+    assert !resumed.reduced && resumed.held && !resumed.settled
     assert resumed.elapsed_ms == 2675
+}
+
+test "an initial workspace load preserves each scene at every stage of launch" {
+    let s = new()
+    let e = happy.ui.Event {}
+    for step in 0..6 {
+        let ms: u64 = match step { 0 => 100, 1 => 500, 2 => 1610, 3 => 2675, 4 => 4540, _ => 9120 }
+        s.view.clock.elapsed_ms = ms
+        s.view.clock.settled = ms >= scene_start(2) + 3000
+        s.phase = .Boot
+        let before = launch_clock(s, e)
+        s.phase = .Ready
+        e.now_ms = ms + 60000
+        let after = launch_clock(s, e)
+        assert !before.held && after.held
+        assert grain_time(before) == grain_time(after)
+        assert metal_frame(before.elapsed_ms) == metal_frame(after.elapsed_ms)
+        for slot in 0..6 {
+            assert scene_pose(slot, before.elapsed_ms, before.settled) == scene_pose(slot, after.elapsed_ms, after.settled)
+            assert scene_opacity(slot, before.elapsed_ms, before.settled) == scene_opacity(slot, after.elapsed_ms, after.settled)
+        }
+    }
 }
 
 test "the sky retains source detail across display changes" {

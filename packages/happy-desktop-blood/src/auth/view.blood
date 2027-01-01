@@ -262,10 +262,11 @@ priv fn view_title_y(height: f64) -> f64 {
 
 priv fn launch_clock(s: State, e: happy.ui.Event) -> LaunchClock {
     let clock = s.view.clock
-    // The first workspace load bypasses splash_update. Reflect a preferences
-    // change here too, without scheduling another frame on the cover.
+    // Initial workspace loading holds the last sampled pose. Forcing the
+    // scenes to their end here would make the six drawings pop into view.
+    clock.held = s.phase is .Ready
     clock.reduced = e.reduced_motion
-    if s.phase is .Ready || clock.reduced { clock.settled = true }
+    if clock.reduced { clock.settled = true }
     clock
 }
 
