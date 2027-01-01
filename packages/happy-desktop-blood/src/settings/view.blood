@@ -3,8 +3,8 @@ namespace happy.settings
 priv fn tone(page: Page, dark: bool) -> u32 {
     match page {
         .General => 0x8e8e93ff,
-        .Devices => if dark { 0x5e5ce6ff } else { 0x5856d6ff },
-        .Members => if dark { 0xff9f0aff } else { 0xff9500ff },
+        .Devices => if dark { 0x7d7affff } else { 0x5856d6ff },
+        .Members => if dark { 0xff9f0aff } else { 0xf08c00ff },
         .Account => if dark { 0x0a84ffff } else { 0x007affff },
         .Sharing => if dark { 0xff453aff } else { 0xff3b30ff },
     }
