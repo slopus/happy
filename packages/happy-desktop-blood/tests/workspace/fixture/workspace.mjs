@@ -56,6 +56,7 @@ function createServer(name, options, pause) {
   const responses = new Set();
   const lostAcks = new Set();
   const mutations = new Map();
+  const creations = new Map();
   let disconnected = false;
   const streams = new Set();
   const stamps = new WeakMap();
@@ -325,7 +326,7 @@ function createServer(name, options, pause) {
     const invalid = () => send(400, { code: 'invalid_request' });
     if (!operation) return send(404, { code: 'not_found' });
     let body;
-    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || (action && req.method === 'DELETE')) {
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
@@ -363,7 +364,12 @@ function createServer(name, options, pause) {
       case 'sidebar': return send(200, snapshot().sidebar);
       case 'layout': {
         const { cursor: _, ...sidebar } = snapshot().sidebar;
-        const result = layout.editLayout(sidebar, action, pathname, body);
+        const id = body.mutationId;
+        if (id != null && (typeof id !== 'string' || !id || Buffer.byteLength(id) > 256)) return invalid();
+        const retry = id && ['create', 'folder', 'split'].includes(action)
+          ? createHash('sha256').update(`${key}:${id}`).digest('hex') : null;
+        if (retry && creations.has(retry)) return send(200, { ...sidebar, ...creations.get(retry) });
+        const result = layout.editLayout(sidebar, action, pathname, body, (options.tenant ?? scopes[name]).userId);
         if (!result) return invalid();
         if (result.changed) {
           savedLayout = sidebar;
@@ -371,7 +377,12 @@ function createServer(name, options, pause) {
           if (body.mutationId) payload.mutationId = body.mutationId;
           commit(envelope(sequence + 1, 'sidebar.updated', payload));
         }
-        return send(200, result.created ? { ...sidebar, widgetId: result.created } : sidebar);
+        const { changed, ...ids } = result;
+        if (changed && retry) {
+          if (creations.size >= 4096) creations.delete(creations.keys().next().value);
+          creations.set(retry, ids);
+        }
+        return send(200, { ...sidebar, ...ids });
       }
       case 'config': return send(200, { config: config() });
       case 'avatar':
