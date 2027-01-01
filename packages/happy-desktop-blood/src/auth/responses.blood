@@ -8,6 +8,11 @@ priv fn save(mut s: State) needs { happy.Platform } {
 priv fn ready(mut s: State, expires: u64) needs { happy.Platform } {
     let .Some(server) = selected(s.roster, s.target) else { no_server(mut s); return }
     if server.id != s.target || s.profile.id.is_empty() { show_error(mut s, BAD_RESPONSE); return }
+    if s.phase == .Ready {
+        if !rotate(mut s) { show_error(mut s, BAD_RESPONSE); return }
+        schedule_renewal(mut s, expires)
+        return
+    }
     let servers: Vec<happy.session.Server> = []
     for member in s.roster {
         servers.push(happy.session.Server { id: member.id.clone(), name: display_name(member) })
@@ -25,19 +30,12 @@ priv fn ready(mut s: State, expires: u64) needs { happy.Platform } {
         base_url: if s.native { server_origin(server.name) } else { s.origin.clone() }
         token: if s.native { s.saved.server.access_token.clone() } else { "" }
         epoch: s.epoch
+        credential_revision: 1
     }
     s.phase = .Ready
     s.recovery = false
     s.error = ""
-    if expires > 0 {
-        let now = happy.io.wall_ms()
-        let delay = if expires > now { std.num.min(expires - now, 86400000) } else { 0 }
-        // Reserve time for a refresh. A very short-lived grant must not cause
-        // repeated requests in the same frame.
-        let wait = std.num.max(1000, delay - std.num.min(30000, delay / 10))
-        s.refresh_at = s.now_ms + wait
-        happy.ui.wake(wait.to_u32())
-    }
+    schedule_renewal(mut s, expires)
     happy.ui.invalidate()
 }
 

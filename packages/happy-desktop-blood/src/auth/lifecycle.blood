@@ -180,6 +180,7 @@ priv fn remove_target(mut s: State) needs { happy.Platform } {
 
 pub fn unavailable(mut s: State, epoch: u64) needs { happy.Platform } {
     if s.phase != .Ready || s.epoch != epoch { return }
+    happy.io.cancel(s.request)
     advance(mut s)
     s.phase = .Connecting
     remove_target(mut s)
@@ -189,6 +190,7 @@ pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
     if s.phase != .Ready || s.active.server_id == id { return }
     let .Some(server) = selected(s.roster, id) else { return }
     if server.id != id { return }
+    happy.io.cancel(s.request)
     advance(mut s)
     s.phase = .Connecting
     s.target = server.id.clone()
@@ -200,14 +202,14 @@ pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
 
 pub fn unauthorized(mut s: State, epoch: u64) needs { happy.Platform } {
     if s.phase != .Ready || s.epoch != epoch { return }
+    s.active.paused = true
+    if s.operation != .Idle { return }
     if s.last_refresh != 0 && s.now_ms < s.last_refresh + 30000 {
         sign_out(mut s)
         return
     }
-    advance(mut s)
-    s.phase = .Connecting
-    s.last_refresh = s.now_ms
-    happy.ui.invalidate()
+    s.last_refresh = std.num.max(1, s.now_ms)
+    s.refresh_at = 0
     refresh(mut s, false)
 }
 
