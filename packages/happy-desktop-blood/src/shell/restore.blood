@@ -173,7 +173,9 @@ priv fn save_view(s: State) -> SavedView {
         panels: s.quest.saved.clone(), split_panels: saved_sides(s.pair), local_draft: s.side.local_draft, draft_operation: s.side.draft_operation,
         scope: s.session.scope.clone(), space: s.session.space.clone(), preferred: s.preferred,
         hidden: s.hidden, active: s.tabs.active, focus: focus_name(s.focus), row: s.side.focus_id.clone(),
-        keyboard: s.keyboard, footer: s.footer_index, rail_focus: s.rail_focus_id.clone(),
+        // The live arrow-key cursor can visit other servers. Enter on a
+        // restored rail must stay in this session until the user moves it.
+        keyboard: s.keyboard, footer: s.footer_index, rail_focus: s.session.server.clone(),
         alternate: s.side.alternate.clone(), alternate_delta: s.side.alternate_delta,
         anchor: s.side.anchor.clone(), delta: s.side.anchor_delta, offset: s.side.offset,
     }
@@ -242,13 +244,19 @@ priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView,
     s.keyboard = saved.keyboard
     s.footer_index = std.num.min(saved.footer, 2)
     if s.footer_index == 1 && !store.settings.status_bar_theme { s.footer_index = 2 }
-    s.rail_focus_id = saved.rail_focus.clone()
+    s.rail_focus_id = store.server_id.clone()
     s.focus = match saved.focus {
         "rail" => .Rail, "sidebar" => .Sidebar, "tabs" => .Tabs, "toggle" => .Toggle, "footer" => .Footer, "reveal" => .Reveal, _ => .Content,
     }
     s.side = Sidebar { space: store.space_id.clone(), focus_id: saved.row.clone(), local_draft: saved.local_draft, draft_operation: saved.draft_operation }
     for id in saved.folded { let _ = s.side.folded.insert(id.clone()) }
     reindex(mut s.side, store)
+    // Older switches persisted the outgoing click target as rail focus even
+    // when a real row had focus. Only reinstate that exact surviving row.
+    if s.focus == .Rail && !saved.rail_focus.is_empty() && saved.rail_focus != store.server_id &&
+        !saved.row.is_empty() && saved.row == s.side.focus_id {
+        s.focus = .Sidebar
+    }
     if (saved.control == "create" || saved.control == "draft") && !s.side.bands.is_empty() {
         let recent = s.side.bands[s.side.bands.len() - 1]
         s.side.focus = recent.first - (if saved.control == "create" && s.side.local_draft { 2 } else { 1 })
@@ -282,6 +290,7 @@ priv fn load_view(mut s: State, store: happy.workspace.Store, e: happy.ui.Event)
     s.session.due = 0
     s.revision = store.revision
     geometry_changed(mut s, store, e)
+    reveal_server(mut s, store, e)
     happy.ui.work(0, 0, s.side.visited)
 }
 
@@ -300,7 +309,6 @@ priv fn restore_session(mut s: State, store: happy.workspace.Store, e: happy.ui.
     s.session.server = store.server_id.clone()
     s.session.member = store.user_id.clone()
     load_view(mut s, store, e)
-    reveal_server(mut s, store, e)
 }
 
 priv fn change_space(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
@@ -331,7 +339,6 @@ priv struct ViewStamp {
     priv count: u64
     priv focus: Focus
     priv slot: u64
-    priv rail: u64
     priv footer: u64
     priv offset: f64
     priv folded: u64
@@ -341,7 +348,7 @@ priv fn view_stamp(s: State) -> ViewStamp {
     ViewStamp {
         pane_revision: s.quest.changed, split_flags: split_flags(s.pair), route_revision: s.tabs.route_revision,
         width: s.preferred, hidden: s.hidden, active: s.tabs.active, count: s.tabs.items.len(),
-        focus: s.focus, slot: s.side.focus, rail: s.rail_index, footer: s.footer_index,
+        focus: s.focus, slot: s.side.focus, footer: s.footer_index,
         offset: s.side.offset,
         folded: s.side.folded.len(),
     }
@@ -355,7 +362,7 @@ priv fn view_changed(before: ViewStamp, s: State) -> bool {
     before.pane_revision != s.quest.changed || before.split_flags != split_flags(s.pair) ||
     before.route_revision != s.tabs.route_revision || before.width != s.preferred || before.hidden != s.hidden || before.active != s.tabs.active ||
     before.count != s.tabs.items.len() || before.focus != s.focus || before.slot != s.side.focus ||
-    before.rail != s.rail_index || before.footer != s.footer_index || viewport_changed(before, s)
+    before.footer != s.footer_index || viewport_changed(before, s)
 }
 
 priv fn defer_save(mut session: Session, now_ms: u64) -> bool {

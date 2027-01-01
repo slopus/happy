@@ -53,6 +53,7 @@ priv struct ShellFrame {
     priv tabs: Vec<str> = []
     priv focus: str = ""
     priv focus_key: str = ""
+    priv sidebar_cursor: str = ""
     priv anchor: str = ""
     priv anchor_key: str = ""
     priv anchor_y: f64 = 0.0
@@ -169,6 +170,7 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
         playing_scenes: s.scenes.visible.len(), reduced_motion: e.reduced_motion,
         search: happy.search.inspect(s.search), rail_width: rail_width(e),
         server_id: store.server_id.clone(), rail_focus_id: s.rail_focus_id.clone(),
+        sidebar_cursor: s.side.focus_id.clone(),
         rail_offset: s.rail_offset, row_count: s.side.positions.len(),
         settings_visible: settings, sidebar_visible: !settings && !s.hidden, search_visible: s.searching,
         space_id: s.side.space.clone(), active_tab: s.tabs.active,

@@ -147,7 +147,7 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Eve
         .Forward => navigate_history(mut s, store, e, true),
         .Create => new_tab(mut s, mut store, e),
         .Search => show_search(mut s, mut store, e),
-        .Server => { s.focus = .Rail; rail_focus(mut s, store, i); server_select(mut s, store, i) },
+        .Server => server_select(mut s, store, i),
         .Add => { s.focus = .Rail; rail_focus(mut s, store, i); open_account(mut s, store) },
         .Reveal => reveal_destination(mut s, store, e),
         .AddProject => open_project(mut s, e),

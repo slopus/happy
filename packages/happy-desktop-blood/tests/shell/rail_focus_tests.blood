@@ -1,0 +1,94 @@
+namespace happy.shell
+
+priv fn focus_workspace(server: str) -> happy.workspace.Store {
+    let store = long_store(40)
+    store.account_id = "account"
+    store.instance_id = "instance-$server"
+    store.user_id = "member"
+    store.server_id = server.clone()
+    store.servers = [happy.session.Server { id: "orbit" }, happy.session.Server { id: "studio" }]
+    store
+}
+
+priv fn restore_workspace(store: happy.workspace.Store, record: str) -> State {
+    let s = new()
+    s.session.scope = scope_key(store)
+    s.session.server = store.server_id.clone()
+    s.session.space = store.space_id.clone()
+    apply_view(mut s, store, decode_view(record, s.session.scope, store.space_id), 712.0)
+    reveal_server(mut s, store, pointer(0.0, 0.0))
+    s
+}
+
+test "legacy outgoing rail target still in the roster cannot steal the saved row on restart" {
+    let store = focus_workspace("studio")
+    let record = SavedView { scope: scope_key(store), space: "inbox", focus: "rail", rail_focus: "orbit",
+        row: "task:task-8", tabs: [SavedTab { id: "task:task-7" }] }
+    let s = restore_workspace(store, std.json.encode(record))
+    assert s.focus == .Sidebar && s.side.focus_id == record.row
+    assert s.rail_focus_id == "studio" && s.rail_index == 1
+    assert selected(s.tabs, "task-7", .Task) && focused_control(s, store).control == .Row
+    let repaired = save_view(s)
+    assert repaired.focus == "sidebar" && repaired.rail_focus == "studio" && repaired.row == record.row
+    record.row = "task:missing"
+    let no_row = restore_workspace(store, std.json.encode(record))
+    assert no_row.focus == .Rail && no_row.rail_focus_id == store.server_id
+    server_select(mut no_row, store, focused_control(no_row, store).index)
+    assert take_switch_server(mut no_row).is_empty()
+}
+
+test "a switch leaves each workspace's focused row and anchor intact across the return and restart" {
+    let studio = focus_workspace("studio")
+    let orbit = focus_workspace("orbit")
+    let a = restore_workspace(studio, "")
+    let b = restore_workspace(orbit, "")
+    a.focus = .Sidebar
+    b.focus = .Sidebar
+    focus_row(mut a.side, studio, 10)
+    focus_row(mut b.side, orbit, 7)
+    scroll_list(mut a.side, 329.5, 712.0)
+    capture_anchor(mut a.side, studio, 712.0)
+    let stamp = view_stamp(a)
+    server_select(mut a, studio, 0)
+    assert take_switch_server(mut a) == "orbit" && !view_changed(stamp, a)
+    let left = std.json.encode(save_view(a))
+    server_select(mut b, orbit, 1)
+    assert take_switch_server(mut b) == "studio"
+    let right = std.json.encode(save_view(b))
+    let warm = restore_workspace(studio, left)
+    let cold = restore_workspace(studio, std.json.encode(save_view(warm)))
+    assert cold.rail_focus_id == "studio" && cold.focus == .Sidebar && cold.side.focus_id == "task:task-8"
+    assert cold.side.offset == 329.5 && cold.side.anchor == a.side.anchor
+    assert focused_control(cold, studio) == Target { control: .Row, index: 10 }
+    let other = restore_workspace(orbit, right)
+    assert other.focus == .Sidebar && other.side.focus_id == "task:task-5" && other.rail_focus_id == "orbit"
+}
+
+test "keyboard browsing stays live but rail Enter after restart stays on the active server" {
+    let store = focus_workspace("studio")
+    let s = restore_workspace(store, "")
+    s.focus = .Rail
+    s.keyboard = true
+    focus_row(mut s.side, store, 10)
+    let e = pointer(32.0, 70.0)
+    e.kind = .Key
+    e.text = "Home"
+    let stamp = view_stamp(s)
+    rail_move(mut s, store, e, true)
+    reconcile_rail(mut s, store, e)
+    assert !view_changed(stamp, s)
+    let record = std.json.encode(save_view(s))
+    assert s.rail_focus_id == "orbit" && focused_control(s, store).index == 0
+    server_select(mut s, store, 0)
+    assert take_switch_server(mut s) == "orbit"
+    let cold = restore_workspace(store, record)
+    assert cold.focus == .Rail && cold.rail_focus_id == "studio" && cold.keyboard
+    let enter = focused_control(cold, store)
+    assert enter.control == .Server && enter.index == 1
+    server_select(mut cold, store, enter.index)
+    assert take_switch_server(mut cold).is_empty()
+    cold.focus = next_focus(cold, e, false)
+    assert cold.focus == .Toggle
+    cold.focus = next_focus(cold, e, false)
+    assert cold.focus == .Sidebar && cold.side.focus_id == "task:task-8"
+}
