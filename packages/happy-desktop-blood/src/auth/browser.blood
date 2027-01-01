@@ -3,6 +3,7 @@ namespace happy.auth
 priv const LOGIN_MARK: str = "cloud.login"
 priv const RETURN_MARK: str = "cloud.return"
 priv const SESSION_SIGNAL: str = "signal.session"
+priv const RENEWAL_SIGNAL: str = "signal.renewal"
 
 /// Suppress the workspace and user input while the browser confirms which
 /// account now owns its HttpOnly cookie. The store can stay mounted meanwhile.
@@ -31,6 +32,17 @@ priv fn publish_signal() -> str needs { happy.Platform } {
 
 priv fn notify_peers() needs { happy.Platform } {
     let _ = publish_signal()
+}
+
+// A rotation changes the cookie without changing its confirmed owner. Its
+// separate marker can invalidate a late answer but never grants access.
+priv fn note_renewal() needs { happy.Platform } {
+    let generation = happy.io.random_hex(16)
+    if valid_signal(generation) { let _ = happy.io.set(RENEWAL_SIGNAL, generation) }
+}
+
+priv fn newer_renewal(op: Operation, previous: str, current: str) -> bool {
+    (op == .WebSession || op == .WebRefresh) && current != previous && valid_signal(current)
 }
 
 // Drop the prior cookie's authority before the browser leaves for the IdP.
@@ -89,9 +101,17 @@ priv fn superseded(s: State, signal: str, pending_logout: bool) -> bool {
 priv fn stale_web_reply(mut s: State, op: Operation) -> bool needs { happy.Platform } {
     if s.native || op == .WebLogout { return false }
     let signal = happy.io.get(SESSION_SIGNAL)
-    if !superseded(s, signal, !happy.io.get(LOGOUT_MARK).is_empty()) { return false }
+    if superseded(s, signal, !happy.io.get(LOGOUT_MARK).is_empty()) {
+        s.check_again = false
+        begin_check(mut s, true)
+        return true
+    }
+    if op != .WebRefresh && op != .WebSession { return false }
+    if !newer_renewal(op, s.request_renewal, happy.io.get(RENEWAL_SIGNAL)) { return false }
+    // The newer cookie might have a different owner. Confirm it using a new
+    // session read before acting on any old denial, success or timeout.
     s.check_again = false
-    begin_check(mut s, true)
+    restore(mut s)
     true
 }
 

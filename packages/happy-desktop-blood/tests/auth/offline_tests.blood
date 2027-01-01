@@ -1,5 +1,16 @@
 namespace happy.auth
 
+test "Only a valid different rotation marker supersedes an in-flight browser identity check" {
+    let old = "12345678000000000000000000000000"
+    let next = "12345678000000000000000000000001"
+    assert newer_renewal(.WebSession, old, next) && newer_renewal(.WebRefresh, "", next)
+    assert !newer_renewal(.WebSession, old, old)
+    assert !newer_renewal(.WebRefresh, old, "")
+    assert !newer_renewal(.WebSession, old, "unknown")
+    assert !newer_renewal(.WebLogout, old, next)
+    assert !newer_renewal(.RefreshAccount, old, next)
+}
+
 test "Shared sign-in changes supersede an old reply before the notification arrives" {
     let s = State { request_signal: "one" }
     assert !superseded(s, "one", false)
