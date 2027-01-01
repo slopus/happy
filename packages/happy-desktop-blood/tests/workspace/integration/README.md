@@ -1,0 +1,38 @@
+# Workspace store integration tests
+
+Run from the package root on a Mac with the package toolchain, Node 24 or later, Playwright and Chromium available. Set `PLAYWRIGHT_ROOT` to the Playwright module directory and `PW_PREINSTALLED` to a compatible Chromium executable if they are outside the normal locations. The fixture also needs the synthetic avatar assets under `tests/auth/fixtures/avatars`.
+
+```sh
+node --test --test-concurrency=1 tests/workspace/fixture/*.test.mjs
+tests/workspace/integration/check
+```
+
+Run with TCP loopback available. Every listener binds to an ephemeral port on 127.0.0.1. The test entry compiles the app's actual workspace store with the package IO adapters, a disposable profile and a synthetic Cloud server. No app service or signed-in user is needed. Both targets run in sequence. The build script removes its private temporary directory on exit.
+
+The deterministic Wasm probe can deliver canceled callbacks, out-of-order grants and early timers. The native and Chromium scenarios exercise the real request paths, pagination, dropped streams, stale subscriptions, session changes and the first restored store state. The packaged app tests separately verify drawing, presentation and startup with the network unavailable.
+
+## Driving a measurement
+
+Pass another Node entry to `tests/workspace/integration/check` to reuse the host setup. A driver beside this file can use the following imports.
+
+```js
+import { runStore } from './run.mjs';
+await runStore({ target: 'mac', rows: 1000 }, async ({ studio, fixture, client }) => {
+  const activate = await client.prepare('Orbit');
+  const start = performance.now();
+  await activate();
+  await client.until(s => s.restored && s.server === 'Orbit', 'switch');
+  console.log(performance.now() - start, fixture.server('Orbit').metrics().endpoints);
+});
+```
+
+`target` accepts `mac` or `web`. `prepare` is native only and keeps the grant inside its activation function. A hosted server gets its own origin. A same-origin account test opts into `sharedStudio` and signs out before starting a second membership. `client.state()` returns the current store summary. `client.command('first')` captures the first restored summary in the event that installed it. `client.projection()` walks all visible tasks, so sample it outside timed workloads. `client.metrics()` includes event counts, cumulative and maximum update time, and memory measurements available from the chosen host.
+
+## Repeatable conditions
+
+`createWorkspace` in `../fixture/workspace.mjs` accepts `populated`, `avatars`, `rows`, `extraMentions`, `mentionPageSize`, `settings` and the synthetic scale manifest. The populated Studio example has 25 tasks, a folder, a nested child and a split. Scale servers keep one entry per task with seventeen pins. `fixture.server(name)` selects a server's own controls. `fixture.holdAll()` returns a gate that pauses subsequent API calls while the existing stream remains connected and silent. Release it in `finally`.
+
+- `server.holdNext(operation)` exposes an `entered` promise and a `release()` method. Use bounded waits. `server.failNext` rejects before commit. `server.loseNextAck` commits a change, drops the event stream and closes the HTTP response. Its journal remains available for reconciliation.
+- `server.offline()` closes the workspace transport. `server.offlineChanges()` changes two settings, removes a loose task and inserts another. `server.offline(false)` restores transport availability. The hosted shell and authentication transport have separate checks.
+- `server.delay(operation, milliseconds)` adds delay to one operation. A Cloud server configured with `delayMs` already delays every API dispatch. Avoid applying both for a single latency profile.
+- `server.metrics()` counts attempts, commits, dropped replies, stream frames, catch-up pages and application body bytes. On routes with mutation IDs, `distinctMutations` counts at most 4096 unique IDs and `mutationOverflow` reports truncation. `server.timings()` includes the last 512 requests on the Node monotonic clock. Neither report records raw credentials, request bodies or query text.

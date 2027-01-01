@@ -157,8 +157,9 @@ export async function runStore({ target, initial = 'Studio', ...options }, run) 
       const shared = target === 'web' && options.sharedStudio && label === 'MinaStudio';
       if (target === 'web') assert.equal(shared ? 'Studio' : label, initial, 'Hosted servers require separate browser origins');
       const { baseUrl, token } = await host.connect(shared ? 'harbor' : label.toLowerCase());
-      const { accountId, serverId, userId, name, email } = scopes[label];
-      return async () => host.invoke({ op: 'connect', account: accountId, server: serverId, user: userId,
+      // The Cloud roster and hosted cookie session do not carry the member ID.
+      const { accountId, serverId, name, email } = scopes[label];
+      return async () => host.invoke({ op: 'connect', account: accountId, server: serverId, user: '',
         label: shared ? 'Studio' : label, name, email, token, base: baseUrl, epoch: ++epoch });
     }
     async function connect(label) { return (await prepare(label))(); }
