@@ -379,3 +379,106 @@ void hb_image(const uint8_t *p, size_t n, double x, double y, double w, double h
     CGContextDrawImage(canvas, CGRectMake(0, 0, w, h), (__bridge CGImageRef)cached);
     CGContextRestoreGState(canvas);
 }
+
+static void renderShadow(CGContextRef context, CGRect rect, double radius, double dx, double dy,
+                         double blur, uint32_t color, CGFloat density) {
+    // Shadow offsets are in the unflipped device frame. Keep the interior out
+    // of the clip so neither the casting shape nor the shadow fills the pane.
+    CGFloat r = MAX(0, MIN(radius, MIN(rect.size.width, rect.size.height) / 2));
+    CGPathRef rounded = CGPathCreateWithRoundedRect(rect, r, r, NULL);
+    CGContextSaveGState(context);
+    CGContextAddRect(context, CGContextGetClipBoundingBox(context));
+    CGContextAddPath(context, rounded);
+    CGContextEOClip(context);
+    CGContextSetShadowWithColor(context, CGSizeMake(dx * density, -dy * density),
+                                blur * density, rgba(color).CGColor);
+    CGContextSetRGBFillColor(context, 0, 0, 0, 1);
+    CGContextAddPath(context, rounded);
+    CGContextFillPath(context);
+    CGContextRestoreGState(context);
+    CGPathRelease(rounded);
+}
+
+// Only cache unscaled, pixel-aligned geometry. The outer band includes the
+// offset and full blur falloff, the inner band the round corner and falloff.
+static NSCache *shadowCache;
+
+static NSArray *shadowTiles(double radius, double dx, double dy, double blur, uint32_t color,
+                            CGFloat density, CGFloat pad, CGFloat cell) {
+    if (!shadowCache) {
+        shadowCache = [NSCache new];
+        shadowCache.countLimit = 8;
+        shadowCache.totalCostLimit = 4 * 1024 * 1024;
+    }
+    NSArray *key = @[@(radius), @(dx), @(dy), @(blur), @(color), @(density)];
+    NSArray *tiles = [shadowCache objectForKey:key];
+    if (tiles) return tiles;
+
+    CGFloat edge = 2 * cell + 2;
+    size_t n = (size_t)(edge * density);
+    CGColorSpaceRef rgb = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef scratch = CGBitmapContextCreate(NULL, n, n, 8, 0, rgb,
+        kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+    CGColorSpaceRelease(rgb);
+    if (!scratch) return nil;
+    CGContextTranslateCTM(scratch, 0, n);
+    CGContextScaleCTM(scratch, density, -density);
+    renderShadow(scratch, CGRectMake(pad, pad, edge - pad * 2, edge - pad * 2),
+                 radius, dx, dy, blur, color, density);
+    CGImageRef atlas = CGBitmapContextCreateImage(scratch);
+    size_t bytes = CGBitmapContextGetBytesPerRow(scratch) * n;
+    CGContextRelease(scratch);
+    if (!atlas) return nil;
+
+    NSMutableArray *parts = [NSMutableArray arrayWithCapacity:8];
+    CGFloat breaks[] = {0, cell, cell + 2, edge};
+    for (int row = 0; row < 3; row++) {
+        for (int col = 0; col < 3; col++) {
+            if (row == 1 && col == 1) continue;
+            CGRect crop = CGRectMake(breaks[col] * density, breaks[row] * density,
+                (breaks[col + 1] - breaks[col]) * density, (breaks[row + 1] - breaks[row]) * density);
+            CGImageRef tile = CGImageCreateWithImageInRect(atlas, crop);
+            if (tile) [parts addObject:(__bridge_transfer id)tile];
+        }
+    }
+    CGImageRelease(atlas);
+    if (parts.count != 8) return nil;
+    [shadowCache setObject:parts forKey:key cost:bytes];
+    return parts;
+}
+
+void hb_shadow(double x, double y, double w, double h, double radius, double dx, double dy,
+               double blur, uint32_t color) {
+    if (w <= 0 || h <= 0 || !(color & 255)) return;
+    radius = MAX(0, radius);
+    blur = MAX(0, blur);
+    CGFloat density = fabs(CGContextGetCTM(canvas).a);
+    CGFloat pad = ceil(2 * blur + MAX(fabs(dx), fabs(dy))) + 2;
+    CGFloat inside = ceil(radius) + pad, cell = pad + inside;
+    CGRect rect = CGRectMake(x, y, w, h);
+    NSArray *tiles = nil;
+    if (w >= 2 * inside + 2 && h >= 2 * inside + 2 && (2 * cell + 2) * density <= 640 &&
+        density >= 1 && !fmod(density, 1) && !fmod(x * density, 1) && !fmod(y * density, 1) &&
+        !fmod(w * density, 1) && !fmod(h * density, 1)) {
+        tiles = shadowTiles(radius, dx, dy, blur, color, density, pad, cell);
+    }
+    if (!tiles) {
+        renderShadow(canvas, rect, radius, dx, dy, blur, color, density);
+        return;
+    }
+    CGContextSaveGState(canvas);
+    CGContextSetInterpolationQuality(canvas, kCGInterpolationNone);
+    CGContextTranslateCTM(canvas, x, y + h);
+    CGContextScaleCTM(canvas, 1, -1);
+    CGFloat xs[] = {-pad, inside, w - inside, w + pad};
+    CGFloat ys[] = {-pad, inside, h - inside, h + pad};
+    int index = 0;
+    for (int row = 2; row >= 0; row--) {
+        for (int col = 0; col < 3; col++) {
+            if (row == 1 && col == 1) continue;
+            CGRect dest = CGRectMake(xs[col], ys[row], xs[col + 1] - xs[col], ys[row + 1] - ys[row]);
+            CGContextDrawImage(canvas, dest, (__bridge CGImageRef)tiles[index++]);
+        }
+    }
+    CGContextRestoreGState(canvas);
+}
