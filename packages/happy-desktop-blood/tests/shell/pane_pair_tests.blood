@@ -290,3 +290,22 @@ test "transient pages stop rendering before an ownership or epoch change can tak
     drop_pages(mut s.leading)
     assert s.leading.pages.is_empty() && current_tab(s.leading) == .Activity
 }
+
+test "a stationary pointer does not follow a moving Add or Close button" {
+    let t = test_pair()
+    let s = split_new()
+    pair_toggle(mut s, false)
+    choose_panel(mut s, false, .OpenFiles)
+    let e = happy.ui.Event { x: 540.0, y: 28.0, width: 1280.0, height: 800.0 }
+    s.hover = pair_part(s, t, e)
+    assert s.hover == .Panel(false, .Add)
+    choose_panel(mut s, false, .Add)
+    assert s.hover == .None && s.focus == .Panel(false, .Address)
+    assert pair_part(s, t, e) == .Panel(false, .Tab(0))
+    e.x = 603.0
+    s.hover = pair_part(s, t, e)
+    assert s.hover == .Panel(false, .Close(0))
+    choose_panel(mut s, false, .Close(0))
+    assert s.hover == .None && s.focus == .Panel(false, .Activity)
+    assert pair_part(s, t, e) == .Body(false)
+}
