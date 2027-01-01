@@ -42,3 +42,31 @@ test "computer and built-in destinations do not request private web addresses" {
     links_schedule(mut s, 100)
     assert !optional_pending(s.engine.sidebar)
 }
+
+
+test "re-enabling links ignores the in-flight layout and refreshes missing placements once" {
+    let s = Store { restored: true, links_offered: true, sidebar_revision: 8 }
+    s.web_links.insert("x", "https://example.org/old")
+    s.engine.stream.hello = true
+    s.engine.sidebar = OptionalRead { id: 14, expires: 8000 }
+    let off = r#"{"config":{"featureFlags":[],"node":{"name":""}}}"#
+    let on = r#"{"config":{"featureFlags":["links"],"node":{"name":""}}}"#
+    config_result(mut s, happy.ui.Event { now_ms: 100, status: 200, text: off.clone() })
+    assert !s.links_offered && s.web_links.is_empty() && s.rows_revision == 1
+    let revision = s.revision
+    config_result(mut s, happy.ui.Event { now_ms: 101, status: 200, text: off })
+    assert s.revision == revision && s.engine.sidebar.due == 0
+    let disabled = Snapshot {}
+    disabled.web_links.insert("x", "https://example.org/disallowed")
+    assert !install_links(mut s, mut disabled) && s.web_links.is_empty()
+    config_result(mut s, happy.ui.Event { now_ms: 110, status: 200, text: on.clone() })
+    assert s.rows.is_empty() && s.links_offered && s.web_links.is_empty()
+    assert s.engine.sidebar.id == 14 && s.engine.sidebar.due == 110
+    assert !optional_response(mut s.engine.sidebar, happy.ui.Event { id: 14, status: 200 })
+    assert s.engine.sidebar.id == 0 && s.engine.sidebar.due == 110
+    s.engine.sidebar = OptionalRead { id: 15, expires: 8100 }
+    config_result(mut s, happy.ui.Event { now_ms: 120, status: 200, text: on })
+    links_schedule(mut s, 121)
+    assert s.engine.sidebar.due == 0 && s.engine.link_refresh == .Requested
+    assert optional_response(mut s.engine.sidebar, happy.ui.Event { id: 15, status: 200 })
+}
