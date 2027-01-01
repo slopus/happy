@@ -171,7 +171,17 @@ priv fn next_wake(s: Store, suspended: bool) -> u64 {
     sooner(due, s.engine.layout_due)
 }
 
-priv fn pump(mut s: Store, c: happy.session.Connection, now: u64) needs { happy.Platform } {
+// The host keeps only the earliest wake. Another callback can request a
+// later wake while that tick is queued, so every tick must rearm the timer.
+priv fn wake_delay(mut engine: Engine, now: u64, next: u64, tick: bool) -> u32 {
+    if tick { engine.wake_at = 0 }
+    if next == 0 || (engine.wake_at > now && next >= engine.wake_at) { return 0 }
+    engine.wake_at = next
+    let delay = if next > now { next - now } else { 1 }
+    std.num.min(delay, 45000).to_u32()
+}
+
+priv fn pump(mut s: Store, c: happy.session.Connection, now: u64, tick: bool) needs { happy.Platform } {
     if s.engine.stream.id != 0 && s.engine.stream.expires <= now {
         stream_lost(mut s, now)
     }
@@ -191,11 +201,8 @@ priv fn pump(mut s: Store, c: happy.session.Connection, now: u64) needs { happy.
         if s.engine.read.kind == .None { mention_dispatch(mut s, c, now) }
     }
     let next = next_wake(s, suspended)
-    if next != 0 && (s.engine.wake_at <= now || next < s.engine.wake_at) {
-        let delay = if next > now { next - now } else { 1 }
-        happy.ui.wake(std.num.min(delay, 45000).to_u32())
-        s.engine.wake_at = next
-    }
+    let delay = wake_delay(mut s.engine, now, next, tick)
+    if delay != 0 { happy.ui.wake(delay) }
 }
 
 pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
@@ -222,5 +229,5 @@ pub fn update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Ev
         stream_result(mut s, e)
     }
     if s.restored { actions_update(mut s, connection, e) }
-    pump(mut s, connection, e.now_ms)
+    pump(mut s, connection, e.now_ms, e.kind == .Tick)
 }
