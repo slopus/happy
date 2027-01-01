@@ -67,6 +67,8 @@ priv struct Summary {
     priv sidebarRevision: u64,
     priv titleShimmer: bool,
     priv activityCurrent: bool,
+    priv serverUnread: bool,
+    priv subtaskUnread: bool,
     priv profileName: str,
     priv profileVersion: str,
     priv profileSaving: bool,
@@ -103,6 +105,7 @@ priv fn summary(s: happy.workspace.Store) -> str {
         sidebarSaving: s.sidebar_edit.saving, sidebarPending: s.sidebar_edit.pending_sync,
         sidebarError: !s.sidebar_edit.error.is_empty(), sidebarRevision: s.sidebar_revision,
         titleShimmer: s.settings.title_shimmer, activityCurrent: happy.workspace.activity_current(s),
+        serverUnread: happy.workspace.server_unread(s), subtaskUnread: s.settings.subtask_unread,
         profileName: s.profile.name.clone(), profileVersion: s.profile.version.clone(),
         profileSaving: s.profile.saving, profilePending: s.profile.pending_sync, profileError: !s.profile.error.is_empty(),
     })
@@ -132,6 +135,25 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
                 if row.id == command.value { return std.json.encode(row) }
             }
             return "null"
+        },
+        "privacy" => {
+            for row in session.store.rows {
+                if row.id == command.value {
+                    if row.privacy == .Shared { return "\"shared\"" }
+                    if row.privacy == .Private { return "\"private\"" }
+                    return "\"public\""
+                }
+            }
+            return "\"missing\""
+        },
+        "indicators" => {
+            for row in session.store.rows {
+                if row.id == command.value || row.agent_id == command.value {
+                    let values: Vec<bool> = [happy.workspace.mentioned(row), happy.workspace.muted(session.store, row)]
+                    return std.json.encode(values)
+                }
+            }
+            return "[]"
         },
         "spaces" => { return std.json.encode(session.store.spaces) },
         "preview" | "drop" => {
@@ -177,6 +199,7 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
         "devices" => happy.workspace.devices_watch(mut session.store, command.value == "true"),
         "pin" => happy.workspace.sidebar_move(mut session.store, command.value, "pin", ""),
         "read" => happy.workspace.task_mark_read(mut session.store, command.value),
+        "subtaskUnread" => happy.workspace.subtask_unread_update(mut session.store, command.value == "true"),
         "shimmer" => happy.workspace.title_shimmer_update(mut session.store, command.value == "true"),
         "profile" => {
             let version = session.store.profile.version.clone()

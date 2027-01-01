@@ -19,6 +19,14 @@ The checkpoint test compares all 1,000 saved rows, the event cursor, local gener
 
 The journal test restarts with a pending preference, profile status and sidebar move, confirms one server commit each, then restarts offline again. The conflict test changes the same preference on the server alongside a separate preference, a task deletion and an insertion. The native switch test alternates saved profiles without starting a request.
 
+## Checking nested work, unread indicators and checkout totals
+
+`createWorkspace({tall:true,avatars:true})` gives Studio a quest, two levels of work, a separate task mention, protected pictures and a second server. Use `visibleLines:true` to place the second checkout on Update design tokens. The saved layout remains the same. In `hierarchy.mjs`, the first stream is held before its hello, then the repository response is held after it is prepared. The tests check that the batch starts once after hello and that a newer deletion survives the delayed response. They also check the saved counts on a native restart or page reload while all workspace HTTP is held.
+
+`createWorkspace({readMatrix:true})` starts a separate quiet quest with a joined channel. Use `studio.readState('quest','new_messages')`, `studio.readState('child','turn_finished')` or `studio.readState('deep','mention')`. Each returns the new events for optional replay. `read` clears the specified conversation. On the quest it clears the task membership and its mentions. The channel accepts `manual`, `mute`, `unmute` and `read`. The child unread preference is local and can be changed in the test host with `client.command('subtaskUnread', true)`.
+
+`createWorkspace({pipelines:true})` tests a legacy page with a same-name task, channel and saved URL. `studio.pipelineNav(false)` removes just the built-in destination. `createWorkspace({rows:5000,taskPictures:{Studio:[6,5000]}})` gives two independent pictures. Use `studio.taskAvatar('replacement',6)`, change the picture again and pass the first batch to `studio.staleTaskAvatar(batch)` to deliver an old version at a newer cursor.
+
 ## Driving a measurement
 
 Pass another Node entry to `tests/workspace/integration/check` to reuse the host setup. A driver beside this file can use the following imports.

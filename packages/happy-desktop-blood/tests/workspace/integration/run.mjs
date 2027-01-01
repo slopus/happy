@@ -133,7 +133,7 @@ async function browserHost(cloud) {
   }
 }
 
-export async function runStore({ target, initial = 'Studio', holdInitialMentions = false, ...options }, run) {
+export async function runStore({ target, initial = 'Studio', holdInitialMentions = false, holdRepositories = false, ...options }, run) {
   assert.ok(target === 'mac' || target === 'web');
   assert.ok(build, 'Use the integration build script');
   const profile = mkdtempSync(join(build, 'profile-'));
@@ -196,10 +196,20 @@ export async function runStore({ target, initial = 'Studio', holdInitialMentions
       projection: () => command('projection'), metrics: () => host.invoke('metrics') };
     const server = fixture.server(initial);
     const initialMentions = holdInitialMentions ? server.holdNext('mentions') : undefined;
+    const repositories = holdRepositories ? server.holdNext('repositories') : undefined;
+    const stream = holdRepositories ? server.holdNext('stream') : undefined;
     await connect(initial);
+    if (stream) {
+      try {
+        await until(s => s.restored && server.timings().some(t => t.op === 'stream' && t.readyMs !== null),
+          'stream request before first hello', 4000);
+        assert.equal((await state()).activityCurrent, false);
+        assert.equal(server.metrics().operations.repositories, undefined, 'batch started before stream hello');
+      } finally { stream.release(); }
+    }
     await until(s => s.restored && s.phase === 'Ready' && s.cursor === server.metrics().cursor && server.metrics().activeStreams === 1,
       'initial workspace stream');
-    return await run({ studio, fixture, client, initialMentions });
+    return await run({ studio, fixture, client, initialMentions, repositories });
   } finally {
     try { await host?.close(); } finally {
       fixture.close();
