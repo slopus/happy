@@ -38,6 +38,7 @@ pub struct State {
     priv request: u32 = 0
     priv request_epoch: u64 = 0
     priv request_signal: str = ""
+    priv request_renewal: str = ""
     priv installed_signal: str = ""
     priv deadline: u64 = 0
     priv after_save: Operation = .Idle
@@ -142,6 +143,7 @@ priv fn advance(mut s: State) {
     s.deadline = 0
     s.request = 0
     s.request_signal = ""
+    s.request_renewal = ""
     s.verifier = ""
     s.state = ""
     s.pick = Pick {}
