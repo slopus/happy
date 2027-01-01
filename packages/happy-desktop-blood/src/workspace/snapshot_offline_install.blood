@@ -20,6 +20,7 @@ priv fn offline_install(mut s: Store, move p: OfflinePages, rows: u64, hits: u64
     s.node_avatar_revision = meta.node_avatar.clone()
     s.node_emoji = meta.node_emoji.clone()
     s.task_drafts = meta.task_drafts
+    s.links_offered = meta.links_offered
     s.sidebar_revision = meta.revision
     s.member_count = meta.members
     s.inbox_unread = meta.inbox
