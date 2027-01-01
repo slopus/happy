@@ -12,7 +12,7 @@ overrides:
   fast-xml-parser@>=4 <4.5.5: ^4.5.7
   engine.io@>=6 <6.6.13: ^6.6.13
   socket.io-parser@>=4 <4.2.7: ^4.2.7
-  ws@>=8 <8.23.0: ^8.23.0
+  ws@>=8 <8.23.4: ^8.23.4
   find-my-way@>=9 <9.7.0: ^9.10.0
   fast-uri@>=3 <3.1.7: ^3.1.9
   brace-expansion@>=5 <5.0.11: ^5.0.13
@@ -935,8 +935,8 @@ importers:
         specifier: ^3.2.4
         version: 3.2.4(@types/debug@4.1.13)(@types/node@24.12.2)(jiti@2.6.1)(jsdom@29.1.1(@noble/hashes@2.0.1))(lightningcss@1.33.0)(terser@5.46.0)(tsx@4.21.0)(yaml@2.8.2)
       ws:
-        specifier: ^8.23.0
-        version: 8.23.0
+        specifier: ^8.23.4
+        version: 8.23.4
 
   packages/happy-cli:
     dependencies:
@@ -1061,8 +1061,8 @@ importers:
         specifier: ^1.0.3
         version: 1.0.3
       ws:
-        specifier: ^8.23.0
-        version: 8.23.0
+        specifier: ^8.23.4
+        version: 8.23.4
       zod:
         specifier: ^4.6.6
         version: 4.6.7
@@ -12946,8 +12946,8 @@ packages:
       utf-8-validate:
         optional: true
 
-  ws@8.23.0:
-    resolution: {integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -14607,7 +14607,7 @@ snapshots:
       terminal-link: 2.1.1
       toqr: 0.1.1
       wrap-ansi: 7.0.0
-      ws: 8.23.0
+      ws: 8.23.4
       zod: 3.25.76
     optionalDependencies:
       expo-router: 55.0.7(f2f128c770bbe20ed6ea8c79a26e6f99)
@@ -19957,7 +19957,7 @@ snapshots:
       '@socket.io/component-emitter': 3.1.2
       debug: 4.4.3
       engine.io-parser: 5.2.3
-      ws: 8.23.0
+      ws: 8.23.4
       xmlhttprequest-ssl: 2.1.2
     transitivePeerDependencies:
       - bufferutil
@@ -19976,7 +19976,7 @@ snapshots:
       cors: 2.8.6
       debug: 4.4.3
       engine.io-parser: 5.2.3
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -21672,7 +21672,7 @@ snapshots:
       type-fest: 4.41.0
       widest-line: 5.0.0
       wrap-ansi: 9.0.2
-      ws: 8.23.0
+      ws: 8.23.4
       yoga-layout: 3.2.1
     optionalDependencies:
       '@types/react': 19.2.14
@@ -25499,7 +25499,7 @@ snapshots:
   socket.io-adapter@2.5.6:
     dependencies:
       debug: 4.4.3
-      ws: 8.23.0
+      ws: 8.23.4
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -26826,7 +26826,7 @@ snapshots:
 
   ws@7.5.10: {}
 
-  ws@8.23.0: {}
+  ws@8.23.4: {}
 
   wsl-utils@0.1.0:
     dependencies:
