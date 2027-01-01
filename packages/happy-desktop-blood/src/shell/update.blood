@@ -45,7 +45,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         flush_pending(mut s, e)
         return
     }
-    if gesture_event(mut s, mut store, e) {
+    if command_event(mut s, mut store, e) || gesture_event(mut s, mut store, e) {
         // Captured pointer events do not also activate the row below.
     } else if s.searching {
         search_event(mut s, mut store, e)

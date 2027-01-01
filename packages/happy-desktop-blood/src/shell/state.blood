@@ -49,6 +49,7 @@ pub struct State {
     priv preferred: f64 = 288.0
     priv hidden: bool = false
     priv settle: Settle = Settle {}
+    priv commands: RowMenu = RowMenu {}
     priv gesture: Gesture = Gesture {}
     priv resizing: bool = false
     priv drag_offset: f64 = 0.0

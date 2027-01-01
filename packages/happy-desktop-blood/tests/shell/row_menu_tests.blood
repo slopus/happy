@@ -1,0 +1,30 @@
+namespace happy.shell
+
+test "menu pin and unpin actions preserve item space and captured revision" {
+    let p = Pickup { item: "task:one", space: "visible", revision: 301 }
+    let large = row_command(.PinLarge, p)
+    assert large.kind == .Pin && large.style == .Avatars && large.item == "task:one"
+    assert large.space == "visible" && large.revision == 301
+    assert row_command(.PinList, p).style == .List && row_command(.PinSmall, p).style == .Icons
+    let unpin = row_command(.Unpin, p)
+    assert unpin.kind == .Move && unpin.widget.is_empty() && unpin.after.is_empty()
+    assert row_command(.Remove, p).kind == .Hide
+}
+
+test "explicit mark as read is available only for a live unread task and never while saving" {
+    let store = drag_store()
+    let p = Pickup { row: 3 }
+    store.rows[3].unread = 1
+    store.phase = .Reconnecting
+    assert !mark_available(store, p)
+    store.phase = .Ready
+    assert mark_available(store, p)
+    store.rows[3].kind = .Folder
+    assert !mark_available(store, p)
+    store.rows[3].kind = .Task
+    store.sidebar_edit.saving = true
+    assert !mark_available(store, p)
+    store.sidebar_edit.saving = false
+    store.rows[3].unread = 0
+    assert !mark_available(store, p)
+}
