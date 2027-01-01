@@ -11,7 +11,7 @@ const now=Date.now();
 const snapshot=createModel('Studio',{rows:Number(process.argv[3]??5), now}).snapshot(cursor(10));
 const origin='https://studio.happybases.com';
 const utf8=new TextDecoder();
-function start({holdImages=false, stalled=false, preferred, language="en-US"}={}) {
+function start({holdImages=false, stalled=false, preferred, language="en-US", refuseSave=false}={}) {
     let wasm,slot=0n,dirty=false,labels=[],seq=0,t=0;
     const calls=[],queue=[],prefs=new Map();
     const languages=[];
@@ -21,8 +21,14 @@ function start({holdImages=false, stalled=false, preferred, language="en-US"}={}
     let awaitingImages=holdImages;
     const bytes=(p,n)=>new Uint8Array(wasm.memory.buffer,p>>>0,n);
     const text=(p,n)=>utf8.decode(bytes(p,n));
+    let binding='',adoption=0,committed=false;
     const env={
-        hb_bind_signal(p,n){return !n||text(p,n)===prefs.get('0signal.session')?1:0;},
+        hb_bind_signal(p,n){
+            const value=text(p,n);
+            if(value && value.replace(/^local:/,'')!==prefs.get('0signal.session'))return 0;
+            binding=value;
+            return 1;
+        },
         hb_slot(value) {if(value) slot=value; return slot;},
         hb_wall_ms:()=>now+t,
         hb_language(p,n){const tag=Buffer.from(language);localeReads++;if(tag.length>n)return 0;bytes(p,n).set(tag);return tag.length;},
@@ -33,12 +39,27 @@ function start({holdImages=false, stalled=false, preferred, language="en-US"}={}
         hb_store(mode,k,n,v,l){prefs.set(mode+text(k,n),text(v,l));return 1;},
         hb_remove(mode,k,n){prefs.delete(mode+text(k,n));return 1;},
         hb_random(p,n){bytes(p,n).fill(18);return 1;},
-        hb_local(op){const id=++seq;queue.push([id,op===3?'0':'',18,op===3||op===0?2:1]);return id;},
+        hb_local(op,ap,an,sp,sn,kp,kn,vp,vn){
+            const id=++seq;
+            if(op===7){
+                const signal=text(kp,kn),descriptor=JSON.parse(text(vp,vn));
+                assert.equal(binding,'local:'+signal);
+                assert.equal(text(sp,sn),'auth');
+                assert.equal(text(ap,an),profile.accountId);
+                assert.equal(descriptor.account.id,profile.accountId);
+                assert.equal(descriptor.origin,origin);
+                assert.equal(descriptor.signal,signal);
+                adoption=id;
+                queue.push([id,'',18,refuseSave?0:1]);
+            }else queue.push([id,op===3?'0':'',18,op===3||op===0?2:1]);
+            return id;
+        },
         hb_invalidate:()=>{dirty=true;},
         hb_preload:(p,n)=>{paths.add(text(p,n));},
         hb_preload_pending:()=>awaitingImages?paths.size:0,
         hb_grain:()=>0,
         hb_request(mode,mp,mn,p,n){const path=new URL(text(p,n),origin).pathname;
+            if(path.startsWith('/v0/'))assert.ok(committed && binding===prefs.get('0signal.session'));
             const id=++seq; calls.push(path);
             if(path==='/auth/session')queue.push([id,{signedIn:true,account:{id:profile.accountId,name:profile.name,email:profile.email},expiresAt:Math.floor(now/1000)+3600}]);
             if(path==='/v0/bootstrap/desktop')queue.push([id,snapshot]);
@@ -61,9 +82,21 @@ function start({holdImages=false, stalled=false, preferred, language="en-US"}={}
     function paint(){dirty=false;labels=[];wasm.hb_draw();assert.equal(wasm.blood_last_trap_code?.()??0,0);return labels.slice();}
     event(11);
     for(let n=0;queue.length&&n<10;n++){
-        const [id,data,kind=9,status=200]=queue.shift();event(kind,0,0,kind===9?JSON.stringify(data):data,0,id,status);
+        const [id,data,kind=9,status=200]=queue.shift();
+        if(id===adoption){
+            assert.ok(!paint().includes('Design review'));
+            committed=status===1;
+        }
+        event(kind,0,0,kind===9?JSON.stringify(data):data,0,id,status);
     }
     event(0);
+    assert.ok(adoption,'expected the fresh account to require storage confirmation');
+    if(refuseSave){
+        assert.deepEqual(calls,['/auth/session']);
+        const error=paint();
+        assert.ok(error.includes('Try again')&&!error.includes('Design review'));
+        return;
+    }
     if (holdImages) {
         assert.ok(paths.size>0 && paths.size<=32,'visible bundled warmups must be bounded');
         assert.ok(!paint().includes('Design review'),'partial workspace appeared during local image load');
@@ -82,6 +115,7 @@ function start({holdImages=false, stalled=false, preferred, language="en-US"}={}
     assert.ok(shown.includes('Design review'),JSON.stringify({calls,shown:shown.slice(0,15)}));
     return {event,paint,calls,dirty:()=>dirty,languages,localeReads:()=>localeReads,locale(tag){language=tag;event(21);}};
 }
+start({refuseSave:true});
 const cases=[['gear',[2,262,780]],['shortcut',[5,0,0,',',8]],['palette',[5,0,0,'k',8]],['task',[2,140,140]],['first key',[6,0,0,'x']]];
 let failed=0;
 for(const [name,args] of cases){
