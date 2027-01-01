@@ -111,6 +111,7 @@ priv fn draw_row(s: State, store: happy.workspace.Store, form: Layout, row: Row,
             happy.controls.label(store.email, x, top + 44.0, text_room, 12.0, 400, p.secondary)
             happy.controls.avatar(label, x + room - 22.0, cy, 44.0, p)
         },
+        .AuthorName | .GitEmail => draw_author(s, store, f, row, offset, p),
         .Status => draw_status(s, store, status_geometry(f, cy, top + row.height), p),
         .Preference(pref) => draw_animated_control(s.motion, store, pref, x, cy, room, focused, p),
         .Destination(_) => {
@@ -152,7 +153,8 @@ priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame
             tile(page, false, f.x + 10.0, top - 52.0, p.dark)
             happy.ui.text(title(page), f.x + 28.0, top - 52.0, 15.0, 600, p.text, 0)
         }
-        let actions = if section == .Status { status_action_height(f.w - 32.0) } else { 0.0 }
+        let actions = if section == .Status { status_action_height(f.w - 32.0) }
+            else if form.rows[end - 1].entry == .GitEmail { author_action_height(f.w - 32.0) } else { 0.0 }
         if bottom + actions >= f.top && top - 26.0 <= f.top + f.h {
             let heading = group_title(section, store)
             let ink = if p.dark { p.secondary } else { p.tertiary }
@@ -196,6 +198,6 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
         draw_form(s, store, s.form, f, p)
     }
     if s.draft.picker { draw_picker(s, f, p) }
-    if s.hover.target == .Item(.Status) || (s.filtering && s.hover.target == .Search) { happy.ui.cursor(2) }
+    if author_field(s.hover.target) || s.hover.target == .Item(.Status) || (s.filtering && s.hover.target == .Search) { happy.ui.cursor(2) }
     else if s.hover.target != .None && s.hover.target != .Scrollbar { happy.ui.cursor(1) }
 }
