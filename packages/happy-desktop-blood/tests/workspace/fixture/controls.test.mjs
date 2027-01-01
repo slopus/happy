@@ -524,6 +524,17 @@ test('legacy navigation disappears independently of a same-name task, channel an
   assert.deepEqual((await request(`events?after=${old.cursor}`)).json().events, removal);
   const hits = (await request('search', scopes.Studio, { q: 'pipelines' })).json();
   assert.deepEqual(hits.results.map(hit => hit.key), keep.slice(0, 2));
+  // Cloud's search_v2 contract omits the obsolete inFolder field. Neither
+  // task names nor channel names use a content-match discriminator.
+  const [active, joined] = hits.results;
+  assert.deepEqual(active, { type: 'task', rank: 1, key: keep[0], taskId: task.id, agentId: task.agent.id,
+    title: task.name, avatar: null, joined: true, left: false, archived: false, draft: false });
+  assert.deepEqual(joined, { type: 'channel', rank: 2, key: keep[1], channelId: channel.id,
+    kind: 'channel', name: channel.name, avatar: null, joined: true, archived: false });
+  const [archived] = (await request('search', scopes.Studio, { q: 'retire' })).json().results;
+  assert.equal(archived.archived, true);
+  assert.equal(archived.avatar, null);
+  assert.equal(Object.hasOwn(archived, 'inFolder'), false);
   studio.pipelineNav(true);
   studio.replay(removal);
   assert.equal(stream.chunks.length, 4);

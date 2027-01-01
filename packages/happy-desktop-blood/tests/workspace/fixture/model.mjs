@@ -377,14 +377,15 @@ export function createModel(server, {
         results.push({ type, key: `${type}:${target}`, rank: results.length + 1, ...fields });
       }
     }
-    for (const { id: taskId, agent, name, ownerUserId, avatar, draft } of tasks.values()) {
-      add('task', taskId, { taskId, agentId: agent.id, title: name, ...(owners ? { ownerUserId, avatar } : {}), joined: true, left: false, archived: false, draft });
+    for (const { id: taskId, agent, name, avatar, draft, about } of tasks.values()) {
+      add('task', taskId, { taskId, agentId: agent.id, title: name, avatar, ...(about ? { about } : {}),
+        joined: true, left: false, archived: false, draft });
     }
     if (studio) {
       add('task', id('t', 999999), { taskId: id('t', 999999), agentId: id('a', 999999), title: 'Retire old preview',
-        joined: false, left: false, archived: true, draft: false });
+        joined: false, left: false, archived: true, draft: false, avatar: null });
       add('user', sam.id, { userId: sam.id, name: sam.name, username: sam.username });
-      add('channel', channel.id, { channelId: channel.id, name: channel.name, kind: channel.kind, joined: true, archived: false });
+      add('channel', channel.id, { channelId: channel.id, name: channel.name, kind: channel.kind, joined: true, archived: false, avatar: channel.avatar ?? null });
     }
     return { results: results.slice(0, limit), truncated: results.length > limit, partial: false };
   }
