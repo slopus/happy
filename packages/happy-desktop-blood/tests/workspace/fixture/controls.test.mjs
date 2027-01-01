@@ -7,7 +7,7 @@ import { createWorkspace, envelope, scopes } from './workspace.mjs';
 function capture(t, options) {
   const fixture = createWorkspace(options);
   t.after(() => fixture.close());
-  async function request(path, scope = scopes.Studio) {
+  async function request(path, scope = scopes.Studio, body, method = body ? 'POST' : 'GET') {
     const res = Object.assign(new EventEmitter(), {
       chunks: [],
       writeHead(status, headers) { Object.assign(this, { status, headers }); return this; },
@@ -15,7 +15,8 @@ function capture(t, options) {
       end(data) { this.write(data); this.emit('close'); },
       json() { return JSON.parse(this.chunks[0]); },
     });
-    await fixture.workspace({ method: 'GET', url: `/v0/${path}` }, res, scope);
+    const req = Object.assign(body ? [Buffer.from(JSON.stringify(body))] : [], { method, url: `/v0/${path}` });
+    await fixture.workspace(req, res, scope);
     return res;
   }
   return { fixture, studio: fixture.server('Studio'), request };
@@ -48,6 +49,38 @@ test('blocking every new HTTP request leaves the existing stream silent and conn
   assert.equal(JSON.stringify([studio.timings(), studio.metrics()]).includes('should-never-be-recorded'), false);
   fixture.close();
   assert.ok(studio.timings()[0].doneMs >= sse.sentMs);
+});
+
+test('sidebar saves survive a snapshot, reject overfull grids and skip unchanged moves', async t => {
+  const { studio, request } = capture(t, { populated: true });
+  const write = (path, body, method) => request(`sidebar/${path}`, scopes.Studio, { mutationId: 'one', ...body }, method);
+  const stream = await request('events/stream');
+  const initial = studio.snapshot().sidebar;
+  const item = initial.entries.at(-1).item;
+  const move = { spaceId: 'home', item, widgetId: 'small', afterItem: null };
+  assert.equal((await write('entries/move', { ...move, widgetId: 'large' })).status, 400);
+  assert.deepEqual(studio.snapshot().sidebar, initial);
+  const saved = (await write('entries/move', move)).json();
+  assert.equal(saved.entries.find(e => e.widgetId === 'small').item, item);
+  assert.equal(saved.cursor, undefined);
+  assert.equal(saved.revision, 2);
+  assert.match(stream.chunks.at(-1), /"mutationId":"one"/);
+  assert.deepEqual((await write('entries/move', move)).json(), saved);
+  assert.equal(stream.chunks.length, 2);
+  const reordered = (await write('widgets/small', { afterWidgetId: null }, 'PATCH')).json();
+  assert.equal(reordered.spaces[0].widgets[0].id, 'small');
+  const created = (await write('spaces/home/widgets', { kind: 'icons' })).json();
+  assert.equal(created.spaces[0].widgets.at(-1).id, created.widgetId);
+  const hidden = (await write('entries/remove', { spaceId: 'home', item })).json();
+  assert.deepEqual(hidden.hidden, [{ item, spaceId: 'home' }]);
+  assert.equal(hidden.entries.some(e => e.item === item), false);
+  assert.equal(hidden.revision, 5);
+  assert.deepEqual((await request('sidebar')).json(), studio.snapshot().sidebar);
+  const { cursor, ...restored } = studio.snapshot().sidebar;
+  assert.deepEqual(restored, hidden);
+  assert.equal((await request('sidebar', scopes.Orbit)).json().revision, 1);
+  const newId = studio.insertActivity();
+  assert.equal(studio.snapshot().sidebar.entries.find(e => e.widgetId === null).item, `task:${newId}`);
 });
 
 test('a scoped delay is applied once per request and timers close cleanly', async t => {

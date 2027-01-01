@@ -6,6 +6,9 @@ export { cursor, envelope, scopes };
 const routes = new Map([
   ['GET /v0/health', 'health'],
   ['GET /v0/config', 'config'],
+  ['GET /v0/sidebar', 'sidebar'],
+  ['POST /v0/sidebar/entries/move', 'layout'],
+  ['POST /v0/sidebar/entries/remove', 'layout'],
   ['GET /v0/node/avatar', 'avatar'],
   ['GET /v0/bootstrap/desktop', 'bootstrap'],
   ['GET /v0/conversation-reads', 'mentions'],
@@ -67,12 +70,14 @@ function createServer(name, options, pause) {
   const original = name === 'Orbit' ? 'orbit' : ['Studio', 'MinaStudio'].includes(name) ? 'studio' : null;
   let image = options.avatars && original ? imageAsset(original) : null;
   let broken = false;
+  let savedLayout;
   function config() {
     return { node: { name: options.tenant?.name ?? (name === 'MinaStudio' ? 'Studio' : name), avatar: image?.meta ?? null } };
   }
   function snapshot() {
     const result = model().snapshot(latest());
     if (options.avatars) result.config = structuredClone(config());
+    if (savedLayout) result.sidebar = { ...structuredClone(savedLayout), cursor: latest() };
     return result;
   }
   function avatar(mode) {
@@ -116,6 +121,13 @@ function createServer(name, options, pause) {
 
   function insertActivity(title = 'New feedback') {
     const { taskId, revision } = model().insertActivity(title);
+    if (savedLayout) {
+      const recent = savedLayout.entries.filter(e => e.spaceId === 'home' && e.widgetId === null);
+      const pos = recent.length ? savedLayout.entries.indexOf(recent[0]) : savedLayout.entries.length;
+      savedLayout.entries.splice(pos, 0, { spaceId: 'home', item: `task:${taskId}`, widgetId: null, orderKey: 'a000000' });
+      recent.forEach((entry, i) => { entry.orderKey = `a${String(i + 1).padStart(6, '0')}`; });
+      savedLayout.revision = revision;
+    }
     publish([envelope(sequence + 1, 'sidebar.updated', { revision })]);
     return taskId;
   }
@@ -196,7 +208,9 @@ function createServer(name, options, pause) {
   async function respond(req, res) {
     const { pathname, searchParams: params } = new URL(req.url, 'http://127.0.0.1');
     const path = `${req.method} ${pathname}`;
-    const operation = routes.get(path);
+    const layout = pathname.startsWith('/v0/sidebar/') ? await import('./layout.mjs') : undefined;
+    const action = layout?.layoutRoute(path);
+    const operation = action ? 'layout' : routes.get(path);
     if (closed) return res.writeHead(503).end();
     // Never retain query strings, request bodies, credentials or unrecognized paths.
     const key = operation ? path : 'unknown';
@@ -246,7 +260,7 @@ function createServer(name, options, pause) {
     const invalid = () => send(400, { code: 'invalid_request' });
     if (!operation) return send(404, { code: 'not_found' });
     let body;
-    if (req.method === 'POST' || req.method === 'PUT') {
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
@@ -262,6 +276,19 @@ function createServer(name, options, pause) {
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
     switch (operation) {
+      case 'sidebar': return send(200, snapshot().sidebar);
+      case 'layout': {
+        const { cursor: _, ...sidebar } = snapshot().sidebar;
+        const result = layout.editLayout(sidebar, action, pathname, body);
+        if (!result) return invalid();
+        if (result.changed) {
+          savedLayout = sidebar;
+          const payload = { revision: sidebar.revision };
+          if (body.mutationId) payload.mutationId = body.mutationId;
+          publish([envelope(sequence + 1, 'sidebar.updated', payload)]);
+        }
+        return send(200, result.created ? { ...sidebar, widgetId: result.created } : sidebar);
+      }
       case 'config': return send(200, { config: config() });
       case 'avatar':
         if (broken) return send(503, { code: 'service_unavailable' });
