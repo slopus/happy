@@ -24,10 +24,109 @@ export async function downloadAvatar(path, signal) {
     return {bytes:data.slice(0, count), mime};
 }
 
+// Validate the complete coefficient stream before scheduling a preview.
+export function thumbInfo(value) {
+    if (!value || value.length > 36 || !/^[A-Za-z0-9_+/-]+={0,2}$/.test(value)) return null;
+    let normalized = value.replaceAll('-', '+').replaceAll('_', '/');
+    if (normalized.length % 4 && normalized.includes('=')) return null;
+    normalized += '='.repeat((4 - normalized.length % 4) % 4);
+    let raw;
+    try { raw = atob(normalized); } catch { return null; }
+    if (raw.length < 6 || btoa(raw) !== normalized) return null;
+    const b = Uint8Array.from(raw, ch => ch.charCodeAt(0));
+    const alpha = !!(b[2] & 128), landscape = !!(b[4] & 128);
+    const long = alpha ? 5 : 7, short = b[3] & 7;
+    if (!short || short > long) return null;
+    const w = landscape ? long : short, h = landscape ? short : long;
+    const nx = Math.max(w, 3), ny = Math.max(h, 3);
+    let terms = 10 + (alpha ? 14 : 0);
+    for (let y = 0; y < ny; y++) for (let x = +!y; x * ny < nx * (ny - y); x++) terms++;
+    if (b.length !== 5 + Number(alpha) + Math.ceil(terms / 2)) return null;
+    return {b, alpha, nx, ny, width:Math.round(32 * w / long), height:Math.round(32 * h / long)};
+}
+
+export function decodeThumb({b, alpha, nx, ny, width, height}) {
+    const head = b[0] | b[1] << 8 | b[2] << 16, color = b[3] | b[4] << 8;
+    const dc = [(head & 63) / 63, (head >> 6 & 63) / 31.5 - 1, (head >> 12 & 63) / 31.5 - 1,
+        alpha ? (b[5] & 15) / 15 : 1];
+    const ac = [];
+    function channel(index, columns, rows, scale) {
+        for (let y = 0; y < rows; y++) for (let x = +!y; x * rows < columns * (rows - y); x++) {
+            const value = b[5 + Number(alpha) + (ac.length >> 1)] >> ((ac.length & 1) * 4) & 15;
+            ac.push({index, x, y, amplitude:(value / 7.5 - 1) * scale});
+        }
+    }
+    channel(0, nx, ny, (head >> 18 & 31) / 31);
+    channel(1, 3, 3, (color >> 3 & 63) / 63 * 1.25);
+    channel(2, 3, 3, (color >> 9 & 63) / 63 * 1.25);
+    if (alpha) channel(3, 5, 5, (b[5] >> 4) / 15);
+    const wave = (size, scale) => Array.from({length:size}, (_, n) =>
+        Array.from({length:7}, (_, i) => scale * Math.cos(Math.PI / size * (n + 0.5) * i)));
+    const fx = wave(width, 1), fy = wave(height, 2);
+    const data = new Uint8Array(4 * width * height), rgba = [...dc];
+    let offset = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+        for (let c = 0; c < 4; c++) rgba[c] = dc[c];
+        for (const term of ac) rgba[term.index] += term.amplitude * fx[x][term.x] * fy[y][term.y];
+        const blue = rgba[0] - 2 / 3 * rgba[1], red = (3 * rgba[0] - blue + rgba[2]) / 2;
+        rgba[1] = red - rgba[2];
+        rgba[0] = red;
+        rgba[2] = blue;
+        for (let c = 0; c < 4; c++) data[offset++] = 255 * Math.min(1, Math.max(0, rgba[c]));
+    }
+    return data;
+}
+
 export function createAvatars({context, invalidate, capture, current}, read) {
     const entries = new Map();
     const idle = [];
     let sequence = 0, loading = 0, scheduled = false;
+
+    let previewWorker, previewToken = 0;
+    const previews = new Map();
+    function discardPreview(entry) {
+        entry.preview?.close();
+        entry.preview = undefined;
+        if (entry.previewToken) previews.delete(entry.previewToken);
+        if (previewWorker && !previews.size) {
+            previewWorker.terminate();
+            previewWorker = undefined;
+        }
+    }
+    function attachThumb(handle, p, n) {
+        const entry = entries.get(handle >>> 0);
+        if (!entry?.name || entry.complete || entry.previewToken) return 0;
+        try {
+            const info = thumbInfo(read(p, n, 36));
+            if (!info) return 0;
+            if (!previewWorker) {
+                const worker = new Worker(new URL('./avatar-worker.mjs', import.meta.url), {type:'module'});
+                previewWorker = worker;
+                worker.onmessage = ({data:{token, bitmap}}) => {
+                    const target = previews.get(token);
+                    previews.delete(token);
+                    if (!previews.size && previewWorker === worker) {
+                        worker.terminate();
+                        previewWorker = undefined;
+                    }
+                    if (target && bitmap && !target.complete && current(target.permission)) {
+                        target.preview = bitmap;
+                        invalidate();
+                    } else bitmap?.close();
+                };
+                worker.onerror = worker.onmessageerror = () => {
+                    if (previewWorker !== worker) return;
+                    worker.terminate();
+                    previewWorker = undefined;
+                    previews.clear();
+                };
+            }
+            entry.previewToken = ++previewToken;
+            previews.set(entry.previewToken, entry);
+            previewWorker.postMessage({thumb:info, token:entry.previewToken}, [info.b.buffer]);
+            return 1;
+        } catch { discardPreview(entry); return 0; }
+    }
 
     function schedule() {
         if (scheduled) return;
@@ -57,6 +156,7 @@ export function createAvatars({context, invalidate, capture, current}, read) {
                 entry.worker = entry.finish = null;
                 loading--;
                 if (entries.get(handle) === entry) {
+                    discardPreview(entry);
                     entry.complete = true;
                     entry.bitmap = bitmap;
                     invalidate();
@@ -112,6 +212,7 @@ export function createAvatars({context, invalidate, capture, current}, read) {
     function release(handle) {
         const entry = entries.get(handle >>> 0);
         entries.delete(handle >>> 0);
+        if (entry) discardPreview(entry);
         entry?.finish?.();
         entry?.bitmap?.close();
     }
@@ -132,12 +233,14 @@ export function createAvatars({context, invalidate, capture, current}, read) {
             } catch { return 0; }
         },
         hb_avatar_release:release,
+        hb_avatar_thumb:attachThumb,
         hb_avatar_state(handle) {
             const entry = entries.get(handle >>> 0);
             return entry?.bitmap ? 2 : entry && !entry.complete ? 1 : 0;
         },
         hb_avatar(handle, x, y, size, radius) {
-            const bitmap = entries.get(handle >>> 0)?.bitmap;
+            const entry = entries.get(handle >>> 0);
+            const bitmap = entry?.bitmap ?? entry?.preview;
             if (!bitmap || !Number.isFinite(size) || size <= 0 || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(radius)) return 0;
             const ctx = context();
             if (!ctx) return 0;
@@ -146,7 +249,8 @@ export function createAvatars({context, invalidate, capture, current}, read) {
                 const mask = new Path2D();
                 mask.roundRect(x, y, size, size, Math.max(0, Math.min(size / 2, radius)));
                 ctx.clip(mask);
-                ctx.drawImage(bitmap, x, y, size, size);
+                const edge = Math.min(bitmap.width, bitmap.height);
+                ctx.drawImage(bitmap, (bitmap.width - edge) / 2, (bitmap.height - edge) / 2, edge, edge, x, y, size, size);
                 return 1;
             } catch { return 0; }
             finally { ctx.restore(); }
