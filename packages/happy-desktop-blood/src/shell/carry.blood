@@ -1,0 +1,134 @@
+namespace happy.shell
+
+/// Only the drawn geometry is displaced. Hit testing and response validation
+/// keep using the original physical rows until the store accepts the operation.
+priv struct CarryRect {
+    priv x: f64 = 0.0
+    priv y: f64 = 0.0
+    priv w: f64 = 0.0
+    priv h: f64 = 0.0
+}
+
+priv fn carry_curve(start: u64, duration: u64, e: happy.ui.Event) -> f64 {
+    happy.controls.cubic_bezier(happy.controls.progress(start, duration, e.now_ms, e.reduced_motion), 0.22, 1.0, 0.36, 0.95)
+}
+
+priv fn carry_rect(s: State, e: happy.ui.Event) -> CarryRect {
+    let g = s.gesture
+    let width = sidebar_width(s.preferred, e) - 12.0
+    let left = rail_width(e) + 6.0
+    if g.source.section {
+        let band = s.side.bands[g.source.slot]
+        return CarryRect { x: left, y: body_top(e) + band.top + band.shift - g.source.offset + g.y - g.source.y,
+            w: width, h: std.num.max(12.0, band.bottom - band.top) }
+    }
+    let slot = s.side.slots[g.source.slot]
+    let top = body_top(e) + slot_top(s.side, slot) - g.source.offset
+    let w = if slot.tile != .None { tile_width(width, slot.columns) } else if slot.split { width * 0.5 } else { width }
+    let x = left + (if slot.tile != .None { tile_start(slot, width) } else if g.source.down.trailing { w } else { 0.0 })
+    let morph = carry_curve(g.changed, 220, e)
+    let target_w = if g.destination.mark == .Cell { g.destination.w } else { width }
+    let target_h = if g.destination.mark == .Cell { g.destination.h } else { 40.0 }
+    let resize = g.valid && ((g.destination.mark == .Cell) != (slot.tile != .None))
+    let dw = if resize { (target_w - w) * morph } else { 0.0 }
+    let dh = if resize { (target_h - slot.height) * morph } else { 0.0 }
+    CarryRect { x: x + (if g.source.radial || resize { g.x - g.source.x } else { 0.0 }) - dw * 0.5,
+        y: top + g.y - g.source.y - dh * 0.5, w: w + dw, h: slot.height + dh }
+}
+
+priv fn shifted_slot(s: State, index: u64, width: f64, e: happy.ui.Event) -> CarryRect {
+    let g = s.gesture
+    if !g.moving || !g.valid || g.source.section || g.source.slot == index { return CarryRect {} }
+    let to = g.destination.slot
+    let from = g.source.slot
+    let slot = s.side.slots[index]
+    if slot.kind != .Row || slot.band != s.side.slots[from].band || g.destination.intent.widget != g.source.widget { return CarryRect {} }
+    let t = happy.controls.cubic_bezier(happy.controls.progress(g.changed, 160, e.now_ms, e.reduced_motion), 0.3, 0.5, 0.3, 0.95)
+    if g.destination.mark == .Cell || g.destination.mark == .Line {
+        let forward = from < index && (if g.destination.mark == .Cell { index <= to } else { index < to })
+        let backward = from > index && to <= index
+        if forward || backward {
+            let next = s.side.slots[if forward { index - 1 } else { index + 1 }]
+            let x = if slot.tile != .None { tile_start(next, width) - tile_start(slot, width) } else { 0.0 }
+            return CarryRect { x: x * t, y: (next.top - slot.top) * t }
+        }
+    }
+    CarryRect {}
+}
+
+priv fn section_label(tile: Tile) -> str {
+    match tile { .None => "Pinned Rows", .Small => "Pin Small", .Large => "Pin Large" }
+}
+
+priv fn paint_section_handle(s: State, x: f64, y: f64, w: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    if s.gesture.moving || s.side.bands.len() < 3 { return }
+    let direct = s.hover.control == .Section
+    let index = s.hover.index
+    if !direct {
+        if (s.hover.control != .Row && s.hover.control != .Fold) || index >= s.side.slots.len() { return }
+        let slot = s.side.slots[index]
+        if slot.kind != .Row { return }
+        index = slot.band
+    }
+    if index >= s.side.bands.len() || s.side.bands[index].id.is_empty() { return }
+    let b = s.side.bands[index]
+    let cy = y + b.top + b.shift - 2.0
+    let cx = x + w * 0.5
+    happy.ui.rect(cx - 12.0, cy - 1.5, 24.0, 3.0, 1.5, (p.secondary & 0xffffff00) | 0x66)
+    if direct {
+        let label = section_label(b.tile)
+        let width = happy.ui.measure(label, 11.0, 600, 0) + 16.0
+        happy.ui.rect(cx - width / 2.0, cy - 10.0, width, 20.0, 6.0, p.raised)
+        happy.controls.center(label, cx, cy, 11.0, 600, p.text)
+    }
+}
+
+priv fn paint_drop(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    let g = s.gesture
+    if !g.valid { return }
+    let target = g.destination
+    let tx = rail_width(e) + 6.0 + target.x
+    let ty = body_top(e) + target.y - s.side.offset
+    if target.mark == .Line || target.mark == .Section {
+        happy.ui.rect(tx, ty - 1.0, target.w, 2.0, 1.0, p.accent)
+    } else if target.mark != .None {
+        happy.ui.rect(tx, ty, target.w, target.h, 10.0, (p.accent & 0xffffff00) | 0x1f)
+        happy.ui.stroke(tx, ty, target.w, target.h, 10.0, 1.5, p.accent)
+    }
+}
+
+priv fn paint_carry(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    if !s.gesture.moving { return }
+    let g = s.gesture
+    let area = carry_rect(s, e)
+    let phase = carry_curve(g.started, 120, e)
+    let cx = area.x + area.w * 0.5
+    let cy = area.y + area.h * 0.5
+    happy.ui.layer(cx, cy, 1.0 + phase * 0.015, 1.0 - phase * 0.04)
+    happy.ui.rect(area.x, area.y + 2.0, area.w, area.h, 10.0, 0x0000001a)
+    happy.ui.rect(area.x, area.y, area.w, area.h, 10.0, p.surface)
+    happy.ui.stroke(area.x, area.y, area.w, area.h, 10.0, 1.0, p.modal_border)
+    if g.source.section {
+        let band = s.side.bands[g.source.slot]
+        happy.ui.clip(area.x, area.y, area.w, area.h)
+        for i in band.first..band.end {
+            let slot = s.side.slots[i]
+            let y = area.y + slot.top - band.top
+            if y >= e.height { break }
+            if y + slot.height >= 0.0 { slot_draw(s, store, i, area.x, y, area.w, 0, p) }
+        }
+        happy.ui.restore()
+    } else {
+        let slot = s.side.slots[g.source.slot]
+        let row = store.rows[g.source.row]
+        if slot.tile != .None && (!g.valid || g.destination.mark == .Cell) {
+            tile_draw(s, store, g.source.slot, slot, area.x, area.y, area.w, false, p)
+        } else if g.valid && g.destination.mark == .Cell {
+            row_face(s, row, cx, cy, 20.0, p)
+        } else {
+            row_face(s, row, area.x + 16.0, cy, 20.0, p)
+            happy.controls.label(row.title, area.x + 34.0, cy, std.num.max(1.0, area.w - 44.0), 14.0, 500, p.text)
+        }
+    }
+    happy.ui.restore()
+}

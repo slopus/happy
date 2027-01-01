@@ -1,0 +1,99 @@
+namespace happy.shell
+
+priv fn drag_store() -> happy.workspace.Store {
+    let store = populated_store()
+    store.restored = true
+    store.account_id = "a"
+    store.server_id = "s"
+    store.user_id = "m"
+    store.sidebar_revision = 31
+    store.rows_revision = 21
+    for i in 0..store.rows.len() {
+        store.rows[i].section = if i < 3 { "large" } else if i < 5 { "pin" } else if i < 15 { "small" } else if i < 17 { "later" } else { "" }
+    }
+    store
+}
+
+test "pickup thresholds include scrolling, respect row axes and keep the item stable through a rename" {
+    let store = drag_store()
+    let s = new()
+    reindex(mut s.side, store)
+    let pin = s.side.bands[1].first
+    let press = pointer(81.0, 173.0)
+    let row = inspect_pickup(s.side, store, Target { control: .Row, index: pin }, press) ?? Pickup {}
+    assert !drag_threshold(row, 381.0, 176.0, 0.0) && drag_threshold(row, 81.0, 176.0, 1.0)
+    let avatar = inspect_pickup(s.side, store, Target { control: .Row, index: 1 }, press) ?? Pickup {}
+    assert !drag_threshold(avatar, 84.0, 173.0, 0.0) && drag_threshold(avatar, 85.0, 173.0, 0.0)
+    store.rows[row.row].title = "Changed"
+    assert same_pickup(row, s.side, store)
+    store.rows[row.row].item = "task:replacement"
+    assert !same_pickup(row, s.side, store)
+    store.rows[row.row].item = row.item.clone()
+    store.rows_revision += 1
+    assert !same_pickup(row, s.side, store)
+    store.rows_revision -= 1
+    store.sidebar_revision += 1
+    assert !same_pickup(row, s.side, store)
+    store.sidebar_revision -= 1
+    store.account_id = "new account"
+    assert !same_pickup(row, s.side, store)
+}
+
+test "grid uses the nearest cell with stretched last row, empty sections and canonical predecessors" {
+    let store = drag_store()
+    let s = new()
+    reindex(mut s.side, store)
+    let band = s.side.bands[2]
+    let press = pointer(90.0, 324.0)
+    let p = inspect_pickup(s.side, store, Target { control: .Row, index: band.first }, press) ?? Pickup {}
+    let second = destination(s.side, store, p, 102.0, band.top + 20.0, 276.0, false)
+    assert second.mark == .Cell && second.intent.item == "task:task-5" && second.intent.after == "task:task-6"
+    assert second.intent.space == "inbox" && second.intent.revision == 31
+    let last = destination(s.side, store, p, 220.0, band.bottom - 18.0, 276.0, false)
+    assert last.intent.after == "task:task-14" && last.w == 135.0
+    let empty = destination(s.side, store, p, 24.0, band.bottom + 6.0, 276.0, false)
+    assert empty.mark == .Line && empty.intent.widget == "empty" && empty.intent.after.is_empty()
+    let insert = destination(s.side, store, p, 28.0, s.side.bands[1].top + 4.0, 276.0, false)
+    assert insert.intent.widget == "pin" && insert.intent.after.is_empty() && insert.mark == .Line
+    let outside = destination(s.side, store, p, 12.0, 20.0, 276.0, true)
+    assert outside.mark == .None
+}
+
+test "only one continuous centre hold over the same face enters a split or folder" {
+    let store = drag_store()
+    let s = new()
+    reindex(mut s.side, store)
+    let band = s.side.bands[1]
+    let p = inspect_pickup(s.side, store, Target { control: .Row, index: band.first }, pointer(88.0, 180.0)) ?? Pickup {}
+    let y = band.bottom - 20.0
+    let first = destination(s.side, store, p, 42.0, y, 276.0, true)
+    let second = destination(s.side, store, p, 225.0, y, 276.0, true)
+    assert first.mark == .Left && first.intent.kind == .SplitLeading
+    assert second.mark == .Right && second.intent.kind == .SplitTrailing
+    let g = Gesture {}
+    assert !join_ready(mut g, first, 100) && !join_ready(mut g, first, 259)
+    assert !join_ready(mut g, second, 260) && join_ready(mut g, second, 420)
+    let edge = destination(s.side, store, p, 42.0, y - 13.0, 276.0, true)
+    assert edge.mark == .Line && !join_ready(mut g, edge, 430) && !join_ready(mut g, second, 450)
+    store.rows[4].kind = .Folder
+    let folder = destination(s.side, store, p, 220.0, y, 276.0, true)
+    assert folder.mark == .Folder && folder.intent.kind == .Folder && folder.intent.target == "task-4"
+}
+
+test "section positions exclude the source and autoscroll stops outside the viewport" {
+    let store = drag_store()
+    let s = new()
+    reindex(mut s.side, store)
+    let top = s.side.bands[1].top
+    assert (section_at(s.side, top - 2.0) ?? 999) == 1
+    let p = inspect_pickup(s.side, store, Target { control: .Section, index: 1 }, pointer(145.0, top + 46.0)) ?? Pickup {}
+    let last = destination(s.side, store, p, 100.0, s.side.bands[4].bottom, 276.0, false)
+    assert last.intent.kind == .Reorder && last.intent.widget == "pin" && last.intent.after == "later"
+    assert last.intent.item.is_empty() && band_before(s.side, 2, "pin") == "large"
+    assert edge_speed(0.0, 712.0) < 0.0 && edge_speed(700.0, 712.0) > 0.0
+    assert edge_speed(-1.0, 712.0) == 0.0 && edge_speed(713.0, 712.0) == 0.0 && edge_speed(112.0, 712.0) == 0.0
+    let g = Gesture { x: 343.0, y: 650.0 }
+    assert inside_drop(g, 56.0, 288.0, 48.0, 712.0)
+    g.x = 344.0
+    assert !inside_drop(g, 56.0, 288.0, 48.0, 712.0)
+}

@@ -115,10 +115,17 @@ priv fn draw_list(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
         if slot_top(s.side, slot) - s.side.offset >= height { break }
-        slot_draw(s, store, i, rail_width(e) + 6.0, body_top(e) + slot_top(s.side, slot) - s.side.offset, w - 12.0, now, p)
+        let dy = body_top(e) + slot_top(s.side, slot) - s.side.offset
+        let held = s.gesture.moving && (if s.gesture.source.section { slot.kind == .Row && slot.band == s.gesture.source.slot } else { i == s.gesture.source.slot })
+        let shift = shifted_slot(s, i, w - 12.0, e)
+        if held { happy.ui.layer(0.0, 0.0, 1.0, 0.25) }
+        slot_draw(s, store, i, rail_width(e) + 6.0 + shift.x, dy + shift.y, w - 12.0, now, p)
+        if held { happy.ui.restore() }
         if slot.kind == .Row { drawn += 1 }
         i += 1
     }
+    paint_section_handle(s, rail_width(e) + 6.0, body_top(e) - s.side.offset, w - 12.0, p)
+    if s.gesture.moving { paint_drop(s, e, p) }
     let projects = s.side.projects_y - s.side.offset
     if projects < height && projects + 74.0 > 0.0 { draw_projects(s, rail_width(e), body_top(e) + projects, w, p) }
     happy.ui.restore()

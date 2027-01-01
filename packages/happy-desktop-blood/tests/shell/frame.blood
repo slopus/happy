@@ -4,6 +4,14 @@ namespace happy.shell
 /// and geometry used for painting, never display text, queries or credentials.
 @derive(std.Json)
 priv struct ShellFrame {
+    priv pointer_held: bool = false
+    priv dragging: bool = false
+    priv target_valid: bool = false
+    priv drag_result: str = "none"
+    priv edit_saving: bool = false
+    priv pending_sync: bool = false
+    priv edit_failed: bool = false
+    priv running_slots: u64 = 0
     priv layout: str = "current"
     priv settings_visible: bool = false
     priv sidebar_visible: bool = false
@@ -94,6 +102,10 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
     let theme = match store.settings.theme { .System => "system", .Light => "light", .Dark => "dark", .Midnight => "midnight" }
     let settings = s.surface == .Settings
     let frame = ShellFrame {
+        pointer_held: s.gesture.held, dragging: s.gesture.moving, target_valid: s.gesture.valid,
+        drag_result: match s.gesture.result { .None => "none", .Canceled => "canceled", .Unchanged => "unchanged", .Accepted => "accepted" },
+        edit_saving: store.sidebar_edit.saving, pending_sync: store.sidebar_edit.pending_sync, edit_failed: !store.sidebar_edit.error.is_empty(),
+        running_slots: s.working.active.len(),
         search: happy.search.inspect(s.search), rail_width: rail_width(e),
         server_id: store.server_id.clone(), rail_focus_id: s.rail_focus_id.clone(),
         rail_offset: s.rail_offset, row_count: s.side.positions.len(),

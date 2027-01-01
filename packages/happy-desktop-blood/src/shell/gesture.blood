@@ -1,0 +1,159 @@
+namespace happy.shell
+
+/// The only durable transition is the primary release of an accepted drag.
+/// Presses retain an immutable item identity. Hover, capture and animation are
+/// transient and never enter the saved account view.
+@derive(Copy, Eq)
+priv enum GestureResult { None, Canceled, Unchanged, Accepted }
+
+priv struct Gesture {
+    priv source: Pickup = Pickup {}
+    priv held: bool = false
+    priv moving: bool = false
+    priv captured: bool = false
+    priv x: f64 = 0.0
+    priv y: f64 = 0.0
+    priv started: u64 = 0
+    priv stamp: u64 = 0
+    priv enter: u64 = 0
+    priv join: Marker = .None
+    priv join_slot: u64 = 0
+    priv destination: Landing = Landing {}
+    priv valid: bool = false
+    priv changed: u64 = 0
+    priv result: GestureResult = .None
+}
+
+priv fn gesture_begin(mut s: State, store: happy.workspace.Store, down: Target, e: happy.ui.Event) -> bool needs { happy.Platform } {
+    if e.secondary || (down.control != .Row && down.control != .Section) { return false }
+    if inspect_pickup(s.side, store, down, e) is .Some(p) {
+        s.gesture = Gesture { source: move p, held: true, captured: happy.ui.capture(true), stamp: e.now_ms, x: e.x, y: e.y }
+        return true
+    }
+    false
+}
+
+priv fn release_capture(mut gesture: Gesture) needs { happy.Platform } {
+    if gesture.captured { let _ = happy.ui.capture(false) }
+    gesture.captured = false
+}
+
+priv fn cancel_gesture(mut s: State) needs { happy.Platform } {
+    if !s.gesture.held { return }
+    release_capture(mut s.gesture)
+    s.gesture = Gesture { result: .Canceled }
+    s.hover = Target {}
+    happy.ui.invalidate()
+}
+
+priv fn inside_drop(g: Gesture, left: f64, width: f64, top: f64, height: f64) -> bool {
+    g.x >= left && g.x < left + width && g.y >= top && g.y < top + height
+}
+
+priv fn edge_speed(y: f64, height: f64) -> f64 {
+    if y < 0.0 || y >= height { return 0.0 }
+    let zone = std.num.min(48.0, height * 0.25)
+    if y < zone { return -0.9 * (zone - y) / zone }
+    if y > height - zone { return 0.9 * (y - height + zone) / zone }
+    0.0
+}
+
+priv fn join_ready(mut g: Gesture, candidate: Landing, now: u64) -> bool {
+    if candidate.mark != .Left && candidate.mark != .Right && candidate.mark != .Folder {
+        g.join = .None
+        return false
+    }
+    if g.join != candidate.mark || g.join_slot != candidate.slot {
+        g.enter = now
+        g.join = candidate.mark
+        g.join_slot = candidate.slot
+    }
+    now >= g.enter && now - g.enter >= 160
+}
+
+priv fn plan_gesture(mut g: Gesture, side: Sidebar, store: happy.workspace.Store, e: happy.ui.Event, width: f64) -> bool {
+    let x = g.x - rail_width(e) - 6.0
+    let y = g.y - body_top(e) + side.offset
+    let probe = destination(side, store, g.source, x, y, width, true)
+    let join = join_ready(mut g, probe, e.now_ms)
+    let dwelling = g.join != .None && !join
+    let target = if dwelling { destination(side, store, g.source, x, y, width, false) } else { move probe }
+    let changed = target.mark != g.destination.mark || target.intent != g.destination.intent
+    if changed {
+        g.valid = target.mark != .None && happy.workspace.sidebar_can_drop(store, target.intent)
+        g.changed = e.now_ms
+    }
+    g.destination = move target
+    dwelling
+}
+
+/// Host frame events carry no pointer coordinates. Keep the most recent real
+/// point so dwell and edge scrolling advance under a motionless pointer too.
+priv fn gesture_preview(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let width = sidebar_width(s.preferred, e)
+    let height = viewport(e)
+    let inside = inside_drop(s.gesture, rail_width(e), width, body_top(e), height)
+    let speed = if inside { edge_speed(s.gesture.y - body_top(e), height) } else { 0.0 }
+    let dt = if e.now_ms > s.gesture.stamp { std.num.min(32, e.now_ms - s.gesture.stamp) } else { 0 }
+    s.gesture.stamp = e.now_ms
+    let before = s.side.offset
+    if e.kind == .Scroll && e.now_ms != s.gesture.started { scroll_list(mut s.side, e.dy, height) }
+    if speed != 0.0 && dt != 0 { scroll_list(mut s.side, speed * dt.to_f64(), height) }
+    let can_scroll = (speed < 0.0 && s.side.offset > 0.0) || (speed > 0.0 && s.side.offset + height < s.side.extent)
+    let waiting = false
+    let was = s.gesture.destination.mark
+    let old = s.gesture.changed
+    if inside || (s.gesture.source.radial && e.kind != .Up && s.gesture.y >= body_top(e) && s.gesture.y < e.height - 40.0) {
+        waiting = plan_gesture(mut s.gesture, s.side, store, e, width - 12.0)
+        if !inside && (s.gesture.destination.mark != .Cell || s.gesture.destination.intent.widget != s.gesture.source.widget) {
+            s.gesture.valid = false
+            s.gesture.join = .None
+        }
+    } else {
+        s.gesture.valid = false
+        s.gesture.destination = Landing {}
+        s.gesture.join = .None
+    }
+    let lifting = !e.reduced_motion && (e.now_ms < s.gesture.started + 220 || e.now_ms < s.gesture.changed + 160)
+    if e.kind != .Up && (waiting || can_scroll || lifting) { happy.ui.frame() }
+    if e.kind != .Frame || s.side.offset != before || lifting || old != s.gesture.changed || was != s.gesture.destination.mark {
+        happy.ui.invalidate()
+    }
+}
+
+priv fn gesture_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) -> bool needs { happy.Platform } {
+    if !s.gesture.held { return false }
+    if s.hidden || s.surface != .Workspace || s.searching || s.project_visible || e.kind == .Blur || e.kind == .Cancel || e.kind == .Resize ||
+       e.kind == .Down || (e.kind == .Key && e.text == "Escape") || !same_pickup(s.gesture.source, s.side, store) {
+        cancel_gesture(mut s)
+        return true
+    }
+    if e.kind != .Move && e.kind != .Frame && e.kind != .Scroll && e.kind != .Up { return true }
+    if e.kind != .Frame { s.gesture.x = e.x; s.gesture.y = e.y }
+    if !s.gesture.moving && e.kind == .Scroll { scroll_list(mut s.side, e.dy, viewport(e)) }
+    if !s.gesture.moving && drag_threshold(s.gesture.source, s.gesture.x, s.gesture.y, s.side.offset) {
+        s.gesture.moving = true
+        s.gesture.started = e.now_ms
+        s.gesture.stamp = e.now_ms
+        s.hover = Target {}
+    }
+    if s.gesture.moving { gesture_preview(mut s, store, e) }
+    if e.kind != .Up { return true }
+    release_capture(mut s.gesture)
+    let done = std.mem.replace(mut s.gesture, Gesture {})
+    let target = target_at(s, store, e)
+    if !done.moving {
+        if !e.secondary && done.source.down == target && !done.source.section { activate(mut s, mut store, e, target) }
+        return true
+    }
+    s.gesture.result = .Unchanged
+    if !e.secondary && done.valid && same_pickup(done.source, s.side, store) &&
+       inside_drop(done, rail_width(e), sidebar_width(s.preferred, e), body_top(e), viewport(e)) {
+        // Revalidation in sidebar_drop uses the current authoritative rows.
+        // No synthetic success or second submission on the following echo.
+        if happy.workspace.sidebar_drop(mut store, done.destination.intent) { s.gesture.result = .Accepted }
+    }
+    s.hover = Target {}
+    happy.ui.invalidate()
+    true
+}
