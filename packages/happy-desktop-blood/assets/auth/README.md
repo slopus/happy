@@ -23,9 +23,9 @@ with the artwork. These files are local test build assets.
   and zero at `r = 1`. The top fade is `b = 0.56 * max(0, 1 - v / 0.16)`.
   Encode each channel `round(B + (shader - B) * (1-a) * (1-b))` as lossless
   RGB WebP. No controls, logo or Lottie artwork are part of the sky.
-- `cloud.png` is the transparent 416 px `assets/brand/cloud-liquid-metal-still.webp`
-  decoded to PNG. `cloud-208.png` uses the original Liquid Metal shader at
-  208 × 208 backing pixels, with the same data texture and `u_time = 0`.
+- `cloud-208.png` and `cloud.png` use the original Liquid Metal shader at
+  208 × 208 and 416 × 416 backing pixels. Render independently at each size
+  with the same data texture and `u_time = 0`, then save the transparent PNG.
   The shader’s canvas-dependent blur differs at these two resolutions.
 - `metal-00.webp` through `metal-09.webp` are sampled from the original
   `liquidMetalShader.ts`, using `assets/brand/cloud-liquid-metal.png` as its data
