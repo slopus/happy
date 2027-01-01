@@ -536,6 +536,10 @@ test('the tall quest separates agent activity, task reads and batch repository t
   const { studio, request } = capture(t, { tall: true, avatars: true });
   const { tasks, taskMemberships, userSettings } = studio.snapshot();
   assert.equal(tasks.length, 18);
+  assert.ok(tasks.every(task => task.visibility === 'server'));
+  assert.ok(tasks[8].private && tasks[10].private);
+  assert.deepEqual(tasks[8].sharedWith, [tasks[1].ownerUserId]);
+  assert.deepEqual(tasks[10].sharedWith, []);
   const quest = tasks[1].agent;
   assert.deepEqual(tasks[1].about, { kind: 'quest', id: quest.id, format: 1 });
   assert.equal(quest.subtasks[0].subtasks[0].status, 'working');

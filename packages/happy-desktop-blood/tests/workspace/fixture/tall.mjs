@@ -20,11 +20,10 @@ export function setupTall(tasks, agents, now) {
   agents.set(child.id, child);
   folded.subtasks.push(child);
   folded.subagents = { total: 1, running: 0 };
+  // All tasks use server visibility. Sharing is a separate pair of fields.
   tasks[8].private = true;
-  tasks[8].visibility = 'private';
   tasks[8].sharedWith = [tasks[1].ownerUserId];
   tasks[10].private = true;
-  tasks[10].visibility = 'private';
 }
 
 export function tallLayout(snapshot) {
