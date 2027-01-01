@@ -5,11 +5,12 @@ priv fn surface(x: f64, width: f64, h: f64, p: happy.controls.Palette) needs { h
     happy.ui.rect(x, 8.0, width, h, 10.0, p.surface)
 }
 
-priv fn button(s: State, c: Control, cx: f64, name: str, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn button(s: State, c: Control, cx: f64, name: str, p: happy.controls.Palette, native: bool) needs { happy.Platform } {
     let over = s.hover == c
     if over { happy.ui.rect(cx - 14.0, 14.0, 28.0, 28.0, 6.0, if s.held == c { p.selected } else { p.hover }) }
     if s.keyboard && s.focus == c { happy.ui.stroke(cx - 14.0, 14.0, 28.0, 28.0, 6.0, 2.0, p.focus) }
-    happy.controls.icon(name, cx, 28.0, 14.0, if over { p.text } else { p.tertiary })
+    let y = if native && c == .Share { 27.0 } else { 28.0 }
+    happy.controls.icon(name, cx, y, if c == .Toggle { 16.0 } else { 14.0 }, if over { p.text } else { p.tertiary })
 }
 
 priv fn tab(s: State, c: Control, left: f64, width: f64, p: happy.controls.Palette) -> u32 needs { happy.Platform } {
@@ -20,27 +21,33 @@ priv fn tab(s: State, c: Control, left: f64, width: f64, p: happy.controls.Palet
     if selected { p.text } else { p.secondary }
 }
 
-priv fn strip(s: State, f: Frame, phase: happy.workspace.SidebarActivity, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn strip(s: State, f: Frame, phase: happy.workspace.SidebarActivity, p: happy.controls.Palette, e: happy.ui.Event) needs { happy.Platform } {
     happy.ui.clip(f.side, 8.0, f.tabs, 40.0)
     let color = tab(s, .Agent, f.side, f.agent, p)
-    happy.controls.label("Agent", f.side + 10.0, 28.0, f.agent - 14.0, 13.0, 500, color)
+    let cy = if e.native { 27.45 } else { 28.0 }
+    let glyph = if e.native { 27.0 } else { 28.0 }
+    happy.controls.label("Agent", f.side + 10.0, cy, f.agent - 14.0, 13.0, 500, color)
     if f.agent >= 68.0 {
         let x = f.side + f.agent - 16.0
-        if phase == .AwaitingInput { happy.controls.icon("question", x, 28.0, 12.0, p.danger) }
-        else if phase == .Waiting { happy.controls.icon("clock", x, 28.0, 12.0, color) }
+        if phase == .AwaitingInput { happy.controls.icon("question", x, glyph, 14.0, p.danger) }
+        else if phase == .Waiting { happy.controls.icon("clock", x, glyph, 14.0, p.secondary) }
+        else if phase == .Running {
+            let age = if e.reduced_motion || s.pulse_next == 0 { 0 } else { e.now_ms - std.num.min(e.now_ms, s.pulse_start) }
+            happy.shell.running_dots(x, 28.0, age, e.reduced_motion, p)
+        }
     }
     let x = f.side + f.agent
     let ink = tab(s, .Activity, x, f.activity, p)
-    happy.controls.icon("feed", x + 18.0, 28.0, 16.0, ink)
-    happy.controls.label("Activity", x + 32.0, 28.0, f.activity - 60.0, 13.0, 500, ink)
-    if f.activity > 70.0 { happy.controls.icon("pushpin", x + f.activity - 16.0, 28.0, 14.0, ink) }
+    happy.controls.icon("feed", x + 18.0, glyph, 16.0, ink)
+    happy.controls.label("Activity", x + 32.0, cy, f.activity - 60.0, 13.0, 500, ink)
+    if f.activity > 70.0 { happy.controls.icon("pushpin", x + f.activity - 16.0, glyph, 14.0, ink) }
     if s.start {
         let left = x + f.activity
         let text_color = tab(s, .Start, left, f.add - left, p)
-        happy.controls.label("New Tab", left + 8.0, 28.0, f.add - left - 32.0, 13.0, 500, text_color)
-        button(s, .Close, f.add - 12.0, "close", p)
+        happy.controls.label("New Tab", left + 8.0, cy, f.add - left - 32.0, 13.0, 500, text_color)
+        button(s, .Close, f.add - 12.0, "close", p, e.native)
     }
-    button(s, .Add, f.add + 15.0, "plus", p)
+    button(s, .Add, f.add + 15.0, "plus", p, e.native)
     happy.ui.restore()
 }
 
@@ -62,19 +69,22 @@ pub fn draw(s: State, store: happy.workspace.Store, t: Target, e: happy.ui.Event
     if f.main > 0.0 {
         surface(f.x, f.main, h, p)
         happy.ui.clip(f.x, 8.0, f.main, 40.0)
-        happy.ui.rect(f.x + 16.0, 14.0, 28.0, 28.0, 6.0, p.inset)
-        happy.controls.icon("folder", f.x + 30.0, 28.0, 16.0, p.secondary)
-        happy.controls.label(t.title, f.x + 56.0, 28.0, f.main - if f.share { 140.0 } else { 100.0 }, 15.0, 600, p.text)
-        if f.share { button(s, .Share, f.toggle - 38.0, "share", p) }
+        if t.picture == 0 || !happy.ui.avatar(t.picture, f.x + 16.0, 14.0, 28.0, 7.0) {
+            happy.ui.rect(f.x + 16.0, 14.0, 28.0, 28.0, 7.0, ripple(p))
+            happy.controls.icon("folder", f.x + 30.0, 28.0, 16.0, p.secondary)
+        }
+        happy.controls.label(t.title, f.x + 56.0, if e.native { 27.0 } else { 28.0 }, f.main - if f.share { 140.0 } else { 100.0 }, 15.0, 600, p.text)
+        if f.share { button(s, .Share, f.toggle - 38.0, "share", p, e.native) }
         happy.ui.restore()
+        sections(s, f, e, p)
     }
     if f.visible {
         surface(f.side, f.width, h, p)
-        strip(s, f, phase, p)
+        strip(s, f, phase, p, e)
     }
     if f.split && (s.hover == .Divider || s.held == .Divider || (s.focus == .Divider && s.keyboard)) {
         happy.ui.rect(f.side - 5.0, 10.0, 2.0, h - 4.0, 1.0, p.focus)
     }
-    button(s, .Toggle, f.toggle, if s.collapsed { "panel-expand" } else { "panel-collapse" }, p)
-    if s.sharing && f.share { share_menu(s, f, p) }
+    button(s, .Toggle, f.toggle, if s.collapsed { "panel-expand" } else { "panel-collapse" }, p, e.native)
+    if s.sharing && f.share && s.gesture is .Some(g) && valid(g, store, t) { share_menu(s, f, p) }
 }

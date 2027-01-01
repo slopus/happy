@@ -61,11 +61,58 @@ test "keyboard tabs wrap and temporary New Tab closes back to Activity" {
 test "the side strip is one tab stop and focus escapes at either end" {
     let s = State {}
     let f = frame(s, tall(), happy.ui.Event {}, false, false)
-    for c in [Control.Toggle, Control.Divider, Control.Agent, Control.Add] {
+    for c in [Control.Section(0), Control.Toggle, Control.Divider, Control.Agent, Control.Add] {
         assert focus_next(mut s, f, false) && s.focus == c
     }
     assert !focus_next(mut s, f, false) && s.focus == .None
     assert focus_next(mut s, f, true) && s.focus == .Add
+}
+
+test "quest sections wrap in source order and retain the active section through restore" {
+    let s = new()
+    assert section_key(mut s, "ArrowLeft") && s.section == 6 && section_name(s.section) == "View"
+    assert section_key(mut s, "ArrowRight") && s.section == 0
+    assert section_key(mut s, "End") && s.section == 6
+    assert section_key(mut s, "Home") && s.section == 0
+    show(mut s, 2)
+    let saved = layout(s)
+    restore(mut s, saved)
+    assert section_name(s.section) == "Updates" && s.focus == .None
+    restore(mut s, Layout { section: 99 })
+    assert s.section == 0
+    let f = frame(s, tall(), happy.ui.Event {}, true, false)
+    let placement = next_slot(Slot { x: 904.0, y: 48.0, width: 45.0 }, f, 65.0)
+    assert placement.x == 350.0 && placement.y == 80.0
+}
+
+namespace happy.workspace
+
+pub fn pane_test_store() -> Store {
+    let store = new()
+    store.restored = true
+    store.rows = [Row { kind: .Quest, id: "quest", owner_id: "owner", agent_id: "agent" }]
+    store
+}
+
+namespace happy.pane
+
+test "a press cannot follow another agent, owner, task or session at the same coordinates" {
+    let t = tall()
+    t.row = .Some(0)
+    let store = happy.workspace.pane_test_store()
+    let press = bind(store, t)
+    assert valid(press, store, t)
+    store.rows[0].agent_id = "other"
+    assert !valid(press, store, t)
+    store.rows[0].agent_id = "agent"
+    store.rows[0].owner_id = "other"
+    assert !valid(press, store, t)
+    store.rows[0].owner_id = "owner"
+    t.id = "new-target"
+    assert !valid(press, store, t)
+    t.id = "quest"
+    store.epoch += 1
+    assert !valid(press, store, t)
 }
 
 test "restoring the saved task discards transient controls and validates the held width" {

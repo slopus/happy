@@ -5,6 +5,7 @@ pub struct Target {
     pub kind: happy.workspace.Kind = .Other
     pub title: str = ""
     pub row: Option<u64> = .None
+    pub picture: u32 = 0
     pub activity: Option<happy.workspace.SidebarActivity> = .None
     pub x: f64 = 0.0
     pub width: f64 = 0.0
@@ -17,6 +18,7 @@ pub struct Target {
 pub struct Layout {
     pub activity: bool = false
     pub collapsed: bool = false
+    pub section: u64 = 0
     pub size: str = "wide"
     pub side: f64 = 0.0
 }

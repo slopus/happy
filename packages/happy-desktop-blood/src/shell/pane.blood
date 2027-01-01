@@ -1,11 +1,13 @@
 namespace happy.pane
 
 @derive(Copy, Eq)
-priv enum Control { None, Share, CopyLink, Toggle, Divider, Agent, Activity, Add, Start, Close }
+priv enum Control { None, Share, CopyLink, Toggle, Divider, Agent, Activity, Add, Start, Close, Section(u64) }
 
 pub struct State {
     priv settled: Split = Split {}
     priv activity: bool = false
+    priv section: u64 = 0
+    priv gesture: Option<Gesture> = .None
     priv collapsed: bool = false
     priv revision: u64 = 0
     priv focus: Control = .None
@@ -26,19 +28,22 @@ pub struct State {
     priv status_revision: u64 = 0
     priv status_layout: u64 = 0
     priv phase: happy.workspace.SidebarActivity = .Idle
+    priv pulse_start: u64 = 0
+    priv pulse_next: u64 = 0
 }
 
 pub fn new() -> State { State {} }
 
 
 pub fn layout(s: State) -> Layout {
-    Layout { activity: s.activity, collapsed: s.collapsed, size: size_name(s.settled.size), side: s.settled.side }
+    Layout { activity: s.activity, section: s.section, collapsed: s.collapsed, size: size_name(s.settled.size), side: s.settled.side }
 }
 
 pub fn revision(s: State) -> u64 { s.revision }
 
 pub fn restore(mut s: State, value: Layout) {
-    s = State { settled: split(value), activity: value.activity, collapsed: value.collapsed }
+    let section = if value.section < 7 { value.section } else { 0 }
+    s = State { settled: split(value), activity: value.activity, collapsed: value.collapsed, section }
 }
 
 priv fn active(s: State) -> Control {
