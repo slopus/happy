@@ -38,6 +38,7 @@ pub fn action(code: u32, epoch: u64, text: [u8]) needs { happy.Platform } {
             7 => happy.auth.unavailable(mut state, epoch)
             8 => happy.auth.reconcile(mut state, epoch)
             9 => happy.auth.open_picker(mut state)
+            10 => happy.auth.cancel_add(mut state)
             _ => {}
         }
     }
@@ -56,12 +57,23 @@ pub fn observe(field: u32, expected: [u8]) -> u64 needs { happy.Platform } {
             6 => if state.active.token.is_empty() { 1 } else { 0 }
             7 => if happy.auth.checking(state) { 1 } else { 0 }
             8 => if happy.auth.connection(state).is_some() { 1 } else { 0 }
-            9 => state.active.servers.len()
+            9 => state.active.server_directory.len()
             10 => if state.active.warm_grant { 1 } else { 0 }
             11 => state.active.principal_epoch
             12 => happy.auth.directory_avatar(state, value).to_u64()
             13 => if !value.is_empty() && state.active.token == value { 1 } else { 0 }
             14 => if happy.auth.choosing_server(state) { 1 } else { 0 }
+            15 => state.active.servers.len()
+            16 => {
+                let rank: u64 = 0
+                for i in 0..state.active.servers.len() {
+                    if state.active.servers[i].id == value { rank = i + 1 }
+                }
+                rank
+            }
+            17 => if happy.auth.adding_server(state) == value { 1 } else { 0 }
+            18 => if happy.auth.add_failure(state).is_empty() { 0 } else { 1 }
+            19 => state.active.roster_revision
             _ => match state.phase {
                 .Boot => 0
                 .SignedOut => 1
@@ -72,5 +84,14 @@ pub fn observe(field: u32, expected: [u8]) -> u64 needs { happy.Platform } {
                 .Ready => 6
             }
         }
+    }
+}
+
+@export("hb_auth_reorder")
+pub fn reorder(id: [u8], after: [u8]) needs { happy.Platform } {
+    let target = std.text.from_utf8_slice(id) ?? ""
+    let anchor = std.text.from_utf8_slice(after) ?? ""
+    std.hot.with_box_mut<happy.auth.State, ()>(slot()) { mut state =>
+        happy.auth.reorder(mut state, target, anchor)
     }
 }

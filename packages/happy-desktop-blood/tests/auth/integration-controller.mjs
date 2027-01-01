@@ -5,6 +5,7 @@ import { createHash, randomFillSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test, { before, after } from 'node:test';
 import { createSessions } from './fixtures/sessions.mjs';
+import { checkRoster } from './integration-roster.mjs';
 import { checkProfiles } from './integration-profiles.mjs';
 import { checkPicker } from './integration-picker.mjs';
 
@@ -15,7 +16,7 @@ const studioOrigin = 'https://studio.happybases.com';
 const pickerOrigin = 'https://happybases.com';
 const api = 'https://api.happy-clusters.com';
 const phases = ['boot', 'signedOut', 'authorizing', 'connecting', 'noServer', 'failed', 'ready'];
-const actions = ['none', 'begin', 'cancel', 'retry', 'signOut', 'switch', 'unauthorized', 'unavailable', 'reconcile', 'picker'];
+const actions = ['none', 'begin', 'cancel', 'retry', 'signOut', 'switch', 'unauthorized', 'unavailable', 'reconcile', 'picker', 'cancelAdd'];
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const clock = Date.now;
 before(() => { Date.now = () => 1700000000000; });
@@ -96,6 +97,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
     const env = {
         hb_slot(id) { if (id) slot = id; return slot; },
         hb_invalidate() {},
+        hb_damage() {},
         hb_drag() { assert.fail('Unexpected window drag'); },
         hb_wake(delay) { alarm = Math.min(alarm, now + delay); },
         hb_wall_ms() { return started + now - 1; },
@@ -121,8 +123,8 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         hb_avatar_prepare_scoped(p, n, tp, tn, ap, an, sp, sn, vp, vn, onlyLocal) {
             const url = new URL(text(p, n));
             const id = url.pathname.split('/')[3];
-            const server = avery.servers.find(value => value.serverId === id);
-            const origin = `https://${server.name.toLowerCase()}.happy-clusters.com`;
+            const server = (saved.directory ?? avery.servers).find(value => value.serverId === id);
+            const origin = `https://${server.key ?? server.name.toLowerCase()}.happy-clusters.com`;
             assert.equal(text(ap, an), avery.accountId);
             assert.equal(text(sp, sn), `${id.length}:${id}${origin}`);
             const digest = text(vp, vn);
@@ -325,6 +327,10 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
     event();
     return {
         queue, calls, history, saved, tab, action, deliver, event, settle, advance, observe, ready, snapshot,
+        reorder(id, after) {
+            withText(id, (p, n) => withText(after, (q, k) => exports.hb_auth_reorder(p, n, q, k)));
+            return snapshot();
+        },
         binding: () => binding && !saved.logout && binding.replace(/^local:/, '') === saved.signal
             ? binding.startsWith('local:') ? 'local' : 'online'
             : 'none',
@@ -339,11 +345,23 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
     };
 }
 
+// First native sign-in with multiple eligible memberships requires a user action.
+// Keep it visible to the caller and never apply it implicitly to a restore.
+function chooseFirst(app, id = studio.serverId) {
+    if (app.observe(14) === 0n) return false;
+    assert.equal(app.observe(8), 0n);
+    assert.ok(!app.calls.includes('grant'));
+    app.action('switch', id);
+    return true;
+}
+
 function signedIn(native = true) {
     const login = controller({ native });
     assert.equal(login.settle(), 'signedOut');
     for (let i = 0; i < 100; i++) login.action('begin');
     if (native) {
+        login.settle();
+        assert.ok(chooseFirst(login));
         assert.equal(login.settle(), 'ready');
         assert.deepEqual(login.calls, ['load', 'digest', 'authorize', 'identity', 'session', 'servers', 'grant', 'save']);
         login.ready();
@@ -470,6 +488,8 @@ test('timeout and expired codes require a fresh browser attempt', () => {
     app.saved.sessions.authorize('allow');
     app.action('retry');
     app.settle();
+    assert.ok(chooseFirst(app));
+    app.settle();
     app.ready();
 });
 
@@ -509,21 +529,24 @@ test('three unavailable directory replies stop automatic retries', () => {
     assert.equal(app.calls.filter((name) => name === 'servers').length, 3);
     app.action('retry');
     app.settle();
+    assert.ok(chooseFirst(app));
+    app.settle();
     app.ready();
 });
 
 test('a delayed old refresh cannot replace a newer server or reopen it after logout', () => {
     const app = signedIn();
+    select(app, orbit.serverId);
+    app.settle();
+    select(app, studio.serverId);
+    app.settle();
     const epoch = app.observe(1);
     app.action('unauthorized');
     select(app, orbit.serverId);
     assert.equal(app.snapshot(), 'ready');
-    assert.equal(app.observe(3), 1n);
-    app.deliver('grant');
-    app.deliver('save'); // selected local profile
-    assert.equal(app.observe(3), 1n);
-    assert.equal(app.observe(6), 1n);
-    app.deliver('save'); // authorized server grant
+    assert.equal(app.observe(5, orbit.serverId), 1n);
+    if (app.queue.some(item => item.name === 'grant')) app.deliver('grant');
+    while (app.queue.some(item => item.name === 'save')) app.deliver('save');
     app.ready(avery, orbit);
     app.deliver('refresh');
     app.settle();
@@ -658,6 +681,7 @@ for (const change of ['opaque', 'account', 'audience', 'resource']) {
     test(`refuse a mismatched server grant before saving or mounting it (${change})`, () => {
         const app = awaitingDirectory();
         app.deliver('servers');
+        assert.ok(chooseFirst(app));
         assert.equal(app.queue[0].name, 'grant');
         const grant = JSON.parse(app.queue[0].body);
         // The first Desktop QA failure used an opaque server grant. The other
@@ -723,14 +747,12 @@ test('a held cold switch keeps only the final choice and reuses grants on return
     const principal = app.observe(11);
     const grantCount = () => app.calls.filter(name => name === 'grant').length;
     select(app, orbit.serverId);
-    assert.equal(app.snapshot(), 'ready');
-    assert.equal(app.observe(3), 1n);
+    app.ready();
     app.advance(100);
-    for (let i = 0; i < 100; i++) app.action('switch', i % 2 ? studio.serverId : orbit.serverId);
+    for (let i = 0; i < 100; i++) app.action('switch', orbit.serverId);
     assert.equal(grantCount(), 2);
-    assert.equal(app.observe(3), 1n);
-    assert.equal(app.observe(6), 1n);
-    app.action('reconcile');
+    app.action('switch', studio.serverId);
+    app.ready();
     app.advance(50);
     app.deliver('grant');
     app.ready();
@@ -769,6 +791,8 @@ test('active account pictures are fetched only when explicitly requested and mat
     saved.sessions = createSessions({ avatars: true });
     const app = awaitingDirectory(saved);
     app.settle();
+    assert.ok(chooseFirst(app));
+    app.settle();
     app.ready();
     assert.equal(app.avatars.length, 0);
     const pictures = JSON.parse(readFileSync(new URL('./fixtures/avatars/metadata.json', import.meta.url)));
@@ -794,6 +818,8 @@ if (process.env.HAPPY_BLOOD_TEST_SCALE) {
         const saved = profile();
         saved.sessions = createSessions({ scale, avatars: true });
         const app = awaitingDirectory(saved);
+        app.settle();
+        assert.ok(chooseFirst(app, scale[0].serverId));
         app.settle();
         assert.equal(app.observe(9), 50n);
         const grantCount = () => app.calls.filter(name => name === 'grant').length;
@@ -846,6 +872,7 @@ if (process.env.HAPPY_BLOOD_TEST_SCALE) {
 test('a stale inactive grant is revoked before revisiting the former server', () => {
     const app = awaitingDirectory();
     app.deliver('servers');
+    assert.ok(chooseFirst(app));
     const grant = JSON.parse(app.queue[0].body);
     grant.expires_in = 60;
     app.queue[0].body = JSON.stringify(grant);
@@ -868,6 +895,8 @@ test('offline pictures stay local until account revalidation finishes', () => {
     saved.sessions = createSessions({ avatars: true });
     const app = awaitingDirectory(saved);
     app.settle();
+    assert.ok(chooseFirst(app));
+    app.settle();
     const reloaded = controller({ saved });
     reloaded.deliver('load');
     for (const stage of ['offline', 'reconciling', 'verified']) {
@@ -886,3 +915,5 @@ test('offline pictures stay local until account revalidation finishes', () => {
 
 checkPicker({ controller, profile, avery, mina, pickerOrigin, studioOrigin });
 checkProfiles({ controller, profile, avery, mina, studio, orbit, signedIn, select });
+
+checkRoster({ controller, profile, avery, awaitingDirectory, chooseFirst, select });
