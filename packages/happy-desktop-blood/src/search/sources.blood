@@ -11,7 +11,7 @@ priv fn row_hit(row: happy.workspace.Row) -> happy.workspace.Hit {
     happy.workspace.Hit {
         id: row.id.clone(), kind: row.kind, title: row.title.clone(),
         agent_id: row.agent_id.clone(), archived: row.archived, owner_name: row.owner_name.clone(),
-        avatar: row.avatar.clone(),
+        avatar: row.avatar.clone(), owner_id: row.owner_id.clone(),
         channel_id: if row.kind == .Channel { row.id.clone() } else { "" },
     }
 }

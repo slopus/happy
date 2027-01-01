@@ -49,6 +49,27 @@ priv fn trim_matches(mut scan: Scan) {
     for item in scan.matches { scan.seen.insert(item.choice.key.clone()) }
 }
 
+priv fn position(index: Index, row: u64) -> u64 {
+    let first = index.first + index.rows.len()
+    if row < first { index.count - first + row } else { row - first }
+}
+
+// Recheck the last list using the workspace's identity index when a refresh
+// replaces the layout. Never reuse an old label or destination without a lookup.
+priv fn revalidate(mut index: Index, store: happy.workspace.Store, previous: Results) {
+    if !scanning(index) { return }
+    for line in previous.lines {
+        let .Open(hit) = line.choice.action else { continue }
+        let .Some(row) = happy.workspace.search_row_index(store, hit.kind, hit.id) else { continue }
+        let at = position(index, row)
+        if at >= index.more.row_count { continue }
+        let live = store.rows[row]
+        extra_hit(mut index.more, row_hit(live), at, live.updated_at)
+        if index.more.matches.len() == 50 { break }
+    }
+    sorted(mut index.more.matches)
+}
+
 priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
     if !scanning(index) { return false }
     let first = index.first + index.rows.len()
@@ -74,9 +95,8 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
 // inspected rows check only the changed row, without restarting on unread or
 // running flag changes. Keep any existing result until its own data changes.
 priv fn patch_scanned(mut index: Index, store: happy.workspace.Store, row: u64) -> bool {
-    let first = index.first + index.rows.len()
-    let i = if row < first { index.count - first + row } else { row - first }
-    if i >= index.more.cursor || i >= index.more.row_count { return false }
+    let i = position(index, row)
+    if i >= index.more.row_count { return false }
     let live = row_hit(store.rows[row])
     for item in index.more.matches {
         if item.order != i + 128 { continue }
@@ -86,7 +106,7 @@ priv fn patch_scanned(mut index: Index, store: happy.workspace.Store, row: u64) 
         index.more = Scan {}
         return true
     }
-    if !eligible(live, index.more.scope) { return false }
+    if i >= index.more.cursor || !eligible(live, index.more.scope) { return false }
     let score = rank(std.text.lower(live.title), "", index.more.q)
     if score == 6 { return false }
     if index.more.matches.len() >= 50 && score >= index.more.matches[49].score { return false }

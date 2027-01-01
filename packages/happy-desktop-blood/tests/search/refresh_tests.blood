@@ -1,0 +1,46 @@
+namespace happy.workspace
+
+pub fn search_test_index(mut store: Store, at: u64) {
+    let id = store.rows[at].id.clone()
+    store.index.tasks.insert(id, [at])
+}
+
+namespace happy.search
+
+test "a task beyond the first batch survives reordering before the next scan tick" {
+    let store = studio()
+    for i in 2..1000 {
+        store.rows.push(happy.workspace.search_test_task("$i", "Routine $i", "", ""))
+    }
+    for i in 300..324 {
+        store.rows[i].title = "Orchid $i"
+        happy.workspace.search_test_index(mut store, i)
+    }
+    let s = State { field: happy.controls.field("orchid"), text: "orchid", scope: .Agents }
+    rebuild(mut s, store, window(), true)
+    let _ = settle(mut s, store)
+    for _ in 0..13 { navigate(mut s, false, 365.0) }
+    assert active_key(s) == "task:313" && s.offset > 0.0
+    let relative = s.results.lines[s.selected].top - s.offset
+    // The indexing owner atomically replaces the layout and its lookup table.
+    store.rows[980] = store.rows[313].clone()
+    store.rows[313] = happy.workspace.search_test_task("other", "Something else", "", "")
+    happy.workspace.search_test_index(mut store, 980)
+    store.rows_revision += 1
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert active_key(s) == "task:313" && s.field.caret == 6 && s.focused
+    while scanning(s.index) {
+        let _ = advance(mut s.index, store)
+        rebuild(mut s, store, window(), false)
+        assert active_key(s) == "task:313"
+    }
+    assert s.results.lines.len() == 24
+    assert s.results.lines[s.selected].top - s.offset <= relative
+    store.rows[980].title = "Renamed"
+    store.changed_rows_revision += 1
+    store.changed_rows = [980]
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert !s.results.seen.contains("task:313")
+}

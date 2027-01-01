@@ -55,7 +55,7 @@ priv fn patch(mut index: Index, store: happy.workspace.Store, row: u64, scope: h
     let live = store.rows[row]
     // Unread, activity time and running flags change often. They cannot change
     // the words, availability or destination of a row already on screen.
-    if live.id == old.id && live.title == old.title && live.owner_name == old.owner_name &&
+    if live.id == old.id && live.title == old.title && live.owner_name == old.owner_name && live.owner_id == old.owner_id &&
         live.kind == old.kind && live.avatar == old.avatar && live.agent_id == old.agent_id && live.archived == old.archived { return false }
     let q = query(text)
     let was = eligible(old, scope) && rank(index.rows[at].title, "", q) < 6
