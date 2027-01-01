@@ -34,6 +34,25 @@ test "A browser profile reply never crosses a sign-out or replacement epoch" {
     assert !response_matches(s, result)
 }
 
+test "Expired cookies allow one recovery only for the matching locally restored host" {
+    let origin = "https://studio.happybases.com"
+    let s = State { phase: .Ready, origin: origin.clone(), reconciling: true }
+    s.active = happy.session.Connection { account_id: "owner", server_id: origin.clone(), base_url: origin, paused: true }
+    s.saved.account_id = "owner"
+    assert saved_cookie_scope(s)
+    s.recovery = true
+    assert !saved_cookie_scope(s)
+    s.recovery = false
+    s.checking_account = true
+    assert !saved_cookie_scope(s)
+    s.checking_account = false
+    s.saved.account_id = "other"
+    assert !saved_cookie_scope(s)
+    s.saved.account_id = "owner"
+    s.origin = "https://happybases.com"
+    assert !saved_cookie_scope(s)
+}
+
 test "A directory change refreshes presentation without changing the selected session" {
     let s = sample_directory()
     s.target = "one"

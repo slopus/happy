@@ -37,6 +37,22 @@ priv fn can_reconcile(s: State, epoch: u64) -> bool {
     s.phase == .Ready && s.active.epoch == epoch && s.local_wait && s.operation == .Idle
 }
 
+// A host-only access cookie can expire independently of its refresh cookie.
+// Only a previously authorized, paused scope is eligible for this recovery.
+priv fn saved_cookie_scope(s: State) -> bool {
+    s.reconciling && !s.native && !s.recovery && !checking(s) && s.phase == .Ready &&
+        s.active.paused && !s.active.account_id.is_empty() && s.active.account_id == s.saved.account_id &&
+        s.active.base_url == s.origin && s.active.server_id == s.origin && workspace_host(s.origin).is_some()
+}
+
+priv fn recover_cookie(mut s: State) -> bool needs { happy.Platform } {
+    if !saved_cookie_scope(s) || !happy.io.tab_get(LOGIN_MARK).is_empty() ||
+        !happy.io.tab_get("cloud.pick.arrival").is_empty() || !happy.io.get(LOGOUT_MARK).is_empty() { return false }
+    s.recovery = true
+    refresh(mut s, false)
+    true
+}
+
 /// Called by the entry after presenting the first local frame, or as soon as
 /// the local lookup determines there is no saved workspace for this server.
 pub fn reconcile(mut s: State, epoch: u64) needs { happy.Platform } {
@@ -62,8 +78,10 @@ priv fn clear_account(s: State) needs { happy.Platform } {
 }
 
 priv fn lost_web_access(mut s: State) needs { happy.Platform } {
-    clear_account(s)
-    clear_web_profile()
+    if !s.saved.account_id.is_empty() {
+        clear_account(s)
+        clear_web_profile()
+    }
     signed_out(mut s)
 }
 
