@@ -78,14 +78,18 @@ priv fn clear_account(s: State) needs { happy.Platform } {
     if !s.saved.account_id.is_empty() { let _ = happy.io.cache_clear_account(s.saved.account_id) }
 }
 
+// Retire the profile's signal before asynchronous cleanup. A delayed
+// IndexedDB write can no longer make that profile eligible on restart.
+// Removing an absent signal never wakes a second round of peers.
+priv fn retire_web_profile() needs { happy.Platform } {
+    if !happy.io.get(SESSION_SIGNAL).is_empty() { let _ = happy.io.remove(SESSION_SIGNAL) }
+    clear_web_profile()
+}
+
 priv fn lost_web_access(mut s: State) needs { happy.Platform } {
     if !s.saved.account_id.is_empty() {
-        // Retire the profile's signal before asynchronous cleanup. A delayed
-        // IndexedDB write can no longer make that profile eligible on restart.
-        // Removing an absent signal never wakes a second round of peers.
-        if !happy.io.get(SESSION_SIGNAL).is_empty() { let _ = happy.io.remove(SESSION_SIGNAL) }
+        retire_web_profile()
         clear_account(s)
-        clear_web_profile()
     }
     signed_out(mut s)
 }
