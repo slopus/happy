@@ -112,3 +112,28 @@ test "Desktop device indigo and member orange use the tile theme roles" {
     assert tone(.Members, true) == 0xff9f0aff
     assert tone(.Members, false) == 0xf08c00ff
 }
+
+test "Teams remains absent from every route until the current scope authorizes it" {
+    let store = happy.workspace.new()
+    store.restored = true
+    let s = new()
+    store.teams.items = [happy.workspace.Team { id: "private", name: "Kitchen", member_count: 12 }]
+    assert directory_count(.Teams, store) == 0
+    assert entries(store, .General, true, true, "teams").is_empty()
+    open(mut s, .Teams)
+    guard_page(mut s, store)
+    assert s.page == .General
+    store.teams.available = true
+    assert pages(store, true)[4] == .Teams
+    assert entries(store, .General, true, true, "teams")[0] == .Destination(.Teams)
+    assert directory_count(.Teams, store) == 1
+    assert team_count(store.teams.items[0]) == "12 members"
+    assert team_count(happy.workspace.Team { member_count: 1 }) == "1 member"
+    open(mut s, .Teams)
+    store.teams.available = false
+    guard_page(mut s, store)
+    assert s.page == .General && s.focus == .Category(.General)
+    store.teams.available = true
+    store.restored = false
+    assert directory_count(.Teams, store) == 0
+}

@@ -9,18 +9,21 @@ priv struct Directory {
     priv key: str = ""
 }
 
-priv fn directory_page(s: State) -> bool { !s.filtering && (s.page is .Members | .Devices) }
+priv fn directory_page(s: State) -> bool { !s.filtering && (s.page is .Members | .Devices | .Teams) }
 
 priv fn directory_revision(page: Page, store: happy.workspace.Store) -> u64 {
+    if page == .Teams { return store.teams.revision }
     if page == .Devices { store.devices.revision } else { store.directory_revision }
 }
 
 priv fn directory_count(page: Page, store: happy.workspace.Store) -> u64 {
+    if page == .Teams { return if store.restored && store.teams.available { store.teams.items.len() } else { 0 } }
     if page == .Members { return std.num.min(store.member_count, store.directory.len()) }
     if store.devices.available { store.devices.items.len() } else { 0 }
 }
 
 priv fn same_key(page: Page, store: happy.workspace.Store, index: u64, key: str) -> bool {
+    if page == .Teams { return store.teams.items[index].id == key }
     if page == .Members { store.directory[index].id == key } else { store.devices.items[index].id == key }
 }
 
@@ -52,7 +55,8 @@ priv fn prepare_directory(mut s: State, store: happy.workspace.Store, f: Frame) 
     if s.scroll <= 34.0 || first >= count {
         if !s.directory.key.is_empty() { s.directory.key = "" }
     } else if old != first || s.directory.key.is_empty() || (changed && !same_key(s.page, store, first, s.directory.key)) {
-        s.directory.key = if s.page == .Members { store.directory[first].id.clone() } else { store.devices.items[first].id.clone() }
+        s.directory.key = if s.page == .Members { store.directory[first].id.clone() }
+            else if s.page == .Teams { store.teams.items[first].id.clone() } else { store.devices.items[first].id.clone() }
     }
 }
 
@@ -109,6 +113,14 @@ priv fn device_detail(item: happy.workspace.Device) -> str {
 }
 
 priv fn directory_message(page: Page, store: happy.workspace.Store) -> str {
+    if page == .Teams {
+        return match store.teams.phase {
+            .Loading | .Idle => "Reading teams…",
+            .Reconnecting => "Reconnecting…",
+            .Failed => "Teams unavailable",
+            .Ready => "No teams",
+        }
+    }
     if page == .Members { return "No members" }
     match store.devices.phase {
         .Loading | .Idle => "Reading your devices…",
@@ -169,6 +181,7 @@ priv fn draw_device(item: happy.workspace.Device, cy: f64, f: Frame, p: happy.co
 }
 
 priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    if s.page == .Teams && !store.teams.available { return }
     if s.page == .Devices && !store.devices.available { return }
     let count = directory_count(s.page, store)
     let top = f.top + 34.0 - s.scroll
@@ -179,7 +192,7 @@ priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happ
         happy.controls.center(directory_message(s.page, store), f.x + f.w / 2.0, f.top + std.num.min(180.0, f.h / 2.0), 13.0, 600, p.secondary)
     } else {
         if top > f.top {
-            let heading = if s.page == .Members { store.server_name.clone() } else if store.devices.phase == .Failed { "Devices unavailable" } else { "When each one last used your account, to within 15 minutes." }
+            let heading = if s.page == .Teams && store.teams.phase == .Failed { "Teams unavailable" } else if s.page == .Members || s.page == .Teams { store.server_name.clone() } else if store.devices.phase == .Failed { "Devices unavailable" } else { "When each one last used your account, to within 15 minutes." }
             happy.controls.label(heading, f.x + 12.0, top - 17.0, f.w - 24.0, 13.0, 400, p.secondary)
         }
         // Limit the card to the clip plus one radius, even on a huge server.
@@ -190,10 +203,30 @@ priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happ
             let row = top + 60.0 * i.to_f64()
             if i != 0 { happy.ui.rect(f.x + 12.0, row - 1.0, f.w - 24.0, 1.0, 0.0, p.divider) }
             if s.page == .Members { draw_member(store.directory[i], store, row + 30.0, f, p) }
+            else if s.page == .Teams { draw_team(store.teams.items[i], row + 30.0, f, p) }
             else { draw_device(store.devices.items[i], row + 30.0, f, p) }
         }
     }
     happy.ui.restore()
     draw_scrollbar(s, store, s.form.height, s.scroll, f, p)
     happy.ui.work(last - first, last - first, 0)
+}
+
+priv fn team_count(item: happy.workspace.Team) -> str {
+    if item.member_count == 1 { "1 member" } else { "${item.member_count} members" }
+}
+
+priv fn draw_team(item: happy.workspace.Team, cy: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    let members = team_count(item)
+    let count = happy.ui.measure(members, 13.0, 400, 0)
+    let room = f.w - 84.0
+    let stacked = room < count + 104.0
+    let width = if stacked { room } else { room - count - 16.0 }
+    happy.controls.avatar(item.name, f.x + 30.0, cy, 36.0, p)
+    happy.controls.label(item.name, f.x + 60.0, if stacked || !item.description.is_empty() { cy - 9.0 } else { cy }, width, 13.0, 600, p.text)
+    if stacked { happy.controls.label(members, f.x + 60.0, cy + 10.0, room, 12.0, 400, p.secondary) }
+    else {
+        if !item.description.is_empty() { happy.controls.label(item.description, f.x + 60.0, cy + 10.0, width, 12.0, 400, p.secondary) }
+        happy.ui.text(members, f.x + f.w - 16.0 - count, cy, 13.0, 400, p.secondary, 0)
+    }
 }
