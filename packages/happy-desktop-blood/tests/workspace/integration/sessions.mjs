@@ -117,7 +117,7 @@ export async function preload({ studio, client, initialMentions: next }) {
   assert.equal(first.hideSubtasks, true);
   assert.equal(first.rowCount, 83);
   assert.equal(first.account, 'Avery Chen');
-  assert.equal(first.server, 'Studio');
+  assert.equal(first.server, client.holdSession ? 'studio' : 'Studio');
   assert.equal(first.space, 'home');
   assert.equal(first.devicesAvailable, true);
   assert.equal(studio.metrics().endpoints['GET /v0/me/devices'], undefined);

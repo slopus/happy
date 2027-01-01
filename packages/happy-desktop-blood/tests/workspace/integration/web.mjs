@@ -4,8 +4,14 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const stats = { ticks: 0, streamFrames: 0, httpResponses: 0, updateCount: 0, updateMs: 0, maxUpdateMs: 0 };
 let wasm, slot = 0n, timer, deadline = Infinity, report;
+const draftCalls = new Map();
 
 function receive(kind, id, status, text) {
+  if (kind === 9 && draftCalls.has(id)) {
+    const call = draftCalls.get(id);
+    call.responseMs = Math.round(performance.now() - call.start);
+    call.status = status;
+  }
   const data = encoder.encode(text);
   const p = data.length ? wasm.blood_alloc(data.length, 16) >>> 0 : 0;
   if (data.length && !p) throw Error('Input allocation failed');
@@ -49,10 +55,21 @@ const env = {
     report = JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, p >>> 0, n)));
   },
 };
+// Distinguish one request from the store from a lower-level transport retry.
+// Keep only timings and status, never the payload, credentials or address.
+const request = env.hb_request;
+env.hb_request = (mode, mp, mn, up, un, ...args) => {
+  const text = (p, n) => decoder.decode(new Uint8Array(wasm.memory.buffer, p >>> 0, n));
+  const draft = text(mp, mn) === 'POST' && text(up, un).endsWith('/v0/tasks');
+  const id = request(mode, mp, mn, up, un, ...args);
+  if (draft && id && draftCalls.size < 16) draftCalls.set(id, { start: performance.now() });
+  return id;
+};
 const result = await WebAssembly.instantiateStreaming(fetch('/store.wasm'), { env });
 wasm = result.instance.exports;
 wasm.__wasm_call_ctors?.();
 window.command = input => {
+  if (input.op === 'draftTrace') return Array.from(draftCalls.values(), ({ status, responseMs }) => ({ status, responseMs }));
   if (input === 'metrics') {
     return { ...stats, wasmBytes: wasm.memory.buffer.byteLength, heapBytes: performance.memory?.usedJSHeapSize };
   }

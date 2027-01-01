@@ -126,6 +126,19 @@ priv fn observe(mut session: Session) {
 priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> str needs { Platform } {
     match command.op {
         "state" => { return summary(session.store) },
+        "draft" => { return std.json.encode(session.store.task_draft) },
+        "teams" => { return std.json.encode(session.store.teams.items) },
+        "teamsAvailable" => { return std.json.encode(session.store.teams.available) },
+        "teamsFailed" => { return std.json.encode(!session.store.teams.error.is_empty()) },
+        "teamsWatch" => happy.workspace.teams_watch(mut session.store, command.value == "true"),
+        "draftOpen" => {
+            let operation = happy.workspace.task_draft_open(mut session.store)
+            return std.json.encode(operation)
+        },
+        "draftClose" => {
+            let operation = std.num.parse_u64(command.value) ?? 0
+            happy.workspace.task_draft_close(mut session.store, operation)
+        },
         "first" => {
             if session.premature_ready { return "false" }
             if session.first_restore.is_empty() { return "{}" }
@@ -133,6 +146,14 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
         },
         "projection" => { return happy.probe.encode(session.store) },
         "rows" => { return std.json.encode(session.store.rows) },
+        "linkReady" => {
+            for i in 0..session.store.rows.len() {
+                if session.store.rows[i].item == command.value {
+                    return std.json.encode(happy.workspace.web_link_at(session.store, i).is_some())
+                }
+            }
+            return "false"
+        },
         "row" => {
             for row in session.store.rows {
                 if row.id == command.value { return std.json.encode(row) }

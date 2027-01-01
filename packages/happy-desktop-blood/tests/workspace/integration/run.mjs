@@ -40,6 +40,10 @@ async function nativeHost(cloud, profile) {
   await once(proc, 'spawn');
   const lines = createInterface({ input: proc.stdout });
   const pending = [];
+  // The driver observes the whole pipe round trip, including any time spent
+  // queued ahead of the native main thread. It cannot observe presentation.
+  const responses = process.env.WORKSPACE_TEST_TIMINGS === '1' ? [] : undefined;
+  let submitted = 0;
   const stopped = once(proc, 'exit').then(([status]) => {
     for (const waiter of pending.splice(0)) {
       clearTimeout(waiter.timer);
@@ -53,6 +57,9 @@ async function nativeHost(cloud, profile) {
     try {
       const result = JSON.parse(line);
       if (result === null) throw Error();
+      if (responses && waiter.op && responses.length < 20000) {
+        responses.push({ op: waiter.op, queued: waiter.queued, ms: performance.now() - waiter.start });
+      }
       waiter.resolve(result);
     } catch { waiter.reject(Error('Invalid workspace response')); }
   });
@@ -62,7 +69,12 @@ async function nativeHost(cloud, profile) {
       if (proc.exitCode !== null || proc.signalCode) throw Error('Test host stopped');
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => { reject(Error('Workspace command timed out')); proc.kill(); }, 10000);
-        pending.push({ resolve, reject, timer });
+        const waiter = { resolve, reject, timer };
+        if (responses && input.op) {
+          submitted++;
+          Object.assign(waiter, { op: input.op, queued: pending.length, start: performance.now() });
+        }
+        pending.push(waiter);
         proc.stdin.write((input === 'metrics' ? input : JSON.stringify(input)) + '\n');
       });
     },
@@ -74,9 +86,16 @@ async function nativeHost(cloud, profile) {
       return { baseUrl, token: grant.token };
     },
     async close() {
-      proc.stdin.end();
-      const timeout = setTimeout(() => proc.kill(), 3000);
-      try { await stopped; } finally { clearTimeout(timeout); }
+      try {
+        if (responses?.length && proc.exitCode === null && !proc.signalCode) {
+          const host = await this.invoke('metrics');
+          console.log(JSON.stringify({ nativeCommands: responses, submitted, host }));
+        }
+      } finally {
+        proc.stdin.end();
+        const timeout = setTimeout(() => proc.kill(), 3000);
+        try { await stopped; } finally { clearTimeout(timeout); }
+      }
     },
   };
 }
@@ -96,6 +115,10 @@ async function browserHost(cloud, initial) {
     });
     await context.routeWebSocket('**/*', socket => { failed = true; return socket.close(); });
     const page = await context.newPage();
+    const draftFetches = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && request.url() === `${cloud.origin}/v0/tasks`) draftFetches.push(performance.now());
+    });
     page.on('pageerror', () => { failed = true; });
     page.on('popup', popup => { failed = true; void popup.close(); });
     page.setDefaultTimeout(5000);
@@ -121,6 +144,7 @@ async function browserHost(cloud, initial) {
     }
     return {
       invoke,
+      draftFetches: () => draftFetches.slice(),
       async connect(name) {
         await logout();
         cloud.select(name);
@@ -204,6 +228,7 @@ export async function runStore({ target, initial = 'Studio', holdInitialMentions
       return active(options);
     }
     const client = { command, state, connect, reset, until, relaunch, restored, committed,
+      draftFetches: host.draftFetches,
       holdSession: target === 'web' ? () => {
         const { reached, release } = cloud.hold('webSession');
         return { entered: reached, release };

@@ -152,7 +152,8 @@ export async function targetedPictures({ client, studio }) {
 }
 
 export async function legacyPage({ client, studio }) {
-  const { tasks, messagingChannels, sidebar } = studio.snapshot();
+  const { tasks, messagingChannels, sidebar, config } = studio.snapshot();
+  const offersLinks = config.featureFlags?.includes('links') ?? false;
   const keep = [`task:${tasks[3].id}`, `channel:${messagingChannels[0].channel.id}`, `link:${sidebar.links[0].id}`, `task:${tasks[4].id}`];
   async function check() {
     const rows = await client.command('rows');
@@ -165,11 +166,15 @@ export async function legacyPage({ client, studio }) {
     await check();
   };
   await synced();
+  assert.equal(sidebar.links[0].link.url, 'https://pipelines.example.invalid/');
+  assert.equal(await client.command('linkReady', keep[2]), offersLinks);
+  assert.equal(await client.command('linkReady', 'nav:pipelines'), false);
   studio.offline();
   studio.pipelineNav(false);
   const { first } = await restart(client, studio);
   assert.equal(first.sidebarRevision, sidebar.revision);
   await check();
+  assert.equal(await client.command('linkReady', keep[2]), false);
   studio.offline(false);
   await client.command('resume');
   await client.until(s => s.phase === 'Ready' && studio.metrics().activeStreams === 1, 'stream on return');
@@ -180,5 +185,6 @@ export async function legacyPage({ client, studio }) {
   await synced();
   await replay(client, studio, old);
   await synced();
-  console.log(JSON.stringify({ legacyNavigation: 0, sameNameItems: 3, sidebarRevision: studio.snapshot().sidebar.revision }));
+  assert.equal(await client.command('linkReady', keep[2]), offersLinks);
+  console.log(JSON.stringify({ legacyNavigation: 0, sameNameItems: 3, offersLinks, sidebarRevision: studio.snapshot().sidebar.revision }));
 }

@@ -19,6 +19,14 @@ tests/workspace/integration/check --test-name-pattern='checkout totals|deleted c
 
 The deterministic Wasm probe can deliver canceled callbacks, out-of-order grants and early timers. The native and Chromium scenarios exercise the real request paths, pagination, dropped streams, stale subscriptions, session changes and the first restored store state. The packaged app tests separately verify drawing, presentation and startup with the network unavailable.
 
+`WORKSPACE_TEST_TIMINGS=1` records up to 20,000 native command samples per host. Each contains the operation name, the number of earlier commands still pending and the elapsed milliseconds through response parsing. This includes pipe and main-thread waiting. The separate host counters cover native callback work. Neither measures a presented window. The timing log excludes command arguments, response contents and session credentials.
+
+## Drafts and teams
+
+An explicit `drafts` option on Studio enables owner-only creation and reuse. Choose `both` for an existing empty draft followed by a newer saved composer, `nonempty` for the composer alone, or `none` for no existing drafts. The harness rejects regular task creation and message sends. A client that sends its own task and agent IDs receives that pair with HTTP 201. Replaying the same IDs returns the existing draft with 201 and no additional commit. An ID-free request reuses an empty draft with 200.
+
+`holdNext('draft')` holds a prepared reply. `failNext('draft')` rejects before committing. `loseNextAck('draft')` closes the connection after committing. A browser can transparently repeat the same request on a fresh connection. The test verifies a single store request and a single browser fetch in that case. To require a new user action, `loseNextAck('draft', {afterHeaders:true})` interrupts the response body. Both paths check the operation, task, agent and number of commits. Other cases exercise a dormant restored draft and closing a tab before the reply arrives. The team list is fetched on demand, with failure, recovery and offline lookup checked separately.
+
 ## Checking a local restart
 
 `client.committed()` waits for the latest local generation with no pending writes. `client.relaunch({paused:true})` starts a fresh native process with the same private profile or reloads the browser page in the same isolated context. The driver retains the synthetic grant in memory. `client.restored()` waits for the first local workspace and `client.command('first')` returns what it contained before any authenticated response. `client.command('resume')` starts background reconciliation. On Mac an activation returned by `client.prepare(label)` also accepts `{paused:true}`.
