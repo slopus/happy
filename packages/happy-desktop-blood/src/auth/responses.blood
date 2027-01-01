@@ -13,6 +13,29 @@ priv fn save(mut s: State) needs { happy.Platform } {
     wait_for(mut s, .Save, id)
 }
 
+priv fn connection_servers(s: State) -> Vec<happy.session.Server> {
+    let servers: Vec<happy.session.Server> = []
+    for member in s.roster {
+        servers.push(rail_server(member))
+    }
+    servers
+}
+
+priv fn refresh_display(mut s: State, server: Membership) {
+    let email = s.profile.email.clone() ?? ""
+    s.active.account_name = s.profile.name.clone() ?? email.clone()
+    s.active.email = email
+    s.active.server_name = display_name(server)
+    s.active.servers = connection_servers(s)
+}
+
+// This runs only on a successful directory reply. Compare the typed public
+// descriptor, including server pictures, without serializing any credentials.
+priv fn directory_changed(s: State) -> bool {
+    if s.saved.local.version == 0 { return true }
+    std.json.encode(s.saved.local) != std.json.encode(snapshot_profile(s))
+}
+
 priv fn ready(mut s: State, expires: u64) needs { happy.Platform } {
     let .Some(server) = selected(s.roster, s.target) else { no_server(mut s); return }
     if server.id != s.target || s.profile.id.is_empty() { show_error(mut s, BAD_RESPONSE); return }
@@ -23,10 +46,7 @@ priv fn ready(mut s: State, expires: u64) needs { happy.Platform } {
         happy.ui.invalidate()
         return
     }
-    let servers: Vec<happy.session.Server> = []
-    for member in s.roster {
-        servers.push(rail_server(member))
-    }
+    let servers = connection_servers(s)
     let email = s.profile.email.clone() ?? ""
     let name = s.profile.name.clone() ?? email.clone()
     s.epoch += 1
@@ -98,10 +118,16 @@ priv fn directory_received(mut s: State, text: str) needs { happy.Platform } {
         return
     }
     s.target = server.id.clone()
+    let changed = s.native && directory_changed(s)
+    if changed && s.phase == .Ready { refresh_display(mut s, server) }
     if s.native && server.id == s.saved.server_id && server.name == s.saved.server_name && valid_grant(s.saved.server, "${server_origin(server.name)}/", s.saved.account_id) {
         if s.saved.server_expires > happy.io.wall_ms() + 15000 {
             let expires = s.saved.server_expires
             ready(mut s, expires)
+            if changed && s.phase == .Ready {
+                s.stored_grant = 0
+                save_choice(mut s)
+            }
         } else {
             refresh(mut s, false)
         }

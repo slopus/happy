@@ -33,3 +33,23 @@ test "A browser profile reply never crosses a sign-out or replacement epoch" {
     forget(mut s)
     assert !response_matches(s, result)
 }
+
+test "A directory change refreshes presentation without changing the selected session" {
+    let s = sample_directory()
+    s.target = "one"
+    s.active = happy.session.Connection { account_id: "owner", server_id: "one", epoch: 7, credential_revision: 2 }
+    s.saved.local = snapshot_profile(s)
+    assert !directory_changed(s)
+    s.roster[0].displayName = .Some("New name")
+    s.profile.name = .Some("Profile name")
+    assert directory_changed(s)
+    let member = s.roster[0].clone()
+    refresh_display(mut s, member)
+    assert s.active.servers.len() == 2 && s.active.server_name == "New name"
+    assert s.active.account_name == "Profile name"
+    assert s.active.epoch == 7 && s.active.credential_revision == 2
+    s.saved.local = snapshot_profile(s)
+    assert !directory_changed(s)
+    s.roster = [member]
+    assert directory_changed(s)
+}
