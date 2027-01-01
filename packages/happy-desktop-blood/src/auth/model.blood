@@ -55,6 +55,7 @@ pub struct State {
     priv next_directory_check: u64 = 0
     priv directory_check: u32 = 0
     priv opened: Vec<str> = []
+    priv placed: u64 = 0
     priv adding: str = ""
     priv add_error: str = ""
     priv target: str = ""
@@ -166,6 +167,7 @@ priv fn forget(mut s: State) {
     s.directory_check = 0
     s.roster.clear()
     s.opened.clear()
+    s.placed = 0
     s.saved = Saved {}
     s.target = ""
     s.recovery = false

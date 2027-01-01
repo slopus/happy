@@ -20,12 +20,17 @@ priv fn restored_links(roster: Vec<Membership>, saved: Vec<str>, active: str) ->
 
 priv fn retain_links(mut s: State, updated: Vec<Membership>) {
     let kept: Vec<str> = []
-    for id in s.opened {
+    let placed: u64 = 0
+    for i in 0..s.opened.len() {
+        let id = s.opened[i]
         let .Some(before) = selected(s.roster, id) else { continue }
         let .Some(after) = selected(updated, id) else { continue }
-        if before.id == id && after.id == id && before.name == after.name { kept.push(id.clone()) }
+        if before.id != id || after.id != id || before.name != after.name { continue }
+        if i < s.placed { placed += 1 }
+        kept.push(id.clone())
     }
     s.opened = move kept
+    s.placed = placed
 }
 
 priv fn preferred_member(s: State, id: str) -> Option<Membership> {
@@ -36,9 +41,38 @@ priv fn preferred_member(s: State, id: str) -> Option<Membership> {
     s.roster.get_cloned(0)
 }
 
+// Desktop publishes connection IDs sorted by handle followed by '_'.
+// Handles are unique in an eligible roster, so no account suffix is needed.
+// The separator matters for prefixes like team, team-2 and teamx.
+priv fn handle_before(left: str, right: str) -> bool {
+    for i in 0..std.num.min(left.len(), right.len()) {
+        if left.byte(i) != right.byte(i) { return left.byte(i) < right.byte(i) }
+    }
+    if left.len() < right.len() { return 95 < right.byte(left.len()) }
+    if left.len() > right.len() { return left.byte(right.len()) < 95 }
+    false
+}
+
 priv fn link_target(mut s: State) {
     if !s.native || s.target.is_empty() || s.saved.server_id != s.target || s.opened.contains(s.target) { return }
+    let .Some(target) = selected(s.roster, s.target) else { return }
+    if target.id != s.target { return }
+    for i in s.placed..s.opened.len() {
+        if selected(s.roster, s.opened[i]) is .Some(existing) && handle_before(target.name, existing.name) {
+            s.opened.insert(i, s.target.clone()) catch { std.NotFound { .. } => s.opened.push(s.target.clone()) }
+            return
+        }
+    }
     s.opened.push(s.target.clone())
+}
+
+priv fn forget_link(mut s: State, id: str) {
+    for i in 0..s.opened.len() {
+        if s.opened[i] != id { continue }
+        let _ = s.opened.remove(i) catch { std.NotFound { .. } => return }
+        if i < s.placed { s.placed -= 1 }
+        return
+    }
 }
 
 // A saved grant can outlive a missing profile. It identifies one previous
@@ -85,6 +119,7 @@ pub fn reorder(mut s: State, id: str, after_id: str) needs { happy.Platform } {
     let moved = moved_links(s.opened, id, after_id)
     if moved.is_empty() { return }
     s.opened = move moved
+    s.placed = s.opened.len()
     s.active.servers = linked_servers(s)
     s.active.roster_revision += 1
     s.stored_grant = 0
