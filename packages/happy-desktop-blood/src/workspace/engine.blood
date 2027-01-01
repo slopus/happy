@@ -420,6 +420,7 @@ priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happ
         if s.blocked == .Unauthorized {
             s.blocked = .Allowed
             s.pending = .Allowed
+            links_schedule(mut s, e.now_ms)
         }
     }
     if !s.local_checked || s.engine.paused || connection.credential_revision < s.engine.credential { return }

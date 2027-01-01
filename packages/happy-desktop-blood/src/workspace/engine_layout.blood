@@ -51,10 +51,14 @@ priv fn install_layout(mut s: Store, move snap: Snapshot) {
 }
 
 priv fn layout_accept(mut s: Store, text: str, now: u64) -> bool needs { happy.Platform } {
-    if !s.restored || s.engine.paused { return false }
+    apply_layout_result(mut s, text, now, false)
+}
+
+priv fn apply_layout_result(mut s: Store, text: str, now: u64, current_read: bool) -> bool needs { happy.Platform } {
+    if !s.restored || s.engine.paused || s.blocked != .Allowed { return false }
     let .Ok(revision) = try { std.json.Cursor.new(text).field("revision")?.as_u64()? } else { return false }
     if revision < s.sidebar_revision { return true }
-    if revision == s.sidebar_revision && s.engine.link_refresh != .Requested { return true }
+    if revision == s.sidebar_revision && (!current_read || s.engine.link_refresh != .Requested) { return true }
     let .Some(snap) = sidebar_reproject(s.rows, text, s.inbox_unread, s.feed_unread) else { return false }
     if snap.sidebar_revision != revision || snap.spaces.is_empty() { return false }
     install_layout(mut s, move snap)
@@ -79,7 +83,7 @@ priv fn sidebar_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform }
         if s.engine.sidebar.due == 0 { sidebar_fallback(mut s, e.now_ms) }
         return
     }
-    let ok = layout_accept(mut s, e.text, e.now_ms)
+    let ok = apply_layout_result(mut s, e.text, e.now_ms, true)
     if !ok || s.engine.sidebar_target > s.sidebar_revision {
         sidebar_fallback(mut s, e.now_ms)
     } else {

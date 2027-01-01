@@ -118,7 +118,12 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     if s.rows != fresh.rows || s.spaces != snap.spaces || s.space_id != space { changed = true }
     std.mem.swap(mut s.rows, mut fresh.rows)
     std.mem.swap(mut s.index, mut fresh.index)
-    if install_links(mut s, mut snap) { changed = true }
+    if snap.cursor < s.engine.config.cursor && s.links_offered {
+        index_links(mut s)
+        forget_links(mut s)
+        s.engine.link_refresh = .Required
+        links_schedule(mut s, e.now_ms)
+    } else if install_links(mut s, mut snap) { changed = true }
     std.mem.swap(mut s.spaces, mut snap.spaces)
     s.space_id = move space
     s.inbox_unread = fresh.inbox_unread

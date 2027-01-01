@@ -3,7 +3,7 @@ namespace happy.workspace
 // Disk records carry presentation and target kinds only. A verified hello can
 // recover all missing destinations with one member-scoped sidebar request.
 @derive(Copy, Eq)
-priv enum LinkRefresh { Unchecked, Requested, Current }
+priv enum LinkRefresh { Unchecked, Required, Requested, Current }
 
 priv fn index_links(mut s: Store) {
     s.index.links.clear()
@@ -13,21 +13,33 @@ priv fn index_links(mut s: Store) {
 }
 
 priv fn forget_links(mut s: Store) {
-    if !s.web_links.is_empty() { s.revision += 1 }
     s.web_links.clear()
     s.engine.link_refresh = .Unchecked
 }
 
 priv fn install_links(mut s: Store, mut snap: Snapshot) -> bool {
     index_links(mut s)
-    let changed = !s.web_links.is_empty() || !snap.web_links.is_empty()
+    if !s.links_offered {
+        let changed = !s.web_links.is_empty()
+        forget_links(mut s)
+        return changed
+    }
+    let changed = s.web_links != snap.web_links
     std.mem.swap(mut s.web_links, mut snap.web_links)
     s.engine.link_refresh = .Current
     changed
 }
 
 priv fn links_schedule(mut s: Store, now: u64) {
-    if !s.engine.stream.hello || !s.links_offered || s.engine.link_refresh != .Unchecked { return }
+    if !s.engine.stream.hello || !s.links_offered || s.engine.paused || s.blocked != .Allowed { return }
+    if s.engine.link_refresh == .Required {
+        // An older layout can predate the enabled flag even at the exact same
+        // revision. Queue one successor and ignore that earlier callback.
+        s.engine.link_refresh = .Requested
+        optional_request(mut s.engine.sidebar, s.event_cursor, now)
+        return
+    }
+    if s.engine.link_refresh != .Unchecked { return }
     // HTTP-only links legitimately have no URL in the live map. Checking the
     // lifecycle instead of map emptiness avoids a repeat on each reconnect.
     s.engine.link_refresh = .Current
