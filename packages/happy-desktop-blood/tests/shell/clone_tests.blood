@@ -1,0 +1,59 @@
+namespace happy.controls
+
+test "The clone dialog opens with an empty local draft and contains keyboard focus" {
+    let d = clone_open()
+    assert d.repository.value.is_empty() && d.focus == .Repository
+    assert clone_next(.Repository, false) == .Cancel
+    assert clone_next(.Cancel, false) == .Close
+    assert clone_next(.Close, false) == .Repository
+    assert clone_next(.Repository, true) == .Close
+    assert clone_next(.Close, true) == .Cancel
+    assert clone_next(.Cancel, true) == .Repository
+    assert !clone_dismiss(.Repository, "Enter")
+    assert clone_dismiss(.Repository, "Escape")
+    assert clone_dismiss(.Close, "Enter") && clone_dismiss(.Cancel, " ")
+}
+
+test "Repository syntax is checked locally without accepting unrelated hosts or paths" {
+    assert clone_repository("studio/design-tools")
+    assert clone_repository(" https://github.com/studio/desktop.ui_2 ")
+    for bad in ["", "studio", "studio/", "studio/..", "studio/path/to", "https://example.invalid/studio/app", "owner/ app", "https://github.com/a/b?x"] {
+        assert !clone_repository(bad)
+    }
+}
+
+test "Clone stays disabled and dismissal controls follow the centered dialog on resize" {
+    let e = happy.ui.Event { width: 1280.0, height: 800.0, x: 740.0, y: 383.0 }
+    let b = clone_box(e)
+    assert clone_hit(b, e) == .Repository
+    e.x = 806.0
+    e.y = 488.0
+    assert clone_hit(b, e) == .None
+    e.x = 700.0
+    assert clone_hit(b, e) == .Cancel
+    e.width = 1024.0
+    e.height = 720.0
+    assert clone_hit(clone_box(e), e) == .Backdrop
+    e.x = 721.0
+    e.y = 269.0
+    assert clone_hit(clone_box(e), e) == .Close
+}
+
+
+test "Modal motion finishes, interrupts continuously and respects reduced motion" {
+    let d = clone_open()
+    let e = happy.ui.Event { now_ms: 101 }
+    clone_transition(mut d, false, e)
+    assert moving(d.card, 250) && !moving(d.card, 251)
+    assert !moving(d.backdrop, 221)
+    let partial = sample(d.card, 153)
+    e.now_ms = 153
+    clone_transition(mut d, true, e)
+    assert clone_closing(d) && clone_showing(d, 154)
+    assert sample(d.card, 153) == partial
+    assert !clone_showing(d, 253)
+    e.reduced_motion = true
+    clone_transition(mut d, false, e)
+    assert !moving(d.card, e.now_ms) && sample(d.card, e.now_ms) == 1.0
+    assert sample(d.scale, e.now_ms) == 1.0
+}
