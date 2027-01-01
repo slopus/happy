@@ -83,7 +83,6 @@ priv fn row_images(mut images: RowImages, mut shell: happy.shell.State, store: h
     let pending: Vec<str> = []
     let destinations: Vec<str> = []
     let links: Vec<u64> = []
-    let warmed: Set<str> = Set.new()
     let routes: Vec<str> = []
     let hits = happy.shell.visible_hits(shell, e)
     for pos in 0..(visible.len() + hits.len()) {
@@ -95,13 +94,7 @@ priv fn row_images(mut images: RowImages, mut shell: happy.shell.State, store: h
             if i >= store.rows.len() { continue }
             let _ = next.visible.insert(i)
             let row = store.rows[i]
-            if row.avatar.is_empty() {
-                if warmed.len() < 32 {
-                    let face = happy.shell.row_placeholder(row)
-                    if !face.is_empty() && warmed.insert(face.clone()) { happy.ui.preload(face, 20.0, 20.0, e.scale) }
-                }
-                continue
-            }
+            if row.avatar.is_empty() { continue }
             path = photo_route(row, dark)
             item = row.item.clone()
             thumb = row.avatar.clone()

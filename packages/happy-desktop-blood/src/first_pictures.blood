@@ -1,0 +1,110 @@
+namespace happy
+
+// A saved workspace is restored into memory without any remote dependency.
+// Only its visible bundled images and local-only picture handles may delay the
+// first workspace draw. A missing file or a stalled decoder cannot hold it.
+priv struct FirstPictures {
+    deadline: u64 = 0
+    epoch: u64 = 0
+    pending: u32 = 0
+    expired: bool = false
+}
+
+priv fn initial_wait(mut batch: FirstPictures, epoch: u64, now: u64, bundled: u32, local: u32) -> u32 {
+    if batch.epoch != epoch { batch = FirstPictures { epoch, deadline: now + 96 } }
+    batch.pending = bundled + local
+    if batch.pending == 0 { return 0 }
+    if now >= batch.deadline { batch.expired = true; return 0 }
+    // Each platform issues one wake on the last bundled decode. A local-only
+    // image can also finish as a draw invalidation, so check that case promptly.
+    let remaining = batch.deadline - now
+    if local > 0 && remaining > 8 { return 8 }
+    remaining.to_u32()
+}
+
+priv fn visible_local_work(app: Application) -> u32 needs { Platform } {
+    if !app.session.active.paused { return 0 }
+    let count: u32 = 0
+    for face in app.rail.images {
+        if face.handle != 0 && happy.ui.avatar_state(face.handle) == 1 { count += 1 }
+    }
+    for face in app.pictures.handles {
+        if face.handle != 0 && happy.ui.avatar_state(face.handle) == 1 { count += 1 }
+    }
+    count
+}
+
+priv fn stage_faces(app: Application, e: happy.ui.Event) needs { Platform } {
+    let seen: Set<str> = Set.new()
+    // If a photo fails, the renderer uses the same bundled artwork as for a
+    // missing photo. This lookup neither opens a server nor reads credentials.
+    if e.native {
+        let end = std.num.min(app.store.servers.len(), app.rail.end)
+        for i in app.rail.start..end {
+            let server = app.store.servers[i]
+            if server.avatar_handle != 0 && happy.ui.avatar_state(server.avatar_handle) == 2 { continue }
+            let path = happy.shell.server_placeholder(server)
+            if !path.is_empty() && seen.insert(path.clone()) { happy.ui.preload(path, 36.0, 36.0, e.scale) }
+            if seen.len() >= 32 { return }
+        }
+    }
+    for i in happy.shell.visible_rows(app.shell, e) {
+        if i >= app.store.rows.len() { continue }
+        let row = app.store.rows[i]
+        if !row.avatar.is_empty() {
+            let handle = app.shell.pictures.get(row.item) ?? 0
+            if handle != 0 && happy.ui.avatar_state(handle) == 2 { continue }
+        }
+        let path = happy.shell.row_placeholder(row)
+        if !path.is_empty() && seen.insert(path.clone()) { happy.ui.preload(path, 20.0, 20.0, e.scale) }
+        if seen.len() >= 32 { return }
+    }
+}
+
+priv fn cancel_first_pictures(mut gate: FirstPictures) needs { Platform } {
+    if gate.epoch == 0 { return }
+    if gate.pending != 0 { let _ = happy.ui.preload_pending() }
+    gate = FirstPictures {}
+}
+
+priv fn initial_pictures_ready(mut app: Application, e: happy.ui.Event) -> bool needs { Platform } {
+    if app.workspace_drawn || app.screen == .Workspace { return true }
+    let local = visible_local_work(app)
+    // Decide which fallbacks are needed after the disk-backed images settle.
+    // A cover paint may otherwise evict a finished batch before it is shown.
+    let bundled: u32 = 0
+    if local == 0 {
+        stage_faces(app, e)
+        bundled = happy.ui.preload_pending()
+    }
+    let wait = initial_wait(mut app.first_pictures, app.store.epoch, e.now_ms, bundled, local)
+    if wait == 0 {
+        if bundled != 0 { let _ = happy.ui.preload_pending() }
+        return true
+    }
+    happy.ui.wake(wait)
+    false
+}
+
+test "the local image deadline never moves on a new event or slow decoder" {
+    let gate = FirstPictures {}
+    assert initial_wait(mut gate, 1, 70, 2, 0) == 96
+    assert initial_wait(mut gate, 1, 78, 1, 0) == 88
+    assert initial_wait(mut gate, 1, 79, 0, 1) == 8
+    assert initial_wait(mut gate, 1, 162, 0, 1) == 4
+    assert initial_wait(mut gate, 1, 166, 0, 1) == 0
+    assert gate.expired
+    assert initial_wait(mut gate, 2, 174, 0, 0) == 0
+    assert !gate.expired
+    assert initial_wait(mut gate, 2, 176, 0, 0) == 0
+}
+
+test "a completed batch reveals immediately and a fresh scope can warm its own paths" {
+    let gate = FirstPictures {}
+    assert initial_wait(mut gate, 10, 125, 2, 1) == 8
+    assert initial_wait(mut gate, 10, 127, 0, 0) == 0
+    assert !gate.expired
+    assert initial_wait(mut gate, 11, 300, 1, 0) == 96
+    assert gate.epoch == 11
+    assert initial_wait(mut gate, 11, 301, 0, 0) == 0
+}

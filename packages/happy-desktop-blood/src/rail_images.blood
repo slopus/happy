@@ -16,6 +16,7 @@ priv struct RailImages {
     principal: u64 = 0
     epoch: u64 = 0
     credential: u64 = 0
+    roster: u64 = 0
     paused: bool = false
     offset: f64 = 0.0
     height: f64 = 0.0
@@ -27,7 +28,6 @@ priv struct RailImages {
     node_version: str = ""
     images: Vec<RailImage> = []
     warming: u64 = 0
-    placeholders: Vec<str> = []
 }
 
 priv fn release_rail(mut rail: RailImages) needs { Platform } {
@@ -64,9 +64,10 @@ priv fn prepare_image(session: happy.auth.State, server: happy.session.Server, n
 // visible rows and ask the neutral cover to preload their bundled fallback.
 priv fn warm_rail(mut rail: RailImages, session: happy.auth.State, e: happy.ui.Event) needs { Platform } {
     let c = session.active
-    if rail.warming == c.epoch && rail.height == e.height && rail.inset == e.titlebar_height && rail.paused == c.paused { return }
+    if rail.warming == c.epoch && rail.roster == c.roster_revision && rail.height == e.height && rail.inset == e.titlebar_height && rail.paused == c.paused { return }
     release_rail(mut rail)
     rail.warming = c.epoch
+    rail.roster = c.roster_revision
     rail.principal = c.principal_epoch
     rail.account = c.account_id.clone()
     rail.paused = c.paused
@@ -80,7 +81,6 @@ priv fn warm_rail(mut rail: RailImages, session: happy.auth.State, e: happy.ui.E
         let item = c.servers[i]
         let path = happy.shell.server_placeholder(item)
         happy.ui.preload(path, 36.0, 36.0, e.scale)
-        rail.placeholders.push(move path)
         if item.image_version.is_empty() { continue }
         let image = prepare_image(session, item, "", e.dark)
         if image.handle != 0 { rail.images.push(move image) }
@@ -107,11 +107,12 @@ priv fn rail_images(mut rail: RailImages, mut store: happy.workspace.Store, shel
     let dark = store.settings.theme == .Dark || store.settings.theme == .Midnight || (store.settings.theme == .System && e.dark)
     // A collapsed rail and the first visible row both have a start of zero.
     // Re-evaluate possible visibility changes on discrete navigation events.
-    if rail.epoch == store.epoch && rail.credential == session.active.credential_revision && rail.height == e.height && rail.inset == e.titlebar_height && rail.offset == offset && rail.count == store.servers.len() && rail.start == start && rail.node_version == store.node_avatar_revision && rail.dark == dark {
+    if rail.epoch == store.epoch && rail.roster == session.active.roster_revision && rail.credential == session.active.credential_revision && rail.height == e.height && rail.inset == e.titlebar_height && rail.offset == offset && rail.count == store.servers.len() && rail.start == start && rail.node_version == store.node_avatar_revision && rail.dark == dark {
         if e.kind != .Down && e.kind != .Key && e.kind != .Resize { return }
         if rail.end == happy.shell.rail_end(shell, store, e) { return }
     }
     rail.epoch = store.epoch
+    rail.roster = session.active.roster_revision
     rail.credential = session.active.credential_revision
     rail.height = e.height
     rail.offset = offset
@@ -135,9 +136,6 @@ priv fn rail_images(mut rail: RailImages, mut store: happy.workspace.Store, shel
         if !keep { happy.io.avatar_release(image.handle) }
     }
     for i in start..end {
-        if store.servers[i].image_version.is_empty() && (store.servers[i].id != session.active.server_id || rail.node_version.is_empty()) {
-            happy.ui.preload(happy.shell.server_placeholder(store.servers[i]), 36.0, 36.0, e.scale)
-        }
         let handle: u32 = 0
         for image in retained {
             if image.server == store.servers[i].id { handle = image.handle; break }

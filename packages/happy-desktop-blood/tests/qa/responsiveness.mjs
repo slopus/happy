@@ -11,9 +11,11 @@ const now=Date.now();
 const snapshot=createModel('Studio',{rows:Number(process.argv[3]??5), now}).snapshot(cursor(10));
 const origin='https://studio.happybases.com';
 const utf8=new TextDecoder();
-function start() {
+function start({holdImages=false, stalled=false}={}) {
     let wasm,slot=0n,dirty=false,labels=[],seq=0,t=0;
     const calls=[],queue=[],prefs=new Map();
+    const paths=new Set();
+    let awaitingImages=holdImages;
     const bytes=(p,n)=>new Uint8Array(wasm.memory.buffer,p>>>0,n);
     const text=(p,n)=>utf8.decode(bytes(p,n));
     const env={
@@ -27,6 +29,8 @@ function start() {
         hb_random(p,n){bytes(p,n).fill(18);return 1;},
         hb_local(op){const id=++seq;queue.push([id,op===3?'0':'',18,op===3||op===0?2:1]);return id;},
         hb_invalidate:()=>{dirty=true;},
+        hb_preload:(p,n)=>{paths.add(text(p,n));},
+        hb_preload_pending:()=>awaitingImages?paths.size:0,
         hb_request(mode,mp,mn,p,n){const path=new URL(text(p,n),origin).pathname;
             const id=++seq; calls.push(path);
             if(path==='/auth/session')queue.push([id,{signedIn:true,account:{id:profile.accountId,name:profile.name,email:profile.email},expiresAt:Math.floor(now/1000)+3600}]);
@@ -52,7 +56,22 @@ function start() {
     for(let n=0;queue.length&&n<10;n++){
         const [id,data,kind=9,status=200]=queue.shift();event(kind,0,0,kind===9?JSON.stringify(data):data,0,id,status);
     }
-    event(0); const shown=paint();
+    event(0);
+    if (holdImages) {
+        assert.ok(paths.size>0 && paths.size<=32,'visible bundled warmups must be bounded');
+        assert.ok(!paint().includes('Design review'),'partial workspace appeared during local image load');
+        const requests=calls.length;
+        event(5,0,0,',',8);
+        const blocked=paint();
+        assert.ok(!blocked.includes('General')&&!blocked.includes('Design review'));
+        assert.equal(calls.length,requests);
+        if (stalled) t+=96;
+        else awaitingImages=false;
+        event(0);
+        assert.ok(dirty,'image completion or the absolute deadline must trigger a paint');
+        assert.equal(calls.length,requests);
+    }
+    const shown=paint();
     assert.ok(shown.includes('Design review'),JSON.stringify({calls,shown:shown.slice(0,15)}));
     return {event,paint,calls,dirty:()=>dirty};
 }
@@ -70,3 +89,8 @@ for(const [name,args] of cases){
     if(!requested||(['gear','shortcut'].includes(name)&&!settings))failed++;
 }
 assert.equal(failed,0,'local input must request its own draw before any network response or second event');
+if(WebAssembly.Module.imports(module).some(item=>item.name==='hb_preload_pending')) {
+    start({holdImages:true});
+    start({holdImages:true,stalled:true});
+    console.log('First paint waits only for bounded local images. Completion and timeout both revealed the workspace.');
+}

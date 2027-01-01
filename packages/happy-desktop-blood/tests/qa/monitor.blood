@@ -55,6 +55,7 @@ priv fn record_frame(mut app: Application) needs { Platform } {
     frame.push("\"drawDark\":${app.event.dark},")
     frame.push("\"nowMs\":${app.event.now_ms},\"epoch\":${app.session.active.epoch},")
     frame.push("\"loginVisible\":$signed_out,\"workspaceVisible\":$workspace,\"settingsReady\":$workspace,")
+    frame.push("\"pendingPictures\":${app.first_pictures.pending},\"pictureDeadlineReached\":${app.first_pictures.expired},")
     frame.push("\"revision\":${app.store.revision},\"published\":${app.monitor.published}")
     if !app.transition.target.is_empty() {
         let target = std.json.encode(app.transition.target)

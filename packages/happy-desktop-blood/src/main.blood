@@ -6,6 +6,7 @@ priv struct Application {
     store: happy.workspace.Store = happy.workspace.new()
     shell: happy.shell.State = happy.shell.new()
     screen: Route = .Launch
+    first_pictures: FirstPictures = FirstPictures {}
     workspace_drawn: bool = false
     reconciled_epoch: u64 = 0
     published_title: str = ""
@@ -19,6 +20,7 @@ priv struct Application {
 
 priv fn clear_workspace(mut app: Application, save: bool) needs { Platform } {
     if app.store.phase == .Idle { return }
+    cancel_first_pictures(mut app.first_pictures)
     release_rows(mut app.pictures)
     app.reconciled_epoch = 0
     if save {
@@ -67,7 +69,7 @@ priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64)
         }
         return
     }
-    if app.screen != .Workspace {
+    if app.screen != .Workspace && app.first_pictures.epoch != app.store.epoch {
         // Do not replay the input or response that completed restoration into
         // the newly mounted workspace. Layout is final before the first draw.
         let initial = happy.ui.Event {
@@ -152,17 +154,19 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
         if app.session.phase != .Ready || !same_workspace(app.session.active, app.store) { clear_workspace(mut app, false) }
         let screen = route(app.session, app.store, app.store.restored)
         appearance_update(mut app.appearance, screen, app.session, app.store)
-        if !app.transition.target.is_empty() && (screen == .Workspace || !transition_allowed(app.transition, app.session)) {
-            app.transition = Transition {}
-            happy.ui.invalidate()
-        }
+        if screen != .Workspace { cancel_first_pictures(mut app.first_pictures) }
         if screen == .Workspace {
             rail_images(mut app.rail, mut app.store, app.shell, app.session, e)
             row_images(mut app.pictures, mut app.shell, app.store, app.session.active, e)
+            if !initial_pictures_ready(mut app, e) { screen = .Launch }
         } else if screen == .Launch && e.native && app.session.phase == .Ready && app.transition.target.is_empty() && !happy.auth.checking(app.session) {
             warm_rail(mut app.rail, app.session, e)
         } else if app.transition.target.is_empty() && !app.rail.account.is_empty() {
             release_rail(mut app.rail)
+        }
+        if !app.transition.target.is_empty() && (screen == .Workspace || !transition_allowed(app.transition, app.session)) {
+            app.transition = Transition {}
+            happy.ui.invalidate()
         }
         // Navigation, tab selection and text editing are local view changes.
         // They must request a frame even when the server revision stays put.
@@ -194,12 +198,7 @@ pub fn draw() needs { Platform } {
         if app.screen == .Launch || app.screen == .Retrying { app.event.dark = launch_dark(app.appearance.hint, system_dark) }
         match app.screen {
             .Workspace => happy.shell.draw(app.shell, app.store, app.event),
-            .Launch => {
-                draw_cover(app)
-                if app.event.native && app.session.phase == .Ready && !happy.auth.checking(app.session) && app.transition.target.is_empty() {
-                    for path in app.rail.placeholders { happy.ui.image(path, 0.0, 0.0, 36.0, 36.0, 0.0) }
-                }
-            },
+            .Launch => draw_cover(app),
             .Retrying => {
                 draw_cover(app)
                 happy.auth.draw_launch_retry(app.event)
