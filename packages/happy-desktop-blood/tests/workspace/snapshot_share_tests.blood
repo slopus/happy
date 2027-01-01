@@ -1,0 +1,51 @@
+namespace happy.workspace
+
+priv fn sidebar_chat_example() -> str {
+    let text = sidebar_example().replace("\"updatedAt\":21", "\"updatedAt\":91,\"createdAt\":7,\"lastMessageAt\":18")
+    text = text.replace("\"id\":\"dm\"", "\"id\":\"dm\",\"updatedAt\":88,\"createdAt\":11,\"lastMessageAt\":null")
+    text = text.replace("\"id\":\"child\"", "\"id\":\"child\",\"lastActivityAt\":47")
+    text = text.replace("\"id\":\"botagent\"", "\"id\":\"botagent\",\"lastActivityAt\":53")
+    return text.replace("\"updatedAt\":24", "\"updatedAt\":99")
+}
+
+test "Share uses chat activity across placements and saved channel summaries" {
+    let .Some(snap) = snapshot_decode(sidebar_chat_example(), "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(snap)
+    assert sidebar_hit(saved.rows[3]).chat_at == 36 && sidebar_hit(saved.rows[11]).chat_at == 36
+    assert sidebar_hit(saved.rows[3]).owner_id == "sam" && !sidebar_hit(saved.rows[3]).draft
+    assert sidebar_hit(saved.rows[1]).chat_at == 53 && sidebar_hit(saved.rows[4]).chat_at == 47
+    assert sidebar_hit(saved.rows[8]).chat_at == 18 && saved.directory[2].chat_at == 18
+    let dm = saved.directory[3]
+    assert dm.channel_hidden && dm.chat_at == 11 && dm.owner_id == "sam" && dm.avatar_user_id == "sam"
+    let .Some(edit) = sidebar_reproject(saved.rows, sidebar_move_reply(), 0, 0) else { assert false; return }
+    assert sidebar_hit(edit.rows[0]).chat_at == 36 && sidebar_hit(edit.rows[1]).chat_at == 47
+    let .Some(no_time) = snapshot_decode(sidebar_chat_example().replace("\"lastActivityAt\":36,", ""), "avery") else { assert false; return }
+    assert sidebar_hit(no_time.rows[3]).chat_at == 0
+}
+
+test "the draft flag follows only the owning task tree into off-layout Share results" {
+    let text = sidebar_chat_example().replace("\"ownerUserId\":\"sam\"", "\"ownerUserId\":\"avery\",\"draft\":true")
+    let .Some(placed) = snapshot_decode(text, "avery") else { assert false; return }
+    assert sidebar_hit(placed.rows[3]).draft && sidebar_hit(placed.rows[4]).draft && sidebar_hit(placed.rows[5]).draft
+    assert placed.rows[1].id == placed.rows[3].id && !sidebar_hit(placed.rows[1]).draft
+    text = text.replace("\"task:same\",\"link:guide\"", "\"link:guide\"").replace("\"item\":\"task:same\"", "\"item\":\"nav:files\"")
+    let .Some(snap) = snapshot_decode(text, "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(snap)
+    let root = saved.directory[saved.index.directory_tasks.get("same")?]
+    let child = saved.directory[saved.index.directory_agents.get("child")?]
+    assert root.draft && root.owner_id == "avery" && root.chat_at == 36
+    assert child.draft && child.chat_at == 47 && saved.directory[saved.index.directory_agents.get("leaf")?].draft
+    assert !saved.index.directory_agents.contains("hidden") && !saved.index.directory_agents.contains("past")
+}
+
+test "Share resolves only the other member of a direct message involving the viewer" {
+    for ids in ["[\"sam\",\"other\"]", "[\"avery\",\"avery\"]", "[\"avery\",\"sam\",\"other\"]"] {
+        let text = sidebar_chat_example().replace("[\"avery\",\"sam\"]", ids)
+        let .Some(snap) = snapshot_decode(text, "avery") else { assert false; return }
+        assert snap.directory[3].owner_id.is_empty() && snap.directory[3].avatar_user_id.is_empty()
+    }
+    let .Some(bare) = sidebar_extra("automaton:bare") else { assert false; return }
+    assert sidebar_hit(bare).agent_id.is_empty() && sidebar_hit(bare).chat_at == 0
+    let known = Row { kind: .Automaton, agent_id: "session", updated_at: 57 }
+    assert sidebar_hit(known).chat_at == 57
+}

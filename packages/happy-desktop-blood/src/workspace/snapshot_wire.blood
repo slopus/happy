@@ -132,7 +132,8 @@ priv struct SidebarChannel {
     priv visibility: str,
     priv dm_user_ids: Option<Vec<str>> = .None,
     priv avatar: Option<SidebarPicture> = .None,
-    priv updated_at: u64 = 0,
+    priv created_at: u64 = 0,
+    priv last_message_at: Option<u64> = .None,
     priv archived_at: Option<u64> = .None,
 }
 
@@ -166,7 +167,6 @@ priv struct SidebarRoot {
     priv about: Option<SidebarAbout> = .None,
     priv avatar: Option<SidebarPicture> = .None,
     priv agent: Option<SidebarAgent> = .None,
-    priv updated_at: u64 = 0,
     priv archived_at: Option<u64> = .None,
     priv archiving_at: Option<u64> = .None,
 }

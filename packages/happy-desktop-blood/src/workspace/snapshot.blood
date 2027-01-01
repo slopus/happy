@@ -176,7 +176,7 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
             id: channel.id.clone(), kind: .Channel, title: (channel.name ?? "").clone(),
             channel_kind: channel.kind.clone(), channel_visibility: channel.visibility.clone(),
             subtitle: if channel.visibility == "private" { "Private channel" } else { "Channel" },
-            updated_at: channel.updated_at,
+            updated_at: channel.last_message_at ?? channel.created_at,
             unread: std.num.max(joined.read.unread, joined.read.mentions),
             mentions: joined.read.mentions, unread_marker: joined.read.marked_unread,
         }
@@ -184,7 +184,7 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
         sidebar_picture(mut row, channel.avatar)
         if channel.kind == "dm" {
             row.subtitle = "Direct message"
-            if channel.dm_user_ids is .Some(ids) && ids.len() == 2 {
+            if channel.dm_user_ids is .Some(ids) && ids.len() == 2 && (ids[0] == result.user_id || ids[1] == result.user_id) {
                 for id in ids {
                     if id != result.user_id && items.people.lookup(id) is .Some(index) {
                         row.title = result.directory[index].title.clone()
@@ -285,7 +285,7 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
     if root.id.is_empty() { return false }
     let key = if bot { "bot:${root.id}" } else { "task:${root.id}" }
     let row = Row {
-        id: root.id.clone(), title: root.name.clone(), updated_at: root.updated_at,
+        id: root.id.clone(), title: root.name.clone(),
         task_version: if bot { "" } else { root.version.clone() },
         group_id: root.id.clone(), draft: !bot && root.draft,
         owner_id: (root.owner_user_id ?? "").clone(),
@@ -316,7 +316,6 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
         if agent.id.is_empty() { return false }
         row.agent_id = agent.id.clone()
         sidebar_agent_activity(mut row, agent)
-        if agent.last_activity_at > 0 { row.updated_at = agent.last_activity_at }
         if membership.is_none() { row.unread_marker = agent.unread.is_some() }
         if !sidebar_subtasks(mut items, key, row, agent.subtasks, 1) { return false }
     }
@@ -329,6 +328,8 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
 // A tool call may still be executing while the chat awaits a decision. Keep
 // both facts so the activity projection can give questions precedence.
 priv fn sidebar_agent_activity(mut row: Row, agent: SidebarAgent) {
+    // Editing a task title does not make its conversation more recent.
+    row.updated_at = agent.last_activity_at
     row.running = agent_running(agent.status)
     row.waiting = agent.wait.is_some()
     row.awaiting_input = agent.pending_question_id.is_some()
@@ -345,8 +346,8 @@ priv fn sidebar_subtasks(mut items: SidebarItems, parent: str, root: Row, childr
         if child.id.is_empty() || items.rows.contains(key) || items.rows.len() >= 100000 { return false }
         let row = Row {
             id: child.id.clone(), agent_id: child.id.clone(), title: (child.title ?? "Subtask").clone(),
-            group_id: root.id.clone(), joined: root.joined, bot_tree: root.bot_tree,
-            kind: .Agent, updated_at: child.last_activity_at,
+            group_id: root.id.clone(), joined: root.joined, bot_tree: root.bot_tree, draft: root.draft,
+            kind: .Agent,
             unread_marker: child.unread.is_some(), unread: if child.unread.is_some() { 1 } else { 0 },
         }
         sidebar_agent_activity(mut row, child)
