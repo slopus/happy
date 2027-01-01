@@ -22,10 +22,11 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
     let x = f.rail + 6.0
     let w = f.sidebar - 12.0
     let hover = s.hover.target
-    if hover == .Back { happy.ui.rect(f.back, 6.0, 28.0, 28.0, 6.0, p.hover) }
-    if focus(s, .Back) { happy.ui.stroke(f.back, 6.0, 28.0, 28.0, 6.0, 2.0, p.focus) }
-    happy.controls.icon("chevron-left", f.back + 14.0, 20.0, 16.0, p.secondary)
-    happy.ui.text("Settings", f.back + 34.0, 20.5, 15.0, 700, p.secondary, 0)
+    let cy = f.top - 20.0
+    if hover == .Back { happy.ui.rect(f.back, cy - 14.0, 28.0, 28.0, 6.0, p.hover) }
+    if focus(s, .Back) { happy.ui.stroke(f.back, cy - 14.0, 28.0, 28.0, 6.0, 2.0, p.focus) }
+    happy.controls.icon("chevron-left", f.back + 14.0, cy, 16.0, p.secondary)
+    happy.ui.text("Settings", f.back + 34.0, cy + 0.5, 15.0, 700, p.secondary, 0)
     if s.filtering || hover == .Search {
         happy.ui.rect(x, f.top + 6.0, w, 40.0, 6.0, if s.filtering { p.selected } else { p.hover })
     }
@@ -131,6 +132,9 @@ priv fn draw_row(s: State, store: happy.workspace.Store, form: Layout, row: Row,
 }
 
 priv fn draw_scrollbar(s: State, store: happy.workspace.Store, height: f64, scroll: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    if scroll > 0.0 {
+        happy.ui.gradient(f.left, f.top, f.panel - 8.0, 8.0, f.left, f.top, f.left, f.top + 8.0, p.surface, p.surface & 0xffffff00)
+    }
     if height > f.h && (store.settings.scrollbars_always || s.scroll_until > 0 || s.hover.target == .Scrollbar || s.pressed.target == .Scrollbar) {
         let h = thumb_height(f, height)
         let top = thumb_top(f, height, scroll)
@@ -186,8 +190,14 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
     let f = frame(e, rail_width, sidebar_width)
     let p = happy.controls.palette(store.settings.theme, e.dark)
     happy.ui.rect(f.rail, 0.0, e.width - f.rail, e.height, 0.0, p.ground)
-    happy.ui.rect(f.left, f.top - 40.0, f.panel, f.h + 40.0, 10.0, p.surface)
+    let y = f.top - 40.0
+    let height = f.h + 40.0
+    let shade: u32 = if p.dark { 0x0000004d } else { 0x00000012 }
+    happy.ui.shadow(f.left, y, f.panel, height, 10.0, 0.0, 8.0, 24.0, shade)
+    happy.ui.shadow(f.left, y, f.panel, height, 10.0, 0.0, 1.0, 2.0, shade)
+    happy.ui.rect(f.left, y, f.panel, height, 10.0, p.surface)
     draw_navigation(s, store, e, f, p)
+    happy.ui.round_clip(f.left, y, f.panel, height, 10.0)
     draw_heading(s, store, f, p)
     if directory_page(s) {
         draw_directory(s, store, f, p)
@@ -198,6 +208,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
     } else {
         draw_form(s, store, s.form, f, p)
     }
+    happy.ui.restore()
     if s.draft.picker { draw_picker(s, f, p) }
     if author_field(s.hover.target) || s.hover.target == .Item(.Status) || (s.filtering && s.hover.target == .Search) { happy.ui.cursor(2) }
     else if s.hover.target != .None && s.hover.target != .Scrollbar { happy.ui.cursor(1) }

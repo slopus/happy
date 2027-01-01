@@ -16,7 +16,7 @@ priv fn thumb_top(f: Frame, content: f64, scroll: f64) -> f64 {
 }
 
 priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event) -> Hit {
-    if happy.controls.hit(e, f.back, 6.0, 28.0, 28.0) { return Hit { target: .Back } }
+    if happy.controls.hit(e, f.back, f.top - 34.0, 28.0, 28.0) { return Hit { target: .Back } }
     if e.x < f.left {
         if happy.controls.hit(e, f.rail + 6.0, f.top + 6.0, f.sidebar - 12.0, 40.0) {
             return Hit { target: .Search }
