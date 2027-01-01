@@ -1,0 +1,141 @@
+namespace happy.settings
+
+/// One local output, consumed by the entry before the next draw. The window
+/// publishes its active locale with every event, including a system change.
+priv struct LanguageMenu {
+    priv visible: bool = false
+    priv index: u64 = 0
+    priv first: u64 = 0
+    priv down: Option<u64> = .None
+    priv output: str = ""
+}
+
+pub fn take_language(mut s: State) -> str {
+    let value = s.language.output.clone()
+    s.language.output = ""
+    value
+}
+
+priv fn language_at(index: u64) -> str {
+    match index {
+        1 => "en", 2 => "de", 3 => "fr", 4 => "es", 5 => "it", 6 => "pt", 7 => "ca",
+        8 => "pl", 9 => "ru", 10 => "ja", 11 => "ko", 12 => "zh-Hans", 13 => "zh-Hant",
+        _ => "system",
+    }
+}
+
+priv fn language_index(value: str) -> u64 {
+    for i in 1..14 { if language_at(i) == value { return i } }
+    0
+}
+
+priv fn language_label(index: u64, e: happy.ui.Event) -> str {
+    if index != 0 { return happy.controls.language_name(language_at(index)) }
+    let name = happy.controls.language_name(happy.controls.language_resolve("system", e.system_language))
+    let format = happy.controls.tr(e.locale, "System ({language})")
+    let parts = format.split("{language}")
+    if parts.len() == 2 { "${parts[0]}$name${parts[1]}" } else { "${happy.controls.tr(e.locale, "System")} ($name)" }
+}
+
+priv fn language_open(mut s: State, preference: str) {
+    let index = language_index(preference)
+    s.language = LanguageMenu { visible: true, index, first: if index > 7 { index - 7 } else { 0 } }
+    s.focus = .Item(.Language)
+    s.pressed = Hit {}
+}
+
+priv fn language_change(mut m: LanguageMenu, index: u64) {
+    m.index = index
+    if index < m.first { m.first = index }
+    if index >= m.first + 8 { m.first = index - 7 }
+}
+
+priv fn language_commit(mut m: LanguageMenu, preference: str) {
+    let next = language_at(m.index)
+    m.visible = false
+    m.down = .None
+    m.output = if next == preference { "" } else { next }
+}
+
+priv fn language_box(s: State, f: Frame) -> (f64, f64, f64) {
+    let cy = f.top + 32.0
+    for row in s.form.rows { if row.entry == .Language { cy = f.top + row.cy - s.scroll } }
+    let w = std.num.min(224.0, f.w)
+    let y = if cy + 254.0 > f.top + f.h { cy - 252.0 } else { cy + 16.0 }
+    (f.x + f.w - 16.0 - w, std.num.max(f.top, y), w)
+}
+
+priv fn language_input(mut s: State, e: happy.ui.Event, f: Frame) needs { happy.Platform } {
+    if e.kind == .Key {
+        s.keyboard = true
+        let index = s.language.index
+        match e.text {
+            "ArrowDown" | "ArrowUp" => language_change(mut s.language, step(index, 14, e.text == "ArrowUp")),
+            "Home" => language_change(mut s.language, 0),
+            "End" => language_change(mut s.language, 13),
+            "Enter" | " " => language_commit(mut s.language, e.language_preference),
+            "Escape" | "Tab" => s.language.visible = false,
+            _ => return,
+        }
+    } else if e.kind == .Scroll {
+        if e.dy > 0.0 && s.language.first < 6 { s.language.first += 1 }
+        if e.dy < 0.0 && s.language.first > 0 { s.language.first -= 1 }
+        s.language.index = std.num.min(s.language.first + 7, std.num.max(s.language.index, s.language.first))
+        s.language.down = .None
+    } else {
+        let (x, y, w) = language_box(s, f)
+        if !happy.controls.hit(e, x, y + 6.0, w, 224.0) {
+            if e.kind == .Down { s.language.visible = false }
+            else if e.kind == .Up { s.language.down = .None }
+            else { return }
+        } else {
+            let index = s.language.first + ((e.y - y - 6.0) / 28.0).to_u64()
+            if e.kind == .Move && s.language.index == index { return }
+            s.keyboard = false
+            s.language.index = index
+            if e.kind == .Down { s.language.down = .Some(index) }
+            if e.kind == .Up {
+                if s.language.down == .Some(index) { language_commit(mut s.language, e.language_preference) }
+                s.language.down = .None
+            }
+        }
+    }
+    happy.ui.invalidate()
+}
+
+priv fn language_control(s: State, e: happy.ui.Event, right: f64, cy: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    let text = language_label(language_index(e.language_preference), e)
+    let w = language_width(e.locale, e.language_preference, e.system_language)
+    let x = right - w
+    if s.hover.target == .Item(.Language) { happy.ui.rect(x, cy - 14.0, w, 28.0, 6.0, p.hover) }
+    happy.ui.stroke(x + 0.5, cy - 13.5, w - 1.0, 27.0, 5.5, 1.0, p.divider)
+    if focus(s, .Item(.Language)) { happy.ui.stroke(x - 2.0, cy - 16.0, w + 4.0, 32.0, 8.0, 2.0, p.focus) }
+    happy.controls.label(text, x + 11.0, cy, w - 39.0, 12.0, 500, p.text)
+    happy.controls.icon("chevron-down", right - 17.0, cy, 12.0, p.secondary)
+}
+
+priv fn language_width(locale: str, preference: str, system: str) -> f64 {
+    if locale == "en" && preference == "system" && happy.controls.language_resolve("system", system) == "en" { 134.0 }
+    else if preference == "system" { 202.0 } else { 134.0 }
+}
+
+priv fn draw_language_menu(s: State, e: happy.ui.Event, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+    let (x, y, w) = language_box(s, f)
+    happy.ui.shadow(x, y, w, 236.0, 10.0, 0.0, 8.0, 24.0, p.shadow_elevated)
+    happy.ui.rect(x, y, w, 236.0, 10.0, p.raised)
+    happy.ui.stroke(x, y, w, 236.0, 10.0, 1.0, p.divider)
+    let chosen = language_index(e.language_preference)
+    for i in 0..8 {
+        let index = s.language.first + i
+        let cy = y + 20.0 + i.to_f64() * 28.0
+        if s.language.index == index { happy.ui.rect(x + 4.0, cy - 14.0, w - 8.0, 28.0, 6.0, p.selected) }
+        if index == chosen { happy.controls.icon("check", x + 16.0, cy, 14.0, p.text) }
+        happy.controls.label(language_label(index, e), x + 30.0, cy, w - 40.0, 13.0, 400, p.text)
+    }
+}
+
+pub fn take_avatars(mut s: State) -> Option<bool> {
+    let value = s.avatar_choice
+    s.avatar_choice = .None
+    value
+}

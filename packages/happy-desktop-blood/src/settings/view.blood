@@ -26,7 +26,7 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
     if hover == .Back { happy.ui.rect(f.back, cy - 14.0, 28.0, 28.0, 6.0, p.hover) }
     if focus(s, .Back) { happy.ui.stroke(f.back, cy - 14.0, 28.0, 28.0, 6.0, 2.0, p.focus) }
     happy.controls.icon("chevron-left", f.back + 14.0, cy, 16.0, p.secondary)
-    happy.ui.text("Settings", f.back + 34.0, cy + 0.5, 15.0, 700, p.secondary, 0)
+    happy.ui.text(happy.controls.tr(e.locale, "Settings"), f.back + 34.0, cy + 0.5, 15.0, 700, p.secondary, 0)
     if s.filtering || hover == .Search {
         happy.ui.rect(x, f.top + 6.0, w, 40.0, 6.0, if s.filtering { p.selected } else { p.hover })
     }
@@ -35,9 +35,9 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
         if s.focus == .Search { happy.ui.stroke(x + 0.5, f.top + 6.5, w - 1.0, 39.0, 5.5, 1.0, p.divider) }
         let field_ink = p.clone()
         field_ink.tertiary = p.secondary
-        happy.controls.field_draw(s.query, "Search settings", f.rail + 40.0, f.top + 26.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, field_ink)
+        happy.controls.field_draw(s.query, happy.controls.tr(e.locale, "Search settings"), f.rail + 40.0, f.top + 26.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, field_ink)
     } else {
-        happy.ui.text("Search settings", f.rail + 40.0, f.top + 26.0, 14.0, 400, p.secondary, 0)
+        happy.ui.text(happy.controls.tr(e.locale, "Search settings"), f.rail + 40.0, f.top + 26.0, 14.0, 400, p.secondary, 0)
     }
     let list = pages(store, e.native)
     for i in 0..list.len() {
@@ -50,7 +50,7 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
         }
         if focus(s, .Category(page)) { happy.ui.stroke(x, y, w, 32.0, 6.0, 1.5, p.focus) }
         tile(page, false, x + 16.0, y + 16.0, p.dark)
-        happy.ui.text(title(page), x + 34.0, y + 15.6, 13.0, if active { 600 } else { 400 }, if active { p.text } else { p.secondary }, 0)
+        happy.ui.text(happy.controls.tr(f.locale, title(page)), x + 34.0, y + 15.6, 13.0, if active { 600 } else { 400 }, if active { p.text } else { p.secondary }, 0)
     }
     happy.ui.work(list.len(), list.len(), 0)
 }
@@ -74,8 +74,8 @@ priv fn notice(store: happy.workspace.Store) -> str {
 }
 
 priv fn draw_heading(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
-    let name = if s.filtering { "Search" } else { title(s.page) }
-    let detail = if s.filtering { "" } else { subtitle(s.page) }
+    let name = happy.controls.tr(f.locale, if s.filtering { "Search" } else { title(s.page) })
+    let detail = if s.filtering { "" } else { happy.controls.tr(f.locale, subtitle(s.page)) }
     let name_w = 28.0 + happy.ui.measure(name, 15.0, 600, 0)
     let detail_w = if detail.is_empty() { 0.0 } else { 8.0 + happy.ui.measure(detail, 13.0, 400, 0) }
     let shown = detail_w > 0.0 && detail_w + name_w <= f.w
@@ -98,16 +98,17 @@ priv fn draw_heading(s: State, store: happy.workspace.Store, f: Frame, p: happy.
     }
 }
 
-priv fn draw_row(s: State, store: happy.workspace.Store, form: Layout, row: Row, f: Frame, offset: f64, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn draw_row(s: State, e: happy.ui.Event, store: happy.workspace.Store, form: Layout, row: Row, f: Frame, offset: f64, p: happy.controls.Palette) needs { happy.Platform } {
     let x = f.x + 16.0
     let room = f.w - 32.0
     let cy = row.cy + offset
     let top = row.top + offset
     let label_y = if row.stacked || !row.lines.is_empty() || row.entry == .Identity { top + 22.0 } else { cy }
     let control = entry_width(row.entry)
-    let label = entry_label(row.entry, store, form.native)
+    let raw = entry_label(row.entry, store, form.native)
+    let label = if row.entry is .Identity | .SwitchServer | .SignOut { raw } else { happy.controls.tr(f.locale, raw) }
     let text_room = if row.stacked { room } else { room - control - 24.0 }
-    if row.entry is .Preference(_) {
+    if row.entry is .Preference(_) && f.locale == "en" {
         happy.ui.text(label, x, label_y, 13.0, 600, p.text, 0)
     } else {
         happy.controls.label(label, x, label_y, text_room, 13.0, 600, p.text)
@@ -117,6 +118,7 @@ priv fn draw_row(s: State, store: happy.workspace.Store, form: Layout, row: Row,
     }
     let focused = focus(s, .Item(row.entry))
     match row.entry {
+        .Language => language_control(s, e, x + room, cy, p),
         .Identity => {
             happy.controls.label(store.email, x, top + 44.0, text_room, 12.0, 400, p.secondary)
             happy.controls.avatar(label, x + room - 22.0, cy, 44.0, p)
@@ -151,7 +153,7 @@ priv fn draw_scrollbar(s: State, store: happy.workspace.Store, height: f64, scro
     }
 }
 
-priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn draw_form(s: State, e: happy.ui.Event, store: happy.workspace.Store, form: Layout, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
     let offset = f.top - happy.controls.scroll(s.scroll, 0.0, form.height, f.h)
     happy.ui.clip(f.left, f.top, f.panel, f.h)
     let drawn: u64 = 0
@@ -165,12 +167,12 @@ priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame
         let page_cy = top - if section is .Profile | .Status { 26.0 } else { 52.0 }
         if form.rows[index].heading is .Some(page) && page_cy > f.top - 14.0 && page_cy < f.top + f.h + 10.0 {
             tile(page, false, f.x + 10.0, page_cy, p.dark)
-            happy.ui.text(title(page), f.x + 28.0, page_cy, 15.0, 600, p.text, 0)
+            happy.ui.text(happy.controls.tr(f.locale, title(page)), f.x + 28.0, page_cy, 15.0, 600, p.text, 0)
         }
         let actions = if section == .Status { status_action_height(f.w - 32.0) }
             else if form.rows[end - 1].entry == .GitEmail { author_action_height(f.w - 32.0) } else { 0.0 }
         if bottom + actions >= f.top && top - 26.0 <= f.top + f.h {
-            let heading = group_title(section, store)
+            let heading = if section == .Connection { group_title(section, store) } else { happy.controls.tr(f.locale, group_title(section, store)) }
             let ink = if p.dark { p.secondary } else { p.tertiary }
             if !heading.is_empty() { happy.controls.label(heading, f.x + 16.0, top - 17.0, f.w - 32.0, 13.0, 600, ink) }
             happy.ui.rect(f.x, top, f.w, bottom - top, 10.0, p.inset)
@@ -178,7 +180,7 @@ priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame
                 let y = form.rows[i].top + offset
                 if y + form.rows[i].height + actions < f.top || y > f.top + f.h { continue }
                 if i > index { happy.ui.rect(f.x + 16.0, y - 1.0, f.w - 32.0, 1.0, 0.0, p.divider) }
-                draw_row(s, store, form, form.rows[i], f, offset, p)
+                draw_row(s, e, store, form, form.rows[i], f, offset, p)
                 drawn += 1
             }
         }
@@ -213,11 +215,12 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
     } else if stale(s, store, f, e.native) {
         // Shell may draw the open frame before routing an input event here.
         let form = page_layout(s, store, f, e.native)
-        draw_form(s, store, form, f, p)
+        draw_form(s, e, store, form, f, p)
     } else {
-        draw_form(s, store, s.form, f, p)
+        draw_form(s, e, store, s.form, f, p)
     }
     happy.ui.restore()
+    if s.language.visible { draw_language_menu(s, e, f, p) }
     if s.draft.picker { draw_picker(s, f, p) }
     if author_field(s.hover.target) || s.hover.target == .Item(.Status) || (s.filtering && s.hover.target == .Search) { happy.ui.cursor(2) }
     else if s.hover.target != .None && s.hover.target != .Scrollbar { happy.ui.cursor(1) }
