@@ -839,7 +839,8 @@ test('New Tab reuses an empty owned draft and leaves a newer composer intact', a
   assert.equal(reply.json().membership.userId, scopes.Studio.userId);
   assert.equal(studio.metrics().cursor, cursor);
   assert.equal(studio.metrics().operations.draft.commits, 0);
-  assert.equal((await request(`agents/${empty.agent.id}/messages`)).json().messages.length, 0);
+  assert.deepEqual((await request(`agents/${empty.agent.id}/messages`)).json(), { runs: [], cursor, hasMore: false });
+  assert.equal((await request(`agents/${empty.agent.id}/messages`, scopes.MinaStudio)).status, 404);
 });
 
 test('Desktop claims the requested draft IDs even with an empty draft, then replays without a second write', async t => {

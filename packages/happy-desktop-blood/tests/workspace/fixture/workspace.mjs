@@ -560,7 +560,7 @@ function createServer(name, options, pause) {
         const task = state.tasks.find(t => t.draft && (kind === 'tasks' ? t.id : t.agent.id) === id);
         if (!task || (kind === 'tasks' && operation !== 'detail')) return send(404, { code: 'not_found' });
         if (operation === 'composer') return send(200, { draft: model().composer(id) });
-        if (operation === 'history') return send(200, { messages: [], cursor: latest(), hasMore: false });
+        if (operation === 'history') return send(200, { runs: [], cursor: latest(), hasMore: false });
         if (kind === 'agents') return send(200, { agent: task.agent });
         return send(200, { task, membership: state.taskMemberships.find(m => m.taskId === id) });
       }
