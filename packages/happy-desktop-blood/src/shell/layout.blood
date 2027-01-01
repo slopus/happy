@@ -1,0 +1,107 @@
+namespace happy.shell
+
+/// Cloud widgets are ordered independently of their contents. Empty widgets
+/// stay available as drop targets without introducing a heading or a blank row.
+@derive(Copy, Eq)
+priv enum Tile { None, Small, Large }
+
+priv struct Band {
+    priv id: str
+    priv first: u64
+    priv end: u64
+    priv top: f64
+    priv bottom: f64
+    priv tile: Tile
+}
+
+priv fn tile_mode(kind: str) -> Tile {
+    match kind { "icons" => .Small, "avatars" => .Large, _ => .None }
+}
+
+priv fn tile_width(width: f64, count: u64) -> f64 {
+    let cells = std.num.max(1, count).to_f64()
+    (width + 6.0) / cells - 6.0
+}
+
+priv fn tile_start(slot: Slot, width: f64) -> f64 {
+    (tile_width(width, slot.columns) + 6.0) * slot.column.to_f64()
+}
+
+priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, from: u64, to: u64, name: str, tile: Tile, at: f64) -> f64 {
+    let first = side.slots.len()
+    let limit = std.num.min(to, store.rows.len())
+    let height = if tile == .Large { 84.0 } else { 40.0 }
+    let across: u64 = if tile == .Large { 3 } else if tile == .Small { 4 } else { 1 }
+    let y = at
+    let hidden: u64 = std.u64.MAX
+    let column: u64 = 0
+    for i in std.num.min(from, limit)..limit {
+        side.visited += 1
+        let row = store.rows[i]
+        if row.archived || row.space_id != store.space_id { continue }
+        let key = row_key(row)
+        side.identities.insert(key.clone(), i)
+        if row.parent_kind == .Split || (tile != .None && row.depth > 0) || row.depth > hidden { continue }
+        hidden = std.u64.MAX
+        if side.hide_subtasks && (row.parent_kind == .Task || row.parent_kind == .Agent) {
+            hidden = row.depth
+            continue
+        }
+        let children = tile == .None && row.kind != .Split && i + 1 < limit && store.rows[i + 1].depth > row.depth && !(side.hide_subtasks && (row.kind == .Task || row.kind == .Agent))
+        if children && side.folded.contains(key) { hidden = row.depth }
+        let pos = side.slots.len()
+        if pos == first && pos > 1 && side.slots[pos - 1].kind == .Row { y += 12.0 }
+        if column == across {
+            column = 0
+            y += height + (if tile == .None { 2.0 } else { 6.0 })
+        }
+        side.positions.insert(i, pos)
+        if key == side.focus_id { side.focus = pos }
+        side.slots.push(Slot { kind: .Row, top: y, height: height, row: i, children: children,
+            tile: tile, column: column, columns: across, band: side.bands.len() })
+        column += 1
+    }
+    let end = side.slots.len()
+    if end > first {
+        if column < across {
+            for i in end-column..end { side.slots[i].columns = column }
+        }
+        y += height
+    }
+    let top = if first < end { side.slots[first].top } else { at }
+    side.bands.push(Band { id: name.clone(), first: first, end: end, top: top, bottom: y, tile: tile })
+    y
+}
+
+priv fn build_layout(mut side: Sidebar, store: happy.workspace.Store) {
+    side.bands.clear()
+    side.slots.push(Slot { kind: .Search, top: 6.0 })
+    let y = 52.0
+    let recent: u64 = 0
+    let end = if store.spaces.is_empty() { store.rows.len() } else { 0 }
+    for space in store.spaces {
+        if space.id != store.space_id { continue }
+        end = std.num.min(space.row_end, store.rows.len())
+        recent = std.num.min(end, std.num.max(space.row_start, space.recents_start))
+        for widget in space.widgets {
+            let from = std.num.max(space.row_start, widget.row_start)
+            let to = std.num.min(widget.row_end, recent)
+            y = append_band(mut side, store, from, to, widget.id, tile_mode(widget.kind), y)
+        }
+        break
+    }
+    if side.slots.len() > 1 { y += 19.0 }
+    side.slots.push(Slot { kind: .Create, top: y })
+    y = append_band(mut side, store, recent, end, "", .None, y + 42.0)
+    side.projects_y = y + 13.0
+    side.extent = side.projects_y + (if side.projects_closed { 32.0 } else { 74.0 })
+}
+
+priv fn grid_position(side: Sidebar, index: u64, backward: bool) -> u64 {
+    let slot = side.slots[index]
+    let start = index - slot.column
+    let next = if backward { start - std.num.min(start, 1) } else { std.num.min(side.slots.len() - 1, start + slot.columns) }
+    let other = side.slots[next]
+    if other.top == slot.top { return index }
+    next - other.column + std.num.min(slot.column, other.columns - 1)
+}

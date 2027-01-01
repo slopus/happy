@@ -38,12 +38,17 @@ priv fn sidebar_target(s: State, store: happy.workspace.Store, e: happy.ui.Event
         return Target {}
     }
     if e.x < 62.0 || e.x >= edge - 6.0 { return Target {} }
-    let y = e.y - 40.0 + s.side.offset
+    let y = e.y - 48.0 + s.side.offset
     let i = first_visible(s.side)
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
         if y < slot.top { break }
         if y < slot.top + slot.height {
+            if slot.tile != .None {
+                let width = edge - 68.0
+                let x = 62.0 + tile_start(slot, width)
+                if e.x < x || e.x >= x + tile_width(width, slot.columns) { i += 1; continue }
+            }
             if slot.children && e.x >= edge - 38.0 { return Target { control: .Fold, index: i } }
             return Target { control: .Row, index: i }
         }
@@ -78,10 +83,7 @@ priv fn target_at(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
 priv fn fold(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, index: u64) needs { happy.Platform } {
     let slot = s.side.slots[index]
     let opening = false
-    if slot.kind == .Section {
-        s.side.pinned_closed = !s.side.pinned_closed
-        opening = !s.side.pinned_closed
-    } else if slot.children {
+    if slot.children {
         let id = row_key(store.rows[slot.row])
         if s.side.folded.contains(id) { opening = s.side.folded.remove(id) }
         else { let _ = s.side.folded.insert(id) }
@@ -97,7 +99,6 @@ priv fn slot_activate(mut s: State, mut store: happy.workspace.Store, e: happy.u
     s.focus = .Sidebar
     if i != s.side.focus { focus_row(mut s.side, store, i) }
     match slot.kind {
-        .Section => fold(mut s, store, e, i),
         .Search => show_search(mut s, mut store),
         .Create => new_tab(mut s, store, e),
         .Row => {

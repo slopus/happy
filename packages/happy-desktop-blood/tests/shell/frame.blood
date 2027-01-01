@@ -64,13 +64,12 @@ priv fn inspect_sidebar(mut frame: ShellFrame, s: State, store: happy.workspace.
         let slot = s.side.slots[i]
         let y = slot.top - s.side.offset
         if y >= viewport(e) { break }
-        if slot.kind == .Section { frame.pinned_visible = true }
         if slot.kind == .Row && slot.row < store.rows.len() {
             let row = store.rows[slot.row]
             if frame.visible_rows.is_empty() {
                 frame.anchor = row.id.clone()
                 frame.anchor_key = row_key(row)
-                frame.anchor_y = y + 40.0
+                frame.anchor_y = y + 48.0
             }
             frame.visible_rows.push(row.id.clone())
         }

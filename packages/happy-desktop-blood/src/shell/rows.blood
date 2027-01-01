@@ -69,7 +69,7 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
         happy.controls.icon("ion:contrast-outline", right - 6.0, cy + 0.5, 12.0, p.secondary)
         right -= 23.0
     }
-    if !unread && row.updated_at != 0 {
+    if !unread && row.updated_at != 0 && row.kind != .Task && row.kind != .Agent {
         let age = elapsed(row.updated_at, now)
         let width = happy.ui.measure(age, 11.0, 500, 0)
         happy.ui.text(age, right - width, cy + 1.0, 11.0, 500, p.secondary, 0)
@@ -90,6 +90,10 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
 priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y: f64, w: f64, now: u64, p: happy.controls.Palette) needs { happy.Platform } {
     let slot = s.side.slots[index]
     let hot = (s.hover.control == .Row || s.hover.control == .Fold) && s.hover.index == index
+    if slot.tile != .None {
+        tile_draw(s, store, slot, x + tile_start(slot, w), y, tile_width(w, slot.columns), hot, p)
+        return
+    }
     let cy = y + slot.height / 2.0
     match slot.kind {
         .Search => {
@@ -99,20 +103,12 @@ priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y:
             happy.ui.text("Search", x + 34.0, cy, 14.0, 400, p.secondary, 0)
             happy.controls.keycap("⌘K", x + w - 22.25, cy, p)
         },
-        .Section => {
-            let text = "PINNED"
-            for k in 0..text.len() {
-                happy.ui.text(text[k..k+1].clone(), x + 10.0 + 7.48 * k.to_f64(), cy, 11.0, 700, p.secondary, 3)
-            }
-            if hot || s.side.pinned_closed {
-                happy.controls.icon(if s.side.pinned_closed { "chevron-right" } else { "chevron-down" }, x + w - 16.0, cy, 14.0, p.secondary)
-            }
-        },
         .Create => {
-            if index > 0 && (s.side.slots[index - 1].kind == .Row || s.side.slots[index - 1].kind == .Section) {
+            if index > 0 && s.side.slots[index - 1].kind == .Row {
                 happy.ui.rect(x + 6.0, y - 7.0, w - 16.0, 1.0, 0.0, p.divider)
             }
-            if hot { happy.ui.rect(x, y, w, 40.0, 10.0, p.hover) }
+            if draft_selected(s.tabs) { happy.ui.rect(x, y, w, 40.0, 10.0, p.selected) }
+            else if hot { happy.ui.rect(x, y, w, 40.0, 10.0, p.hover) }
             happy.controls.icon("plus", x + 16.0, cy - 1.0, 16.0, p.secondary)
             happy.ui.text("New Tab", x + 34.0, cy - 0.4, 14.0, 500, p.secondary, 0)
             happy.controls.keycap("⌘N", x + w - 22.25, cy, p)
@@ -130,11 +126,11 @@ priv fn draw_list(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
     let i = first_visible(s.side)
     let drawn: u64 = 0
     let now = happy.io.wall_ms()
-    happy.ui.clip(56.0, 40.0, w, height)
+    happy.ui.clip(56.0, 48.0, w, height)
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
         if slot.top - s.side.offset >= height { break }
-        slot_draw(s, store, i, 62.0, 40.0 + slot.top - s.side.offset, w - 12.0, now, p)
+        slot_draw(s, store, i, 62.0, 48.0 + slot.top - s.side.offset, w - 12.0, now, p)
         if slot.kind == .Row { drawn += 1 }
         i += 1
     }

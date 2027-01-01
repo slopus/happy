@@ -1,0 +1,55 @@
+namespace happy.shell
+
+priv fn populated_store() -> happy.workspace.Store {
+    let store = long_store(22)
+    store.spaces[0].recents_start = 17
+    store.spaces[0].widgets = [
+        happy.workspace.Widget { id: "large", kind: "avatars", row_end: 3 },
+        happy.workspace.Widget { id: "pin", kind: "list", row_start: 3, row_end: 5 },
+        happy.workspace.Widget { id: "small", kind: "icons", row_start: 5, row_end: 15 },
+        happy.workspace.Widget { id: "empty", kind: "icons", row_start: 15, row_end: 15 },
+        happy.workspace.Widget { id: "later", kind: "list", row_start: 15, row_end: 17 },
+    ]
+    for i in 0..22 { store.rows[i].item = "task:task-$i" }
+    store
+}
+
+test "Cloud widget order, equal widths and wrapping remain consistent with pointer hit testing" {
+    let store = populated_store()
+    let s = new()
+    reindex(mut s.side, store)
+    let bands = s.side.bands
+    assert bands.len() == 6 && bands[0].id == "large" && bands[1].id == "pin"
+    assert bands[2].id == "small" && bands[3].id == "empty" && bands[4].id == "later"
+    assert bands[3].first == bands[3].end && bands[3].top == bands[3].bottom
+    assert bands[4].top == bands[2].bottom + 12.0
+    let large = s.side.slots[bands[0].first]
+    assert large.top == 52.0 && large.height == 84.0 && large.columns == 3
+    assert tile_width(276.0, 3) == 88.0 && tile_width(276.0, 4) == 64.5
+    let start = bands[2].first
+    let final = s.side.slots[start + 9]
+    assert final.columns == 2 && final.column == 1 && tile_start(final, 276.0) == 141.0
+    assert grid_position(s.side, start + 7, false) == start + 9
+    assert grid_position(s.side, start + 9, true) == start + 5
+    assert target_at(s, store, pointer(149.0, 120.0)) == Target { control: .Row, index: 1 }
+    assert target_at(s, store, pointer(152.0, 120.0)).control == .None
+    assert target_at(s, store, pointer(157.0, 120.0)) == Target { control: .Row, index: 2 }
+    assert target_at(s, store, pointer(210.0, 48.0 + final.top + 12.0)).index == start + 9
+    assert s.side.slots[bands[4].end].kind == .Create && s.side.visited == 22
+}
+
+test "the five thousandth session is reachable with bounded visible-image work" {
+    let store = long_store(5000)
+    let s = new()
+    reindex(mut s.side, store)
+    let e = pointer(124.0, 300.0)
+    let first = visible_rows(s, e)
+    assert first.len() < 20 && first[0] == 0 && s.side.visited == 5000
+    let last = s.side.slots.len() - 1
+    focus_row(mut s.side, store, last)
+    reveal_slot(mut s.side, last, viewport(e))
+    let final = visible_rows(s, e)
+    assert final.len() < 20 && final[final.len() - 1] == 4999 && s.side.focus_id == "task:task-4999"
+    s.hidden = true
+    assert visible_rows(s, e).is_empty()
+}

@@ -16,8 +16,8 @@ test "pointer targets align with the Desktop rail, rows, tabs and footer" {
     assert target_at(s, store, pointer(32.0, 150.0)).control == .Add
     assert target_at(s, store, pointer(98.0, 20.0)).control == .Toggle
     assert target_at(s, store, pointer(116.0, 66.0)) == Target { control: .Row, index: 0 }
-    assert target_at(s, store, pointer(116.0, 138.0)) == Target { control: .Row, index: 2 }
-    assert target_at(s, store, pointer(116.0, 239.0)) == Target { control: .Row, index: 4 }
+    assert target_at(s, store, pointer(116.0, 120.0)) == Target { control: .Row, index: 1 }
+    assert target_at(s, store, pointer(116.0, 221.0)) == Target { control: .Row, index: 3 }
     assert target_at(s, store, pointer(318.0, 780.0)).control == .Settings
     assert target_at(s, store, pointer(344.0, 320.0)).control == .Resize
     assert target_at(s, store, pointer(453.0, 28.0)).control == .Close
@@ -89,7 +89,7 @@ test "split halves refresh the one painted parent and its open document" {
     }
     let s = new()
     reindex(mut s.side, store)
-    assert s.side.slots.len() == 81 && !s.side.slots[4].children
+    assert s.side.slots.len() == 80 && !s.side.slots[3].children
     assert !s.side.positions.contains(2) && !s.side.positions.contains(3)
     let tab = row_tab(store.rows[1])
     assert current_title(tab, s.side, store) == "Task 2, Task 3"

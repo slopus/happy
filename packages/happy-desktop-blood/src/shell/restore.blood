@@ -22,7 +22,7 @@ priv struct SavedView {
     priv anchor: str = ""
     priv delta: f64 = 0.0
     priv offset: f64 = 0.0
-    priv pinned_closed: bool = false
+    priv projects_closed: bool = false
     priv folded: Vec<str> = []
 }
 
@@ -102,7 +102,7 @@ priv fn save_view(s: State) -> SavedView {
     let saved = SavedView {
         scope: s.session.scope.clone(), space: s.session.space.clone(), preferred: s.preferred,
         hidden: s.hidden, active: s.tabs.active, focus: focus_name(s.focus), row: s.side.focus_id.clone(),
-        anchor: s.side.anchor.clone(), delta: s.side.anchor_delta, offset: s.side.offset, pinned_closed: s.side.pinned_closed,
+        anchor: s.side.anchor.clone(), delta: s.side.anchor_delta, offset: s.side.offset, projects_closed: s.side.projects_closed,
     }
     let start = if s.tabs.active >= 256 { s.tabs.active - 255 } else { 0 }
     saved.active -= start
@@ -143,7 +143,7 @@ priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView,
     s.focus = match saved.focus {
         "rail" => .Rail, "sidebar" => .Sidebar, "tabs" => .Tabs, "toggle" => .Toggle, "footer" => .Footer, _ => .Content,
     }
-    s.side = Sidebar { space: store.space_id.clone(), pinned_closed: saved.pinned_closed, focus_id: saved.row.clone() }
+    s.side = Sidebar { space: store.space_id.clone(), projects_closed: saved.projects_closed, focus_id: saved.row.clone() }
     for id in saved.folded { let _ = s.side.folded.insert(id.clone()) }
     reindex(mut s.side, store)
     restore_tabs(mut s, store, saved)
@@ -206,7 +206,7 @@ priv struct ViewStamp {
     priv focus: Focus
     priv slot: u64
     priv offset: f64
-    priv pinned_closed: bool
+    priv projects_closed: bool
     priv folded: u64
 }
 
@@ -214,13 +214,13 @@ priv fn view_stamp(s: State) -> ViewStamp {
     ViewStamp {
         route_revision: s.tabs.route_revision,
         width: s.preferred, hidden: s.hidden, active: s.tabs.active, count: s.tabs.items.len(),
-        focus: s.focus, slot: s.side.focus, offset: s.side.offset, pinned_closed: s.side.pinned_closed,
+        focus: s.focus, slot: s.side.focus, offset: s.side.offset, projects_closed: s.side.projects_closed,
         folded: s.side.folded.len(),
     }
 }
 
 priv fn viewport_changed(before: ViewStamp, s: State) -> bool {
-    before.offset != s.side.offset || before.pinned_closed != s.side.pinned_closed || before.folded != s.side.folded.len()
+    before.offset != s.side.offset || before.projects_closed != s.side.projects_closed || before.folded != s.side.folded.len()
 }
 
 priv fn view_changed(before: ViewStamp, s: State) -> bool {
