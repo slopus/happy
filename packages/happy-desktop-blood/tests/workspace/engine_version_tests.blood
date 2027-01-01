@@ -47,3 +47,39 @@ test "a restored directory entry and buffered snapshot replay reject older task 
     assert s.directory[0].title == "Latest" && s.directory[0].task_version == current.task_version
     assert s.directory_revision == 1
 }
+
+
+test "only skipped versions on an indexed task schedule one targeted recovery" {
+    let s = Store { rows: [Row { id: "one", kind: .Task, task_version: "00000000-0001-7000-8000-000000000000" }] }
+    s.index.tasks.insert("one", [0])
+    let change = Delta { change: .Task, cursor: "10", id: "one", task_previous: "00000000-0001-7000-8000-000000000000" }
+    task_gap_hint(mut s, change, 1)
+    assert s.engine.task_gaps.is_empty()
+    change.task_previous = "00000000-0004-7000-8000-000000000000"
+    change.id = "unseen"
+    task_gap_hint(mut s, change, 2)
+    assert s.engine.task_gaps.is_empty()
+    change.id = "one"
+    for i in 0..100 { task_gap_hint(mut s, change, i + 3) }
+    assert s.engine.task_gaps == ["one"] && s.engine.task_repair.due == 253 && s.engine.layout_due == 0
+    let body = r#"{"task":{"id":"one","version":"00000000-0005-7000-8000-000000000000","name":"Recovered","avatar":null}}"#
+    assert (try task_copy(body, "other", "10")).is_err()
+    let repair = task_copy(body, "one", "10")?
+    s.rows[0].task_version = repair.task_version.clone()
+    assert !task_outdated(s, repair)
+    project_delta(mut s, repair, 310)
+    assert s.rows[0].title == "Recovered"
+    s.rows[0].task_version = "00000000-0006-7000-8000-000000000000"
+    assert task_outdated(s, repair)
+    task_repair_done(mut s, 311)
+    assert s.engine.task_gaps.is_empty() && s.engine.task_repair.due == 0
+}
+
+test "task destinations use the current kind across pins and off-layout visits" {
+    let s = Store { rows: [Row { kind: .Quest, id: "q" }], directory: [Hit { kind: .Document, id: "d" }] }
+    s.index.tasks.insert("q", [0])
+    s.index.directory_tasks.insert("d", 0)
+    assert task_kind(s, "q") == .Some(.Quest)
+    assert task_kind(s, "d") == .Some(.Document)
+    assert task_kind(s, "other").is_none()
+}

@@ -25,6 +25,15 @@ priv fn matching_row(rows: Vec<Row>, index: Map<str, Vec<u64>>, kind: Kind, id: 
     .None
 }
 
+/// Resolve one task across search, restored visits and duplicate placements.
+pub fn task_kind(s: Store, id: str) -> Option<Kind> {
+    if s.index.tasks.get_view(id) is .Some(positions) && !positions.is_empty() {
+        return .Some(s.rows[positions[0]].kind)
+    }
+    if s.index.directory_tasks.lookup(id) is .Some(at) { return .Some(s.directory[at].kind) }
+    .None
+}
+
 /// Resolve an existing selection without scanning a newly ordered sidebar.
 pub fn search_row_index(s: Store, kind: Kind, id: str) -> Option<u64> {
     match kind {
@@ -272,13 +281,8 @@ priv fn activity_parents(rows: Vec<Row>, index: RowIndex, mut dirty: Dirty, star
 // offline restore or while replaying a late snapshot's buffered changes.
 priv fn task_outdated(s: Store, d: Delta) -> bool {
     if d.task_version.is_empty() { return false }
-    if s.index.tasks.get_view(d.id) is .Some(positions) && !positions.is_empty() {
-        return d.task_version <= s.rows[positions[0]].task_version
-    }
-    if s.index.directory_tasks.lookup(d.id) is .Some(at) {
-        return d.task_version <= s.directory[at].task_version
-    }
-    false
+    let current = known_task_version(s, d.id)
+    d.task_version < current || (d.task_version == current && !d.task_complete)
 }
 
 priv fn project_delta(mut s: Store, d: Delta, now: u64) {

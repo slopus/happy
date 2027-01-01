@@ -82,6 +82,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     s.engine.instance_id = snap.instance_id.clone()
     s.instance_id = snap.instance_id.clone()
     s.sidebar_revision = snap.sidebar_revision
+    if snap.cursor >= s.event_cursor { task_repairs_covered(mut s) }
     sidebar_covered(mut s)
     if s.task_drafts != snap.task_drafts {
         s.task_drafts = snap.task_drafts

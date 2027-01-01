@@ -1,0 +1,91 @@
+namespace happy.workspace
+
+// Resource versions are distinct from the log cursor. A missed predecessor
+// can carry fields not repeated by an otherwise valid, newer partial patch.
+priv fn known_task_version(s: Store, id: str) -> str {
+    if s.index.tasks.get_view(id) is .Some(positions) && !positions.is_empty() {
+        return s.rows[positions[0]].task_version.clone()
+    }
+    if s.index.directory_tasks.lookup(id) is .Some(at) { return s.directory[at].task_version.clone() }
+    ""
+}
+
+priv fn task_gap_hint(mut s: Store, d: Delta, now: u64) {
+    let version = known_task_version(s, d.id)
+    if version.is_empty() || d.task_previous <= version || s.engine.task_gaps.contains(d.id) { return }
+    if s.engine.task_gaps.len() >= 32 || !sidebar_segment(d.id) {
+        // Persist pressure as one ordinary reconciliation, even across restart.
+        sidebar_fallback(mut s, now)
+        return
+    }
+    s.engine.task_gaps.push(d.id.clone())
+    if s.engine.task_gaps.len() == 1 { s.engine.task_repair.due = now + 250 }
+    if s.restored { disk_meta(mut s) }
+}
+
+priv fn task_repairs_covered(mut s: Store) needs { happy.Platform } {
+    if s.engine.task_gaps.is_empty() { return }
+    happy.io.cancel(s.engine.task_repair.id)
+    s.engine.task_repair = OptionalRead {}
+    s.engine.task_gaps.clear()
+    disk_meta(mut s)
+}
+
+priv fn task_repair_done(mut s: Store, now: u64) {
+    s.engine.task_repair = OptionalRead {}
+    let remaining: Vec<str> = []
+    for i in 1..s.engine.task_gaps.len() { remaining.push(s.engine.task_gaps[i].clone()) }
+    s.engine.task_gaps = move remaining
+    if !s.engine.task_gaps.is_empty() { s.engine.task_repair.due = now + 25 }
+    if s.restored { disk_meta(mut s) }
+}
+
+priv fn task_repair_dispatch(mut s: Store, c: happy.session.Connection, now: u64) needs { happy.Platform } {
+    if s.engine.task_repair.due == 0 || s.engine.task_repair.due > now || s.engine.task_repair.id != 0 { return }
+    if s.engine.task_gaps.is_empty() {
+        s.engine.task_repair = OptionalRead {}
+        return
+    }
+    let id = s.engine.task_gaps[0].clone()
+    if !sidebar_segment(id) || known_task_version(s, id).is_empty() {
+        task_repair_done(mut s, now)
+        return
+    }
+    optional_dispatch(mut s.engine.task_repair, c, "/v0/tasks/$id", now)
+}
+
+priv fn task_copy(text: str, id: str, cursor: str) -> Delta fails { std.json.Bad } {
+    let input = std.json.Cursor.new(text)
+    let body = event_doc(mut input)?.field("task")?
+    let version = body.field("version")?.as_str()?
+    if !valid_cursor(version) || body.field("id")?.as_str()? != id { fail event_error() }
+    let d = Delta { change: .Task, id: id.clone(), task_version: version.clone(),
+        task_complete: true, cursor: cursor.clone(), title: body.opt_str("name")?, updated_at: body.opt_u64("updatedAt")? }
+    decode_appearance(mut d.appearance, body)?
+    d
+}
+
+priv fn task_repair_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
+    if s.engine.task_gaps.is_empty() { return }
+    if e.status == 401 && s.engine.task_repair.credential == s.engine.credential { unauthorized(mut s) }
+    if (e.status == 404 || e.status == 403) && s.engine.task_repair.credential == s.engine.credential {
+        task_repair_done(mut s, e.now_ms)
+        sidebar_fallback(mut s, e.now_ms)
+        return
+    }
+    if !optional_response(mut s.engine.task_repair, e) { return }
+    let id = s.engine.task_gaps[0].clone()
+    let known = known_task_version(s, id)
+    if known.is_empty() {
+        task_repair_done(mut s, e.now_ms)
+        return
+    }
+    if e.text.len() <= 4194304 && (try task_copy(e.text, id, s.event_cursor)) is .Ok(d) && d.task_version >= known {
+        task_repair_done(mut s, e.now_ms)
+        project_live(mut s, d, e.now_ms)
+        return
+    }
+    // A delayed response can be older than a newer live patch. Never install
+    // it, and keep the outstanding work in the durable queue until covered.
+    optional_retry(mut s.engine.task_repair, e.now_ms)
+}
