@@ -108,6 +108,30 @@ function drawing(ctx, read, invalidate) {
     ctx.roundRect(x, y, w, h, Math.max(0, radius))
   }
 
+  function shadow(x, y, w, h, radius, dx, dy, blur, rgba) {
+    if (w <= 0 || h <= 0 || !(rgba & 255)) return
+    const { a, d, e } = ctx.getTransform()
+    if (a <= 0 || d <= 0) return
+    const { left, top, right, bottom } = clips.at(-1)
+    const shape = new Path2D()
+    shape.roundRect(x, y, w, h, Math.max(0, radius))
+    const outside = new Path2D(shape)
+    outside.rect(left, top, right - left, bottom - top)
+    ctx.save()
+    ctx.clip(outside, 'evenodd')
+    // Canvas shadow lengths are in device pixels. Move the opaque caster off
+    // canvas so only its shadow can contribute at antialiased corners.
+    const shift = Math.ceil(a * (x + w) + e) + 1
+    ctx.translate(-shift / a, 0)
+    ctx.shadowOffsetX = shift + dx * a
+    ctx.shadowOffsetY = dy * d
+    ctx.shadowBlur = Math.max(0, blur * a)
+    ctx.shadowColor = color(rgba)
+    ctx.fillStyle = '#000'
+    ctx.fill(shape)
+    ctx.restore()
+  }
+
   function clip(x, y, w, h, radius = 0) {
     const parent = clips.at(-1)
     clips.push({
@@ -176,6 +200,7 @@ function drawing(ctx, read, invalidate) {
   }
 
   const imports = {
+    hb_shadow: shadow,
     hb_gradient: gradientRect,
     hb_sweep(x, y, w, h, x1, y1, x2, y2, base, peak) {
       gradientRect(x, y, w, h, x1, y1, x2, y2, base, peak, true)
