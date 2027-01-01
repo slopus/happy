@@ -37,6 +37,7 @@ priv struct Membership {
     name: str
     displayName: Option<str> = .None
     image: Option<DirectoryImage> = .None
+    private: bool = false
     onboarding_chat_open: bool = false
 }
 

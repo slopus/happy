@@ -56,7 +56,17 @@ test "Directory hit targets use the displayed account and rows at Desktop dimens
     assert chooser_hit(0, 2, e) == 0
     e.x = 884.0
     assert chooser_hit(0, 2, e) == 3
+    e.secondary = true
+    assert chooser_hit(0, 2, e) == 0
+    e.secondary = false
     e.y = 398.0
     assert chooser_hit(0, 2, e) == 0
     assert choice_initial("avery") == "A" && choice_initial("東京") == "東"
+}
+
+test "The Cloud private label comes from the directory and leaves the canonical handle intact" {
+    let profile = std.json.decode<Membership>(r#"{"id":"personal","name":"solo","private":true}"#) catch { _ => { assert false; return } }
+    assert choice_detail(profile) == "Private · only you"
+    assert rail_server(profile).slug == "solo"
+    assert choice_detail(Membership { id: "shared", name: "team" }) == "@team"
 }

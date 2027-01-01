@@ -15,6 +15,10 @@ priv fn choice_initial(label: str) -> str {
     label[0..end].clone()
 }
 
+priv fn choice_detail(member: Membership) -> str {
+    if member.private { "Private · only you" } else { "@${member.name}" }
+}
+
 priv fn choice_header(s: State, left: f64, width: f64, top: f64, ink: u32) needs { happy.Platform } {
     let rgb = ink & 0xffffff00
     let email = s.profile.email.clone() ?? ""
@@ -51,7 +55,7 @@ priv fn choice_row(s: State, index: u64, left: f64, width: f64, top: f64, ink: u
     }
     happy.ui.clip(left + 61.0, top, std.num.max(0.0, width - 132.0), CHOICE_HEIGHT)
     happy.ui.text(display_name(member), left + 61.0, cy - 9.0, 15.0, 600, ink, 0)
-    happy.ui.text("@${member.name}", left + 61.0, cy + 10.0, 13.0, 400, rgb | 0xb8, 0)
+    happy.ui.text(choice_detail(member), left + 61.0, cy + 10.0, 13.0, 400, rgb | 0xb8, 0)
     happy.ui.restore()
     let action = if s.opened.contains(member.id) || !s.native { "Open" } else { "Join" }
     let right = left + width

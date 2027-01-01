@@ -84,6 +84,7 @@ priv fn chooser_capacity(height: f64) -> u64 {
 }
 
 priv fn chooser_hit(first: u64, count: u64, e: happy.ui.Event) -> u64 {
+    if e.secondary { return 0 }
     let right = (e.width + chooser_width(e.width)) * 0.5
     let top = chooser_top(e.height)
     if e.x < e.width - right || e.x >= right { return 0 }
