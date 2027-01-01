@@ -1,0 +1,59 @@
+namespace happy.workspace
+
+test "a stale peer can save separate preferences without replacing the newer view" {
+    let first = "00000000000000000000000000000001"
+    let second = "00000000000000000000000000000002"
+    let ours = merge_sample(.HideSubtasks, first)
+    let theirs = merge_sample(.JoinTasks, second)
+    ours.event_cursor = "00000000-0001-7000-8000-000000000000"
+    ours.disk.cursor = "00000000-0002-7000-8000-000000000000"
+    ours.disk.baseline = actions_encode(theirs)
+    disk_meta(mut ours)
+    disk_row(mut ours, 100)
+    assert !disk_changed(ours)
+    let baseline = ours.disk.baseline.clone()
+    assert merge_preferences(mut ours, actions_encode(action_sample()), baseline)
+    assert disk_changed(ours) && disk_journal_only(ours)
+    let index = DiskIndex { rows: 79, hits: 2, batches: 4, update_bytes: 2020 }
+    let _ = disk_size(mut index, 2, DiskSize { parts: 1, bytes: 888 })
+    let _ = disk_size(mut index, 0, DiskSize { parts: 1, bytes: 150 })
+    let flight = DiskFlight {}
+    let .Some(body) = disk_journal_body(ours, mut index, mut flight) else {
+        assert false
+        return
+    }
+    let changes: Vec<DiskChange> = std.json.decode(body)?
+    assert changes.len() == 1 && changes[0].key == disk_key(2, 0) && !changes[0].remove
+    assert changes[0].value.contains(first) && changes[0].value.contains(second)
+    assert index.rows == 79 && index.hits == 2 && index.batches == 4
+    assert flight.previous.len() == 1 && flight.previous[0].key == 2
+    disk_rollback(mut index, flight)
+    assert index.parts == 2 && index.bytes == 1038 && index.update_bytes == 2020
+    let again = DiskFlight {}
+    let .Some(retry) = disk_journal_body(ours, mut index, mut again) else {
+        assert false
+        return
+    }
+    assert retry == body && again.serial == flight.serial
+    ours.disk.dirty.actions = false
+    assert !disk_changed(ours)
+    ours.event_cursor = ours.disk.cursor.clone()
+    assert disk_changed(ours) && !disk_journal_only(ours)
+}
+
+test "do not write a journal before the baseline or across a different pending row batch" {
+    let s = with_test_rows()
+    s.disk.cursor = s.event_cursor.clone()
+    let _ = disk_actions(mut s)
+    assert !disk_journal_only(s)
+    s.disk.baseline = actions_encode(s)
+    assert disk_journal_only(s)
+    let index = DiskIndex {}
+    let flight = DiskFlight {}
+    assert disk_journal_body(s, mut index, mut flight).is_none()
+    disk_row(mut s, 4)
+    assert !disk_journal_only(s)
+    s.disk.dirty = DiskDirty { actions: true }
+    s.event_cursor = "00000000-0002-7000-8000-000000000000"
+    assert !disk_journal_only(s)
+}

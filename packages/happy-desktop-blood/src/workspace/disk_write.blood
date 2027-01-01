@@ -121,17 +121,47 @@ priv fn disk_body(s: Store, mut index: DiskIndex, mut flight: DiskFlight, keys: 
     .Some(move body)
 }
 
+// A peer can be ahead of this window. Save a merged action journal against
+// that verified generation while retaining its entire projection and cursor.
+// With no such peer, a preference-only edit also needs just this one record.
+priv fn disk_journal_only(s: Store) -> bool {
+    if !s.disk.dirty.actions || s.disk.baseline.is_empty() { return false }
+    if s.disk.cursor > s.event_cursor { return true }
+    return s.disk.cursor == s.event_cursor && !s.disk.dirty.meta && !s.disk.dirty.rows &&
+        !s.disk.dirty.hits && s.disk.dirty.keys.is_empty()
+}
+
+priv fn disk_journal_body(s: Store, mut index: DiskIndex, mut flight: DiskFlight) -> Option<str> {
+    flight.batches = index.batches
+    flight.update_bytes = index.update_bytes
+    flight.rows = index.rows
+    flight.hits = index.hits
+    flight.serial = s.disk.serial
+    let old = index.sizes.get(2) ?? return .None
+    flight.previous.push(DiskUndo { key: 2, size: old })
+    flight.actions = actions_encode(s)
+    let body = "["
+    if flight.actions.is_empty() || !disk_put(mut body, mut index, 2, flight.actions) ||
+        index.bytes > 33554432 || index.parts > 4096 { return .None }
+    body.push("]")
+    .Some(move body)
+}
+
 priv fn disk_send(mut s: Store, generation: str) -> bool needs { happy.Platform } {
     let rows = disk_pages(s.rows.len())
     let hits = disk_pages(s.directory.len())
     if s.rows.len() > 100000 || s.directory.len() > 100000 || 3 + rows + hits > 4096 || !valid_cursor(s.event_cursor) ||
         s.instance_id.is_empty() || s.user_id.is_empty() { return false }
+    let journal = disk_journal_only(s)
+    if !journal && s.disk.cursor > s.event_cursor { return false }
     let index = DiskIndex {}
     std.mem.swap(mut index, mut s.disk.index)
-    disk_keys(mut s.disk.dirty, index, rows, hits)
-    disk_update_keys(mut s.disk.dirty, index, rows)
     let flight = DiskFlight {}
-    let body = disk_body(s, mut index, mut flight, s.disk.dirty.keys)
+    let body = if journal { disk_journal_body(s, mut index, mut flight) } else {
+        disk_keys(mut s.disk.dirty, index, rows, hits)
+        disk_update_keys(mut s.disk.dirty, index, rows)
+        disk_body(s, mut index, mut flight, s.disk.dirty.keys)
+    }
     let id: u32 = 0
     if body is .Some(text) { id = happy.io.cache_commit(s.account_id, s.disk.scope, generation, text) }
     if id == 0 { disk_rollback(mut index, flight) }
@@ -145,10 +175,12 @@ priv fn disk_send(mut s: Store, generation: str) -> bool needs { happy.Platform 
         if flight.actions.is_empty() { std.mem.swap(mut s.disk.flight.actions, mut flight.actions) }
     }
     s.disk.flight = move flight
-    s.disk.cursor = s.event_cursor.clone()
     s.disk.write = id
-    s.disk.stage = DiskStage {}
-    s.disk.dirty = DiskDirty {}
+    if journal { s.disk.dirty.actions = false } else {
+        s.disk.cursor = s.event_cursor.clone()
+        s.disk.stage = DiskStage {}
+        s.disk.dirty = DiskDirty {}
+    }
     s.disk.due = 0
     s.disk.wake = 0
     true

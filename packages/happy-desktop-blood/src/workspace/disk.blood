@@ -119,6 +119,7 @@ priv fn disk_actions(mut s: Store) -> u64 {
 }
 
 priv fn disk_changed(s: Store) -> bool {
+    if s.disk.cursor > s.event_cursor { return s.disk.dirty.actions }
     s.disk.dirty.actions || s.disk.dirty.meta || !s.disk.dirty.keys.is_empty() || s.disk.cursor != s.event_cursor
 }
 
