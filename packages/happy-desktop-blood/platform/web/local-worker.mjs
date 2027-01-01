@@ -50,15 +50,136 @@ async function checkpoint(index, a, s) {
     return {bytes:row?.bytes ?? 0, n:row?.n ?? 0, g:Math.max(row?.g ?? 0, floor?.g ?? 0)};
 }
 
+const authKey = ['', 'auth', 'profile'];
+
+function permits(owner, marker, account, clearing = false) {
+    // Existing stores have no owner row until the first verified adoption.
+    return !owner || owner.marker === marker && (!account || owner.a === account) &&
+        (clearing || !owner.retired && !owner.pendingLayouts);
+}
+
+function descriptor(value, origin, marker, account) {
+    if (!value || value.length > 65536) throw Error();
+    const row = JSON.parse(value);
+    if (row.version !== 1 || row.signal !== marker || row.origin !== origin || row.target !== origin ||
+        !account || row.account?.id !== account) throw Error();
+}
+
+// Jump directly to the next account. Never load workspace values or pictures
+// into the window, even when upgrading a store with multiple old owners.
+function collectOtherOwners(store, account, owners) {
+    const cursor = store.openKeyCursor(IDBKeyRange.lowerBound(['', []], true));
+    return new Promise((resolve, reject) => {
+        cursor.onerror = () => reject(Error());
+        cursor.onsuccess = () => {
+            const item = cursor.result;
+            if (!item) { resolve(); return; }
+            const [a, s] = item.key;
+            if (typeof a !== 'string' || typeof s !== 'string' || !a || !s) { reject(Error()); return; }
+            if (a !== account) owners.add(a);
+            if (owners.size > 256) { reject(Error()); return; }
+            item.continue([a, []]);
+        };
+    });
+}
+
+async function adoptionPlan({a, k:marker, value, origin}) {
+    const text = decoder.decode(value);
+    descriptor(text, origin, marker, a);
+    return transaction(false, async (records, _c, meta, _r, pictures) => {
+        const [owner, generation, size] = await Promise.all(['owner','generation','pictures'].map(key => request(meta.get(key))));
+        const plan = {a, marker, origin, generation, previous:owner?.g, age:size?.age, text, bytes:value.length};
+        if (owner?.marker === marker) {
+            if (owner.retired || owner.a !== a) throw Error();
+            return plan;
+        }
+        const old = new Set();
+        if (owner && owner.a !== a) old.add(owner.a);
+        await Promise.all([collectOtherOwners(records, a, old), collectOtherOwners(pictures, a, old)]);
+        plan.retire = [...old];
+        if (!old.size || !size?.n) return plan;
+        const n = await request(pictures.count(range([a])));
+        if (n === size.n) return plan;
+        // Only a mixed legacy store needs to sum retained picture sizes. All
+        // new stores have one owner, so ordinary switches drop a whole range.
+        plan.pictures = {n, bytes:0, age:size.age};
+        if (n) {
+            const cursor = pictures.openCursor(range([a]));
+            await new Promise((resolve, reject) => {
+                cursor.onerror = () => reject(Error());
+                cursor.onsuccess = () => {
+                    const item = cursor.result;
+                    if (!item) { resolve(); return; }
+                    plan.pictures.bytes += item.value.bytes.length;
+                    item.continue();
+                };
+            });
+        }
+        return plan;
+    });
+}
+
+// Only the window can inspect the live session signal. Prepare in the serial
+// worker, then run a short IndexedDB compare-and-swap here. No asynchronous
+// messages or non-database awaits are needed inside this transaction.
+export async function commitAdoption(plan, active, cleanup) {
+    if (!active()) return false;
+    const pending = await transaction(true, async (records, checkpoints, meta, revoked, pictures) => {
+        const {a, marker, text, bytes} = plan;
+        const [owner, generation, size] = await Promise.all(['owner','generation','pictures'].map(key => request(meta.get(key))));
+        if (!active()) throw Error();
+        if (owner?.marker === marker) {
+            if (owner.retired || owner.a !== a) throw Error();
+            const row = await request(records.get(authKey));
+            descriptor(row?.v, plan.origin, marker, a);
+            return owner.pendingLayouts ? owner.g : 0;
+        }
+        if (owner?.g !== plan.previous || generation !== plan.generation || size?.age !== plan.age || !plan.retire) throw Error();
+        const g = (generation ?? 0) + 1;
+        if (!Number.isSafeInteger(g)) throw Error();
+        for (const old of plan.retire) {
+            if (!old || old === a) throw Error();
+            const all = range([old]);
+            await Promise.all([records, checkpoints, revoked, pictures].map(store => request(store.delete(all))));
+            await request(checkpoints.put({g, bytes:0, n:0}, [old, '']));
+            await request(revoked.put(g, [old, '']));
+        }
+        if (plan.pictures) await request(meta.put(plan.pictures, 'pictures'));
+        const [info, last] = await Promise.all([checkpoint(checkpoints, '', 'auth'), request(records.get(authKey))]);
+        const n = info.n + Number(!last), total = info.bytes + bytes - (last?.size ?? 0);
+        if (n > maxCount || total < 0 || total > maxTotal) throw Error();
+        await Promise.all([
+            request(records.put({v:text, size:bytes}, authKey)),
+            request(checkpoints.put({g, n, bytes:total}, ['', 'auth'])),
+            request(meta.put({a, marker, g, pendingLayouts:true}, 'owner')),
+            request(meta.put(g, 'generation')),
+        ]);
+        if (!active()) throw Error(); // Cancel or a newer signal rolls the entire transaction back.
+        return g;
+    });
+    // Layout preferences use Web Storage. Keep all protected records closed
+    // until cleanup has succeeded. A verified peer can resume after a crash.
+    if (!pending) return active();
+    if (!active() || !cleanup(plan.a, active) || !active()) return false;
+    return transaction(true, async (_r, _c, meta) => {
+        const owner = await request(meta.get('owner'));
+        if (owner?.g !== pending || owner.a !== plan.a || owner.marker !== plan.marker || owner.retired || !active()) throw Error();
+        if (owner.pendingLayouts) await request(meta.put({...owner, pendingLayouts:false}, 'owner'));
+        if (!active()) throw Error();
+        return true;
+    });
+}
+
 // Acknowledge a small group before fetching the next. Never await a UI reply
 // within a database transaction. A peer change between pages invalidates the
 // entire read, so a snapshot never commits mixed generations.
-async function readSnapshot({a, s}, stats, emit) {
+async function readSnapshot({a, s, marker}, stats, emit) {
     let generation, last;
     for (;;) {
         const rows = [];
-        const more = await transaction(false, async (records, checkpoints) => {
-            const info = await checkpoint(checkpoints, a, s);
+        const more = await transaction(false, async (records, checkpoints, meta) => {
+            const [info, owner] = await Promise.all([checkpoint(checkpoints, a, s), request(meta.get('owner'))]);
+            if (!permits(owner, marker, a)) throw Error();
             if (generation === undefined) generation = info.g;
             if (generation !== info.g || info.n > maxCount || info.bytes > maxTotal) throw Error();
             const keys = last ? IDBKeyRange.bound([a, s, last], [a, s, []], true) : range([a, s]);
@@ -89,11 +210,15 @@ async function readSnapshot({a, s}, stats, emit) {
     }
 }
 
-async function apply({op, a, s, k, value}, stats, hooks) {
+async function apply({op, a, s, k, value, marker, origin}, stats, hooks) {
     const input = decoder.decode(value);
     const batch = op === 4 ? JSON.parse(input) : [{key:k, value:input, remove:op === 2}];
     if (!Array.isArray(batch) || batch.length > maxCount) throw Error();
     return transaction(op !== 0, async (records, checkpoints, meta, revoked, pictures) => {
+        const profile = !a && s === 'auth' && k === 'profile';
+        const owner = a || profile ? await request(meta.get('owner')) : null;
+        if (!permits(owner, marker, a, op === 2 || op >= 5)) return op === 0 ? [2] : [0];
+        if (profile && op === 1 && owner) descriptor(input, origin, marker, owner.a);
         if (op === 0) {
             const old = await request(records.get([a, s, k]));
             stats.reads++;
@@ -141,6 +266,7 @@ async function apply({op, a, s, k, value}, stats, hooks) {
         const g = (await request(meta.get('generation')) ?? 0) + 1;
         if (!Number.isSafeInteger(g) || g <= info.g) throw Error();
         await request(meta.put(g, 'generation'));
+        if (owner && (op === 6 || profile && op === 2)) await request(meta.put({...owner, retired:true, g}, 'owner'));
         if (op >= 5) await request(revoked.put(g, [a, s]));
         await request(checkpoints.put({g, bytes, n}, [a, s]));
         return op === 4 ? [1, String(g)] : [1];
@@ -169,16 +295,18 @@ async function clearPictures(meta, pictures, prefix) {
     await request(meta.put(size, 'pictures'));
 }
 
-export function readPicture(key) {
-    return transaction(false, async (_r, _c, _m, revoked, pictures) => ({
-        generation:await epoch(revoked, key), picture:await request(pictures.get(key)),
-    }));
+export function readPicture(key, marker) {
+    return transaction(false, async (_r, _c, meta, revoked, pictures) => {
+        if (!permits(await request(meta.get('owner')), marker, key[0])) return {denied:true};
+        return {generation:await epoch(revoked, key), picture:await request(pictures.get(key))};
+    });
 }
 
 // Recheck the deletion epoch after decoding, even on cache hits. A logout in a
 // different document must win over a late fetch from this one.
-export function finishPicture(key, generation, data) {
+export function finishPicture(key, generation, data, marker) {
     return transaction(!!data, async (_r, _c, meta, revoked, pictures) => {
+        if (!permits(await request(meta.get('owner')), marker, key[0])) return false;
         if (await epoch(revoked, key) !== generation) return false;
         if (!data) return true;
         if (!data.bytes?.length || data.bytes.length > MiB) return false;
@@ -216,7 +344,13 @@ export function startLocalWorker(hooks = {}) {
                     if (!predecessor?.committed || predecessor.canceled || predecessor.a !== job.a || predecessor.s !== job.s) throw Error();
                     job.k = predecessor.committed;
                 }
-                result = op === 3 ? await readSnapshot(job, stats, rows => new Promise(resolve => {
+                if (op === 7) {
+                    const adoption = await adoptionPlan(job);
+                    result = await new Promise(resolve => {
+                        replies.set(id, success => resolve([success ? 1 : 0]));
+                        postMessage({id, adoption});
+                    });
+                } else result = op === 3 ? await readSnapshot(job, stats, rows => new Promise(resolve => {
                     replies.set(id, resolve);
                     postMessage({id, rows});
                 })) : await apply(job, stats, hooks);

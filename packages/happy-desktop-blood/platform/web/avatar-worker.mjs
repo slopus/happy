@@ -75,12 +75,13 @@ async function decode(picture, server = false, persist = false) {
 
 export async function prepareAvatar(input, ask) {
     if (typeof input === 'string') return decode(await ask('download'));
-    const {path, name, onlyLocal} = input;
+    const {path, name, onlyLocal, marker} = input;
     if (!name || name[2] !== path) throw Error();
     const server = isServerPicture(path, name);
     let cached;
-    try { cached = await readPicture(name); }
+    try { cached = await readPicture(name, marker); }
     catch { if (onlyLocal) throw Error(); return decode(await ask('download'), server); }
+    if (cached.denied) throw Error();
     let bitmap, fresh;
     if (cached.picture) {
         try { bitmap = await decode(cached.picture); } catch { /* Retry corrupt image online. */ }
@@ -91,7 +92,7 @@ export async function prepareAvatar(input, ask) {
         bitmap = await decode(fresh, server, true);
     }
     try {
-        if ((!fresh || await ask('store')) && await finishPicture(name, cached.generation, fresh)) return bitmap;
+        if ((!fresh || await ask('store')) && await finishPicture(name, cached.generation, fresh, marker)) return bitmap;
     } catch { /* No verified access after a database failure. */ }
     bitmap.close();
     throw Error();

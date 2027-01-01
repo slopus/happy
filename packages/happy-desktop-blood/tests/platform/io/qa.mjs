@@ -5,6 +5,28 @@ import {createIO as createBase, pickerDestination} from './io-base.mjs';
 export function createIO(options, logical = 'https://studio.happybases.com', destinations = {}) {
     if (!/^http:\/\/(?:127\.0\.0\.1|localhost):[1-9][0-9]*$/.test(location.origin) ||
         !/^https:\/\/(?:(?:studio|orbit|harbor|scale(?:0[1-9]|[1-4][0-9]|50))\.)?happybases\.com$/.test(logical)) throw Error('Expected isolated QA origin');
+    if (globalThis.HB_QA_HOLD_ADOPTION === true) {
+        let deliver, armed = true;
+        globalThis.hbQAAdoption = Object.freeze({
+            held:() => !!deliver,
+            release() {
+                const send = deliver;
+                deliver = undefined;
+                send?.();
+            },
+        });
+        const factory = options.storageWorker;
+        options = {...options, storageWorker() {
+            const worker = factory ? factory() : new Worker(new URL('./local-worker.mjs', import.meta.url), {type:'module'});
+            worker.addEventListener('message', event => {
+                if (!armed || !event.data?.adoption) return;
+                event.stopImmediatePropagation();
+                armed = false;
+                deliver = () => worker.onmessage?.(event);
+            });
+            return worker;
+        }};
+    }
     const base = createBase(options, logical);
     const decoder = new TextDecoder('utf-8', {fatal: true});
     const origin = new TextEncoder().encode(logical);

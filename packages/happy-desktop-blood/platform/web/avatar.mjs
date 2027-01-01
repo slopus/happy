@@ -196,7 +196,8 @@ export function createAvatars({context, invalidate, capture, current}, read) {
                 };
                 worker.onerror = worker.onmessageerror = () => finish();
                 entry.timer = setTimeout(() => finish(), 20000);
-                worker.postMessage(entry.name ? {path:entry.path, name:entry.name, onlyLocal:entry.onlyLocal} : entry.path);
+                worker.postMessage(entry.name ? {path:entry.path, name:entry.name, onlyLocal:entry.onlyLocal,
+                    marker:entry.permission.marker} : entry.path);
             } catch { entry.finish(); }
         }
         // Reuse at most two workers during a burst and keep none after it settles.
