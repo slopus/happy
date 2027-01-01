@@ -58,8 +58,8 @@ function barrier() {
     };
 }
 
-export async function startCloud({ workspace, serve, picker = false, webServer = 'studio' } = {}) {
-    const sessions = createSessions({ picker, webServer });
+export async function startCloud({ workspace, serve, picker = false, webServer = 'studio', sharedStudio = false } = {}) {
+    const sessions = createSessions({ picker, webServer, sharedStudio });
     const metrics = {};
     const holds = new Map();
     const pending = new Set();

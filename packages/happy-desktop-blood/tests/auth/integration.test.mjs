@@ -210,6 +210,32 @@ test('the web picker lists servers without gaining workspace access', async (t) 
     assert.equal((await web('/v0/bootstrap/desktop')).status, 401);
 });
 
+test('two tabs sharing one origin move to the new membership and retire the old cookie', async (t) => {
+    const cloud = await local(t, { sharedStudio: true });
+    let cookie = '';
+    const tab = (path, method) => browser(cloud, cookie)(path, method);
+    async function signInTab() {
+        const login = await tab('/auth/login');
+        const handoff = browser(cloud, `${cookie}; ${firstCookie(login)}`);
+        const reply = await handoff(login.headers.get('location'));
+        assert.equal(reply.status, 302);
+        cookie = firstCookie(reply);
+    }
+    await signInTab();
+    const initial = browser(cloud, cookie);
+    assert.deepEqual(await (await tab('/v0/bootstrap/desktop')).json(), member(avery));
+    cloud.select('harbor');
+    assert.deepEqual(await (await tab('/v0/bootstrap/desktop')).json(), member(avery));
+    await signInTab();
+    assert.equal((await initial('/v0/bootstrap/desktop')).status, 401);
+    assert.equal((await initial('/auth/refresh', 'POST')).status, 401);
+    assert.deepEqual(await (await tab('/v0/bootstrap/desktop')).json(), {
+        accountId: mina.accountId, serverId: avery.servers[0].serverId, userId: 'u55555555555555555555555',
+    });
+    assert.equal((await tab('/auth/logout', 'POST')).status, 200);
+    assert.equal((await tab('/v0/bootstrap/desktop')).status, 401);
+});
+
 test('unknown destinations, foreign origins and writes without Origin fail closed', async (t) => {
     const cloud = await local(t);
     assert.throws(() => request(cloud, 'https://example.invalid'), /loopback/);
