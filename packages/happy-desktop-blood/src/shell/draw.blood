@@ -113,5 +113,5 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
         }
     }
     if s.menu != .None { menu_draw(s, store, e, p) }
-    if s.searching { happy.search.draw(s.search, store, e) }
+    if s.searching || happy.search.exiting(s.search) { happy.search.draw(s.search, store, e) }
 }

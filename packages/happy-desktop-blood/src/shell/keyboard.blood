@@ -98,7 +98,7 @@ priv fn workspace_key(mut s: State, mut store: happy.workspace.Store, e: happy.u
         return
     }
     if command {
-        if e.text == "k" || e.text == "K" { show_search(mut s, mut store) }
+        if e.text == "k" || e.text == "K" { show_search(mut s, mut store, e) }
         else if e.text == "," { search_settings(mut s) }
         else if e.text == "s" || e.text == "S" { toggle_sidebar(mut s, store, e) }
         else if e.text == "n" || e.text == "N" { new_tab(mut s, store, e) }

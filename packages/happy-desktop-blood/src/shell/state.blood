@@ -168,12 +168,13 @@ priv fn search_settings(mut s: State) {
     happy.settings.open_search(mut s.settings)
 }
 
-priv fn show_search(mut s: State, mut store: happy.workspace.Store) needs { happy.Platform } {
+priv fn show_search(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     s.searching = true
     s.menu = .None
     s.hover = Target {}
     let recent = search_visits(s.tabs, s.side, store)
     happy.search.open(mut s.search, mut store, recent, s.hidden)
+    happy.search.present(mut s.search, e)
 }
 
 priv fn activate_tab(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, move tab: Tab) needs { happy.Platform } {
@@ -190,7 +191,7 @@ priv fn search_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui
     let action = happy.search.update(mut s.search, mut store, e)
     if action is .None { return }
     s.searching = false
-    s.search = happy.search.new()
+    happy.search.dismiss(mut s.search, e)
     happy.workspace.search_cancel(mut store)
     match action {
         .None => {},
