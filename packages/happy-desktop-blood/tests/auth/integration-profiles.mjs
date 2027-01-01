@@ -209,6 +209,67 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             assert.deepEqual(earlier.calls.slice(offset).filter(op => op.startsWith('web')), ['webSession']);
         });
     }
+    for (const [status, delay] of [[503, 1000], [403, 60000]]) {
+        test(`a sibling renewal during a ${status} retry delay needs only a session check`, () => {
+            const waiting = initial();
+            const { saved } = waiting;
+            const epoch = waiting.observe(1);
+            const peer = open(saved);
+            peer.settle();
+            peer.action('reconcile');
+            peer.settle();
+            peer.ready();
+            // The first request doesn't change the shared cookie.
+            saved.rejectOnce = true;
+            waiting.action('unauthorized');
+            waiting.deliver('webRefresh', status);
+            const offset = waiting.calls.length;
+            waiting.advance(delay - 1);
+            assert.equal(waiting.calls.length, offset);
+            assert.notEqual(waiting.binding(), 'online');
+            peer.action('unauthorized');
+            peer.settle();
+            peer.ready();
+            const { signal, renewal, cookie } = saved;
+            waiting.advance(1);
+            assert.deepEqual(waiting.calls.slice(offset), ['webSession']);
+            assert.notEqual(waiting.binding(), 'online');
+            waiting.settle();
+            waiting.ready();
+            assert.equal(waiting.observe(1), epoch);
+            assert.equal(saved.purges.length, 0);
+            assert.ok(saved.signal === signal && saved.renewal === renewal && saved.cookie === cookie);
+        });
+    }
+    for (const stage of ['restore', 'after renewal']) {
+        test(`missing expiry during ${stage} cannot authorize or retire saved access`, () => {
+            const first = initial();
+            const { saved } = first;
+            const page = open(saved);
+            page.settle();
+            page.action('reconcile');
+            if (stage === 'after renewal') {
+                page.settle();
+                page.ready();
+                page.action('unauthorized');
+                page.deliver('webRefresh');
+            }
+            const reply = page.queue.find(item => item.name === 'webSession');
+            const { signedIn, account } = JSON.parse(reply.body);
+            assert.equal(signedIn, true);
+            reply.body = JSON.stringify({ signedIn, account });
+            const { signal, descriptor } = saved;
+            page.deliver('webSession');
+            assert.equal(page.snapshot(), 'failed');
+            assert.equal(page.binding(), 'none');
+            assert.equal(saved.purges.length, 0);
+            assert.ok(descriptor && saved.descriptor === descriptor && saved.signal === signal);
+            page.action('retry');
+            page.settle();
+            page.ready();
+            assert.equal(saved.purges.length, 0);
+        });
+    }
     function pendingRotation(trigger) {
         const page = initial();
         page.settle();
