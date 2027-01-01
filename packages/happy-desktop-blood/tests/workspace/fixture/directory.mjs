@@ -27,3 +27,42 @@ export function teamList(accountId, memberCount, version, now) {
     team('custom', 'Reviewers', [accountId], 1, 'reviewers'),
   ] };
 }
+
+// Only Studio has visible repositories in this synthetic directory. The
+// response is deliberately ordered differently from a client-side name sort.
+export function repositoryList(server) {
+  const host = 'git.example.invalid';
+  return { repositories: server === 'Studio' ? [
+    { id: 'r10000000000000000000001', name: 'Workspace', host, path: 'studio/workspace', defaultBranch: 'main' },
+    { id: 'r10000000000000000000002', name: 'Design tools', host, path: 'studio/design-tools', defaultBranch: null },
+  ] : [] };
+}
+
+// Read-only summaries. The last path has the highest pick rank, which moves
+// it to the first page. No skill content or executable files are served.
+export function skillPage(server, params, cursor, now, missingPack = false) {
+  const rawLimit = params.get('limit') ?? '50';
+  const rawCursor = params.get('pageCursor') ?? '0';
+  const order = params.get('order') ?? 'picked';
+  const limit = Number(rawLimit), offset = Number(rawCursor);
+  if (!/^\d+$/.test(rawLimit) || limit < 1 || limit > 100 || !/^\d{1,512}$/.test(rawCursor) ||
+      !Number.isSafeInteger(offset) || !['picked', 'path'].includes(order)) return null;
+  const total = server === 'Studio' ? 103 : 0;
+  const end = Math.min(total, offset + limit);
+  const skills = [];
+  for (let i = offset; i < end; i++) {
+    const number = order === 'path' ? i + 1 : (i === 0 ? total : i);
+    const name = `studio-review-${String(number).padStart(3, '0')}`;
+    const invalid = number === 2;
+    const pack = { id: 'team', title: 'Studio reviews', source: { type: 'team' } };
+    skills.push({ id: `team.${name}`, path: `team/${name}`, name,
+      description: invalid ? '' : `Review the Studio checklist for project ${number}.`,
+      status: invalid ? 'invalid' : 'ready', enabled: true,
+      error: invalid ? 'Missing description' : null, updatedAt: invalid ? 0 : now,
+      version: number.toString(16).padStart(64, '0'), plugin: null,
+      // Opt-in malformed input for a UI fallback test. Cloud normally sends the pack.
+      ...(missingPack && number === 3 ? {} : { pack }),
+      usage: number === total ? { mine: { picks: 1, lastPickedAt: now }, team: null, score: 1 } : null });
+  }
+  return { skills, nextPageCursor: end < total ? String(end) : null, cursor };
+}

@@ -814,6 +814,59 @@ test('teams list is scope-bound, optional and recoverable', async t => {
   assert.deepEqual((await request('teams', scopes.Harbor)).json().teams[0].people, [scopes.Harbor.accountId]);
 });
 
+test('repository summaries preserve policy order, null defaults and account isolation', async t => {
+  const { studio, request } = capture(t, { sharedStudio: true });
+  const held = studio.holdNext('repositoryList');
+  const read = request('repositories');
+  await held.entered;
+  assert.equal(studio.metrics().operations.repositoryList.requests, 1);
+  assert.equal(studio.metrics().operations.repositories, undefined);
+  held.release();
+  const { repositories } = (await read).json();
+  assert.deepEqual(repositories.map(r => [r.name, r.defaultBranch]), [['Workspace', 'main'], ['Design tools', null]]);
+  assert.equal(new Set(repositories.map(r => r.id)).size, 2);
+  assert.ok(repositories.every(r => r.host === 'git.example.invalid' && r.path.startsWith('studio/')));
+  assert.deepEqual((await request('repositories', scopes.MinaStudio)).json().repositories, []);
+  studio.failNext('repositoryList', 403);
+  assert.equal((await request('repositories')).status, 403);
+  assert.deepEqual((await request('repositories')).json().repositories, repositories);
+});
+
+test('Skills keep pick order and scope across a held second page and a failed retry', async t => {
+  const { studio, request } = capture(t, { sharedStudio: true });
+  const first = (await request('skills?limit=100')).json();
+  assert.equal(first.skills.length, 100);
+  assert.equal(first.nextPageCursor, '100');
+  assert.equal(first.cursor, studio.metrics().cursor);
+  assert.equal(first.skills[0].id, 'team.studio-review-103');
+  assert.equal(first.skills[2].status, 'invalid');
+  assert.ok(first.skills.every(s => s.pack.title === 'Studio reviews' && !('content' in s)));
+  const path = `skills?limit=100&pageCursor=${first.nextPageCursor}`;
+  const held = studio.holdNext('skills');
+  const page = request(path);
+  await held.entered;
+  studio.failNext('skills', 503);
+  assert.equal((await request(path)).status, 503);
+  held.release();
+  const last = (await page).json();
+  assert.deepEqual(last, (await request(path)).json());
+  assert.equal(last.nextPageCursor, null);
+  assert.equal(last.skills.length, 3);
+  assert.equal(new Set([...first.skills, ...last.skills].map(s => s.id)).size, 103);
+  assert.equal((await request('skills?order=path')).json().skills[0].path, 'team/studio-review-001');
+  assert.equal((await request('skills')).json().skills.length, 50);
+  assert.deepEqual((await request('skills', scopes.MinaStudio)).json().skills, []);
+  for (const invalid of ['limit=101', 'limit=0', 'pageCursor=-1', 'order=unknown']) {
+    assert.equal((await request('skills?' + invalid)).status, 400);
+  }
+});
+
+test('missing skill pack is an explicit malformed-summary control', async t => {
+  const { request } = capture(t, { missingSkillPack: true });
+  const { skills } = (await request('skills?limit=4')).json();
+  assert.deepEqual(skills.filter(skill => !skill.pack).map(s => s.id), ['team.studio-review-003']);
+});
+
 test('New Tab reuses an empty owned draft and leaves a newer composer intact', async t => {
   const { studio, request } = capture(t, { drafts: 'both', sharedStudio: true });
   const [empty, written] = studio.snapshot().tasks.filter(t => t.draft);

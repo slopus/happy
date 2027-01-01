@@ -7,6 +7,8 @@ export { cursor, envelope, scopes };
 const routes = new Map([
   ['GET /v0/health', 'health'],
   ['GET /v0/teams', 'teams'],
+  ['GET /v0/repositories', 'repositoryList'],
+  ['GET /v0/skills', 'skills'],
   ['POST /v0/tasks', 'draft'],
   ['GET /v0/config', 'config'],
   ['GET /v0/sidebar', 'sidebar'],
@@ -563,6 +565,15 @@ function createServer(name, options, pause) {
         if (operation === 'history') return send(200, { runs: [], cursor: latest(), hasMore: false });
         if (kind === 'agents') return send(200, { agent: task.agent });
         return send(200, { task, membership: state.taskMemberships.find(m => m.taskId === id) });
+      }
+      case 'repositoryList': {
+        const { repositoryList } = await import('./directory.mjs');
+        return send(200, repositoryList(name));
+      }
+      case 'skills': {
+        const { skillPage } = await import('./directory.mjs');
+        const page = skillPage(name, params, latest(), options.now, options.missingSkillPack);
+        return page ? send(200, page) : invalid();
       }
       case 'teams': {
         const { teamList } = await import('./directory.mjs');
