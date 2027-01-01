@@ -1,0 +1,24 @@
+namespace happy.workspace
+
+// Publication can precede its create acknowledgement. Keep one in-memory
+// association while the same reader still has the exact task and agent.
+// No tab, title, URL or retired association enters the local checkpoint.
+pub fn task_draft_row(s: Store, operation: u64) -> Option<u64> {
+    if !s.restored || s.blocked == .Unavailable || operation == 0 { return .None }
+    if operation == s.task_draft.operation && s.task_draft.phase == .Confirmed {
+        return draft_find(s, s.task_draft.task_id, s.task_draft.agent_id)
+    }
+    if operation != s.engine.draft.previous { return .None }
+    draft_find(s, s.engine.draft.published_task, s.engine.draft.published_agent)
+}
+
+priv fn draft_find(s: Store, task: str, agent: str) -> Option<u64> {
+    if task.is_empty() || agent.is_empty() || s.user_id.is_empty() { return .None }
+    let .Some(positions) = s.index.tasks.get_view(task) else { return .None }
+    for index in positions {
+        let row = s.rows[index]
+        if row.kind == .Task && row.id == task && row.agent_id == agent && row.owner_id == s.user_id &&
+            !row.archived && !row.owner_left && row.space_id == s.space_id { return .Some(index) }
+    }
+    .None
+}
