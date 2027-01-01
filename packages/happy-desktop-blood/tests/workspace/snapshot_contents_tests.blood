@@ -24,3 +24,26 @@ test "server emoji avatars do not advertise an image to download" {
     let .Some(s) = snapshot_decode(text, "avery") else { assert false; return }
     assert s.server_name == "Studio" && s.node_emoji == "🚀" && s.node_avatar_revision.is_empty()
 }
+
+test "a config update promotes an eligible saved task without replacing its conversation" {
+    let .Some(s) = snapshot_decode(sidebar_example().replace("documents", "quests"), "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(s)
+    let task = saved.rows[9]
+    assert task.raw_content == "document" && task.content_kind.is_empty() && task.kind == .Task
+    let .Some(features) = sidebar_config_decode("{\"config\":{\"node\":{\"name\":\"Studio\"},\"featureFlags\":[\"documents\"]}}") else { assert false; return }
+    assert features.server_name == "Studio" && features.documents && !features.quests
+    assert sidebar_content_kind(sidebar_content_shown(features, task.raw_content)) == .Document
+    assert sidebar_content_shown(features, "quest").is_empty()
+    assert sidebar_config_decode("{\"config\":{}}").is_none()
+}
+
+test "a member read mark overrides shared unread and survives without a mention badge" {
+    let text = sidebar_example().replace("\"id\":\"root\"", "\"id\":\"root\",\"unread\":{\"reason\":\"turn_finished\"}").replace("\"mentions\":3", "\"mentions\":0")
+    let .Some(s) = snapshot_decode(text, "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(s)
+    assert saved.rows[3].unread_marker && saved.rows[3].unread_mentioned && saved.rows[3].mentions == 0
+    assert sidebar_hit(saved.rows[3]).unread_mentioned && !saved.rows[1].unread_mentioned
+    let read = text.replace("{\"reason\":\"mention\"}", "null")
+    let .Some(clear) = snapshot_decode(read, "avery") else { assert false; return }
+    assert !clear.rows[3].unread_marker && !clear.rows[3].unread_mentioned && clear.rows[3].unread == 0
+}
