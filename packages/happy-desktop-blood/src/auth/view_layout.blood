@@ -1,0 +1,60 @@
+namespace happy.auth
+
+// Preserve the original 18px mark and 10px gap. Long localized providers
+// share a column. Move the entire column before reducing the label size.
+@derive(Copy)
+priv struct ProviderMetrics {
+    inset: f64 = 57.0
+    size: f64 = 14.0
+}
+
+priv fn fit_providers(longest: f64) -> ProviderMetrics {
+    let inset = std.num.clamp(280.0 - 28.0 - 18.0 - longest, 18.0, 57.0)
+    let size = if longest > 216.0 { 14.0 * 216.0 / longest } else { 14.0 }
+    ProviderMetrics { inset, size }
+}
+
+priv fn provider_metrics(phase: Phase, locale: str) -> ProviderMetrics needs { happy.Platform } {
+    if phase != .SignedOut || locale == "en" || locale.is_empty() { return ProviderMetrics {} }
+    let longest = 0.0
+    for i in 0..4 {
+        let text = happy.controls.tr(locale, panel_label(phase, i + 1, false))
+        longest = std.num.max(longest, happy.ui.tracked_measure(text, 14.0, 700, 0, 0.14))
+    }
+    fit_providers(longest)
+}
+
+// Keep known short descriptions in two balanced lines. Prefer a word break
+// near the middle. For languages without spaces, stay on a UTF-8 boundary.
+priv fn view_break(label: str) -> u64 {
+    let middle = label.len() / 2
+    let split = middle
+    while split > 0 && !label.is_char_boundary(split) { split -= 1 }
+    for delta in 0..(middle / 3 + 1) {
+        if middle + delta < label.len() && label.byte(middle + delta) == 32 { return middle + delta }
+        if middle > delta && label.byte(middle - delta) == 32 { return middle - delta }
+    }
+    split
+}
+
+priv fn fitted_line(label: str, x: f64, y: f64, width: f64, size: f64, weight: u32, ink: u32) needs { happy.Platform } {
+    let measured = happy.ui.measure(label, size, weight, 0)
+    if measured <= width {
+        happy.ui.text(label, x - measured * 0.5, y, size, weight, ink, 0)
+    } else {
+        view_center(label, x, y, size * width / measured, weight, ink)
+    }
+}
+
+priv fn view_paragraph(label: str, x: f64, y: f64, ink: u32) -> f64 needs { happy.Platform } {
+    let width = std.num.clamp(x * 2.0 - 40.0, 120.0, 412.0)
+    let measured = happy.ui.measure(label, 16.0, 400, 0)
+    if measured <= width {
+        happy.ui.text(label, x - measured * 0.5, y, 16.0, 400, ink, 0)
+        return y
+    }
+    let cut = view_break(label)
+    fitted_line(label[0..cut].trim(), x, y, width, 16.0, 400, ink)
+    fitted_line(label[cut..label.len()].trim(), x, y + 24.0, width, 16.0, 400, ink)
+    y + 24.0
+}

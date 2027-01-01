@@ -156,8 +156,8 @@ priv fn view_center(label: str, x: f64, y: f64, size: f64, weight: u32, color: u
 pub fn draw_launch_retry(e: happy.ui.Event) needs { happy.Platform } {
     let ink: u32 = if e.dark { 0xffffffff } else { 0x14112eff }
     let y = std.num.max(24.0, view_title_y(e.height))
-    view_center("Unable to load this workspace. Retrying…", e.width * 0.5, y, 16.0, 400, ink)
-    view_center("Press Esc to sign out.", e.width * 0.5, y + 28.0, 14.0, 400, ink)
+    let bottom = view_paragraph(status_text(e.locale, "Unable to load this workspace. Retrying…"), e.width * 0.5, y, ink)
+    fitted_line(status_text(e.locale, "Press Esc to sign out."), e.width * 0.5, bottom + 28.0, std.num.max(120.0, e.width - 32.0), 14.0, 400, ink)
 }
 
 priv fn panel_label(phase: Phase, row: u64, signed_in: bool) -> str {
@@ -185,7 +185,7 @@ priv fn provider_mark(row: u64) -> str {
     match row { 1 => "", 2 => "", 3 => "", 4 => "", _ => "" }
 }
 
-priv fn view_button(s: State, phase: Phase, x: f64, y: f64, row: u64, ink: u32, e: happy.ui.Event) needs { happy.Platform } {
+priv fn view_button(s: State, phase: Phase, x: f64, y: f64, row: u64, ink: u32, metrics: ProviderMetrics, e: happy.ui.Event) needs { happy.Platform } {
     // Desktop keeps the hover tint when the pointer is held down.
     let fill: u32 = if phase == s.phase && s.view.hover == row { 0x1f } else { 0x0f }
     let rgb = ink & 0xffffff00
@@ -194,21 +194,27 @@ priv fn view_button(s: State, phase: Phase, x: f64, y: f64, row: u64, ink: u32, 
     if phase == s.phase && s.view.keyboard && s.view.focus == row {
         happy.ui.stroke(x - 3.0, y - 3.0, 286.0, 50.0, 25.0, 2.0, if e.dark { 0x0a84ffff } else { 0x0066d6ff })
     }
-    let label = if phase == s.phase { view_label(s, row) } else { panel_label(phase, row, false) }
+    let key = if phase == s.phase { view_label(s, row) } else { panel_label(phase, row, false) }
+    let label = happy.controls.tr(e.locale, key)
     let baseline = y + if e.native { 21.0 } else { 22.0 }
     if phase is .SignedOut {
-        happy.ui.text(provider_mark(row), x + 57.0, y + 22.0, 18.0, 400, ink, 1)
-        happy.ui.tracked_text(label, x + 85.0, baseline, 14.0, 700, ink, 0, 0.14)
+        happy.ui.text(provider_mark(row), x + metrics.inset, y + 22.0, 18.0, 400, ink, 1)
+        happy.ui.tracked_text(label, x + metrics.inset + 28.0, baseline, metrics.size, 700, ink, 0, 0.14)
     } else {
         view_center(label, x + 140.0, baseline, 14.0, 700, ink)
     }
 }
 
-priv fn view_copy(s: State, phase: Phase, x: f64, y: f64, ink: u32) needs { happy.Platform } {
+priv fn view_copy(s: State, phase: Phase, x: f64, y: f64, ink: u32, locale: str) -> f64 needs { happy.Platform } {
     if phase is .SignedOut {
-        view_center("A hardened, high-performance control plane for your", x, y, 16.0, 400, ink)
-        view_center("agents, hosted by Happy.", x, y + 24.0, 16.0, 400, ink)
-        return
+        let original = "A hardened, high-performance control plane for your agents, hosted by Happy."
+        let copy = happy.controls.tr(locale, original)
+        if copy == original && x >= 206.0 {
+            view_center("A hardened, high-performance control plane for your", x, y, 16.0, 400, ink)
+            view_center("agents, hosted by Happy.", x, y + 24.0, 16.0, 400, ink)
+            return y + 24.0
+        }
+        return view_paragraph(copy, x, y, ink)
     }
     let label = match phase {
         .Authorizing => "Finish signing in with your browser.",
@@ -217,7 +223,7 @@ priv fn view_copy(s: State, phase: Phase, x: f64, y: f64, ink: u32) needs { happ
         .Failed => if s.error.is_empty() { "Happy Cloud couldn’t connect." } else { s.error.clone() },
         _ => "",
     }
-    view_center(label, x, y, 16.0, 400, ink)
+    view_paragraph(status_text(locale, label), x, y, ink)
 }
 
 priv fn draw_panel(s: State, phase: Phase, alpha: f64, copy_y: f64, ink: u32, e: happy.ui.Event) needs { happy.Platform } {
@@ -231,13 +237,14 @@ priv fn draw_panel(s: State, phase: Phase, alpha: f64, copy_y: f64, ink: u32, e:
         happy.ui.clip(center - width * 0.5, top, width, e.height - top)
         happy.ui.layer(center, copy_y, 1.0, alpha)
     }
-    view_copy(s, phase, center, copy_y, ink)
+    let bottom = view_copy(s, phase, center, copy_y, ink, e.locale)
     if phase is .Connecting || phase is .Authorizing {
-        draw_waiting(s.view, center, copy_y + 32.0, ink, e)
+        draw_waiting(s.view, center, bottom + 32.0, ink, e)
     }
     let top = view_top(e.height, count)
+    let metrics = provider_metrics(phase, e.locale)
     for index in 0..count {
-        view_button(s, phase, center - 140.0, top + index.to_f64() * 56.0, index + 1, ink, e)
+        view_button(s, phase, center - 140.0, top + index.to_f64() * 56.0, index + 1, ink, metrics, e)
     }
     if alpha < 1.0 {
         happy.ui.restore()
@@ -289,7 +296,9 @@ pub fn draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
         let badge = (ink & 0xffffff00) | 0xc7
         happy.ui.stroke(center + 97.5, title - 16.5, 37.0, 17.0, 3.5, 1.0, (ink & 0xffffff00) | 0x66)
         let tag_y = title - if e.native { 9.0 } else { 8.0 - half }
-        happy.ui.tracked_text("BETA", center + 102.5, tag_y, 10.0, 700, badge, 3, 0.6)
+        let beta = view_beta(e.locale)
+        let tag_x = if beta == "BETA" { center + 102.5 } else { center + 116.0 - happy.ui.tracked_measure(beta, 10.0, 700, 3, 0.6) * 0.5 }
+        happy.ui.tracked_text(beta, tag_x, tag_y, 10.0, 700, badge, 3, 0.6)
     }
     let copy_y = title + if e.native { 43.0 } else { 44.0 + half }
     let y = std.num.max(copy_y, 20.0)
