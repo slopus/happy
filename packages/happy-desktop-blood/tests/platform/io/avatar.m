@@ -52,6 +52,48 @@ static uint32_t prepare(NSString *url) {
     return hb_avatar_prepare(bytes.bytes, bytes.length, (const uint8_t *)"fixture", 7);
 }
 
+static void checkThumb(void) {
+    NSArray *vectors = @[
+        @[@"nvgJPJpwd3eAh4d3d4eAcAj4eA==", @32, @18, @"HyKN0hDTQVnMtRHTYW1ArgRGKzkHzqHMjifRWlyrQJg"],
+        @[@"nviFGgxXgIWIzXeAhQioeGd3h4iAiIg=", @13, @32, @"lr81x1oWWCBI0bJsQ6fkzVskXv74F0OMtpwtky6Huvc"],
+        @[@"nggKNxpwd4eAh4d3d3d4eHeHCAiHgI8H", @32, @32, @"lIkzD9WW86nJU85-P4b1_o8dQreqa437D6tS_hKeduE"],
+    ];
+    HBThumbShape shape;
+    for (NSArray *v in vectors) {
+        NSData *bytes = thumbBytes(v[0], &shape);
+        assert(bytes && shape.width == [v[1] unsignedIntValue] && shape.height == [v[2] unsignedIntValue]);
+        assert([base64url(sha256(thumbPixels(bytes, shape))) isEqual:v[3]]);
+        assert(thumbImage(bytes, shape));
+    }
+    for (NSString *bad in @[@"", @"AA==", @"!!!!", @"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", @"nvgJPJpwd3eAh4d3d4eAcAj4"]) {
+        assert(!thumbBytes(bad, &shape));
+    }
+    HBAvatar *op = [HBAvatar new];
+    op.name = @[@"A", @"S", @"picture", @"v1"];
+    op.number = 7;
+    avatars = [@{@7:op} mutableCopy];
+    activeAvatars = 1;
+    NSData *input = utf8(vectors[0][0]);
+    assert(hb_avatar_thumb(7, input.bytes, input.length) && !hb_avatar_thumb(7, input.bytes, input.length));
+    NSDate *limit = [NSDate dateWithTimeIntervalSinceNow:3];
+    while (!op.preview && limit.timeIntervalSinceNow > 0) {
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    }
+    assert(invalidations == 1 && op.preview && !op.bitmap && hb_avatar_state(7) == 1);
+    CGContextRef ctx = makeBitmap(64, 64);
+    NSGraphicsContext.currentContext = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:YES];
+    assert(hb_avatar(7, 0, 0, 64, 12));
+    NSGraphicsContext.currentContext = nil;
+    CGContextRelease(ctx);
+    avatarComplete(op, nil);
+    while (!op.complete && limit.timeIntervalSinceNow > 0) {
+        [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+    }
+    assert(invalidations == 2 && !op.preview && !hb_avatar_state(7) && !hb_avatar(7, 0, 0, 64, 12));
+    hb_avatar_release(7);
+    puts("All three Mac ThumbHash RGBA vectors and temporary preview failure checks passed");
+}
+
 int main(int argc, const char **argv) {
     @autoreleasepool {
         assert(getenv("HAPPY_BLOOD_PROFILE"));
@@ -131,6 +173,7 @@ int main(int argc, const char **argv) {
             puts("Mac private avatar fetch, cancellation and both endpoints passed");
             return 0;
         }
+        checkThumb();
         NSData *png = testImage(320, 160);
         assert(!avatarDecode([NSMutableData dataWithLength:MiB + 1]));
         assert(!avatarDecode(utf8(@"invalid")));

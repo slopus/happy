@@ -55,9 +55,91 @@ static CGImageRef avatarDecode(NSData *data) CF_RETURNS_RETAINED {
     return result;
 }
 
+// Loading previews follow the ThumbHash coefficients and channel truncation
+// used by HappyCore. Only the pending handle may hold the resulting image.
+typedef struct { unsigned nx, ny, width, height; BOOL alpha; } HBThumbShape;
+static unsigned thumbTerms(unsigned nx, unsigned ny) {
+    unsigned count = 0;
+    for (unsigned y = 0; y < ny; y++) {
+        for (unsigned x = y == 0; x * ny < nx * (ny - y); x++) count++;
+    }
+    return count;
+}
+
+static NSData *thumbBytes(NSString *base64, HBThumbShape *shape) {
+    if (!base64.length || base64.length > 36) return nil;
+    NSString *normalized = [[base64 stringByReplacingOccurrencesOfString:@"-" withString:@"+"]
+                              stringByReplacingOccurrencesOfString:@"_" withString:@"/"];
+    if (normalized.length % 4 && [normalized containsString:@"="]) return nil;
+    while (normalized.length % 4) normalized = [normalized stringByAppendingString:@"="];
+    NSData *bytes = [[NSData alloc] initWithBase64EncodedString:normalized options:0];
+    if (bytes.length < 6 || ![[bytes base64EncodedStringWithOptions:0] isEqual:normalized]) return nil;
+    const uint8_t *b = bytes.bytes;
+    BOOL alpha = (b[2] & 128) != 0, landscape = (b[4] & 128) != 0;
+    unsigned shortAxis = b[3] & 7, longAxis = alpha ? 5 : 7;
+    if (!shortAxis || shortAxis > longAxis) return nil;
+    unsigned w = landscape ? longAxis : shortAxis, h = landscape ? shortAxis : longAxis;
+    unsigned nx = MAX(w, 3u), ny = MAX(h, 3u);
+    unsigned terms = thumbTerms(nx, ny) + 10 + (alpha ? 14 : 0);
+    if (bytes.length != 5u + alpha + (terms + 1) / 2) return nil;
+    *shape = (HBThumbShape){nx, ny, (unsigned)round(32.0 * w / longAxis), (unsigned)round(32.0 * h / longAxis), alpha};
+    return bytes;
+}
+
+static NSData *thumbPixels(NSData *bytes, HBThumbShape shape) {
+    const uint8_t *b = bytes.bytes;
+    unsigned head = b[0] | b[1] << 8 | b[2] << 16, color = b[3] | b[4] << 8;
+    double dc[] = {(head & 63) / 63.0, ((head >> 6) & 63) / 31.5 - 1,
+                   ((head >> 12) & 63) / 31.5 - 1, shape.alpha ? (b[5] & 15) / 15.0 : 1};
+    double scale[] = {((head >> 18) & 31) / 31.0, ((color >> 3) & 63) / 63.0 * 1.25,
+                      ((color >> 9) & 63) / 63.0 * 1.25, (b[5] >> 4) / 15.0};
+    unsigned nx[] = {shape.nx, 3, 3, 5}, ny[] = {shape.ny, 3, 3, 5};
+    struct { double amplitude; unsigned channel, x, y; } ac[48];
+    unsigned count = 0;
+    for (unsigned c = 0; c < (shape.alpha ? 4u : 3u); c++) {
+        for (unsigned y = 0; y < ny[c]; y++) for (unsigned x = y == 0; x * ny[c] < nx[c] * (ny[c] - y); x++) {
+            unsigned index = 5 + shape.alpha + count / 2;
+            if (index >= bytes.length || count >= 48) return nil;
+            unsigned n = (b[index] >> ((count & 1) * 4)) & 15;
+            ac[count++] = (typeof(ac[0])){(n / 7.5 - 1) * scale[c], c, x, y};
+        }
+    }
+    double fx[32][7], fy[32][7];
+    for (unsigned k = 0; k < 7; k++) {
+        for (unsigned x = 0; x < shape.width; x++) fx[x][k] = cos(M_PI / shape.width * (x + 0.5) * k);
+        for (unsigned y = 0; y < shape.height; y++) fy[y][k] = 2 * cos(M_PI / shape.height * (y + 0.5) * k);
+    }
+    NSMutableData *result = [NSMutableData dataWithLength:4 * shape.width * shape.height];
+    uint8_t *pixel = result.mutableBytes;
+    for (unsigned y = 0; y < shape.height; y++) for (unsigned x = 0; x < shape.width; x++) {
+        double value[4];
+        memcpy(value, dc, sizeof(value));
+        for (unsigned j = 0; j < count; j++) {
+            value[ac[j].channel] += ac[j].amplitude * fx[x][ac[j].x] * fy[y][ac[j].y];
+        }
+        double blue = value[0] - 2.0 / 3.0 * value[1], red = (3 * value[0] - blue + value[2]) / 2;
+        double rgba[] = {red, red - value[2], blue, value[3]};
+        for (unsigned k = 0; k < 4; k++) *pixel++ = (uint8_t)(255 * fmin(1, fmax(0, rgba[k])));
+    }
+    return result;
+}
+
+static id thumbImage(NSData *bytes, HBThumbShape shape) {
+    NSData *pixels = thumbPixels(bytes, shape);
+    if (!pixels) return nil;
+    CGDataProviderRef source = CGDataProviderCreateWithCFData((__bridge CFDataRef)pixels);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGImageRef image = CGImageCreate(shape.width, shape.height, 8, 32, shape.width * 4, space,
+        (CGBitmapInfo)kCGImageAlphaLast, source, NULL, YES, kCGRenderingIntentDefault);
+    CGDataProviderRelease(source);
+    CGColorSpaceRelease(space);
+    return CFBridgingRelease(image);
+}
+
 @interface HBAvatar : NSObject <NSURLSessionDataDelegate>
 @property (nonatomic) uint32_t number;
-@property (nonatomic) BOOL complete;
+@property (nonatomic) BOOL complete, thumbRequested;
+@property (nonatomic, strong) id preview;
 @property (nonatomic, strong) NSURLRequest *request;
 @property (atomic, strong) NSURLSessionDataTask *task;
 @property (atomic) BOOL canceled;
@@ -77,6 +159,7 @@ static void avatarComplete(HBAvatar *op, id image) {
         activeAvatars--;
         if (avatars[@(op.number)] == op && !op.complete) {
             op.complete = YES;
+            op.preview = nil;
             op.bitmap = image;
             hb_invalidate();
         }
@@ -227,8 +310,31 @@ void hb_avatar_release(uint32_t number) {
     [avatars removeObjectForKey:@(number)];
     [waitingAvatars removeObjectIdenticalTo:op];
     op.bitmap = nil;
+    op.preview = nil;
     op.canceled = YES;
     [op.task cancel];
+}
+
+uint32_t hb_avatar_thumb(uint32_t number, const uint8_t *p, size_t n) {
+    HBAvatar *op = avatars[@(number)];
+    if (!op.name || op.complete || op.thumbRequested) return 0;
+    HBThumbShape shape;
+    NSData *bytes = thumbBytes(string(p, n, 36), &shape);
+    if (!bytes) return 0;
+    op.thumbRequested = YES;
+    static dispatch_queue_t queue;
+    if (!queue) queue = dispatch_queue_create("engineering.happy.desktop.blood.thumb", DISPATCH_QUEUE_SERIAL);
+    dispatch_async(queue, ^{ @autoreleasepool {
+        if (op.canceled) return;
+        id preview = thumbImage(bytes, shape);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (preview && avatars[@(number)] == op && !op.complete) {
+                op.preview = preview;
+                hb_invalidate();
+            }
+        });
+    }});
+    return 1;
 }
 
 uint32_t hb_avatar_state(uint32_t number) {
@@ -237,7 +343,8 @@ uint32_t hb_avatar_state(uint32_t number) {
 }
 
 uint32_t hb_avatar(uint32_t number, double x, double y, double size, double radius) {
-    id bitmap = avatars[@(number)].bitmap;
+    HBAvatar *op = avatars[@(number)];
+    id bitmap = op.bitmap ?: op.preview;
     if (!bitmap || !isfinite(size) || size <= 0 || !isfinite(x) || !isfinite(y) || !isfinite(radius)) return 0;
     CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
     if (!ctx) return 0;
@@ -250,7 +357,11 @@ uint32_t hb_avatar(uint32_t number, double x, double y, double size, double radi
     CGContextAddPath(ctx, clip);
     CGPathRelease(clip);
     CGContextClip(ctx);
-    CGContextDrawImage(ctx, rect, (__bridge CGImageRef)bitmap);
+    CGImageRef image = (__bridge CGImageRef)bitmap;
+    double width = CGImageGetWidth(image), height = CGImageGetHeight(image);
+    double scale = size / MIN(width, height);
+    CGContextDrawImage(ctx, CGRectMake((size - width * scale) / 2, (size - height * scale) / 2,
+                                      width * scale, height * scale), image);
     CGContextRestoreGState(ctx);
     return 1;
 }

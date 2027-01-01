@@ -1,3 +1,4 @@
+import {decodeThumb} from './avatar.mjs';
 import {readPicture, finishPicture} from './local-worker.mjs';
 const limit = 1024 * 1024;
 
@@ -83,6 +84,15 @@ if (typeof WorkerGlobalScope !== 'undefined') {
         });
     }
     self.onmessage = async ({data}) => {
+        if (data?.thumb) {
+            try {
+                const {width, height} = data.thumb;
+                const rgba = new Uint8ClampedArray(decodeThumb(data.thumb).buffer);
+                const bitmap = await createImageBitmap(new ImageData(rgba, width, height));
+                self.postMessage({token:data.token, bitmap}, [bitmap]);
+            } catch { self.postMessage({token:data.token}); }
+            return;
+        }
         if (reply) {
             const resolve = reply;
             reply = undefined;
