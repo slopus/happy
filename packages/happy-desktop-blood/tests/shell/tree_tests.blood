@@ -1,0 +1,52 @@
+namespace happy.shell
+
+priv fn nested_store() -> happy.workspace.Store {
+    let store = happy.workspace.new()
+    store.rows = [
+        happy.workspace.shell_fixture_row("folder", .Folder, 0, "", .Other),
+        happy.workspace.shell_fixture_row("task", .Task, 1, "folder", .Folder),
+        happy.workspace.shell_fixture_row("agent", .Agent, 2, "task", .Task),
+        happy.workspace.shell_fixture_row("next", .Task, 1, "folder", .Folder),
+        happy.workspace.shell_fixture_row("split", .Split, 0, "", .Other),
+        happy.workspace.shell_fixture_row("left", .Task, 1, "split", .Split),
+        happy.workspace.shell_fixture_row("right", .Task, 1, "split", .Split),
+        happy.workspace.shell_fixture_row("nested", .Agent, 2, "left", .Task),
+        happy.workspace.shell_fixture_row("tail", .Task, 0, "", .Other),
+    ]
+    store
+}
+
+test "fold targets live on the leading mark and a hidden subtree keeps its nested fold" {
+    let s = new()
+    let store = nested_store()
+    reindex(mut s.side, store)
+    let folder = s.side.positions.get(0)?
+    let parent = s.side.positions.get(1)?
+    let y = slot_top(s.side, s.side.slots[folder]) + 68.0
+    assert target_at(s, store, pointer(78.0, y)).control == .Fold
+    assert target_at(s, store, pointer(322.0, y)).control == .Row
+    assert target_at(s, store, pointer(106.0, y + 42.0)).control == .Fold
+    assert target_at(s, store, pointer(78.0, y + 42.0)).control == .Row
+    let _ = s.side.folded.insert(row_key(store.rows[1]))
+    let _ = s.side.folded.insert(row_key(store.rows[0]))
+    reindex(mut s.side, store)
+    assert s.side.slots[folder].child_count == 3 && s.side.positions.lookup(1).is_none()
+    let _ = s.side.folded.remove(row_key(store.rows[0]))
+    reindex(mut s.side, store)
+    assert s.side.slots[parent].child_count == 1 && s.side.positions.lookup(2).is_none()
+    assert s.side.positions.lookup(3).is_some()
+}
+
+test "both split faces expose separate destinations without rendering any grandchildren" {
+    let s = new()
+    let store = nested_store()
+    reindex(mut s.side, store)
+    let i = s.side.positions.get(4)?
+    let split = s.side.slots[i]
+    assert split.split && split.first_face == 5 && split.second_face == 6
+    assert s.side.positions.get(5)? == i && s.side.positions.get(6)? == i
+    assert s.side.positions.lookup(7).is_none() && s.side.positions.get(8)? == i + 1
+    let y = slot_top(s.side, split) + 68.0
+    assert target_at(s, store, pointer(99.0, y)) == Target { control: .Row, index: i }
+    assert target_at(s, store, pointer(269.0, y)) == Target { control: .Row, index: i, trailing: true }
+}

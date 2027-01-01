@@ -90,7 +90,7 @@ test "split halves refresh the one painted parent and its open document" {
     let s = new()
     reindex(mut s.side, store)
     assert s.side.slots.len() == 80 && !s.side.slots[3].children
-    assert !s.side.positions.contains(2) && !s.side.positions.contains(3)
+    assert s.side.positions.get(2)? == s.side.positions.get(1)? && s.side.positions.get(3)? == s.side.positions.get(1)?
     let tab = row_tab(store.rows[1])
     assert current_title(tab, s.side, store) == "Task 2, Task 3"
     store.rows[3].title = "New title"
