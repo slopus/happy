@@ -1,0 +1,60 @@
+namespace happy.workspace
+
+priv fn merge_sample(key: PreferenceKey, mutation: str) -> Store {
+    let s = action_sample()
+    s.actions.preferences.edits = [PreferenceValue {
+        key, value: .Bool(key == .HideSubtasks), updated_at: 20, version: mutation.clone(),
+    }]
+    preferences_publish(mut s)
+    s
+}
+
+test "Independent browser edits keep their retry IDs and wait for a new durable commit" {
+    let a = "00000000000000000000000000000001"
+    let b = "00000000000000000000000000000002"
+    let local = merge_sample(.HideSubtasks, a)
+    let remote = merge_sample(.JoinTasks, b)
+    let base = actions_encode(action_sample())
+    assert merge_preferences(mut local, base, actions_encode(remote))
+    assert local.settings.hide_subtasks && !local.settings.auto_join_tasks
+    assert !local.settings.pending_sync && local.settings.saving
+    assert local.actions.preferences.edits.len() == 2
+    assert local.actions.preferences.edits[0].version == a && local.actions.preferences.edits[1].version == b
+    let serial = local.actions.journal.settings
+    assert serial != 0
+    action_save_failed(mut local, serial)
+    assert !local.settings.error.is_empty() && local.actions.preferences.edits.len() == 2
+    assert action_commit(mut local, serial) && local.settings.pending_sync && local.settings.error.is_empty()
+}
+
+test "A conflicting or out-of-scope storage record changes nothing" {
+    let local = merge_sample(.HideSubtasks, "00000000000000000000000000000001")
+    let remote = merge_sample(.HideSubtasks, "00000000000000000000000000000002")
+    let original = actions_encode(local)
+    assert !merge_preferences(mut local, "", actions_encode(remote))
+    assert !merge_preferences(mut local, "", "invalid")
+    remote.user_id = "another"
+    assert !merge_preferences(mut local, "", actions_encode(remote))
+    assert actions_encode(local) == original && local.actions.journal.settings == 0
+}
+
+test "A stale disk acknowledgement cannot authorize a superseding theme edit" {
+    let s = action_sample()
+    s.actions.preferences.edits = [PreferenceValue {
+        key: .Theme, value: .Str("dark"), updated_at: 10, version: "00000000000000000000000000000001",
+    }]
+    let old = disk_actions(mut s)
+    s.actions.journal.settings = old
+    preference_queue(mut s.actions.preferences, .Theme, .Str("light"))
+    s.actions.preferences.edits[0].version = "00000000000000000000000000000002"
+    s.actions.preferences.edits[0].updated_at = 11
+    let current = disk_actions(mut s)
+    s.actions.journal.settings = current
+    preferences_publish(mut s)
+    assert !action_commit(mut s, old) && !s.settings.pending_sync && s.settings.theme == .Light
+    action_save_failed(mut s, old)
+    assert s.settings.error.is_empty()
+    action_save_failed(mut s, current)
+    assert !s.settings.error.is_empty() && s.settings.saving && !s.settings.pending_sync
+    assert action_commit(mut s, current) && s.settings.pending_sync && s.settings.error.is_empty()
+}

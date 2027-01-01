@@ -1,12 +1,12 @@
 namespace happy.workspace
 
-@derive(std.Json)
+@derive(std.Json, Eq)
 priv struct SavedServerName {
     priv id: str,
     priv name: str,
 }
 
-@derive(std.Json)
+@derive(std.Json, Eq)
 priv struct SavedDevice {
     priv id: str,
     priv current: bool,
@@ -22,7 +22,7 @@ priv struct SavedDevice {
     priv last_used_at: str,
 }
 
-@derive(std.Json)
+@derive(std.Json, Eq)
 priv struct SavedDevices {
     priv available: bool,
     priv known: bool,
