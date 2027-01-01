@@ -2,6 +2,8 @@ namespace happy.search
 
 pub struct State {
     priv field: happy.controls.Field,
+    priv presence: Presence = Presence {},
+    priv highlight: Highlight = Highlight {},
     priv recent: Vec<Recent> = [],
     priv hidden: bool = false,
     priv focused: bool = true,
@@ -86,8 +88,9 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
 pub fn open(mut s: State, mut store: happy.workspace.Store, recent: Vec<Recent>, sidebar_hidden: bool) needs { happy.Platform } {
     if !store.restored { s = new(); return }
     if store.search.scope != .Everything || !store.search.query.is_empty() { happy.workspace.search_cancel(mut store) }
+    let presence = if same_session(s, store) && exiting(s) { s.presence.clone() } else { Presence {} }
     s = State {
-        field: happy.controls.field(""), recent: recent.slice(0, std.num.min(51, recent.len())), hidden: sidebar_hidden,
+        presence, field: happy.controls.field(""), recent: recent.slice(0, std.num.min(51, recent.len())), hidden: sidebar_hidden,
         epoch: store.epoch, account: store.account_id.clone(), server: store.server_id.clone(), member: store.user_id.clone(),
     }
     rebuild(mut s, store, happy.ui.Event {}, true)
@@ -238,6 +241,18 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         s = new()
         return .Close
     }
+    if exiting(s) { return .None }
+    let old = s.selected
+    let text = s.text.clone()
+    let scope = s.scope
+    defer {
+        if e.reduced_motion { s.presence = Presence {} }
+        if old != s.selected || text != s.text || scope != s.scope || e.reduced_motion {
+            let key = active_key(s)
+            highlight(mut s.highlight, key, e.now_ms, text != s.text || scope != s.scope || e.reduced_motion)
+        }
+        schedule(s, e.now_ms)
+    }
     if needs_results(mut s, store) {
         rebuild(mut s, store, e, false)
         happy.ui.invalidate()
@@ -259,7 +274,12 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     match e.kind {
         .Key => { if s.focused { return key_press(mut s, mut store, e, f) } },
         .Text => { if s.focused { edit(mut s, mut store, e, f) } },
-        .Move | .Down | .Up => { return pointer(mut s, mut store, e, f) },
+        .Move | .Down | .Up => {
+            if e.secondary { return .None }
+            let local = card_event(s.presence, f, e)
+            return pointer(mut s, mut store, local, f)
+        },
+        .Cancel => { s.pressed = "" },
         .Focus => { s.focused = true },
         .Blur => {
             s.focused = false

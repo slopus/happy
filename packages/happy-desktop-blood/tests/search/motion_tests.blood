@@ -1,0 +1,44 @@
+namespace happy.search
+
+test "palette entrance anchors the top edge and finishes at 150 milliseconds" {
+    let p = Presence {}
+    entering(mut p, 100, false)
+    assert happy.controls.sample(p.scale, 100) == 0.97
+    assert happy.controls.sample(p.dy, 100) == -4.0
+    assert happy.controls.sample(p.dim, 100) == 0.0
+    assert happy.controls.sample(p.opacity, 100) == 0.0
+    assert happy.controls.sample(p.dim, 220) == 1.0
+    assert transitioning(p, 249) && !transitioning(p, 250)
+    assert happy.controls.sample(p.scale, 250) == 1.0
+    let e = happy.ui.Event { kind: .Move, now_ms: 100, x: 737.0, y: 221.0, ..window() }
+    let event = card_event(p, frame(e, 90.0), e)
+    assert event.x == 740.0 && event.y == 228.0
+}
+
+test "reopening 45 milliseconds into exit preserves the current transform and opacity" {
+    let p = Presence {}
+    leaving(mut p, 100)
+    assert transitioning(p, 199) && !transitioning(p, 200)
+    let opacity = happy.controls.sample(p.opacity, 145)
+    let scale = happy.controls.sample(p.scale, 145)
+    assert opacity < 1.0 && opacity > 0.0 && scale < 1.0
+    entering(mut p, 145, false)
+    assert happy.controls.sample(p.opacity, 145) == opacity
+    assert happy.controls.sample(p.scale, 145) == scale
+    assert !p.closing && !transitioning(p, 295)
+    entering(mut p, 340, true)
+    assert !transitioning(p, 340) && happy.controls.sample(p.scale, 340) == 1.0
+}
+
+test "rapid arrow reversal continues the current background colors" {
+    let h = Highlight { current: "one" }
+    highlight(mut h, "two", 10, false)
+    let first = tint(h, "one", false, 70)
+    let second = tint(h, "two", true, 70)
+    assert first > 0.0 && first < 1.0 && second > 0.0 && second < 1.0
+    highlight(mut h, "one", 70, false)
+    assert tint(h, "one", true, 70) == first && tint(h, "two", false, 70) == second
+    assert tint(h, "one", true, 190) == 1.0 && tint(h, "two", false, 190) == 0.0
+    highlight(mut h, "two", 200, true)
+    assert tint(h, "two", true, 200) == 1.0 && tint(h, "one", false, 200) == 0.0
+}
