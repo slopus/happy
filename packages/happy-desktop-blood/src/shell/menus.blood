@@ -62,7 +62,10 @@ priv fn menu_choose(mut s: State, mut store: happy.workspace.Store, index: u64) 
             if theme != store.settings.theme { happy.workspace.theme_update(mut store, theme) }
         },
         .Account => {
-            if index < store.server_directory.len() { select_server_id(mut s, store, store.server_directory[index].id.clone()) }
+            if index < store.server_directory.len() {
+                s.join = Join { attempted: store.server_directory[index].id.clone() }
+                select_server_id(mut s, store, store.server_directory[index].id)
+            }
             else if index == store.server_directory.len() { show_settings(mut s, .Account) }
             else { s.sign_out = true }
         },

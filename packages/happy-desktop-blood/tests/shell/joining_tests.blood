@@ -1,0 +1,30 @@
+namespace happy.shell
+
+test "cancel retains the active workspace and is delivered once" {
+    let s = new()
+    let store = long_store(3)
+    store.server_id = "current"
+    open_tab(mut s.tabs, row_tab(store.rows[1]), 5)
+    assert add_status(mut s, "second", "") && !add_status(mut s, "second", "")
+    assert join_shown(s.join) && !join_eligible(s.join, store)
+    end_join(mut s, false, store)
+    assert !join_shown(s.join) && take_cancel_add(mut s) && !take_cancel_add(mut s)
+    assert s.focus == .Rail && take_switch_server(mut s).is_empty() && selected(s.tabs, store.rows[1].id, .Task)
+}
+
+test "retry preserves the ID after directory reorder and refuses a revoked server" {
+    let s = new()
+    let store = long_store(3)
+    store.server_id = "current"
+    store.server_directory = [happy.session.Server { id: "current" }, happy.session.Server { id: "other" }]
+    assert add_status(mut s, "other", "")
+    assert add_status(mut s, "", "Unavailable")
+    assert join_eligible(s.join, store)
+    end_join(mut s, true, store)
+    assert take_switch_server(mut s) == "other" && !take_cancel_add(mut s)
+    assert add_status(mut s, "other", "")
+    store.server_directory = [happy.session.Server { id: "current" }]
+    assert add_status(mut s, "", "Access removed") && !join_eligible(s.join, store)
+    end_join(mut s, true, store)
+    assert take_switch_server(mut s).is_empty()
+}
