@@ -1,0 +1,148 @@
+namespace happy.controls
+
+/// Single-line input. Positions are UTF-8 offsets, including the selection anchor.
+pub struct Field {
+    pub value: str = ""
+    pub caret: u64 = 0
+    pub anchor: u64 = 0
+    priv offset: f64 = 0.0
+    priv dragging: bool = false
+}
+
+pub fn field(value: str) -> Field {
+    Field { value: value.clone(), caret: value.len(), anchor: value.len() }
+}
+
+priv fn previous_char(value: str, at: u64) -> u64 {
+    if at == 0 { return 0 }
+    value.floor_char_boundary(at - 1)
+}
+
+priv fn move_caret(mut f: Field, at: u64, extend: bool) {
+    f.caret = at
+    if !extend { f.anchor = at }
+}
+
+priv fn replace_selection(mut f: Field, text: str, limit: u64) -> bool {
+    let lo = std.num.min(f.anchor, f.caret)
+    let hi = std.num.max(f.anchor, f.caret)
+    let remaining = limit
+    for c in f.value[0..lo].clone().chars() { if remaining > 0 { remaining -= 1 } }
+    for c in f.value[hi..f.value.len()].clone().chars() { if remaining > 0 { remaining -= 1 } }
+    let insert = ""
+    let i: u64 = 0
+    while i < text.len() && remaining > 0 {
+        let end = next_char(text, i)
+        if text.byte(i) >= 32 && text.byte(i) != 127 {
+            insert.push(text[i..end].clone())
+            remaining -= 1
+        }
+        i = end
+    }
+    if !text.is_empty() && insert.is_empty() { return false }
+    let changed = f.value[lo..hi].clone() != insert
+    if changed {
+        let next = f.value[0..lo].clone()
+        next.push(insert)
+        next.push(f.value[hi..f.value.len()].clone())
+        f.value = move next
+    }
+    move_caret(mut f, lo + insert.len(), false)
+    changed
+}
+
+priv fn key_edit(mut f: Field, e: happy.ui.Event, limit: u64) -> bool {
+    if e.kind == .Text { return replace_selection(mut f, e.text, limit) }
+    if e.kind != .Key { return false }
+    let command = e.cmd || e.ctrl
+    if command && (e.text == "a" || e.text == "A") {
+        f.anchor = 0
+        f.caret = f.value.len()
+    } else if e.text == "Home" || (command && e.text == "ArrowLeft") {
+        move_caret(mut f, 0, e.shift)
+    } else if e.text == "End" || (command && e.text == "ArrowRight") {
+        let end = f.value.len()
+        move_caret(mut f, end, e.shift)
+    } else if e.text == "ArrowLeft" || e.text == "ArrowRight" {
+        let left = e.text == "ArrowLeft"
+        let at = if !e.shift && f.anchor != f.caret {
+            if left { std.num.min(f.anchor, f.caret) } else { std.num.max(f.anchor, f.caret) }
+        } else if left { previous_char(f.value, f.caret) } else { next_char(f.value, f.caret) }
+        move_caret(mut f, at, e.shift)
+    } else if e.text == "Backspace" || e.text == "Delete" {
+        if f.caret == f.anchor {
+            if e.text == "Backspace" {
+                f.anchor = if command { 0 } else { previous_char(f.value, f.caret) }
+            } else {
+                f.anchor = if command { f.value.len() } else { next_char(f.value, f.caret) }
+            }
+        }
+        return replace_selection(mut f, "", limit)
+    }
+    false
+}
+
+priv fn prefix_width(value: str, end: u64, size: f64, weight: u32) -> f64 needs { happy.Platform } {
+    if end == 0 { return 0.0 }
+    happy.ui.measure(value[0..end].clone(), size, weight, 0)
+}
+
+priv fn mouse_offset(value: str, dx: f64, size: f64, weight: u32) -> u64 needs { happy.Platform } {
+    if dx <= 0.0 { return 0 }
+    let left = fit(value, dx, size, weight)
+    if left == value.len() { return left }
+    let right = next_char(value, left)
+    let middle = (prefix_width(value, left, size, weight) + prefix_width(value, right, size, weight)) / 2.0
+    if dx >= middle { right } else { left }
+}
+
+pub fn field_update(mut f: Field, e: happy.ui.Event, x: f64, cy: f64, w: f64, h: f64, size: f64, weight: u32, limit: u64) -> bool needs { happy.Platform } {
+    if e.kind == .Blur || e.kind == .Up { f.dragging = false }
+    if e.kind == .Move && !f.dragging { return false }
+    if e.kind != .Move && e.kind != .Down && e.kind != .Key && e.kind != .Text && e.kind != .Resize { return false }
+    let changed = false
+    if e.kind == .Down || e.kind == .Move {
+        if e.kind == .Down {
+            f.dragging = hit(e, x, cy - h / 2.0, w, h)
+            if !f.dragging { return false }
+        }
+        let at = mouse_offset(f.value, e.x - x + f.offset, size, weight)
+        if at != f.caret && e.kind == .Move { happy.ui.invalidate() }
+        move_caret(mut f, at, e.shift || e.kind == .Move)
+    } else if e.kind == .Key && (e.cmd || e.ctrl) && (e.text == "c" || e.text == "x") {
+        let lo = std.num.min(f.caret, f.anchor)
+        let hi = std.num.max(f.caret, f.anchor)
+        if lo != hi && happy.io.clipboard_write(f.value[lo..hi].clone()) && e.text == "x" {
+            changed = replace_selection(mut f, "", limit)
+        }
+    } else {
+        changed = key_edit(mut f, e, limit)
+    }
+    let caret = prefix_width(f.value, f.caret, size, weight)
+    let width = std.num.max(0.0, w - 1.0)
+    f.offset = reveal(f.offset, caret, caret, width)
+    if f.offset > 0.0 { f.offset = scroll(f.offset, 0.0, happy.ui.measure(f.value, size, weight, 0), width) }
+    changed
+}
+
+pub fn field_draw(f: Field, placeholder: str, x: f64, cy: f64, w: f64, h: f64, size: f64, weight: u32, focused: bool, p: Palette) needs { happy.Platform } {
+    if w <= 0.0 || h <= 0.0 { return }
+    happy.ui.clip(x, cy - h / 2.0, w, h)
+    let start = x - f.offset
+    let caret = start + prefix_width(f.value, f.caret, size, weight)
+    let band = std.num.min(h, size + 4.0)
+    if focused && f.anchor != f.caret {
+        let anchor = start + prefix_width(f.value, f.anchor, size, weight)
+        let left = std.num.min(anchor, caret)
+        happy.ui.rect(left, cy - band / 2.0, std.num.max(anchor, caret) - left, band, 0.0, (p.info & 0xffffff00) | 0x40)
+    }
+    if f.value.is_empty() {
+        happy.ui.text(placeholder, x, cy, size, weight, p.tertiary, 0)
+    } else {
+        happy.ui.text(f.value, start, cy, size, weight, p.text, 0)
+    }
+    if focused && f.anchor == f.caret {
+        happy.ui.rect(caret, cy - band / 2.0, 1.0, band, 0.0, p.text)
+    }
+    happy.ui.restore()
+}

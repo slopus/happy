@@ -1,0 +1,107 @@
+namespace happy.controls
+
+pub fn hit(e: happy.ui.Event, x: f64, y: f64, w: f64, h: f64) -> bool {
+    e.x >= x && e.x < x + w && e.y >= y && e.y < y + h
+}
+
+pub fn scroll(offset: f64, delta: f64, content: f64, viewport: f64) -> f64 {
+    std.num.clamp(offset + delta, 0.0, std.num.max(0.0, content - viewport))
+}
+
+pub fn reveal(offset: f64, top: f64, bottom: f64, viewport: f64) -> f64 {
+    if top < offset { return std.num.max(0.0, top) }
+    std.num.max(offset, bottom - viewport)
+}
+
+pub fn center(value: str, cx: f64, cy: f64, size: f64, weight: u32, color: u32) needs { happy.Platform } {
+    let width = happy.ui.measure(value, size, weight, 0)
+    happy.ui.text(value, cx - width / 2.0, cy, size, weight, color, 0)
+}
+
+/// Find the largest UTF-8 prefix that fits. Keep every probe on a scalar boundary.
+priv fn fit(value: str, room: f64, size: f64, weight: u32) -> u64 needs { happy.Platform } {
+    let low: u64 = 0
+    let high = value.len()
+    while low < high {
+        let mid = value.floor_char_boundary(low + (high - low + 1) / 2)
+        let end = if mid > low { mid } else { next_char(value, low) }
+        if happy.ui.measure(value[0..end].clone(), size, weight, 0) <= room {
+            low = end
+        } else {
+            high = value.floor_char_boundary(end - 1)
+        }
+    }
+    low
+}
+
+pub fn label(value: str, x: f64, cy: f64, max_width: f64, size: f64, weight: u32, color: u32) needs { happy.Platform } {
+    if max_width <= 0.0 || value.is_empty() { return }
+    if happy.ui.measure(value, size, weight, 0) <= max_width {
+        happy.ui.text(value, x, cy, size, weight, color, 0)
+        return
+    }
+    let room = max_width - happy.ui.measure("…", size, weight, 0)
+    if room < 0.0 { return }
+    let end = fit(value, room, size, weight)
+    let truncated = value[0..end].clone()
+    truncated.push("…")
+    happy.ui.text(truncated, x, cy, size, weight, color, 0)
+}
+
+priv fn next_char(value: str, at: u64) -> u64 {
+    if at >= value.len() { return value.len() }
+    let i = at + 1
+    while i < value.len() && !value.is_char_boundary(i) { i += 1 }
+    i
+}
+
+priv fn initial(word: str) -> str {
+    if word.is_empty() { return "" }
+    let c = word.byte(0)
+    if c >= 97 && c <= 122 {
+        let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        let i = c.to_u64() - 97
+        return letters[i..i+1].clone()
+    }
+    word[0..next_char(word, 0)].clone()
+}
+
+priv fn initials(name: str) -> str {
+    let words = name.trim().split(" ")
+    if words.is_empty() || words[0].is_empty() { return "?" }
+    let result = initial(words[0])
+    if words.len() > 1 { result.push(initial(words[words.len() - 1])) }
+    result
+}
+
+pub fn avatar(name: str, cx: f64, cy: f64, size: f64, p: Palette) needs { happy.Platform } {
+    let r = size / 2.0
+    happy.ui.rect(cx - r, cy - r, size, size, r, p.selected)
+    center(initials(name), cx, cy, size * 0.42, 600, p.secondary)
+}
+
+priv fn modifier(c: u32) -> bool { c == '⌘' || c == '⇧' || c == '⌥' || c == '⌃' }
+
+pub fn keycap_width(value: str) -> f64 {
+    let width: f64 = 8.0
+    for c in value.chars() { width += if modifier(c) { 10.0 } else { 6.5 } }
+    width
+}
+
+pub fn keycap(value: str, cx: f64, cy: f64, p: Palette) needs { happy.Platform } {
+    let w = keycap_width(value)
+    happy.ui.rect(cx - w / 2.0, cy - 9.0, w, 18.0, 4.0, p.inset)
+    let x = cx - w / 2.0 + 4.0
+    let at: u64 = 0
+    for c in value.chars() {
+        let end = next_char(value, at)
+        if modifier(c) {
+            center(value[at..end].clone(), x + 5.0, cy, 11.0, 500, p.secondary)
+            x += 10.0
+        } else {
+            happy.ui.text(value[at..end].clone(), x, cy, 10.8, 500, p.secondary, 3)
+            x += 6.5
+        }
+        at = end
+    }
+}
