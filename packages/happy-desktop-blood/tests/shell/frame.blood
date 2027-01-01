@@ -17,6 +17,11 @@ priv struct ShellFrame {
     priv space_id: str = ""
     priv active_tab: u64 = 0
     priv selected_id: str = ""
+    priv server_id: str = ""
+    priv rail_focus_id: str = ""
+    priv rail_offset: f64 = 0.0
+    priv visible_servers: Vec<str> = []
+    priv row_count: u64 = 0
     priv selected_key: str = ""
     priv tabs: Vec<str> = []
     priv focus: str = ""
@@ -88,6 +93,8 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
     let theme = match store.settings.theme { .System => "system", .Light => "light", .Dark => "dark", .Midnight => "midnight" }
     let settings = s.surface == .Settings
     let frame = ShellFrame {
+        server_id: store.server_id.clone(), rail_focus_id: s.rail_focus_id.clone(),
+        rail_offset: s.rail_offset, row_count: s.side.positions.len(),
         settings_visible: settings, sidebar_visible: !settings && !s.hidden, search_visible: s.searching,
         space_id: s.side.space.clone(), active_tab: s.tabs.active,
         focus: if s.searching { "search" } else if settings { "settings" } else if s.menu != .None { "menu" } else { focus_name(s.focus) },
@@ -95,6 +102,9 @@ pub fn frame_info(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
         ground: p.ground, settings_ready: store.restored, saved_prefs_applied: store.restored && s.session.loaded,
     }
     if frame.focus == "sidebar" { frame.focus_key = s.side.focus_id.clone() }
+    for index in rail_start(s, e)..rail_end(s, store, e) {
+        frame.visible_servers.push(store.servers[index].id.clone())
+    }
     inspect_tabs(mut frame, s, e)
     inspect_sidebar(mut frame, s, store, e)
     std.json.encode(frame)

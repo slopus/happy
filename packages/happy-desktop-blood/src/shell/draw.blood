@@ -17,14 +17,14 @@ priv fn draw_rail(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
             happy.controls.icon("plus", 32.0, y + 18.0, 20.0, p.secondary)
         } else {
             let server = store.servers[i]
-            happy.ui.image(tile_path(server.id), 14.0, y, 36.0, 36.0, 1.0)
-            if server.id == store.server_id {
-                happy.ui.rect(4.0, y + 15.5, 5.0, 5.0, 2.5, p.text)
+            let selected = server.id == store.server_id
+            server_tile(server, selected, y, p)
+            if selected {
                 if store.feed_unread > 0 || store.inbox_unread > 0 {
                     happy.ui.rect(42.0, y - 4.0, 12.0, 12.0, 6.0, p.ground)
                     happy.ui.rect(44.0, y - 2.0, 8.0, 8.0, 4.0, p.danger)
                 }
-            } else if hot { happy.ui.rect(4.0, y + 15.5, 5.0, 5.0, 2.5, p.tertiary) }
+            }
         }
         if focused { happy.ui.stroke(12.0, y - 2.0, 40.0, 40.0, 12.0, 1.5, p.focus) }
         i += 1

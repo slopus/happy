@@ -29,16 +29,57 @@ pub fn rail_end(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> u6
     i
 }
 
+priv fn reveal_rail_index(mut s: State, e: happy.ui.Event, index: u64) {
+    let top = index.to_f64() * 44.0
+    let height = std.num.max(0.0, e.height - 40.0 - rail_top(e))
+    s.rail_offset = happy.controls.reveal(s.rail_offset, top, top + 36.0, height)
+}
+
+priv fn rail_focus(mut s: State, store: happy.workspace.Store, i: u64) {
+    s.rail_index = std.num.min(i, store.servers.len())
+    s.rail_focus_id = if i < store.servers.len() { store.servers[i].id.clone() } else { "" }
+}
+
+priv fn rail_move(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, prev: bool) {
+    let count = store.servers.len() + 1
+    let i = if e.text == "Home" { 0 } else if e.text == "End" {
+        if count > 1 { count - 2 } else { 0 }
+    } else if prev { (s.rail_index + count - 1) % count } else { (s.rail_index + 1) % count }
+    rail_focus(mut s, store, i)
+    reveal_rail_index(mut s, e, i)
+}
+
+/// Resolve the two stable IDs on changes to membership or their positions.
+/// A routine event checks at most two IDs, irrespective of roster length.
 priv fn reveal_server(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) {
-    let i: u64 = 0
-    for server in store.servers {
-        if server.id == store.server_id {
-            s.rail_index = i
-            let top = i.to_f64() * 44.0
-            let height = std.num.max(0.0, e.height - 40.0 - rail_top(e))
-            s.rail_offset = happy.controls.reveal(s.rail_offset, top, top + 36.0, height)
-            return
-        }
-        i += 1
+    let n = store.servers.len()
+    let add = s.rail_count > 0 && s.rail_index == s.rail_count && s.rail_focus_id.is_empty()
+    let focused = n
+    s.rail_count = n
+    s.rail_active = n
+    for i in 0..n {
+        if store.servers[i].id == store.server_id { s.rail_active = i }
+        if store.servers[i].id == s.rail_focus_id { focused = i }
+    }
+    if !add && focused == n { focused = if s.rail_active < n { s.rail_active } else { 0 } }
+    rail_focus(mut s, store, focused)
+    let active = s.rail_active
+    let index = if s.focus == .Rail || active == n { focused } else { active }
+    reveal_rail_index(mut s, e, index)
+    if s.hover.control == .Server || s.hover.control == .Add { s.hover = Target {} }
+}
+
+priv fn reconcile_rail(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) {
+    let n = store.servers.len()
+    if s.rail_count != n || (s.rail_active < n && store.servers[s.rail_active].id != store.server_id) ||
+       (s.rail_index < n && store.servers[s.rail_index].id != s.rail_focus_id) {
+        reveal_server(mut s, store, e)
+    }
+    if e.kind != .Resize && s.rail_offset == 0.0 { return }
+    let h = std.num.max(0.0, e.height - 40.0 - rail_top(e))
+    s.rail_offset = happy.controls.scroll(s.rail_offset, 0.0, (n + 1).to_f64() * 44.0, h)
+    if e.kind == .Resize {
+        let index = if s.focus == .Rail { s.rail_index } else { s.rail_active }
+        reveal_rail_index(mut s, e, index)
     }
 }

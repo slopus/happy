@@ -23,6 +23,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         return
     }
     let settings_was_open = s.surface == .Settings
+    reconcile_rail(mut s, store, e)
     if s.session.space != store.space_id { change_space(mut s, store, e) }
     reconcile(mut s, store, e)
     let before = view_stamp(s)

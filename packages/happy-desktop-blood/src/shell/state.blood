@@ -33,6 +33,9 @@ pub struct State {
     priv hover: Target = Target {}
     priv hover_at: u64 = 0
     priv rail_index: u64 = 0
+    priv rail_focus_id: str = ""
+    priv rail_count: u64 = 0
+    priv rail_active: u64 = 0
     priv footer_index: u64 = 0
     priv rail_offset: f64 = 0.0
     priv preferred: f64 = 288.0
@@ -58,7 +61,7 @@ pub fn take_switch_server(mut s: State) -> str {
 }
 
 priv fn rail_top(e: happy.ui.Event) -> f64 {
-    if e.native && !e.fullscreen { 44.0 } else { 12.0 }
+    if e.native && !e.fullscreen { 52.0 } else { 12.0 }
 }
 
 priv fn toggle_x(e: happy.ui.Event) -> f64 {
