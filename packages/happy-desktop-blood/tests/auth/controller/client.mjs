@@ -25,7 +25,7 @@ function receive(kind, id, status, text = '') {
 const env = {
     ...createIO({memory: () => wasm.memory, receive}),
     hb_slot(value) { if (value !== 0n) slot = value; return slot; },
-    hb_drag() {}, hb_wake() {}, hb_invalidate() {},
+    hb_drag() {}, hb_wake() {}, hb_invalidate() {}, hb_frame_next() {},
 };
 const {instance} = await WebAssembly.instantiateStreaming(fetch('/happy.wasm'), {env});
 wasm = instance.exports;

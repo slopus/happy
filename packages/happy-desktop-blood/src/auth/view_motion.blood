@@ -1,0 +1,33 @@
+namespace happy.auth
+
+// The setup pages enter over 200 ms and dissolve out over 140 ms. The
+// session changes at once. Only the painted controls participate in the fade.
+priv fn panel_opacity(v: ViewState, now: u64, reduced: bool) -> f64 {
+    happy.controls.ease(.EaseOut, happy.controls.progress(v.changed_ms, 200, now, reduced))
+}
+
+priv fn prior_opacity(v: ViewState, now: u64, reduced: bool) -> f64 {
+    if reduced || view_count(v.prior) == 0 { return 0.0 }
+    let t = happy.controls.progress(v.changed_ms, 140, now, false)
+    v.prior_alpha * (1.0 - happy.controls.ease(.EaseOut, t))
+}
+
+// Desktop's braille-2 progress indicator dims one dot at a time clockwise
+// around a two-column, four-row cell, with a 60 ms ramp at either edge.
+priv fn waiting_intensity(index: u64, elapsed: u64) -> f64 {
+    let phase = (elapsed % 800 + 800 - index * 100) % 800
+    if phase < 60 { return happy.controls.lerp(1.0, 0.18, phase.to_f64() / 60.0) }
+    if phase < 100 { return 0.18 }
+    if phase < 160 { return happy.controls.lerp(0.18, 1.0, (phase - 100).to_f64() / 60.0) }
+    1.0
+}
+
+priv fn draw_waiting(v: ViewState, x: f64, y: f64, ink: u32, e: happy.ui.Event) needs { happy.Platform } {
+    let elapsed = if e.reduced_motion || e.now_ms < v.changed_ms { 75 } else { e.now_ms - v.changed_ms }
+    for i in 0..8 {
+        let column = if i < 4 { -2.0 } else { 2.0 }
+        let row = if i < 4 { i } else { 7 - i }
+        let alpha = (waiting_intensity(i, elapsed) * 255.0 + 0.5).to_u32()
+        happy.ui.rect(x + column - 1.0, y + row.to_f64() * 4.0 - 7.0, 2.0, 2.0, 1.0, (ink & 0xffffff00) | alpha)
+    }
+}

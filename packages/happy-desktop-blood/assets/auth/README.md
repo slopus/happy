@@ -17,6 +17,24 @@ with the artwork. These files are local test build assets.
   into the WebP ALPH chunk, preserving the original VP8 chunk and dimensions.
 - `cloud.png` is the transparent 416 px `assets/brand/cloud-liquid-metal-still.webp`
   decoded to PNG. Its native display size is 208 px.
+- `metal-00.webp` through `metal-09.webp` are sampled from the original
+  `liquidMetalShader.ts`, using `assets/brand/cloud-liquid-metal.png` as its data
+  texture without color management. The source shader attributes Paper Shaders
+  (Apache License 2.0). Render the source at 208 × 208 for `u_time = frame / 30`,
+  frames 0…119. Flip the framebuffer vertically, unpremultiply, and pack each
+  set of twelve into a 4 × 3 sheet with one transparent pixel on each edge of
+  every cell. Play forward and back so the repeat has no discontinuity. Only
+  the active and approaching sheets are requested.
+- `color-light.webp` and `color-dark.webp` derive from `onboardingGrainShader.ts`,
+  with Desktop’s actual palette and a shared 1280 × 800 offscreen field.
+  Compute changes relative to frame zero at 2, 4, 6, 8, 10 and 12 seconds,
+  with `u_time = seconds / 3`, as in `onboardingGrainRenderer.ts`. Preserve
+  the grain by storing the corner color changes as transparent overlays.
+  Each of six cells in a 3 × 2 sheet contains 320 × 240 samples for the
+  upper-right and lower-left corners, stacked vertically. The shared view
+  blends between samples, then retraces them. This is a bounded approximation
+  of Desktop’s continuously evaluated shaders. Reduced motion uses the original
+  sky and Cloud stills without requesting the motion strips.
 - Each of the six `CLOUD_DRIFT` scenes uses its own `assets/animations/<name>.json`.
   The 10 × 9 row-major PNG sheets are rendered by `@lottiefiles/dotlottie-web`
   0.78.2 (ThorVG). Set a square render surface at the scene's display size,
@@ -24,4 +42,6 @@ with the artwork. These files are local test build assets.
   0…89. This plays three seconds at 30 Hz from the 60 Hz originals. The final
   frame (179, or 177 for tree) is also packed into `rest.png` in 100 px cells,
   top left aligned, in the order used in `splash.blood`. Reduced motion only
-  loads the still. This keeps the player, WASM and JSON out of both apps.
+  loads the still. `start.png` uses the same layout for the first frames,
+  which hold during each scene’s independent delay. This keeps the player,
+  WASM and JSON out of both apps.

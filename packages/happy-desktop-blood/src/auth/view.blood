@@ -1,11 +1,12 @@
 namespace happy.auth
 
 /// Only visual state lives here. The session owns every transition and request.
-@derive(Copy)
 pub struct ViewState {
     priv phase: Phase = .Boot
-    priv frame: u64 = 0
-    priv wake_at: u64 = 0
+    priv clock: LaunchClock = LaunchClock {}
+    priv prior: Phase = .Boot
+    priv changed_ms: u64 = 0
+    priv prior_alpha: f64 = 0.0
     priv focus: u64 = 1
     priv pressed: u64 = 0
     priv hover: u64 = 0
@@ -57,24 +58,30 @@ priv fn view_activate(mut s: State, row: u64) needs { happy.Platform } {
     }
 }
 
-priv fn view_sync(mut s: State) needs { happy.Platform } {
+priv fn view_sync(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     if s.view.phase == s.phase { return }
+    // Preserve only the preceding public panel, never account details or
+    // error text. Restoration and server switches have no outgoing controls.
+    s.view.prior_alpha = panel_opacity(s.view, e.now_ms, e.reduced_motion)
+    s.view.prior = if s.view.phase == .Failed || view_count(s.phase) == 0 { .Boot } else { s.view.phase }
+    s.view.changed_ms = e.now_ms
     s.view.phase = s.phase
     s.view.pressed = 0
     s.view.hover = 0
     s.view.focus = 1
     s.view.keyboard = false
     happy.ui.invalidate()
+    if !e.reduced_motion && view_count(s.phase) > 0 { happy.ui.frame() }
 }
 
 /// Also used while an authenticated workspace is loading its initial settings.
 /// That frame has no sign-in actions, input focus or running animation.
 pub fn launch_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
-    if e.native && e.kind is .Down && e.x >= e.traffic_width && e.y >= 0.0 && e.y < e.titlebar_height {
+    if e.native && !e.secondary && e.kind is .Down && e.x >= e.traffic_width && e.y >= 0.0 && e.y < e.titlebar_height {
         happy.ui.drag()
     }
     if s.phase is .Ready { return }
-    splash_update(mut s.view, s.started_ms, e)
+    splash_update(mut s.view, e)
 }
 
 // The first provider accepts Enter immediately, but receives a visible ring
@@ -95,10 +102,11 @@ priv fn view_key(mut v: ViewState, count: u64, key: str, shift: bool) -> u64 {
 }
 
 pub fn view_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
-    view_sync(mut s)
     launch_update(mut s, e)
+    view_sync(mut s, e)
     let count = view_count(s.phase)
     if count == 0 { return }
+    if e.secondary && (e.kind is .Down || e.kind is .Up) { return }
     let action: u64 = 0
     if e.kind is .Move || e.kind is .Down || e.kind is .Up || e.kind is .Resize {
         let hit = view_hit(s.phase, e)
@@ -116,7 +124,7 @@ pub fn view_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
             s.view.pressed = 0
             happy.ui.invalidate()
         }
-    } else if e.kind is .Blur {
+    } else if e.kind is .Blur || e.kind is .Cancel {
         s.view.pressed = 0
         s.view.hover = 0
         happy.ui.invalidate()
@@ -129,7 +137,7 @@ pub fn view_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     }
     if action != 0 {
         view_activate(mut s, action)
-        view_sync(mut s)
+        view_sync(mut s, e)
     }
 }
 
@@ -143,10 +151,11 @@ pub fn draw_launch_retry(e: happy.ui.Event) needs { happy.Platform } {
     let ink: u32 = if e.dark { 0xffffffff } else { 0x14112eff }
     let y = std.num.max(24.0, view_title_y(e.height))
     view_center("Unable to load this workspace. Retrying…", e.width * 0.5, y, 16.0, 400, ink)
+    view_center("Press Esc to sign out.", e.width * 0.5, y + 28.0, 14.0, 400, ink)
 }
 
-priv fn view_label(s: State, row: u64) -> str {
-    match s.phase {
+priv fn panel_label(phase: Phase, row: u64, signed_in: bool) -> str {
+    match phase {
         .SignedOut => match row {
             1 => "Sign in with Apple",
             2 => "Continue with Google",
@@ -155,40 +164,47 @@ priv fn view_label(s: State, row: u64) -> str {
         },
         .Authorizing | .Connecting => "Cancel",
         .NoServer | .Failed => {
-            if row == 1 { "Try again" } else if s.phase is .Failed && !can_sign_out(s) { "Back" } else { "Sign out" }
+            if row == 1 { "Try again" } else if phase is .Failed && !signed_in { "Back" } else { "Sign out" }
         },
         .Boot | .Ready => "",
     }
 }
 
-priv fn view_button(s: State, x: f64, y: f64, row: u64, ink: u32, e: happy.ui.Event) needs { happy.Platform } {
-    let hovering = s.view.hover == row
-    let fill: u32 = if hovering && s.view.pressed == row { 0x30 } else if hovering { 0x1f } else { 0x0f }
+priv fn view_label(s: State, row: u64) -> str {
+    panel_label(s.phase, row, s.phase is .Failed && can_sign_out(s))
+}
+
+priv fn provider_mark(row: u64) -> str {
+    // Desktop's ioniconsGlyphs.ts: logo-apple, logo-google, logo-github and mail-outline.
+    match row { 1 => "", 2 => "", 3 => "", 4 => "", _ => "" }
+}
+
+priv fn view_button(s: State, phase: Phase, x: f64, y: f64, row: u64, ink: u32, e: happy.ui.Event) needs { happy.Platform } {
+    // Desktop keeps the hover tint when the pointer is held down.
+    let fill: u32 = if phase == s.phase && s.view.hover == row { 0x1f } else { 0x0f }
     let rgb = ink & 0xffffff00
     happy.ui.rect(x, y, 280.0, 44.0, 22.0, rgb | fill)
     happy.ui.stroke(x + 0.5, y + 0.5, 279.0, 43.0, 21.5, 1.0, rgb | 0x29)
-    if s.view.keyboard && s.view.focus == row {
+    if phase == s.phase && s.view.keyboard && s.view.focus == row {
         happy.ui.stroke(x - 3.0, y - 3.0, 286.0, 50.0, 25.0, 2.0, if e.dark { 0x0a84ffff } else { 0x0066d6ff })
     }
-    let label = view_label(s, row)
+    let label = if phase == s.phase { view_label(s, row) } else { panel_label(phase, row, false) }
     let baseline = y + if e.native { 21.0 } else { 22.0 }
-    if s.phase is .SignedOut {
-        // Ionicons logo-apple, logo-google, logo-github and mail-outline.
-        let icon = match row { 1 => "", 2 => "", 3 => "", _ => "" }
-        happy.ui.text(icon, x + 57.0, y + 22.0, 18.0, 400, ink, 1)
+    if phase is .SignedOut {
+        happy.ui.text(provider_mark(row), x + 57.0, y + 22.0, 18.0, 400, ink, 1)
         happy.ui.tracked_text(label, x + 85.0, baseline, 14.0, 700, ink, 0, 0.14)
     } else {
         view_center(label, x + 140.0, baseline, 14.0, 700, ink)
     }
 }
 
-priv fn view_copy(s: State, x: f64, y: f64, ink: u32) needs { happy.Platform } {
-    if s.phase is .SignedOut {
+priv fn view_copy(s: State, phase: Phase, x: f64, y: f64, ink: u32) needs { happy.Platform } {
+    if phase is .SignedOut {
         view_center("A hardened, high-performance control plane for your", x, y, 16.0, 400, ink)
         view_center("agents, hosted by Happy.", x, y + 24.0, 16.0, 400, ink)
         return
     }
-    let label = match s.phase {
+    let label = match phase {
         .Authorizing => "Finish signing in with your browser.",
         .Connecting => "Connecting to your server…",
         .NoServer => "No server is ready for this account.",
@@ -198,24 +214,42 @@ priv fn view_copy(s: State, x: f64, y: f64, ink: u32) needs { happy.Platform } {
     view_center(label, x, y, 16.0, 400, ink)
 }
 
+priv fn draw_panel(s: State, phase: Phase, alpha: f64, copy_y: f64, ink: u32, e: happy.ui.Event) needs { happy.Platform } {
+    let count = view_count(phase)
+    if alpha <= 0.0 || count == 0 { return }
+    let center = e.width * 0.5
+    if alpha < 1.0 { happy.ui.layer(center, copy_y, 1.0, alpha) }
+    view_copy(s, phase, center, copy_y, ink)
+    if phase is .Connecting || phase is .Authorizing {
+        draw_waiting(s.view, center, copy_y + 32.0, ink, e)
+    }
+    let top = view_top(e.height, count)
+    for index in 0..count {
+        view_button(s, phase, center - 140.0, top + index.to_f64() * 56.0, index + 1, ink, e)
+    }
+    if alpha < 1.0 { happy.ui.restore() }
+}
+
 priv fn view_title_y(height: f64) -> f64 {
     let hero = std.num.clamp((height * 0.12).to_u64().to_f64(), 64.0, 144.0)
     std.num.min(hero + 204.0, height - 330.0)
 }
 
-priv fn launch_frame(s: State, e: happy.ui.Event) -> u64 {
-    if s.phase is .Ready || e.reduced_motion { REST_FRAME } else { s.view.frame }
+priv fn launch_clock(s: State, e: happy.ui.Event) -> LaunchClock {
+    let clock = s.view.clock
+    if s.phase is .Ready || e.reduced_motion { clock.settled = true }
+    clock
 }
 
 /// The same mark, placement and sky remain visible from cold start until the
 /// selected server, settings and workspace can be shown together.
 pub fn draw_launch(s: State, e: happy.ui.Event) needs { happy.Platform } {
-    splash_draw(launch_frame(s, e), e)
+    splash_draw(launch_clock(s, e), e)
     let center = e.width * 0.5
     let title = view_title_y(e.height)
     let size = std.num.clamp(title - 48.0, 0.0, 208.0)
     if size > 0.0 {
-        happy.ui.image("auth/cloud.png", center - size * 0.5, title - 20.0 - size, size, size, 1.0)
+        liquid_mark(launch_clock(s, e), center - size * 0.5, title - 20.0 - size, size)
     }
 }
 
@@ -241,10 +275,10 @@ pub fn draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
         happy.ui.tracked_text("BETA", center + 102.5, tag_y, 10.0, 700, badge, 3, 0.6)
     }
     let copy_y = title + if e.native { 43.0 } else { 44.0 + half }
-    view_copy(s, center, std.num.max(copy_y, 20.0), ink)
-    let top = view_top(e.height, count)
-    for index in 0..count {
-        view_button(s, center - 140.0, top + index.to_f64() * 56.0, index + 1, ink, e)
-    }
+    let y = std.num.max(copy_y, 20.0)
+    let incoming = panel_opacity(s.view, e.now_ms, e.reduced_motion)
+    let outgoing = prior_opacity(s.view, e.now_ms, e.reduced_motion)
+    if outgoing > 0.0 { draw_panel(s, s.view.prior, outgoing, y, ink, e) }
+    draw_panel(s, s.phase, incoming, y, ink, e)
     happy.ui.cursor(if s.view.hover == 0 { 0 } else { 1 })
 }
