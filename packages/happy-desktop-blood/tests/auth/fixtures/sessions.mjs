@@ -11,7 +11,7 @@ const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url
 const invalid = { status: 400, body: { error: 'invalid_grant' } };
 const unauthorized = { status: 401, body: { code: 'invalid_token' } };
 const who = ({ accountId: id, name, email }) => ({ id, name, email });
-const slug = (server) => server.name.toLowerCase();
+const slug = (server) => server.key ?? server.name.toLowerCase();
 const resource = (server) => server ? `https://${slug(server)}.happy-clusters.com/` : api;
 
 // Tokens are local handles, recognized only by the exact value in this run's
@@ -21,7 +21,7 @@ function token(account, audience, extra) {
     return `${encode({ alg: 'fixture' })}.${encode(claims)}.${nonce()}`;
 }
 
-function membership(name) {
+function membership(name, accounts) {
     for (const account of accounts) {
         const server = account.servers.find((item) => slug(item) === name);
         if (server) return { account, server };
@@ -39,7 +39,33 @@ function sessionCookie(id = '') {
     return `fixture_session=${id}; HttpOnly; SameSite=Strict; Path=/${id ? '' : '; Max-Age=0'}`;
 }
 
-export function createSessions({ picker, webServer, sharedStudio = false }) {
+function scaleAccount(scale) {
+    if (scale.length !== 50 || new Set(scale.map(s => s.serverId)).size !== 50 ||
+        new Set(scale.map(s => s.userId)).size !== 50 || scale.some((s, i) =>
+            s.key !== `scale${String(i + 1).padStart(2, '0')}` || !s.name || !s.userId || !s.serverId ||
+            s.accountId !== accounts[0].accountId)) throw new Error('Invalid scale roster');
+    return { ...accounts[0], servers: structuredClone(scale) };
+}
+
+export function createSessions({ picker, webServer, sharedStudio = false, avatars = false, scale }) {
+    const directory = scale ? [scaleAccount(scale)] : accounts;
+    const find = name => membership(name, directory);
+    const pictures = new Map();
+    const meta = avatars ? JSON.parse(readFileSync(new URL('./avatars/metadata.json', import.meta.url))) : {};
+    const source = name => name === 'scale01' ? 'studio' : name === 'scale02' ? 'orbit' : name;
+    const picture = name => {
+        const mode = pictures.get(name);
+        if (mode === 'missing') return null;
+        const key = mode === 'replacement' ? mode : source(name);
+        return Object.hasOwn(meta, key) ? key : null;
+    };
+    function description(server) {
+        const key = picture(slug(server));
+        if (!key) return null;
+        const { digest, ...info } = meta[key];
+        const base = picker ? 'https://happybases.com/' : api;
+        return { ...info, url: `${base}v1/servers/${server.serverId}/image?v=${digest}` };
+    }
     const codes = new Map();
     const identities = new Map();
     const access = new Map();
@@ -48,10 +74,10 @@ export function createSessions({ picker, webServer, sharedStudio = false }) {
     const browsers = new Map();
     // A login chooses an account, never the host that accepted the browser request.
     // A separate listener and browser context represent a different web origin.
-    const host = membership(webServer);
+    const host = find(webServer ?? (scale ? 'scale01' : 'studio'));
     const members = new Map([[host.account.accountId, host.server]]);
-    if (sharedStudio && webServer === 'studio') {
-        members.set(membership('harbor').account.accountId, { ...host.server, userId: 'u55555555555555555555555' });
+    if (sharedStudio && slug(host.server) === 'studio') {
+        members.set(find('harbor').account.accountId, { ...host.server, userId: 'u55555555555555555555555' });
     }
     let selected = host;
     let outcome = 'allow';
@@ -104,10 +130,10 @@ export function createSessions({ picker, webServer, sharedStudio = false }) {
         return account.servers.map((server, index) => ({
             id: server.serverId,
             name: slug(server),
-            displayName: server.name,
+            displayName: avatars && !scale ? { studio: 'Creative Studio', orbit: 'Research Orbit', harbor: 'Quiet Harbor' }[slug(server)] : server.name,
             url: resource(server),
             webUrl: `https://${slug(server)}.happybases.com/`,
-            image: null,
+            image: description(server),
             createdAt: 1700000000000,
             onboarding_chat_open: listing === 'ineligible' || (listing === 'mixed' && index === 0),
         }));
@@ -146,7 +172,7 @@ export function createSessions({ picker, webServer, sharedStudio = false }) {
             access.delete(previous.bearer);
             return issue(previous.account, previous.server);
         }
-        const session = op === 'servers' && picker && !headers.authorization
+        const session = (op === 'servers' || op === 'image') && picker && !headers.authorization
             ? browsers.get(cookie(headers)) : bearer(headers);
         if (!session || session.server) return unauthorized;
         if (session.expires <= now()) return unauthorized;
@@ -156,6 +182,13 @@ export function createSessions({ picker, webServer, sharedStudio = false }) {
         const id = url.pathname.split('/')[3];
         const server = account.servers.find((item) => item.serverId === id);
         if (!server || !servers.some((item) => item.id === id && !item.onboarding_chat_open)) return { status: 404 };
+        if (op === 'image') {
+            const name = slug(server);
+            const key = picture(name);
+            if (!key || url.search !== `?v=${meta[key].digest}`) return { status: 404 };
+            if (pictures.get(name) === 'error') return { status: 503 };
+            return { headers: { 'Content-Type': 'image/png' }, body: readFileSync(new URL(`./avatars/${key}.png`, import.meta.url)) };
+        }
         return issue(account, server);
     }
 
@@ -209,7 +242,16 @@ export function createSessions({ picker, webServer, sharedStudio = false }) {
     }
 
     return {
-        select(name) { selected = membership(name); },
+        select(name) { selected = find(name); },
+        member(name) {
+            const { account, server } = find(name);
+            return { accountId: account.accountId, serverId: server.serverId, userId: server.userId };
+        },
+        avatar(name, mode) {
+            find(name);
+            if (!avatars || !['missing', 'replacement', 'error', 'original'].includes(mode)) throw new Error('Invalid avatar control');
+            pictures.set(name, mode);
+        },
         servers(mode) {
             if (!['ready', 'empty', 'ineligible', 'mixed'].includes(mode)) throw new Error('Invalid listing');
             listing = mode;
@@ -236,7 +278,7 @@ export function createSessions({ picker, webServer, sharedStudio = false }) {
             return native(op, url, headers, body);
         },
         scope(path, headers) {
-            const nativeHost = path.match(/^\/s\/([a-z]+)\/v0\//)?.[1];
+            const nativeHost = path.match(/^\/s\/([a-z][a-z0-9-]*)\/v0\//)?.[1];
             const session = nativeHost ? bearer(headers) : browsers.get(cookie(headers));
             if (!session?.server || session.expires <= now()) return;
             if (nativeHost ? slug(session.server) !== nativeHost : !path.startsWith('/v0/') || headers.authorization) return;
