@@ -9,7 +9,20 @@ test "ready pictures prime only the visible source artwork, including shared tas
     assert row_placeholder(row).is_empty()
     row.emoji = ""
     row.content_kind = "todo_list"
-    assert row_placeholder(row).is_empty()
+    assert row_placeholder(row) == "avatars/checkmark.png"
+    row.kind = .Quest
+    row.content_kind = "quest"
+    assert row_placeholder(row) == "avatars/party.png" && route_icon(row) == "folder"
+    row.avatar = "image"
+    assert row_placeholder(row) == tile_path("owner-a")
+    row.avatar = ""
+    row.content_kind = ""
+    assert row_placeholder(row) == tile_path("owner-a")
+    row.kind = .Link
+    row.icon = "quests"
+    assert route_icon(row) == "folder" && row_placeholder(row).is_empty()
+    row.icon = "globe"
+    assert route_icon(row) == "globe"
     let child = happy.workspace.shell_fixture_row("child", .Agent, 1, "work", .Task)
     assert row_placeholder(child).is_empty()
     assert happy.controls.hit_picture_key(happy.workspace.Hit { kind: .Task, id: "work", avatar: "revision" }) == "task:work"

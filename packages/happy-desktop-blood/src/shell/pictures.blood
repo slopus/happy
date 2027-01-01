@@ -4,7 +4,7 @@ namespace happy.shell
 /// conversation with no leading portrait never requests a generated face.
 priv fn row_seed(row: happy.workspace.Row) -> str {
     if !row.emoji.is_empty() { return "" }
-    if row.kind == .Task {
+    if task_family(row.kind) {
         if !row.content_kind.is_empty() && row.avatar.is_empty() { return "" }
         if !row.owner_id.is_empty() { return row.owner_id.clone() }
         return row.id.clone()
@@ -15,7 +15,22 @@ priv fn row_seed(row: happy.workspace.Row) -> str {
     ""
 }
 
+/// app/taskContentKinds.tsx supplies a content animation only after the
+/// server capability check. An assigned photo or emoji takes precedence.
+priv fn content_still(row: happy.workspace.Row) -> str {
+    if !task_family(row.kind) || !row.avatar.is_empty() || !row.emoji.is_empty() { return "" }
+    match row.content_kind {
+        "quest" => "avatars/party.png",
+        "document" => "avatars/memo.png",
+        "todo_list" => "avatars/checkmark.png",
+        "artifact" => "avatars/sparkles.png",
+        _ => "",
+    }
+}
+
 pub fn row_placeholder(row: happy.workspace.Row) -> str {
+    let still = content_still(row)
+    if !still.is_empty() { return still }
     let seed = row_seed(row)
     if seed.is_empty() { "" } else { tile_path(seed) }
 }
