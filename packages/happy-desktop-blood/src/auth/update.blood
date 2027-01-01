@@ -10,9 +10,9 @@ priv fn retryable(op: Operation) -> bool {
 priv fn failed(mut s: State, op: Operation, status: u32) needs { happy.Platform } {
     s.previous = op
     if status == 0 || status == 408 || status == 429 || status >= 500 {
-        if retryable(op) && s.attempts < 2 {
-            let delay: u32 = if s.attempts == 0 { 1000 } else { 4000 }
-            s.attempts += 1
+        let delay = retry_delay(s, op)
+        if delay != 0 {
+            s.attempts = std.num.min(s.attempts + 1, 4)
             s.operation = .Backoff
             s.deadline = s.now_ms + delay.to_u64()
             happy.ui.wake(delay)
@@ -21,7 +21,11 @@ priv fn failed(mut s: State, op: Operation, status: u32) needs { happy.Platform 
         }
         return
     }
-    if op == .Issue && (status == 404 || status == 403) { remove_target(mut s); return }
+    if (op == .Issue || op == .RefreshServer) && (status == 404 || status == 403) {
+        if s.phase == .Ready { advance(mut s); s.phase = .Connecting }
+        remove_target(mut s)
+        return
+    }
     if op == .RefreshServer && (status == 400 || status == 401) {
         s.saved.server = Grant {}
         s.saved.server_expires = 0
@@ -86,6 +90,7 @@ priv fn on_deadline(mut s: State) needs { happy.Platform } {
     s.deadline = 0
     if op == .Backoff {
         match s.previous {
+            .Issue => choose(mut s)
             .Directory => read_directory(mut s)
             .WebSession => restore(mut s)
             .RefreshAccount => refresh(mut s, true)

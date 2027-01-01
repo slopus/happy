@@ -16,6 +16,7 @@ priv fn show_error(mut s: State, message: str) needs { happy.Platform } {
 priv fn wait_for(mut s: State, op: Operation, id: u32) needs { happy.Platform } {
     if id == 0 {
         s.previous = op
+        if s.phase == .Ready { failed(mut s, op, 0); return }
         show_error(mut s, if op == .Authorize { "The sign-in window couldn’t open." } else if op == .Load || op == .Save || op == .Erase { STORAGE_FAILURE } else { RETRY_MESSAGE })
         return
     }
@@ -174,6 +175,9 @@ priv fn choose(mut s: State) needs { happy.Platform } {
 priv fn remove_target(mut s: State) needs { happy.Platform } {
     if !s.native { no_server(mut s); return }
     s.roster = s.roster.filter { server => server.id != s.target }
+    s.last_refresh = 0
+    s.attempts = 0
+    s.recovery = false
     s.target = ""
     choose(mut s)
 }
@@ -194,6 +198,7 @@ pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
     advance(mut s)
     s.phase = .Connecting
     s.target = server.id.clone()
+    s.attempts = 0
     s.recovery = false
     s.last_refresh = 0
     happy.ui.invalidate()

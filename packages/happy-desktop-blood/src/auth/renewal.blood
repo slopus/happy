@@ -40,3 +40,15 @@ priv fn pause_expired(mut s: State) {
 priv fn renewal_due(s: State) -> bool {
     s.phase == .Ready && s.operation == .Idle && s.refresh_at != 0 && s.now_ms >= s.refresh_at
 }
+
+// Initial sign-in has a finite retry budget. An already open workspace stays
+// mounted through an outage, with one renewal in flight and a capped backoff.
+priv fn retry_delay(s: State, op: Operation) -> u32 {
+    if !retryable(op) && !(s.phase == .Ready && op == .Issue) { return 0 }
+    if s.attempts == 0 { return 1000 }
+    if s.attempts == 1 { return 4000 }
+    if s.phase != .Ready { return 0 }
+    if s.attempts == 2 { return 15000 }
+    if s.attempts == 3 { return 30000 }
+    60000
+}
