@@ -55,7 +55,7 @@ priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event
             if !segmented(pref) && available(store, pref) {
                 return Hit { target: .Item(row.entry), choice: .Some(1 - value(store, pref)) }
             }
-        } else if row.entry is .Destination(_) {
+        } else if row.entry is .Destination(_) | .Avatars {
             return Hit { target: .Item(row.entry) }
         } else if row.entry != .Identity {
             let w = if row.entry == .Language { language_width(e.locale, e.language_preference, e.system_language) } else { entry_width(row.entry) }

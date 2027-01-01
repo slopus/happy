@@ -73,13 +73,15 @@ priv fn search(mut s: State) {
 }
 
 priv fn stale(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> bool {
-    s.form.locale != f.locale || s.form.author != has_author(store) || s.form.status != store.status.available || s.form.w != f.w || s.form.native != native || s.form.devices != store.devices.available || s.form.teams != store.teams.available ||
+    s.form.avatars != f.avatars || s.form.locale != f.locale || s.form.author != has_author(store) || s.form.status != store.status.available || s.form.w != f.w || s.form.native != native || s.form.devices != store.devices.available || s.form.teams != store.teams.available ||
         s.form.device != store.settings.theme_device_available
 }
 
 priv fn page_layout(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> Layout needs { happy.Platform } {
-    let items = entries(store, s.page, native, s.filtering, s.query.value, f.locale)
-    layout(items, store, f.w, native, s.filtering, f.locale)
+    let items = entries(store, s.page, native, s.filtering, s.query.value, f.locale, f.avatars)
+    let result = layout(items, store, f.w, native, s.filtering, f.locale)
+    result.avatars = f.avatars
+    result
 }
 
 priv fn guard_page(mut s: State, store: happy.workspace.Store) {
@@ -212,6 +214,9 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit, e: ha
             s.keyboard = keyboard
         },
         .Item(.Language) => language_open(mut s, e.language_preference),
+        .Item(.Avatars) => {
+            if avatar_toggle(mut s, e) { control_frame(mut s.motion, e) }
+        },
         .Item(.SignOut) => return .SignOut,
         .Status(part) => status_action(mut s, mut store, part),
         .Author(part) => author_action(mut s, mut store, part),

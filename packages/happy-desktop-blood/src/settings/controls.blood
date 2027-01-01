@@ -72,8 +72,11 @@ pub fn draw_localized_control(m: ControlMotion, store: happy.workspace.Store, pr
         return
     }
     let on = current == 1
+    draw_switch(left, cy, on, enabled, focused, fraction(m, pref, 1, false, on), p)
+}
+
+priv fn draw_switch(left: f64, cy: f64, on: bool, enabled: bool, focused: bool, travel: f64, p: happy.controls.Palette) needs { happy.Platform } {
     let active: u32 = if p.dark { 0x1976d2ff } else { p.accent }
-    let travel = fraction(m, pref, 1, false, on)
     let track = if !enabled { p.divider } else { happy.controls.mix_color(p.switch_inactive, active, travel) }
     happy.ui.rect(left, cy - 8.0, 28.0, 16.0, 8.0, track)
     if !on { happy.ui.stroke(left + 0.5, cy - 7.5, 27.0, 15.0, 7.5, 1.0, p.divider) }

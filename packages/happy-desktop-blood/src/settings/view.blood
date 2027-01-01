@@ -120,6 +120,12 @@ priv fn draw_row(s: State, e: happy.ui.Event, store: happy.workspace.Store, form
     let focused = focus(s, .Item(row.entry))
     match row.entry {
         .Language => language_control(s, e, x + room, cy, p),
+        .Avatars => {
+            if room >= 28.0 && e.avatar_motion_available {
+                let travel = visual_fraction(s.motion, .Avatars, 1, false, e.avatars_animated)
+                draw_switch(x + room - 28.0, cy, e.avatars_animated, true, focused, travel, p)
+            }
+        },
         .Identity => {
             happy.controls.label(store.email, x, top + 44.0, text_room, 12.0, 400, p.secondary)
             happy.controls.avatar(label, x + room - 22.0, cy, 44.0, p)
