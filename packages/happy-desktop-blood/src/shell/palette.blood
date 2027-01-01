@@ -22,12 +22,17 @@ pub struct Palette {
     pub scrim: u32 = 0x0f0f0fbf
     pub soft_scrim: u32 = 0x0f0f0f1f
     pub modal_border: u32 = 0x0000001a
+    pub button_primary_tint: u32 = 0xffffffff
+    pub button_secondary_tint: u32 = 0x5f5f5fff
+    pub switch_inactive: u32 = 0x8a8a8aff
+    pub shadow_elevated: u32 = 0x00000080
     pub focus: u32 = 0x0066d6ff
 }
 
 pub fn palette(theme: happy.workspace.Theme, system_dark: bool) -> Palette {
     if theme == .Light || (theme == .System && !system_dark) { return Palette {} }
     let p = Palette {
+        button_secondary_tint: 0x8e8e93ff, switch_inactive: 0x3a393fff,
         dark: true, ground: 0x1a1a1aff, background: 0x1e1e1eff, surface: 0x212121ff,
         raised: 0x171717ff, inset: 0x303030ff, divider: 0x292929ff,
         text: 0xffffffff, secondary: 0xcac4d0ff, tertiary: 0x8e8e93ff,
@@ -38,6 +43,10 @@ pub fn palette(theme: happy.workspace.Theme, system_dark: bool) -> Palette {
     }
     if theme == .Midnight {
         p.ground = 0x050505ff
+        p.button_primary_tint = 0x0b0b0bff
+        p.button_secondary_tint = 0x8f8f8fff
+        p.switch_inactive = 0x2a2a2aff
+        p.shadow_elevated = 0x000000b3
         p.background = 0x0b0b0bff
         p.surface = 0x121212ff
         p.raised = 0x0d0d0dff
