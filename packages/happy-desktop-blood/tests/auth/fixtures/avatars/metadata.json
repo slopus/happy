@@ -1,0 +1,20 @@
+{
+  "studio": {
+    "thumbhash": "s5iJFQYeyJd5iI9jSTiHcIz3ByiHd3CBKA==",
+    "digest": "8c2e3638dccfbc401a2d8b2b0e212a5bda232b4d95dd9ebfd9c52dce92b7c008",
+    "width": 160,
+    "height": 160
+  },
+  "orbit": {
+    "thumbhash": "dLaFFQIe2cZomYp3+fpou4+lByd3d3BxJw==",
+    "digest": "94ae33f5171f8a9704e93b9b032c8d9bee96d5dc82a9bed6534f0e96000e0915",
+    "width": 160,
+    "height": 160
+  },
+  "replacement": {
+    "thumbhash": "tSaGFQIe+WWWaH6hZvmWbpAWCCiId3CBKA==",
+    "digest": "a6bcf1cd7f3ee21ae1285b7c0ad89104492eb033f4154c4549c175176cda0761",
+    "width": 160,
+    "height": 160
+  }
+}
