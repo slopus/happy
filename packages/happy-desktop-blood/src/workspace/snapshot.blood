@@ -68,6 +68,10 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
         result.status_emoji = (status.emoji ?? "").clone()
         result.status_text = status.text.clone()
         result.status_updated_at = status.updated_at
+    } else {
+        // A cleared status has no timestamp of its own. The profile write
+        // still orders that clear relative to edits from another device.
+        result.status_updated_at = wire.profile.updated_at
     }
     if wire.config is .Some(config) && config.node is .Some(node) { result.server_name = node.name.clone() }
     let items = SidebarItems {}

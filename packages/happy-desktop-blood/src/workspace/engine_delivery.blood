@@ -20,7 +20,8 @@ priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } 
         revoke(mut s)
         return
     }
-    if d.change == .Layout || d.change == .MemberRemoved {
+    if d.change == .Profile && status_echo(s, d.id) { return }
+    if d.change == .Layout || d.change == .MemberRemoved || d.change == .Profile {
         s.engine.layout_cursor = d.cursor.clone()
         if s.engine.layout_due == 0 { s.engine.layout_due = now + 250 }
         return
