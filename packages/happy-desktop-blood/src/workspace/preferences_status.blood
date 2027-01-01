@@ -28,7 +28,7 @@ priv fn status_snapshot(mut s: Store, available: bool, emoji: str, text: str, up
 }
 
 priv fn status_install(mut s: Store, emoji: str, text: str, updated_at: u64) {
-    if s.status.available && updated_at < s.actions.status.updated_at { return }
+    if s.status.available && updated_at <= s.actions.status.updated_at { return }
     s.actions.status.updated_at = updated_at
     if s.status.available && s.status.emoji == emoji && s.status.text == text { return }
     s.status.available = true

@@ -37,15 +37,28 @@ test "repeated disconnections back off without discarding visible rows or advanc
     assert next_wake(s, false) == 34039 && next_wake(s, true) == 0
 }
 
-test "a queued row publication tick cannot swallow the disconnect retry" {
-    let engine = Engine {}
-    assert wake_delay(mut engine, 1, 17, false) == 16
-    // The stream closes on the same deadline, before the host delivers its tick.
-    assert wake_delay(mut engine, 17, 517, false) == 500
-    assert wake_delay(mut engine, 17, 517, true) == 500
-    assert wake_delay(mut engine, 18, 517, false) == 0
-    assert wake_delay(mut engine, 20, 30, false) == 10
-    assert wake_delay(mut engine, 30, 0, true) == 0 && engine.wake_at == 0
+test "a disconnect just before, on or just after a publication deadline always retries" {
+    for close in 16..19 {
+        let s = indexed_store()
+        mark_row(mut s.dirty, 0, 1)
+        let deadline = next_wake(s, false)
+        assert deadline == 17 && wake_delay(mut s.engine, 1, deadline, false) == 16
+        // The host still holds the earlier row tick while handling the close.
+        backoff(mut s, close)
+        publish_rows(mut s, close)
+        let next = next_wake(s, false)
+        let proposed = wake_delay(mut s.engine, close, next, false)
+        assert proposed == if close < deadline { 0 } else { 500 }
+        let tick = std.num.max(deadline, close)
+        publish_rows(mut s, tick)
+        let retry = next_wake(s, false)
+        assert retry == close + 500
+        assert wake_delay(mut s.engine, tick, retry, true) == (retry - tick).to_u32()
+        assert wake_delay(mut s.engine, tick + 1, retry, false) == 0
+        // A browser may deliver its retry tick one millisecond early.
+        assert wake_delay(mut s.engine, retry - 1, retry, true) == 1
+        assert wake_delay(mut s.engine, retry, 0, true) == 0 && s.engine.wake_at == 0
+    }
 }
 
 test "session verification retires request IDs and resumes an interrupted layout from the live cursor" {
@@ -87,6 +100,17 @@ test "catchup captures its upper cursor and opens the stream after the last page
     assert request_url(s) == "https://example.test/v0/events/stream?after=c3&toolData=summary&toolView=labels"
 }
 
+test "empty widget order and the recents boundary participate in structural changes" {
+    let a = Widget { id: "a", kind: "icons" }
+    let b = Widget { id: "b", kind: "avatars" }
+    let s = Store { spaces: [Space { id: "work", widgets: [a.clone(), b.clone()] }] }
+    assert same_layout(s, [], [Space { id: "work", name: "Renamed", widgets: [a.clone(), b.clone()] }])
+    assert !same_layout(s, [], [Space { id: "work", widgets: [b.clone(), a.clone()] }])
+    b.kind = "icons"
+    assert !same_layout(s, [], [Space { id: "work", widgets: [a.clone(), b.clone()] }])
+    assert !same_structure(Row { item: "task:t" }, Row { item: "agent:t" })
+}
+
 test "the directory exposes the member prefix independently from channel edits" {
     let s = Store { directory: [Hit { kind: .User }, Hit { kind: .User }, Hit { kind: .Channel, id: "team" }] }
     index_directory(mut s)
@@ -94,6 +118,19 @@ test "the directory exposes the member prefix independently from channel edits" 
     project_delta(mut s, Delta { cursor: "c", change: .Channel, id: "team", title: .Some("Team") }, 10)
     assert s.member_count == 2 && s.directory[2].title == "Team"
     assert s.directory[0].kind == .User && s.directory[1].kind == .User
+}
+
+test "a retried layout fences events received during backoff and drops the previous overlay" {
+    let r = Refresh {}
+    begin_refresh(mut r, "c1")
+    let d = Delta { cursor: "c2", change: .Task, id: "t", title: .Some("New") }
+    assert record_overlay(mut r, d) && r.bytes > 0
+    begin_refresh(mut r, "c3")
+    assert r.floor == "c3" && r.overlay.is_empty() && r.bytes == 0
+    assert record_overlay(mut r, Delta { cursor: "c4", change: .Feed, count: 85 })
+    let s = new()
+    replay_overlay(mut s, r, "c3", 100)
+    assert s.feed_unread == 85
 }
 
 test "in-flight reconciliation has both a count and a byte bound" {

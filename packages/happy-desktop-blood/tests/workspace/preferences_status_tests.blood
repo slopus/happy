@@ -42,6 +42,8 @@ test "Status acknowledges matching writes and ignores older snapshots" {
     s.status.saving = true
     status_response(mut s, happy.ui.Event { kind: .Http, id: 8, status: 200, text: "{\"status\":null}" }, 0)
     assert s.status.text.is_empty() && s.status.emoji.is_empty() && !s.status.saving
+    status_install(mut s, "", "Reading", 20)
+    assert s.status.text.is_empty()
 }
 
 test "Status keeps the confirmed value when rejected or suspended" {
