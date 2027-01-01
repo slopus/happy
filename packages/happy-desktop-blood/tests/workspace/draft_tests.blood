@@ -128,10 +128,12 @@ test "a matching draft remains until its agent or owner changes or the authorita
 test "a draft published before acknowledgement can be bound only by the matching current operation" {
     let s = confirmed_draft()
     let op = s.task_draft.operation
+    assert !task_draft_retired(s, 0) && !task_draft_retired(s, op)
     assert task_draft_row(s, op) == .Some(0) && task_draft_row(s, op + 1).is_none()
     s.rows[0].draft = false
     draft_reconcile(mut s, false)
     assert s.task_draft.phase == .Idle && task_draft_row(s, op) == .Some(0)
+    assert task_draft_retired(s, op) && !task_draft_retired(s, op + 1)
     assert saved_draft(s).is_none()
     s.rows[0].owner_id = "another"
     assert task_draft_row(s, op).is_none()
@@ -141,4 +143,16 @@ test "a draft published before acknowledgement can be bound only by the matching
     s.rows[0].agent_id = "agent1"
     let _ = draft_begin(mut s, "ffffffffffffffffffffffffffffffff")
     assert task_draft_row(s, op).is_none()
+    assert !task_draft_retired(s, op)
+}
+
+test "a missing confirmed draft retires its placeholder only after an authoritative refresh" {
+    let s = confirmed_draft()
+    let op = s.task_draft.operation
+    s.index.tasks.clear()
+    draft_reconcile(mut s, false)
+    assert !task_draft_retired(s, op)
+    draft_reconcile(mut s, true)
+    assert task_draft_retired(s, op) && task_draft_row(s, op).is_none()
+    assert !task_draft_retired(Store {}, op)
 }
