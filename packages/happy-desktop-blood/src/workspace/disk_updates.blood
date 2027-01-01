@@ -59,6 +59,7 @@ priv struct DiskRowUpdate {
     @std.Json(omit_empty)
     priv fence: str = "",
     priv marker: bool,
+    priv mentioned: bool = false,
     priv running: bool,
     @std.Json(omit_empty)
     priv activity: Option<DiskActivity> = .None,
@@ -97,7 +98,7 @@ priv fn disk_updates(s: Store, batch: u64) -> str {
                 .Some(DiskTotals { insertions: row.insertions, deletions: row.deletions })
             },
             time: row.updated_at, unread: row.unread, mentions: row.mentions,
-            fence: row.mention_cursor.clone(), marker: row.unread_marker, running: row.running,
+            fence: row.mention_cursor.clone(), marker: row.unread_marker, mentioned: row.unread_mentioned, running: row.running,
         })
     }
     std.json.encode(updates)
@@ -151,6 +152,7 @@ priv fn disk_apply_row(mut row: Row, item: DiskRowUpdate) {
     row.mentions = item.mentions
     row.mention_cursor = item.fence.clone()
     row.unread_marker = item.marker
+    row.unread_mentioned = item.mentioned
     row.running = item.running
     // Absence means all three flags cleared. A final idle event must cancel
     // a question, wait or child count still present in the base page.

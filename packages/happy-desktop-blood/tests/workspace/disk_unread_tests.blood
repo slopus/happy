@@ -1,0 +1,18 @@
+namespace happy.workspace
+
+test "an unread mention without a count and its later clear survive compact replay" {
+    let s = with_test_rows()
+    let r = DiskRead { header: .Some(disk_header(s)) }
+    let old = with_test_rows()
+    std.mem.swap(mut old.rows, mut r.pages.rows)
+    assert offline_bind(mut r.pages, offline_scope(s))
+    s.rows[4].unread_marker = true
+    s.rows[4].unread_mentioned = true
+    s.rows[4].mentions = 0
+    disk_row(mut s, 4)
+    assert disk_merge_updates(mut r, 0, disk_updates(s, 0))
+    assert mentioned(r.pages.rows[4]) && r.pages.rows[4].mentions == 0
+    s.rows[4].unread_mentioned = false
+    assert disk_merge_updates(mut r, 1, disk_updates(s, 1))
+    assert !mentioned(r.pages.rows[4]) && r.pages.rows[4].unread_marker
+}

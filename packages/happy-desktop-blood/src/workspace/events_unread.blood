@@ -1,7 +1,7 @@
 namespace happy.workspace
 
 /// A mention belongs to this conversation, independently of its unread marker.
-pub fn mentioned(row: Row) -> bool { row.mentions != 0 }
+pub fn mentioned(row: Row) -> bool { row.mentions != 0 || row.unread_mentioned }
 
 /// Muting a bot also mutes descendants. A channel's setting is carried by the
 /// joined directory item, including channels with multiple sidebar placements.
@@ -96,8 +96,9 @@ priv fn patch_read_hit(mut hit: Hit, d: Delta) -> bool {
         hit.mention_cursor = move fence
     } else {
         let .Some(marker) = d.marker else { return false }
-        if d.change != .Membership && hit.kind != .Agent && hit.kind != .Bot { return false }
-        if hit.unread_marker == marker { return false }
+        if d.change != .Membership && hit.kind != .Agent && hit.kind != .Bot && hit.joined { return false }
+        if hit.unread_marker == marker && hit.unread_mentioned == d.unread_mentioned { return false }
+        hit.unread_mentioned = d.unread_mentioned
         hit.unread_marker = marker
     }
     hit.unread = if hit.unread_marker && hit.mentions == 0 { 1 } else { hit.mentions }

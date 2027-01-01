@@ -68,7 +68,7 @@ priv fn resumed_hello(data: str, after: str) -> bool fails { std.json.Bad } {
 @derive(Copy, Eq)
 priv enum Change {
     Ignore, Layout, Task, Agent, Membership, Mentions, Channel, ChannelRead,
-    InboxCreated, Inbox, Feed, Settings, MemberRemoved, Profile, Config, Sidebar, Card,
+    InboxCreated, Inbox, Feed, Settings, MemberRemoved, Profile, Config, Sidebar, Card, Checkout,
 }
 
 priv struct Appearance {
@@ -100,6 +100,7 @@ priv struct Delta {
     priv awaiting_input: Option<bool> = .None,
     priv active_subagents: Option<u64> = .None,
     priv marker: Option<bool> = .None,
+    priv unread_mentioned: bool = false,
     priv count: u64 = 0,
     priv channel_count: u64 = 0,
     priv channel_mentions: u64 = 0,
@@ -108,6 +109,7 @@ priv struct Delta {
     priv settings: str = "",
     priv appearance: Appearance = Appearance {},
     priv children: Option<Vec<str>> = .None,
+    priv checkout: Option<CheckoutPatch> = .None,
 }
 
 // The agent status describes the current execution stage. A standalone
@@ -174,7 +176,10 @@ priv fn decode_channel(mut d: Delta, channel: std.json.Cursor) fails { std.json.
 }
 
 priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str) fails { std.json.Bad } {
-    if name == "task.updated" || name == "agent.updated" {
+    if name == "checkout.updated" || name == "checkout.deleted" {
+        d.checkout = .Some(checkout_patch(p, name == "checkout.deleted")?)
+        d.change = .Checkout
+    } else if name == "task.updated" || name == "agent.updated" {
         decode_patch(mut d, p, name == "task.updated")?
     } else if name == "feed.highlights.updated" || name == "feed.unread.updated" {
         d.change = .Feed
@@ -196,7 +201,9 @@ priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str
         if membership.str_or("userId", user_id)? != user_id { return }
         d.change = .Membership
         d.id = membership.field("taskId")?.as_str()?
-        d.marker = .Some(membership.field("unread")?.kind()? != .Null)
+        let unread = membership.field("unread")?
+        d.marker = .Some(unread.kind()? != .Null)
+        d.unread_mentioned = unread.kind()? == .Object && unread.str_or("reason", "")? == "mention"
     } else if name == "messaging.channel.updated" {
         decode_channel(mut d, p.field("channel")?)?
     } else if name == "messaging.member.updated" {
