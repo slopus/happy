@@ -39,14 +39,17 @@ function sessionCookie(id = '') {
     return `fixture_session=${id}; HttpOnly; SameSite=Strict; Path=/${id ? '' : '; Max-Age=0'}`;
 }
 
-export function createSessions({ picker }) {
+export function createSessions({ picker, webServer }) {
     const codes = new Map();
     const identities = new Map();
     const access = new Map();
     const refresh = new Map();
     const handoffs = new Map();
     const browsers = new Map();
-    let selected = membership('studio');
+    // A login chooses an account, never the host that accepted the browser request.
+    // A separate listener and browser context represent a different web origin.
+    const host = membership(webServer);
+    let selected = host;
     let outcome = 'allow';
     let listing = 'ready';
 
@@ -162,7 +165,7 @@ export function createSessions({ picker }) {
             if (outcome !== 'allow') return { status: 302, headers: { Location: '/' } };
             const ticket = nonce();
             const proof = nonce();
-            handoffs.set(ticket, { ...selected, proof, expires: now() + 60 });
+            handoffs.set(ticket, { account: selected.account, proof, expires: now() + 60 });
             return { status: 302, headers: {
                 Location: `/auth/handoff?ticket=${ticket}`,
                 'Set-Cookie': `fixture_nonce=${proof}; HttpOnly; SameSite=Lax; Path=/; Max-Age=600`,
@@ -173,9 +176,12 @@ export function createSessions({ picker }) {
             const pending = handoffs.get(ticket);
             handoffs.delete(ticket);
             if (!pending || pending.expires <= now() || cookie(headers, 'fixture_nonce') !== pending.proof) return unauthorized;
-            const next = nonce();
             browsers.delete(id);
-            browsers.set(next, { account: pending.account, server: picker ? undefined : pending.server, expires: now() + ttl });
+            if (!picker && pending.account.accountId !== host.account.accountId) {
+                return { status: 403, headers: { 'Set-Cookie': sessionCookie() }, body: { code: 'not_a_member' } };
+            }
+            const next = nonce();
+            browsers.set(next, { account: pending.account, server: picker ? undefined : host.server, expires: now() + ttl });
             return { status: 302, headers: {
                 'Set-Cookie': [sessionCookie(next), 'fixture_nonce=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'],
                 Location: '/',

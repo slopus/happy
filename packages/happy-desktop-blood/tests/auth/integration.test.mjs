@@ -177,11 +177,29 @@ test('hosted web requires a browser-bound handoff and rotates cookies on refresh
     assert.deepEqual(await logout.json(), { next: '/' });
     assert.ok(logout.headers.get('set-cookie').includes('Max-Age=0'));
     assert.equal((await restored('/v0/bootstrap/desktop')).status, 401);
-    cloud.select('harbor');
-    const second = await hostedLogin(cloud);
+    const harbor = await local(t, { webServer: 'harbor' });
+    const second = await hostedLogin(harbor);
     assert.deepEqual(await (await second('/v0/bootstrap/desktop')).json(), member(mina));
-    cloud.expire();
+    harbor.expire();
     assert.equal((await second('/auth/refresh', 'POST')).status, 401);
+});
+
+test('a hosted login cannot choose a different workspace or admit a nonmember', async (t) => {
+    const studio = await local(t);
+    studio.select('orbit');
+    const web = await hostedLogin(studio);
+    assert.deepEqual(await (await web('/v0/bootstrap/desktop')).json(), member(avery));
+    studio.select('harbor');
+    const login = await web('/auth/login');
+    const refusal = await browser(studio, firstCookie(login))(login.headers.get('location'));
+    assert.equal(refusal.status, 403);
+    assert.ok(refusal.headers.get('set-cookie').includes('Max-Age=0'));
+    const refused = browser(studio, firstCookie(refusal));
+    assert.equal((await refused('/v0/bootstrap/desktop')).status, 401);
+    assert.equal((await refused('/auth/refresh', 'POST')).status, 401);
+    const orbit = await local(t, { webServer: 'orbit' });
+    const other = await hostedLogin(orbit);
+    assert.deepEqual(await (await other('/v0/bootstrap/desktop')).json(), member(avery, 1));
 });
 
 test('the web picker lists servers without gaining workspace access', async (t) => {
