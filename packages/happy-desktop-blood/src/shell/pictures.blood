@@ -1,0 +1,21 @@
+namespace happy.shell
+
+/// The preload pass and visible renderer use one source decision. A child
+/// conversation with no leading portrait never requests a generated face.
+priv fn row_seed(row: happy.workspace.Row) -> str {
+    if !row.emoji.is_empty() { return "" }
+    if row.kind == .Task {
+        if !row.content_kind.is_empty() && row.avatar.is_empty() { return "" }
+        if !row.owner_id.is_empty() { return row.owner_id.clone() }
+        return row.id.clone()
+    }
+    if row.kind == .Channel { return row.avatar_user_id.clone() }
+    if row.kind == .User || row.kind == .Bot { return row.id.clone() }
+    if row.kind == .Agent && row.depth == 0 { return row.id.clone() }
+    ""
+}
+
+pub fn row_placeholder(row: happy.workspace.Row) -> str {
+    let seed = row_seed(row)
+    if seed.is_empty() { "" } else { tile_path(seed) }
+}
