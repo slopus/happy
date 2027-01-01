@@ -35,6 +35,10 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         happy.ui.invalidate()
     }
     if !s.searching && happy.search.exiting(s.search) && e.kind == .Frame { happy.search.finish(mut s.search, store, e) }
+    if project_event(mut s, e) {
+        flush_pending(mut s, e)
+        return
+    }
     if s.searching {
         search_event(mut s, mut store, e)
     } else if s.menu != .None {

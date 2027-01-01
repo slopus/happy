@@ -1,7 +1,7 @@
 namespace happy.shell
 
 @derive(Copy, Eq)
-priv enum Focus { Content, Rail, Toggle, Sidebar, Projects, Reveal, Tabs, Footer }
+priv enum Focus { Content, Rail, Toggle, Sidebar, Projects, ProjectAdd, Reveal, Tabs, Footer }
 
 @derive(Copy, Eq)
 priv enum Surface { Workspace, Settings }
@@ -10,7 +10,7 @@ priv enum Surface { Workspace, Settings }
 priv enum Menu { None, Theme, Account }
 
 @derive(Copy, Eq)
-priv enum Control { None, Server, Add, Toggle, Back, Forward, Search, Create, Row, Fold, Projects, Reveal, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
+priv enum Control { None, Server, Add, Toggle, Back, Forward, Search, Create, Row, Fold, Projects, AddProject, Reveal, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
 
 @derive(Copy, Eq)
 priv struct Target {
@@ -29,6 +29,8 @@ pub struct State {
     priv settings_opened: bool = false
     priv surface: Surface = .Workspace
     priv searching: bool = false
+    priv project: happy.controls.CloneDialog = happy.controls.clone_open()
+    priv project_visible: bool = false
     priv menu: Menu = .None
     priv menu_index: u64 = 0
     priv menu_offset: f64 = 0.0
@@ -140,7 +142,7 @@ pub fn store_visible(s: State, store: happy.workspace.Store, e: happy.ui.Event, 
 
 priv fn toggle_sidebar(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     s.hidden = !s.hidden
-    if s.hidden && (s.focus == .Sidebar || s.focus == .Projects || s.focus == .Reveal || s.focus == .Footer) { s.focus = .Toggle }
+    if s.hidden && (s.focus == .Sidebar || s.focus == .Projects || s.focus == .ProjectAdd || s.focus == .Reveal || s.focus == .Footer) { s.focus = .Toggle }
     s.hover = Target {}
     geometry_changed(mut s, store, e)
 }

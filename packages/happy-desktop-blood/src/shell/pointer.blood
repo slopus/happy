@@ -41,7 +41,10 @@ priv fn sidebar_target(s: State, store: happy.workspace.Store, e: happy.ui.Event
     let arrow = arrow_y(s, e)
     if arrow > 0.0 && happy.controls.hit(e, (edge + rail_width(e)) / 2.0 - 16.0, arrow - 16.0, 32.0, 32.0) { return Target { control: .Reveal } }
     let y = e.y - body_top(e) + s.side.offset
-    if s.side.ready && y >= s.side.projects_y && y < s.side.projects_y + 24.0 { return Target { control: .Projects } }
+    if s.side.ready && y >= s.side.projects_y && y < s.side.projects_y + 24.0 {
+        if e.x >= edge - 34.0 && e.x < edge - 10.0 { return Target { control: .AddProject, index: 1 } }
+        return Target { control: .Projects }
+    }
     let i = first_visible(s.side)
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
@@ -70,6 +73,7 @@ priv fn target_at(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> 
     if e.native && e.x < rail_width(e) && (!s.hidden || s.surface == .Settings) { return rail_target(s, store, e) }
     if s.surface == .Settings { return Target {} }
     let edge = pane_x(s, e)
+    if s.tabs.items.is_empty() && happy.controls.hit(e, empty_center(s, e) - 62.0, e.height / 2.0 + 46.0, 124.0, 36.0) { return Target { control: .AddProject } }
     if !s.hidden && happy.controls.hit(e, edge - 4.0, 40.0, 8.0, e.height - 40.0) { return Target { control: .Resize } }
     if e.x < edge {
         let left = toggle_x(e)
@@ -137,6 +141,7 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Eve
         .Server => { s.focus = .Rail; rail_focus(mut s, store, i); server_select(mut s, store, i) },
         .Add => { s.focus = .Rail; rail_focus(mut s, store, i); open_menu(mut s, .Account) },
         .Reveal => reveal_destination(mut s, store, e),
+        .AddProject => open_project(mut s, e, i == 1),
         .Projects => {
             s.focus = .Projects
             s.side.projects_closed = !s.side.projects_closed
