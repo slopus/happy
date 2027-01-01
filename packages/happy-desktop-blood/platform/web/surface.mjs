@@ -59,6 +59,34 @@ function drawing(ctx, read, invalidate) {
     ctx.fillText(read(p, n), x, y)
   }
 
+  function rampText(p, n, x, y, size, weight, rgba, index, center, radius, highlight, fadeStart, fadeEnd) {
+    const fade = fadeEnd > fadeStart
+    if (fade) layer(0, 0, 1, 1, true)
+    ctx.save()
+    font(size, weight, index, 0)
+    if (radius > 0) {
+      const ramp = ctx.createLinearGradient(center - radius, 0, center + radius, 0)
+      ramp.addColorStop(0, color(rgba))
+      ramp.addColorStop(0.5, color(highlight))
+      ramp.addColorStop(1, color(rgba))
+      ctx.fillStyle = ramp
+    } else ctx.fillStyle = color(rgba)
+    ctx.fillText(read(p, n), x, y)
+    if (fade) {
+      // Mask the glyphs alone, including where the fade crosses the highlight.
+      const { a, e } = ctx.getTransform()
+      ctx.resetTransform()
+      const mask = ctx.createLinearGradient(a * fadeStart + e, 0, a * fadeEnd + e, 0)
+      mask.addColorStop(0, '#fff')
+      mask.addColorStop(1, '#fff0')
+      ctx.globalCompositeOperation = 'destination-in'
+      ctx.fillStyle = mask
+      ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+    }
+    ctx.restore()
+    if (fade) restore()
+  }
+
   function measure(p, n, size, weight, index, tracking) {
     font(size, weight, index, tracking)
     return ctx.measureText(read(p, n)).width
@@ -80,14 +108,14 @@ function drawing(ctx, read, invalidate) {
     ctx.clip()
   }
 
-  function layer(x, y, scale, alpha) {
+  function layer(x, y, scale, alpha, isolate = false) {
     const parent = clips.at(-1)
     const entry = {
       left: x + (parent.left - x) / scale, right: x + (parent.right - x) / scale,
       top: y + (parent.top - y) / scale, bottom: y + (parent.bottom - y) / scale,
     }
     clips.push(entry)
-    if (alpha < 1) {
+    if (alpha < 1 || isolate) {
       // Composite the whole group once. Per-shape opacity darkens overlaps.
       const canvas = spare ?? document.createElement('canvas')
       spare = null
@@ -137,6 +165,15 @@ function drawing(ctx, read, invalidate) {
   }
 
   const imports = {
+    hb_gradient(x, y, w, h, x1, y1, x2, y2, from, to) {
+      const gradient = ctx.createLinearGradient(x1, y1, x2, y2)
+      gradient.addColorStop(0, color(from))
+      gradient.addColorStop(1, color(to))
+      ctx.save()
+      ctx.fillStyle = gradient
+      ctx.fillRect(x, y, w, h)
+      ctx.restore()
+    },
     hb_rect(x, y, w, h, radius, rgba) {
       ctx.fillStyle = color(rgba)
       if (!radius) return ctx.fillRect(x, y, w, h)
@@ -158,6 +195,7 @@ function drawing(ctx, read, invalidate) {
       ctx.stroke()
     },
     hb_text: text,
+    hb_ramp_text: rampText,
     hb_tracked_text: text,
     hb_measure: measure,
     hb_tracked_measure: measure,
