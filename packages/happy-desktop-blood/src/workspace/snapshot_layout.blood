@@ -119,9 +119,21 @@ priv fn sidebar_place(mut result: Snapshot, items: SidebarItems, hidden: Set<str
     let id = row.id.clone()
     let kind = row.kind
     result.rows.push(move row)
-    // A split displays only the two halves. In particular the leading task
-    // cannot insert its subtask tree between those independently live rows.
+    // Emit both faces before either subtree. The shell folds the descendants
+    // while joined, but they stay live and can be lifted without a new read.
     if parent_kind == .Split { return true }
+    if !sidebar_children(mut result, items, hidden, section, key, id, kind, depth) { return false }
+    if kind == .Split {
+        let end = result.rows.len()
+        for offset in (index + 1)..end {
+            let face = result.rows[offset].clone()
+            if !sidebar_children(mut result, items, hidden, section, face.item, face.id, face.kind, face.depth) { return false }
+        }
+    }
+    return true
+}
+
+priv fn sidebar_children(mut result: Snapshot, items: SidebarItems, hidden: Set<str>, section: SidebarSection, key: str, id: str, kind: Kind, depth: u64) -> bool {
     if items.children.get_view(key) is .Some(children) {
         for child in children {
             let child_key = child.clone()
