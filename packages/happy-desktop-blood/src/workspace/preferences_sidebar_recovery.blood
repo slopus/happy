@@ -1,0 +1,68 @@
+namespace happy.workspace
+
+// Pair creation has a durable identity. If the reply was lost, a later
+// projection with the same two faces in the requested order completes it.
+priv fn placement_joined(rows: Vec<Row>, space: Space, cmd: SidebarCommand) -> bool {
+    if cmd.op != .SplitLeading && cmd.op != .SplitTrailing { return false }
+    if space.row_end > rows.len() { return false }
+    for i in space.row_start..space.row_end {
+        if rows[i].kind != .Split || rows[i].depth != 0 || i + 2 >= space.row_end { continue }
+        let a = rows[i + 1]
+        let b = rows[i + 2]
+        if a.parent_kind != .Split || b.parent_kind != .Split || a.parent_id != rows[i].id || b.parent_id != rows[i].id { continue }
+        if cmd.op == .SplitLeading && a.item == cmd.item && b.item == cmd.target { return true }
+        if cmd.op == .SplitTrailing && a.item == cmd.target && b.item == cmd.item { return true }
+    }
+    false
+}
+
+priv fn placement_satisfied(s: Store, space: Space, cmd: SidebarCommand) -> bool {
+    if space.id != cmd.space || space.row_end > s.rows.len() { return false }
+    match cmd.op {
+        .Hide => sidebar_source(s.rows, space, cmd.item).is_none(),
+        .Move | .Folder => sidebar_entry(s.rows, space, cmd.clone()) is .Unchanged,
+        .Reorder => sidebar_order(space, cmd) is .Unchanged,
+        .SplitLeading | .SplitTrailing => placement_joined(s.rows, space, cmd),
+        .Subtask => sibling_plan(s.rows, space, cmd.clone()) is .Unchanged,
+        .Create | .Section | .Pin | .MarkRead => false,
+    }
+}
+
+// A timeout or missing transport response is ambiguous. Preserve the original
+// durable mutation and confirm the layout before retrying. Normal successes
+// need no additional read. Backoff advances only on real failed attempts.
+priv fn placement_backoff(mut write: SidebarWrite, now: u64) -> u32 {
+    let delay = std.num.min(std.num.max(1000, write.backoff * 2), 30000)
+    write.id = 0
+    write.backoff = delay
+    write.retry_at = now + delay
+    delay.to_u32()
+}
+
+priv fn placement_retry(mut s: Store, now: u64, uncertain: bool) needs { happy.Platform } {
+    let delay = placement_backoff(mut s.actions.layout, now)
+    if uncertain {
+        if s.actions.layout.command.op == .Subtask {
+            let parent = sibling_parent_row(s, s.actions.layout.command)
+            if !parent.is_empty() { subtask_changed(mut s, parent, now) }
+        } else if !optional_pending(s.engine.sidebar) { layout_changed(mut s, now) }
+    }
+    happy.ui.wake(delay)
+}
+
+priv fn placement_waiting(s: Store) -> bool {
+    if s.actions.layout.command.op == .MarkRead { return false }
+    if s.engine.layout_due != 0 || s.engine.read.id != 0 { return true }
+    // A queued hint is newer than the rendered placement, even on the first
+    // dispatch. Wait for its authoritative projection before checking order.
+    if s.actions.layout.command.op == .Subtask { return optional_pending(s.engine.order) }
+    optional_pending(s.engine.sidebar)
+}
+
+priv fn placement_older(s: Store, revision: u64) -> bool {
+    if s.sidebar_revision <= revision { return false }
+    for space in s.spaces {
+        if placement_satisfied(s, space, s.actions.layout.command) { return false }
+    }
+    true
+}

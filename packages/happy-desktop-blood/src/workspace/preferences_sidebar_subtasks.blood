@@ -96,12 +96,30 @@ priv fn sibling_parent(text: str, agent: str) -> str fails { std.json.Bad } {
     parent
 }
 
+priv fn sibling_parent_row(s: Store, cmd: SidebarCommand) -> str {
+    for space in s.spaces {
+        if space.id != cmd.space { continue }
+        let .Some(slot) = sibling_slot(s.rows, space, cmd) else { return "" }
+        let member = s.rows[slot.source]
+        let at = slot.source
+        while at > space.row_start {
+            at -= 1
+            let row = s.rows[at]
+            if row.depth >= member.depth { continue }
+            if row.depth + 1 < member.depth { break }
+            if row.kind == member.parent_kind && row.id == member.parent_id { return row.agent_id.clone() }
+        }
+    }
+    ""
+}
+
 priv fn sibling_response(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
     sibling_observed(mut s)
     if !s.sidebar_edit.saving { return }
     let cmd = s.actions.layout.command
     let parent = sibling_parent(e.text, cmd.item) ?? ""
-    if parent.is_empty() {
+    let expected = sibling_parent_row(s, cmd)
+    if parent.is_empty() || parent != expected {
         sidebar_finish(mut s, "Could not confirm this subtask order.")
         return
     }
