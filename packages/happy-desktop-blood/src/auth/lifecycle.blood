@@ -109,9 +109,8 @@ pub fn sign_out(mut s: State) needs { happy.Platform } {
         revoke(s.saved.server.refresh_token)
         revoke(s.saved.account.refresh_token)
     }
-    let silent = s.phase == .Boot
     forget(mut s)
-    s.phase = if silent { .Boot } else { .Connecting }
+    s.phase = .Boot
     happy.ui.invalidate()
     if s.native {
         wait_for(mut s, .Erase, happy.io.secret(2, STORAGE_KEY, ""))
