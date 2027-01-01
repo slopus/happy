@@ -7,6 +7,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const prefix = 'engineering.happy.desktop.blood.';
 const sessionSignalKey = prefix + 'signal.session';
+const renewalKey = prefix + 'signal.renewal';
 const logoutKey = prefix + 'cloud.logout';
 const maxPreferences = 256, maxPreferenceBytes = 4 * MiB;
 
@@ -14,7 +15,8 @@ const maxPreferences = 256, maxPreferenceBytes = 4 * MiB;
 // synchronous, so defer writes until after input and coalesce by changed key.
 function createPreferences(storageName, valueCap, countCap, byteCap) {
     const cache = new Map(), saved = new Map(), dirty = new Set();
-    const immediate = key => storageName === 'localStorage' && (key === sessionSignalKey || key === logoutKey);
+    const immediate = key => storageName === 'localStorage' &&
+        (key === sessionSignalKey || key === logoutKey || key === renewalKey);
     let store, timer, size = 0;
 
     function accept(key, value) {
@@ -123,7 +125,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
     function read(key) {
         if (!immediate(key)) return cache.get(key)?.data;
         // A different tab may already have committed a newer session while its
-        // storage event is still queued. Read these two boundary markers live.
+        // storage event is still queued. Read session boundary markers live.
         try {
             const value = store.getItem(key);
             if (value === null) return undefined;
@@ -141,6 +143,18 @@ function hostedURL(input) {
     const local = url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
     if ((url.protocol !== 'https:' && !local) || url.origin !== location.origin || url.username || url.password) throw Error();
     return url;
+}
+
+// Hold the exclusive origin lock until the synchronous Http callback returns.
+// That callback publishes the renewal marker before another tab can run.
+let localMutations = Promise.resolve();
+function sessionMutation(control, run) {
+    const locks = globalThis.navigator?.locks;
+    if (locks?.request) return locks.request(prefix + 'cookie', {mode:'exclusive', signal:control.signal}, run);
+    // Hosts without Web Locks can still order requests from this JS realm.
+    const next = localMutations.then(run);
+    localMutations = next.catch(() => {});
+    return next;
 }
 
 // Normalize line endings only. Event fields and application payloads belong to Blood.
@@ -357,7 +371,7 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
         pending.delete(id >>> 0);
         current?.abort();
     }
-    function begin(kind, perform, permission) {
+    function begin(kind, perform, permission, exclusive = false) {
         if (pending.size >= 32) return 0;
         do { sequence = (sequence + 1) >>> 0; } while (!sequence || pending.has(sequence));
         const id = sequence, control = new AbortController();
@@ -366,15 +380,26 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
         function emit(status, body = '') {
             if (pending.get(id) === control) receive(kind, id, status, body);
         }
-        // Even synchronous failures must return to the caller before entering Wasm again.
-        Promise.resolve().then(async () => {
+        function finish(result) {
+            if (pending.get(id) !== control || (permission && !current(permission))) return;
+            cancel(id);
+            receive(kind, id, result[0], result[1] ?? '');
+        }
+        async function run() {
             if (control.signal.aborted) return;
             let result;
             try { result = await perform(control, emit); }
             catch { result = [0]; }
-            if (pending.get(id) !== control || (permission && !current(permission))) return;
-            cancel(id);
-            receive(kind, id, result[0], result[1] ?? '');
+            finish(result);
+        }
+        // Even synchronous failures must return to the caller before entering Wasm again.
+        Promise.resolve().then(async () => {
+            if (control.signal.aborted) return;
+            if (!exclusive) return run();
+            const waiting = setTimeout(() => finish([0]), 30000);
+            try { await sessionMutation(control, () => { clearTimeout(waiting); return run(); }); }
+            catch { finish([0]); }
+            finally { clearTimeout(waiting); }
         });
         return id;
     }
@@ -383,6 +408,12 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
         const permission = protectedRoute ? capture(false) : null;
         if (protectedRoute && !permission) return 0;
         const valid = () => !protectedRoute || current(permission);
+        const refresh = method === 'POST' && url.pathname === '/auth/refresh';
+        const exclusive = refresh || method === 'POST' && url.pathname === '/auth/logout';
+        const marker = key => decoder.decode(preferences.read(key));
+        const session = exclusive && marker(sessionSignalKey);
+        const logout = exclusive && marker(logoutKey);
+        const renewal = refresh && marker(renewalKey);
         return begin(sse ? 13 : 9, async (control, emit) => {
             const {signal} = control;
             let timer;
@@ -393,6 +424,11 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
             activity();
             try {
                 if (!valid()) return [0];
+                if (exclusive && (session !== marker(sessionSignalKey) || logout !== marker(logoutKey))) return [0];
+                if (refresh) {
+                    const latest = marker(renewalKey);
+                    if (logout || (latest !== renewal && /^[a-f0-9]{32}$/.test(latest))) return [0];
+                }
                 const res = await fetch(url, {method, headers, body: body || undefined, signal, mode: 'same-origin',
                     cache: 'no-store', redirect: 'error', credentials: 'same-origin', referrerPolicy: 'same-origin'});
                 if (signal.aborted || !valid() || res.redirected || (res.status >= 300 && res.status < 400)) return [0];
@@ -403,7 +439,7 @@ export function createIO({memory, receive, context, invalidate, storageWorker}, 
                 await stream(res.body.getReader(), activity, emit, signal, valid);
                 return [0];
             } finally { clearTimeout(timer); }
-        }, permission);
+        }, permission, exclusive);
     }
     const {hb_local, cancelLocal} = createLocal({begin, bytes, text, storageWorker, onClear:revoke});
     return {
