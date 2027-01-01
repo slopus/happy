@@ -33,15 +33,22 @@ priv fn preference_finish(mut s: Store, failed: bool) {
     preferences_publish(mut s)
 }
 
+priv fn preference_backoff(mut write: PreferenceWrite, now: u64) -> u32 {
+    let delay: u32 = match write.retries {
+        0 => 300, 1 => 1200, 2 => 2400, 3 => 4800, 4 => 9600, 5 => 19200, _ => 30000,
+    }
+    write.id = 0
+    if write.retries < 6 { write.retries += 1 }
+    write.deadline = now + delay.to_u64()
+    delay
+}
+
 priv fn preference_failed(mut s: Store, transient: bool, now: u64) needs { happy.Platform } {
     let p = s.actions.preferences
     if p.edits.is_empty() { return }
     let current = p.edits[0]
-    if transient && p.write.retries < 2 && current.value == p.write.value && preference_saved(p, current.key) != current.value {
-        let delay: u32 = if p.write.retries == 0 { 300 } else { 1200 }
-        s.actions.preferences.write.id = 0
-        s.actions.preferences.write.retries += 1
-        s.actions.preferences.write.deadline = now + delay.to_u64()
+    if transient && current.value == p.write.value && preference_saved(p, current.key) != current.value {
+        let delay = preference_backoff(mut s.actions.preferences.write, now)
         happy.ui.wake(delay)
         return
     }
@@ -86,6 +93,11 @@ priv fn preference_response(mut s: Store, e: happy.ui.Event, credential_revision
 priv fn preference_dispatch(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     if s.actions.preferences.edits.is_empty() { return }
     let deadline = s.actions.preferences.write.deadline
+    if e.now_ms < deadline && e.kind != .Tick && e.kind != .Http && e.kind != .Stream { return }
+    if s.actions.preferences.write.id == 0 && !preference_still_needed(mut s) {
+        if s.settings.saving { happy.ui.wake(1) }
+        return
+    }
     if e.now_ms < deadline {
         if e.kind == .Tick { happy.ui.wake((deadline - e.now_ms).to_u32()) }
         return
@@ -95,10 +107,6 @@ priv fn preference_dispatch(mut s: Store, connection: happy.session.Connection, 
         happy.io.cancel(id)
         preference_failed(mut s, true, e.now_ms)
         if s.settings.saving && s.actions.preferences.write.mutation.is_empty() { happy.ui.wake(1) }
-        return
-    }
-    if !preference_still_needed(mut s) {
-        if s.settings.saving { happy.ui.wake(1) }
         return
     }
     let key = s.actions.preferences.edits[0].key
