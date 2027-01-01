@@ -3,7 +3,7 @@ namespace happy.settings
 priv fn category_top(page: Page, index: u64, f: Frame) -> f64 {
     let space: f64 = match page {
         .Members | .Teams => 36.0,
-        .Repositories => 72.0,
+        .Repositories | .Skills => 72.0,
         _ => 0.0,
     }
     f.navigation_top + 52.0 + 34.0 * index.to_f64() + space
@@ -38,6 +38,7 @@ priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event
     if f.h < s.form.height && happy.controls.hit(e, f.left + f.panel - 8.0, f.top, 8.0, f.h) {
         return Hit { target: .Scrollbar }
     }
+    if skills_hit(s, store, f, e) { return Hit { target: .SkillsMore } }
     let x = f.x + 16.0
     let room = f.w - 32.0
     let offset = f.top - s.scroll

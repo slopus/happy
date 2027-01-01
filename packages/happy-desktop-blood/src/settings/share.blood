@@ -11,6 +11,7 @@ priv fn page_link(page: Page) -> str {
         .Members => "happy://settings/members",
         .Teams => "happy://settings/teams",
         .Repositories => "happy://settings/repositories",
+        .Skills => "happy://settings/skills",
     }
 }
 

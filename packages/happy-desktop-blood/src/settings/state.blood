@@ -4,7 +4,7 @@ namespace happy.settings
 pub enum Action { None, Close, SignOut, ServerPicker }
 
 @derive(Copy, Eq)
-priv enum Target { None, Back, Search, Share, Category(Page), Item(Entry), Scrollbar, Status(StatusControl), Author(AuthorPart) }
+priv enum Target { None, Back, Search, Share, SkillsMore, Category(Page), Item(Entry), Scrollbar, Status(StatusControl), Author(AuthorPart) }
 
 @derive(Copy, Eq)
 priv struct Hit {
@@ -24,6 +24,7 @@ pub struct State {
     priv watching_devices: bool = false
     priv watching_teams: bool = false
     priv watching_repositories: bool = false
+    priv watching_skills: bool = false
     priv filtering: bool = false
     priv draft: StatusDraft = StatusDraft {}
     priv author: AuthorDraft = AuthorDraft {}
@@ -45,7 +46,8 @@ pub fn open(mut s: State, page: Page) {
     let teams = s.watching_teams
     let pictures = s.picture_revision
     let repositories = s.watching_repositories
-    s = State { page: page, focus: .Category(page), watching_devices: watching, watching_teams: teams, watching_repositories: repositories, picture_revision: pictures }
+    let skills = s.watching_skills
+    s = State { page: page, focus: .Category(page), watching_devices: watching, watching_teams: teams, watching_repositories: repositories, watching_skills: skills, picture_revision: pictures }
 }
 
 /// The gear and keyboard shortcut enter the searchable overview. Explicit
@@ -63,6 +65,7 @@ pub fn visibility(mut s: State, mut store: happy.workspace.Store, shown: bool, e
         if s.watching_devices { happy.workspace.devices_watch(mut store, false) }
         if s.watching_teams { happy.workspace.teams_watch(mut store, false) }
         if s.watching_repositories { happy.workspace.repositories_watch(mut store, false) }
+        if s.watching_skills { happy.workspace.skills_watch(mut store, false) }
         s = new()
     }
 }
@@ -81,7 +84,7 @@ priv fn search(mut s: State) {
 
 priv fn stale(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> bool {
     s.form.avatars != f.avatars || s.form.locale != f.locale || s.form.author != has_author(store) || s.form.status != store.status.available || s.form.w != f.w || s.form.native != native || s.form.devices != store.devices.available || s.form.teams != store.teams.available ||
-        s.form.repositories != store.repositories.available || s.form.device != store.settings.theme_device_available
+        s.form.repositories != store.repositories.available || s.form.skills != store.skills.available || s.form.device != store.settings.theme_device_available
 }
 
 priv fn page_layout(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> Layout needs { happy.Platform } {
@@ -97,6 +100,7 @@ priv fn page_available(page: Page, store: happy.workspace.Store) -> bool {
         .Devices => store.devices.available,
         .Teams => store.teams.available,
         .Repositories => store.repositories.available,
+        .Skills => store.skills.available,
         _ => true,
     }
 }
@@ -141,6 +145,16 @@ priv fn prepare(mut s: State, mut store: happy.workspace.Store, f: Frame, native
         s.watching_repositories = repositories
         happy.workspace.repositories_watch(mut store, repositories)
     }
+    let skills = s.page == .Skills && !s.filtering && store.restored && store.skills.available
+    if s.watching_skills != skills {
+        s.watching_skills = skills
+        happy.workspace.skills_watch(mut store, skills)
+    }
+    if !skills_more_available(s, store) {
+        if s.focus == .SkillsMore && !store.skills.loading_more { s.focus = .Category(s.page) }
+        if s.pressed.target == .SkillsMore { s.pressed = Hit {} }
+        if s.hover.target == .SkillsMore { s.hover = Hit {} }
+    }
     if stale(s, store, f, native) {
         s.motion = ControlMotion {}
         let next = page_layout(s, store, f, native)
@@ -173,6 +187,7 @@ priv fn focus_step(mut s: State, store: happy.workspace.Store, backwards: bool, 
     let order: Vec<Target> = [.Back, .Search]
     for page in pages(store, s.form.native) { order.push(.Category(page)) }
     if page_shareable(s, store) { order.push(.Share) }
+    if skills_more_available(s, store) { order.push(.SkillsMore) }
     for row in s.form.rows {
         if row.entry == .Identity { continue }
         if row.entry is .Preference(pref) && !available(store, pref) { continue }
@@ -201,6 +216,7 @@ priv fn focus_step(mut s: State, store: happy.workspace.Store, backwards: bool, 
 }
 
 priv fn reveal_focus(mut s: State, h: f64) {
+    if s.focus == .SkillsMore { s.scroll = std.num.max(0.0, s.form.height - h); return }
     let target: Target = match s.focus {
         .Status(_) => Target.Item(.Status),
         .Author(.Name) => .Item(.AuthorName),
@@ -248,6 +264,7 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit, e: ha
             s.keyboard = keyboard
         },
         .Share => share_open(mut s, store),
+        .SkillsMore => if skills_more_available(s, store) { happy.workspace.skills_more(mut store) },
         .Item(.Language) => language_open(mut s, e.language_preference),
         .Item(.Avatars) => {
             if avatar_toggle(mut s, e) { control_frame(mut s.motion, e) }

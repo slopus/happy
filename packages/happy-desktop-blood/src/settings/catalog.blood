@@ -2,7 +2,7 @@ namespace happy.settings
 
 /// Only supported Cloud destinations belong in either settings or the palette.
 @derive(Copy, Eq)
-pub enum Page { General, Account, Sharing, Devices, Members, Teams, Repositories }
+pub enum Page { General, Account, Sharing, Devices, Members, Teams, Repositories, Skills }
 
 pub fn pages(store: happy.workspace.Store, native: bool) -> Vec<Page> {
     if !store.restored { return [] }
@@ -11,6 +11,7 @@ pub fn pages(store: happy.workspace.Store, native: bool) -> Vec<Page> {
     result.push(.Members)
     if store.teams.available { result.push(.Teams) }
     if store.repositories.available { result.push(.Repositories) }
+    if store.skills.available { result.push(.Skills) }
     result
 }
 
@@ -23,6 +24,7 @@ pub fn title(page: Page) -> str {
         .Members => "Members",
         .Teams => "Teams",
         .Repositories => "Repositories",
+        .Skills => "Skills",
     }
 }
 
@@ -34,6 +36,7 @@ pub fn icon(page: Page) -> str {
         .Devices => "laptop",
         .Members | .Teams => "users",
         .Repositories => "repository",
+        .Skills => "spark",
     }
 }
 
@@ -46,6 +49,7 @@ pub fn keywords(page: Page) -> str {
         .Members => "server members people teammates",
         .Teams => "server teams groups members",
         .Repositories => "repository repositories git host path branch code",
+        .Skills => "skills skill packs agent instructions",
     }
 }
 
@@ -58,6 +62,7 @@ priv fn subtitle(page: Page) -> str {
         .Members => "Who is on this server",
         .Teams => "Groups of people on this server",
         .Repositories => "The code this server's agents work on",
+        .Skills => "What agents know how to do, as folders under /skills",
     }
 }
 
