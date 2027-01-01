@@ -152,8 +152,8 @@ test "only the main workspace offers project setup and the sidebar stops at its 
     assert focused_control(s, store).control == .AddProject
     e.x = 322.0
     let last = s.side.slots[s.side.slots.len() - 1]
-    assert s.side.extent == slot_top(s.side, last) + last.height
-    e.y = body_top(e) + s.side.extent + 23.0
+    assert s.side.extent == slot_top(s.side, last) + last.height + 232.0
+    e.y = body_top(e) + s.side.extent - 210.0
     assert target_at(s, store, e).control == .None
     visit(mut s.tabs, row_tab(store.rows[1]), 300)
     assert target_at(s, store, pointer(808.0, 464.0)).control == .None

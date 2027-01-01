@@ -162,6 +162,10 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy
     y
 }
 
+/// Desktop sidebar.css keeps a six-point panel inset and a 226-point
+/// clearance below the final real row. It is never a navigable or draggable row.
+priv fn floor_height() -> f64 { 6.0 + 226.0 }
+
 priv fn build_layout(mut side: Sidebar, store: happy.workspace.Store) {
     side.bands.clear()
     side.captions = Map.new()
@@ -188,7 +192,9 @@ priv fn build_layout(mut side: Sidebar, store: happy.workspace.Store) {
         y += 42.0
         side.slots.push(Slot { kind: .Draft, top: y, band: side.bands.len() })
     }
-    side.extent = append_band(mut side, store, view, recent, end, "", .None, y + 42.0)
+    let bottom = append_band(mut side, store, view, recent, end, "", .None, y + 42.0)
+    let last = side.slots[side.slots.len() - 1]
+    side.extent = (if last.kind == .Row { bottom } else { last.top + last.height }) + floor_height()
 }
 
 priv fn grid_position(side: Sidebar, index: u64, backward: bool) -> u64 {

@@ -246,6 +246,7 @@ priv fn list_landing(side: Sidebar, store: happy.workspace.Store, p: Pickup, ban
 }
 
 priv fn destination(side: Sidebar, store: happy.workspace.Store, p: Pickup, x: f64, y: f64, width: f64, join: bool) -> Landing {
+    if side.extent >= floor_height() && y >= side.extent - floor_height() { return Landing {} }
     if p.section { return section_place(side, p, y, width) }
     if !p.subtask {
         for band in side.bands {
