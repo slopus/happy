@@ -3,6 +3,7 @@ namespace happy.probe
 // The only output is a bounded test observation. The runner never receives
 // callback URLs, response bodies, account identifiers or token values.
 priv fn observe(s: happy.auth.State) -> u32 {
+    if s.native && happy.auth.choosing_server(s) { return 7 }
     let phase: u32 = match s.phase {
         .Boot => 0
         .SignedOut => 1
@@ -47,8 +48,8 @@ pub fn action(op: u32) -> u32 needs { happy.Platform } {
             2 => happy.auth.unauthorized(mut s, epoch)
             3 => happy.auth.unavailable(mut s, epoch)
             4 => {
-                if s.active.servers.len() >= 2 {
-                    let id = s.active.servers[1].id.clone()
+                if s.active.server_directory.len() >= 2 {
+                    let id = s.active.server_directory[1].id.clone()
                     happy.auth.switch_server(mut s, id)
                 }
             }
@@ -58,9 +59,39 @@ pub fn action(op: u32) -> u32 needs { happy.Platform } {
             8 => happy.auth.unauthorized(mut s, 0)
             9 => happy.auth.reconcile(mut s, epoch)
             18 => happy.auth.reconcile(mut s, 0)
+            19 => {
+                if s.active.servers.len() >= 2 {
+                    let id = s.active.servers[1].id.clone()
+                    happy.auth.reorder(mut s, id, "")
+                }
+            }
+            20 => happy.auth.cancel_add(mut s)
             _ => {}
         }
         observe(s)
+    }
+}
+
+// Return only counts, flags or one-based positions in the synthetic directory.
+// No server identity or credential leaves the test process.
+@export("hb_test_links")
+pub fn links(index: u32) -> u32 needs { happy.Platform } {
+    std.hot.with_box<happy.auth.State, u32>(slot()) { s =>
+        let directory = s.active.server_directory
+        if index == 0 { s.active.servers.len().to_u32() }
+        else if index == 1 { directory.len().to_u32() }
+        else if index == 2 { s.active.roster_revision.to_u32() }
+        else if index == 3 { if happy.auth.adding_server(s).is_empty() { 0 } else { 1 } }
+        else if index == 4 { if happy.auth.add_failure(s).is_empty() { 0 } else { 1 } }
+        else if index == 5 { if s.active.warm_grant { 1 } else { 0 } }
+        else if index >= 10 && (index - 10).to_u64() < s.active.servers.len() {
+            let id = s.active.servers[(index - 10).to_u64()].id
+            let position: u32 = 0
+            for i in 0..directory.len() {
+                if directory[i].id == id { position = i.to_u32() + 1 }
+            }
+            position
+        } else { 0 }
     }
 }
 

@@ -9,6 +9,7 @@ import {action, bounded, counter, harbor, orbit, phase, studio} from './common.m
 const launch = 10, enter = 11, deferSave = 12, finishSave = 13, held = 9000;
 const barrier = 14, drained = 9001;
 const deferGrant = 16, deliverGrant = 17, heldGrant = 9002;
+const choosing = 7, reorder = 19, end = 21, inspectLinks = 22;
 const fixture = JSON.parse(readFileSync(new URL('../fixtures/accounts.json', import.meta.url)));
 const requestTarget = index => `15 ${fixture[0].servers[index].serverId}`;
 const cold = {authorize: 1, identity: 1, session: 1, servers: 1, grant: 1};
@@ -57,30 +58,51 @@ async function expectNext(target, count = 1) {
     for (let i = 0; i < count; i++) assert.equal(await bounded(next(), `state ${target}`), target);
 }
 
+async function assertLinks(expected) {
+    send(inspectLinks);
+    await waitFor(6200 + 10 * expected.length + expected[0], [phase.ready]);
+    await expectNext(7000 + (expected[1] ?? 0));
+}
+
+async function openStudio() {
+    send(enter);
+    await waitFor(choosing, [phase.authorizing, phase.connecting]);
+    send(enter);
+    await waitFor(studio, [phase.connecting]);
+    await assertLinks([1]);
+}
+
 try {
     await restart();
     await waitFor(phase.signedOut, [phase.boot]);
     send(enter, ...Array(30).fill(action.login));
-    const first = await waitFor(studio, [phase.authorizing, phase.connecting]);
-    check('One login despite thirty extra attempts', cold);
+    await waitFor(choosing, [phase.authorizing, phase.connecting]);
+    check('Thirty extra sign-ins share one directory and no server grant before the chooser',
+        {authorize: 1, identity: 1, session: 1, servers: 1});
+    send(enter);
+    const first = await waitFor(studio, [phase.connecting]);
+    await assertLinks([1]);
+    check('Enter links just the selected server', {grant: 1});
     const fetch = cloud.hold('grant');
     send(action.switch);
-    await waitFor(orbit + 5000, [phase.ready]);
-    send(action.staleFrame, 1000, barrier);
-    await waitFor(drained, [phase.ready]);
-    check('Local selection waits for a matching frame before requesting the grant', {});
-    send(action.reconcile);
     await bounded(fetch.reached, 'new server grant');
+    await expectNext(first);
+    send(action.staleFrame, 1000, ...Array(30).fill(action.switch));
+    await expectNext(first, 32);
+    await assertLinks([1]);
+    check('The first grant is shared without changing the open workspace', {grant: 1});
     send(requestTarget(0));
-    const returned = await waitFor(studio + 5000, [phase.ready]);
-    assert.notEqual(Math.floor(first / 10000), Math.floor(returned / 10000));
-    send(action.reconcile);
-    await waitFor(studio + 100, [phase.ready]);
+    await expectNext(first);
     fetch.release();
-    check('A late grant cannot replace the latest selection', {grant: 1});
-    send(action.switch, action.reconcile);
-    await waitFor(orbit + 100, [phase.ready]);
-    check('A retired first request needs a new grant on the next visit', {grant: 1});
+    await assertLinks([1]);
+    check('Choosing the current server cancels the unlinked addition', {});
+    send(action.switch);
+    await waitFor(orbit, [phase.ready]);
+    await assertLinks([1, 2]);
+    send(reorder);
+    await waitFor(orbit, [phase.ready]);
+    await assertLinks([2, 1]);
+    check('A verified addition appends once and reordering leaves Orbit active', {grant: 1});
     send(requestTarget(0), action.reconcile);
     await waitFor(studio + 100, [phase.ready]);
     send(...Array.from({length: 21}, (_, i) => [requestTarget(i % 2 === 0 ? 1 : 0), action.reconcile]).flat());
@@ -100,6 +122,7 @@ try {
     const slow = cloud.hold('servers');
     await restart();
     const local = await waitFor(orbit + 5000, [phase.boot]);
+    await assertLinks([2, 1]);
     send(1000, 1000, 1000, action.staleFrame);
     await expectNext(local, 4);
     check('Fresh process opens the last saved server with no network request', {});
@@ -182,8 +205,7 @@ try {
     send(action.logout);
     await waitFor(phase.signedOut);
     cloud.select('studio');
-    send(enter);
-    await waitFor(studio);
+    await openStudio();
     const delayed = cloud.hold('refresh');
     send(action.rejected);
     await bounded(delayed.reached, 'delayed renewal');
@@ -204,9 +226,8 @@ try {
     await waitFor(phase.signedOut, [phase.boot]);
     check('A delayed storage completion cannot undo logout', {refresh: 1});
 
-    send(enter);
-    await waitFor(studio);
-    send(deferGrant, action.switch, action.reconcile);
+    await openStudio();
+    send(deferGrant, action.switch);
     await waitFor(heldGrant, [phase.ready]);
     send(action.logout);
     await waitFor(phase.signedOut, [phase.boot]);
@@ -221,10 +242,9 @@ try {
     send(action.logout);
     await waitFor(phase.signedOut);
     cloud.select('studio');
-    send(enter);
-    await waitFor(studio);
+    await openStudio();
     send(deferSave, action.switch);
-    await waitFor(orbit + 5000, [phase.ready]);
+    await waitFor(orbit, [phase.ready]);
     await waitFor(held, [phase.ready]);
     send(requestTarget(0));
     await waitFor(studio + 5000, [phase.ready]);
@@ -240,15 +260,14 @@ try {
     send(action.reconcile);
     await waitFor(harbor + 100, [phase.ready]);
     check('An old write cannot persist a queued switch across logout and account change',
-        {authorize: 2, identity: 2, session: 2, servers: 3, grant: 2});
+        {authorize: 2, identity: 2, session: 2, servers: 3, grant: 3});
 
     send(action.logout);
     await waitFor(phase.signedOut);
     cloud.select('studio');
-    send(enter);
-    await waitFor(studio);
-    send(action.switch, action.reconcile);
-    await waitFor(orbit + 100, [phase.ready]);
+    await openStudio();
+    send(action.switch);
+    await waitFor(orbit, [phase.ready]);
     cloud.expire('server');
     send(requestTarget(0), action.reconcile);
     await waitFor(studio + 100, [phase.ready]);
@@ -262,6 +281,18 @@ try {
     send(action.inspect);
     await waitFor(orbit, [phase.ready]);
     check('A removed member cannot return from recent grants', {grant: 1});
+
+    send(action.logout);
+    await waitFor(phase.signedOut);
+    send(enter);
+    await waitFor(choosing, [phase.authorizing, phase.connecting]);
+    send(end, enter);
+    await waitFor(orbit, [choosing, phase.connecting]);
+    await assertLinks([2]);
+    await restart();
+    await waitFor(orbit + 5000, [phase.boot]);
+    await assertLinks([2]);
+    check('End and Enter open only Orbit and restart keeps just that link', cold);
 } finally {
     try { await stop(); } finally { await cloud.close(); }
 }
