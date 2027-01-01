@@ -2,6 +2,20 @@
 // event taps, window enumeration, or system-wide accessibility changes.
 static NSString *capturePath, *diagnosticPath;
 
+// Long dispatch_after deadlines can slip by seconds when the system batches
+// timers. Use a single zero-tolerance timer for each private test deadline.
+static void atCaptureDeadline(double remainingMS, void (^action)(void)) {
+    dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, DISPATCH_TIMER_STRICT,
+                                                     dispatch_get_main_queue());
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, MAX(0, remainingMS) * NSEC_PER_MSEC),
+                              DISPATCH_TIME_FOREVER, 0);
+    dispatch_source_set_event_handler(timer, ^{
+        dispatch_source_cancel(timer);
+        action();
+    });
+    dispatch_activate(timer);
+}
+
 #if HB_QA
 #include "Playback.h"
 #endif
@@ -93,5 +107,5 @@ static void scheduleCapture(void) {
 #endif
     double delay = options[@"HAPPY_BLOOD_SCREENSHOT_MS"] ? options[@"HAPPY_BLOOD_SCREENSHOT_MS"].doubleValue : 1000;
     double remaining = MIN(3600000, MAX(0, started + delay - clockMS()));
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, remaining * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ capture(); });
+    atCaptureDeadline(remaining, ^{ capture(); });
 }

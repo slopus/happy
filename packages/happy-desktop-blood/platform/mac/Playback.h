@@ -148,7 +148,7 @@ static void playInput(NSDictionary *event) {
 static void schedulePlayback(void) {
     if (scriptIndex == script.count) return;
     double remaining = started + [script[scriptIndex][@"ms"] doubleValue] - clockMS();
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, MAX(0, remaining) * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    atCaptureDeadline(remaining, ^{
         NSUInteger batch = 0;
         while (scriptIndex < script.count && batch++ < 64 &&
                [script[scriptIndex][@"ms"] doubleValue] <= clockMS() - started) {
