@@ -60,12 +60,14 @@ pub struct Hit {
     pub channel_id: str = "",
     pub message_id: str = "",
     pub avatar: str = "",
+    pub role: str = "",
     pub archived: bool = false,
 }
 
 @derive(Eq)
 pub struct Search {
     pub phase: SearchPhase = .Idle,
+    pub revision: u64 = 0,
     pub scope: SearchScope = .Everything,
     pub query: str = "",
     pub results: Vec<Hit> = [],
@@ -81,6 +83,9 @@ pub struct Settings {
     pub auto_join_tasks: bool = true,
     pub auto_join_surfaces: bool = true,
     pub send_receipts: bool = true,
+    pub subtask_unread: bool = true,
+    pub status_bar_theme: bool = false,
+    pub scrollbars_always: bool = false,
     pub saving: bool = false,
     pub error: str = "",
 }
@@ -92,6 +97,9 @@ pub struct Store {
     pub revision: u64 = 0,
     /// Invalidates row indexes only when the layout or row identity changes.
     pub rows_revision: u64 = 0,
+    /// Complete for a single consecutive revision only. Empty means redraw everything.
+    pub changed_rows: Vec<u64> = [],
+    pub changed_rows_revision: u64 = 0,
     pub epoch: u64 = 0,
     pub account_id: str = "",
     pub user_id: str = "",
@@ -102,6 +110,7 @@ pub struct Store {
     pub avatar: str = "",
     pub servers: Vec<happy.session.Server> = [],
     pub rows: Vec<Row> = [],
+    pub directory: Vec<Hit> = [],
     pub spaces: Vec<Space> = [],
     pub space_id: str = "",
     pub inbox_unread: u64 = 0,
@@ -109,8 +118,8 @@ pub struct Store {
     pub search: Search = Search {},
     pub settings: Settings = Settings {},
     priv event_cursor: str = "",
-    priv auth_expired: bool = false,
-    priv auth_pending: bool = false,
+    priv blocked: Access = .Allowed,
+    priv pending: Access = .Allowed,
 }
 
 pub fn new() -> Store { Store {} }
@@ -129,14 +138,23 @@ pub fn space_select(mut s: Store, id: str) {
     }
 }
 
+@derive(Copy, Eq)
+priv enum Access { Allowed, Unauthorized, Unavailable }
+
 priv fn unauthorized(mut s: Store) {
-    if s.auth_expired { return }
-    s.auth_expired = true
-    s.auth_pending = true
+    if s.blocked != .Allowed { return }
+    s.blocked = .Unauthorized
+    s.pending = .Unauthorized
 }
 
 pub fn take_unauthorized(mut s: Store) -> bool {
-    let pending = s.auth_pending
-    s.auth_pending = false
-    pending
+    if s.pending != .Unauthorized { return false }
+    s.pending = .Allowed
+    true
+}
+
+pub fn take_unavailable(mut s: Store) -> bool {
+    if s.pending != .Unavailable { return false }
+    s.pending = .Allowed
+    true
 }
