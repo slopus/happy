@@ -19,8 +19,9 @@ const offline=process.env.HB_SCENARIO==='offline';
 const restore=offline||process.env.HB_SCENARIO==='restore';
 let serverClosed=false;
 const theme=process.env.HB_SAVED_THEME==='light'?'light':'dark';
-const workspace=createWorkspace(restore?{rows:120,populated:true,avatars:true,settings:{'ui.theme':theme}}:{});
-const cloud=await startCloud({workspace:workspace.workspace,avatars:restore});
+const uploaded=restore && process.env.HB_QA_PICTURES!=='generated';
+const workspace=createWorkspace(restore?{rows:120,populated:true,avatars:uploaded,settings:{'ui.theme':theme}}:{});
+const cloud=await startCloud({workspace:workspace.workspace,avatars:uploaded});
 const root=process.env.TMPDIR;
 async function launch(name,events) {
     const snapshot=join(out,`${name}.state.json`);
@@ -96,7 +97,12 @@ try {
     if (restore) {
         const metrics=workspace.server('Studio').metrics();
         writeFileSync(join(out,'assets.json'),JSON.stringify(metrics.endpoints,null,2));
-        assert.ok(metrics.endpoints['GET /v0/node/avatar']?.requests>=1, 'no active server picture request');
+        const count=metrics.endpoints['GET /v0/node/avatar']?.requests??0;
+        if(uploaded) assert.ok(count>=1,'no active server picture request');
+        else {
+            assert.equal(count,0,'no-image server generated a picture request');
+            assert.equal(cloud.stats().image?.calls??0,0,'directory generated a picture request');
+        }
     }
     console.log('Synthetic server requests',JSON.stringify(cloud.stats()));
 } finally {
