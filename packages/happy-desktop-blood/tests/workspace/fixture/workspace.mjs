@@ -1,7 +1,8 @@
-import { createModel, cursor, envelope, scopes } from './model.mjs';
+import { authority, createModel, cursor, envelope, scopes } from './model.mjs';
 export { cursor, envelope, scopes };
 
 const routes = new Map([
+  ['GET /v0/health', 'health'],
   ['GET /v0/bootstrap/desktop', 'bootstrap'],
   ['GET /v0/conversation-reads', 'mentions'],
   ['GET /v0/events/stream', 'stream'],
@@ -18,13 +19,19 @@ function frame(event) {
   return `id: ${event.cursor}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
 }
 
-function createServer(name, options) {
+function createServer(name, options, pause) {
   const model = createModel(name, options);
   const endpoints = {};
   const streams = new Set();
+  const stamps = new WeakMap();
+  const log = [];
+  const delays = new Map();
+  const timers = new Map();
   const pages = [];
   const gates = new Set();
   const faults = [];
+  const mismatches = new Set();
+  const other = name === 'Harbor' ? 'Studio' : 'Harbor';
   const history = new Map();
   let sequence = 10;
   let floor = sequence;
@@ -38,13 +45,15 @@ function createServer(name, options) {
     activeStreams: streams.size, closedStreams: opened - streams.size, frames, fetched });
 
   function write(stream, text) {
-    if (stream.destroyed || stream.writableEnded) return;
-    endpoints['GET /v0/events/stream'].responseBytes += Buffer.byteLength(text);
+    if (pause.current || stream.destroyed || stream.writableEnded) return;
+    const size = Buffer.byteLength(text);
+    endpoints['GET /v0/events/stream'].responseBytes += size;
+    stamps.get(stream).responseBytes += size;
     stream.write(text);
   }
 
   function replay(events) {
-    if (!streams.size || !events.length) return;
+    if (pause.current || !streams.size || !events.length) return;
     const text = events.map(frame).join('');
     for (const stream of streams) {
       write(stream, text);
@@ -130,39 +139,76 @@ function createServer(name, options) {
     faults.push({ operation, status, code });
   }
 
+  function mismatchNext(kind) {
+    if (!['health', 'instance', 'member'].includes(kind)) throw Error('Unknown mismatch');
+    mismatches.add(kind);
+  }
+
+  function delay(op, ms) {
+    if (![...routes.values()].includes(op) || !Number.isInteger(ms) || ms < 0 || ms > 60000) {
+      throw Error('Invalid operation or delay');
+    }
+    delays.set(op, ms);
+  }
+
   async function respond(req, res) {
     const { pathname, searchParams: params } = new URL(req.url, 'http://127.0.0.1');
     const path = `${req.method} ${pathname}`;
     const operation = routes.get(path);
-    if (!operation || closed) return res.writeHead(closed ? 503 : 404).end();
-    const counts = endpoints[path] ??= { requests: 0, requestBytes: 0, responseBytes: 0, errors: 0 };
+    if (closed) return res.writeHead(503).end();
+    // Never retain query strings, request bodies, credentials or unrecognized paths.
+    const key = operation ? path : 'unknown';
+    const stamp = { op: operation ?? 'unknown', path: key, startedMs: performance.now(), readyMs: null,
+      sentMs: null, doneMs: null, status: null, requestBytes: 0, responseBytes: 0 };
+    stamps.set(res, stamp);
+    log.push(stamp);
+    if (log.length > 512) log.shift();
+    res.once('close', () => { stamp.doneMs = performance.now(); });
+    const counts = endpoints[key] ??= { requests: 0, requestBytes: 0, responseBytes: 0, errors: 0 };
     counts.requests++;
+    const hold = pause.current;
+    if (hold) await hold.promise;
+    if (closed || res.destroyed) return;
+    const ms = delays.get(operation);
+    if (ms) await new Promise(resolve => {
+      const timer = setTimeout(() => { timers.delete(timer); resolve(); }, ms);
+      timers.set(timer, resolve);
+    });
+    if (closed || res.destroyed) return;
     const matches = item => item.operation === operation || item.operation === path;
     const gate = [...gates].find(g => !g.busy && matches(g));
     if (gate) gate.busy = true;
     const failed = faults.findIndex(matches);
     const fault = failed < 0 ? null : faults.splice(failed, 1)[0];
-    async function release() {
-      if (!gate) return;
-      gate.arrived.resolve();
-      await gate.wait.promise;
-      gates.delete(gate);
+    async function release(status) {
+      stamp.readyMs = performance.now();
+      if (gate) {
+        gate.arrived.resolve();
+        await gate.wait.promise;
+        gates.delete(gate);
+      }
+      if (closed || res.destroyed) return false;
+      stamp.sentMs = performance.now();
+      stamp.status = status;
+      return true;
     }
     async function send(status, value) {
       const text = JSON.stringify(value);
-      await release();
-      if (res.destroyed) return;
+      if (!await release(status)) return;
       if (status >= 400) counts.errors++;
-      counts.responseBytes += Buffer.byteLength(text);
+      stamp.responseBytes = Buffer.byteLength(text);
+      counts.responseBytes += stamp.responseBytes;
       res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(text);
     }
     const invalid = () => send(400, { code: 'invalid_request' });
+    if (!operation) return send(404, { code: 'not_found' });
     let body;
     if (req.method === 'POST' || req.method === 'PUT') {
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
+        stamp.requestBytes += chunk.length;
         counts.requestBytes += chunk.length;
         if (size <= 65536) chunks.push(chunk);
       }
@@ -173,16 +219,27 @@ function createServer(name, options) {
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
     switch (operation) {
-      case 'bootstrap':
+      case 'health': {
+        const { health } = snapshot();
+        if (mismatches.delete('health')) Object.assign(health, authority(other));
+        return send(200, health);
+      }
+      case 'bootstrap': {
         if (params.get('view') !== 'sidebar') return invalid();
-        return send(200, snapshot());
+        const result = snapshot();
+        if (mismatches.delete('instance')) Object.assign(result.health, authority(other));
+        if (mismatches.delete('member')) {
+          const { userId, name, email } = scopes[other];
+          Object.assign(result.profile, { userId, name, email });
+        }
+        return send(200, result);
+      }
       case 'mentions':
         if (params.get('mentionsOnly') !== 'true') return invalid();
         return send(200, { ...model.mentions(after ?? ''), cursor: latest() });
       case 'devices': return send(200, model.devices());
       case 'stream':
-        await release();
-        if (!closed && !res.destroyed) stream(res, after);
+        if (await release(200)) stream(res, after);
         return;
       case 'events': {
         const from = position(after);
@@ -233,24 +290,43 @@ function createServer(name, options) {
 
   function close() {
     closed = true;
+    for (const [timer, resolve] of timers) { clearTimeout(timer); resolve(); }
+    timers.clear();
     for (const gate of gates) gate.wait.resolve();
     gates.clear();
     disconnect();
   }
-  const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext,
+  const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
+    delay, timings: () => structuredClone(log),
     orderedTasks: model.orderedTasks, seedTasks: model.seedTasks, sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
-  return { controls, respond, close };
+  function resume(from) {
+    if (from < floor) disconnect();
+    else if (from < sequence) replay(read(from, sequence));
+  }
+  return { controls, respond, close, resume };
 }
 
 export function createWorkspace(options = {}) {
+  const pause = { current: null };
   const names = Object.keys(scopes).filter(name => name !== 'MinaStudio' || options.sharedStudio);
-  const servers = new Map(names.map(name => [name, createServer(name, options)]));
+  const servers = new Map(names.map(name => [name, createServer(name, options, pause)]));
+  function holdAll() {
+    if (pause.current) throw Error('Already holding workspace HTTP');
+    const gate = pause.current = Promise.withResolvers();
+    const positions = [...servers.values()].map(server => [server, server.controls.sequence()]);
+    return { release() {
+      if (pause.current !== gate) return;
+      pause.current = null;
+      for (const [server, from] of positions) server.resume(from);
+      gate.resolve();
+    } };
+  }
   async function workspace(req, res, scope) {
     const name = names.find(key => ['accountId', 'serverId', 'userId'].every(field => scopes[key][field] === scope?.[field]));
     if (!name) return res.writeHead(401).end();
     return servers.get(name).respond(req, res);
   }
-  return { workspace, server: name => servers.get(name).controls,
-    close: () => { for (const server of servers.values()) server.close(); } };
+  return { workspace, holdAll, server: name => servers.get(name).controls,
+    close: () => { pause.current?.resolve(); for (const server of servers.values()) server.close(); } };
 }
