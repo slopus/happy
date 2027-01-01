@@ -36,6 +36,7 @@ priv struct SidebarHealth {
 priv struct SidebarCapabilities {
     priv account_devices: bool = false,
     priv task_drafts: bool = false,
+    priv task_repositories: bool = false,
     priv user_status: bool = false,
 }
 
