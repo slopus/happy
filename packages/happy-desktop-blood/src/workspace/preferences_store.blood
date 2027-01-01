@@ -1,7 +1,7 @@
 namespace happy.workspace
 
 @derive(Copy, Eq)
-priv enum PreferenceKey { HideSubtasks, JoinTasks, JoinSurfaces, Receipts, Theme, Overrides }
+priv enum PreferenceKey { HideSubtasks, JoinTasks, JoinSurfaces, Receipts, Theme, Overrides, Attention }
 
 priv fn preference_name(key: PreferenceKey) -> str {
     match key {
@@ -11,6 +11,7 @@ priv fn preference_name(key: PreferenceKey) -> str {
         .Receipts => "receipts.send",
         .Theme => "ui.theme",
         .Overrides => "ui.theme.overrides",
+        .Attention => "",
     }
 }
 
@@ -28,6 +29,7 @@ priv fn preference_key(name: str) -> Option<PreferenceKey> {
 
 priv struct PreferenceValue {
     priv key: PreferenceKey,
+    priv attention: Option<BotAttention> = .None,
     priv value: std.json.Value,
     priv updated_at: i64 = 0,
     priv version: str = "",
@@ -95,11 +97,16 @@ priv fn preference_accept(mut p: Preferences, item: PreferenceValue) -> bool {
 }
 
 priv fn preference_read(entry: std.json.Cursor) -> Option<PreferenceValue> fails { std.json.Bad } {
-    let .Some(key) = preference_key(entry.field("key")?.as_str()?) else { return .None }
+    let name = entry.field("key")?.as_str()?
     let version = entry.field("version")?.as_str()?
     let updated = entry.field("updatedAt")?.as_i64()?
     let wire = entry.field("value")?
     if version.is_empty() || version.len() > 128 || wire.raw()?.len() > 65536 { return .None }
+    if name.starts_with("happy-desktop.bot.") {
+        let .Some(bot) = attention_read(name, wire, version, updated) else { return .None }
+        return .Some(PreferenceValue { key: .Attention, value: .Null, attention: .Some(move bot) })
+    }
+    let .Some(key) = preference_key(name) else { return .None }
     let value: std.json.Value = match key {
         .Theme => .Str(entry.str_or("value", "system")?),
         .Overrides => {
@@ -122,13 +129,14 @@ priv fn preference_decode(text: str) -> Option<Vec<PreferenceValue>> {
 priv fn preference_list(text: str) -> Option<Vec<PreferenceValue>> fails { std.json.Bad } {
     let list = std.json.Cursor.new(text)
     let values: Vec<PreferenceValue> = []
+    let seen: Set<str> = Set.new()
     while list.next_elem()? is .Some(entry) {
         let key = entry.field("key")?.as_str()?
         let _ = entry.field("value")?
         if key.is_empty() { return .None }
-        if preference_key(key).is_none() { continue }
+        if preference_key(key).is_none() && !(key.starts_with("happy-desktop.bot.") && key.len() > 18 && key.len() <= 146) { continue }
         let .Some(item) = preference_read(entry)? else { return .None }
-        for seen in values { if item.key == seen.key { return .None } }
+        if !seen.insert(key.clone()) { return .None }
         values.push(move item)
     }
     if !list.at_end() { return .None }

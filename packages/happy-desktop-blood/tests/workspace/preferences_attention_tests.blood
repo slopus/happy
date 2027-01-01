@@ -1,0 +1,44 @@
+namespace happy.workspace
+
+test "Muted and hidden bots are excluded without retaining unrelated settings or fields" {
+    let text = """
+        [
+            {"key":"happy-desktop.bot.muted","version":"v2","updatedAt":122,"value":{"muted":true,"other":"private content"}},
+            {"key":"happy-desktop.bot.hidden","version":"v2","updatedAt":122,"value":{"hidden":true}},
+            {"key":"happy-desktop.bot.normal","version":"v2","updatedAt":122,"value":{"muted":false,"hidden":false}},
+            {"key":"happy-desktop.other","value":"unrelated"}
+        ]
+        """
+    let .Some(items) = preference_decode(text) else { assert false; return }
+    assert items.len() == 3
+    let s = Store { account_id: "a", server_id: "server", user_id: "u", instance_id: "instance" }
+    preferences_install(mut s, items)
+    assert !bot_notifying(s, "muted") && !bot_notifying(s, "hidden")
+    assert bot_notifying(s, "normal") && bot_notifying(s, "missing")
+    assert s.actions.preferences.saved.is_empty() && !s.settings.saving
+    let bytes = actions_encode(s)
+    assert !bytes.contains("private content") && !bytes.contains("unrelated")
+    let .Some(saved) = decode_actions(s, bytes) else { assert false; return }
+    let fresh = Store {}
+    assert restore_actions(mut fresh, move saved)
+    assert !bot_notifying(fresh, "hidden") && bot_notifying(fresh, "normal")
+}
+
+test "A bot attention echo leaves settings and action sequence unchanged" {
+    let s = Store {}
+    let muted = BotAttention { id: "bot", stamp: 10, version: "v2", muted: true, hidden: false }
+    assert attention_accept(mut s.actions.attention, muted)
+    let serial = s.disk.serial
+    let revision = s.revision
+    attention_event(mut s, muted)
+    muted.stamp = 5
+    muted.version = "v1"
+    muted.muted = false
+    attention_event(mut s, muted)
+    assert !bot_notifying(s, "bot") && s.disk.serial == serial && s.revision == revision
+    let event = r#"{"payload":{"setting":{"key":"happy-desktop.bot.bot","value":null,"version":"v3","updatedAt":15}}}"#
+    let .Some(next) = preference_event(event) else { assert false; return }
+    let .Some(unmuted) = next.attention else { assert false; return }
+    attention_event(mut s, unmuted)
+    assert bot_notifying(s, "bot") && s.actions.attention.values.len() == 1
+}

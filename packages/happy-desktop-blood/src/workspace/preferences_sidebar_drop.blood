@@ -1,7 +1,7 @@
 namespace happy.workspace
 
 @derive(Copy, Eq)
-pub enum DropKind { Move, Hide, Reorder, Pin, Folder, SplitLeading, SplitTrailing }
+pub enum DropKind { Move, Hide, Reorder, Pin, Folder, SplitLeading, SplitTrailing, Section, Subtask }
 
 /// Capture space and revision at pickup. Entries and anchors are canonical
 /// item keys, except for a section reorder which uses widget IDs. Folder
@@ -25,11 +25,12 @@ priv fn drop_plan(s: Store, intent: SidebarDrop) -> SidebarPlan {
     }
     let op: SidebarOperation = match intent.kind {
         .Move => .Move, .Hide => .Hide, .Reorder => .Reorder, .Pin => .Pin,
+        .Section => .Section, .Subtask => .Subtask,
         .Folder => .Folder, .SplitLeading => .SplitLeading, .SplitTrailing => .SplitTrailing,
     }
-    let grouped = op == .Folder || op == .SplitLeading || op == .SplitTrailing
+    let grouped = op == .Subtask || op == .Folder || op == .SplitLeading || op == .SplitTrailing
     if grouped != !intent.target.is_empty() || (op != .Move && op != .Reorder && !intent.widget.is_empty()) ||
-        (op != .Move && op != .Reorder && op != .Folder && !intent.after.is_empty()) ||
+        (op != .Move && op != .Reorder && op != .Folder && op != .Subtask && op != .Section && !intent.after.is_empty()) ||
         (op == .Reorder && !intent.item.is_empty()) {
         return .Refused("That position is unavailable.")
     }
@@ -96,7 +97,7 @@ priv fn sidebar_folder(rows: Vec<Row>, space: Space, source: u64, move cmd: Side
 }
 
 priv fn split_member(row: Row) -> bool {
-    row.kind != .Split && row.kind != .Folder && !row.item.starts_with("link:")
+    row.kind != .Split && row.kind != .Folder && row.kind != .Widget && !row.item.starts_with("link:")
 }
 
 priv fn sidebar_split(rows: Vec<Row>, space: Space, source: u64, move cmd: SidebarCommand) -> SidebarPlan {

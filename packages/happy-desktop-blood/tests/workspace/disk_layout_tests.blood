@@ -1,0 +1,68 @@
+namespace happy.workspace
+
+test "one moved pair folds earlier content updates without rewriting unrelated pages" {
+    let s = disk_large_workspace()
+    s.disk.dirty = DiskDirty {}
+    let index = DiskIndex { rows: 19, batches: 1, update_bytes: 96 }
+    let _ = disk_size(mut index, 9500, DiskSize { bytes: 96, parts: 1 })
+    disk_mark(mut index.covered, disk_row_key(10))
+    s.rows[650].title = "From an earlier compact update"
+    s.rows[120].unread = 4
+    disk_row(mut s, 120)
+    let old = s.rows.clone()
+    s.rows[65] = old[66].clone()
+    s.rows[66] = old[65].clone()
+    disk_layout_delta(mut s, old)
+    disk_keys(mut s.disk.dirty, index, 19, 0)
+    disk_update_keys(mut s.disk.dirty, index, 19)
+    let flight = DiskFlight {}
+    let .Some(body) = disk_body(s, mut index, mut flight, s.disk.dirty.keys) else {
+        assert false
+        return
+    }
+    let changes: Vec<DiskChange> = std.json.decode(body)?
+    assert changes.len() == 5 && index.batches == 0 && index.covered.keys.is_empty()
+    assert body.contains("From an earlier compact update") && !body.contains("Initial title 900")
+    assert changes[0].key == disk_key(4, 0)
+    assert changes[4].key == disk_key(9500, 0) && changes[4].remove
+    disk_rollback(mut index, flight)
+    assert index.batches == 1 && index.covered.keys == [disk_row_key(10)]
+}
+
+test "one range crossing two pages includes both and excludes the half-open end" {
+    let s = with_test_rows()
+    disk_layout_range(mut s, 62, 128)
+    assert s.disk.dirty.keys == [3, 4] && s.disk.dirty.layout && s.disk.dirty.meta
+    disk_layout_range(mut s, 64, 128)
+    assert s.disk.dirty.keys == [3, 4]
+    disk_layout_range(mut s, 0, 200)
+    assert s.disk.dirty.rows
+}
+
+test "identical rows but changed sections save only metadata" {
+    let s = with_test_rows()
+    let old = s.rows.clone()
+    disk_layout_delta(mut s, old)
+    assert s.disk.dirty.keys.is_empty() && !s.disk.dirty.layout && s.disk.dirty.meta
+}
+
+test "large moves yield after twelve changed pages and revisit a late update" {
+    let s = disk_large_workspace()
+    s.disk.dirty = DiskDirty {}
+    disk_layout_range(mut s, 64, 1100)
+    assert !disk_prepared(mut s)
+    assert !s.disk.stage.pages.contains(3) && s.disk.stage.pages.contains(5)
+    s.rows[140].title = "late during layout"
+    disk_row(mut s, 140)
+    assert !s.disk.stage.pages.contains(5)
+    let attempts: u64 = 0
+    while !disk_prepared(mut s) {
+        attempts += 1
+        assert attempts < 8
+    }
+    let .Some(page) = s.disk.stage.pages.get_view(5) else {
+        assert false
+        return
+    }
+    assert page.changes.contains("late during layout")
+}

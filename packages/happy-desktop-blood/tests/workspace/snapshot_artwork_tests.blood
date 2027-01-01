@@ -1,0 +1,63 @@
+namespace happy.workspace
+
+priv fn snapshot_faces() -> str {
+    let body = sidebar_example().replace("\"kind\":\"emoji\",\"emoji\":\"🪴\"", "\"kind\":\"icon\",\"source\":\"catalog\",\"name\":\"book\",\"color\":\"#123456\",\"darkColor\":\"#abcdef\",\"thumbhash\":\"tile\"")
+    body = body.replace("\"ownerUserId\":\"sam\"", "\"ownerUserId\":\"sam\",\"ownerLeftAt\":37")
+    body = body.replace("\"name\":\"Helper bot\"", "\"name\":\"Helper bot\",\"systemKey\":\"chief_of_staff\"")
+    body = body.replace("\"hidden\":false", "\"hidden\":false,\"notify\":\"mentions\"")
+    return body.replace("\"hidden\":true", "\"hidden\":true,\"notify\":\"none\"")
+}
+
+priv fn offline_faces_snapshot(snapshot: Snapshot) -> Store {
+    let source = offline_test_identity()
+    source.space_id = snapshot.space_id.clone()
+    source.sidebar_revision = snapshot.sidebar_revision
+    source.spaces = snapshot.spaces.clone()
+    source.rows = snapshot.rows.clone()
+    source.directory = snapshot.directory.clone()
+    source.member_count = 2
+    let pages = offline_test_pages(source)
+    let restored = offline_test_identity()
+    assert offline_install(mut restored, move pages, source.rows.len(), source.directory.len())
+    assert restored.rows == source.rows && restored.directory == source.directory
+    return move restored
+}
+
+test "explicit task artwork, absent faces and channel notification choices survive local pages" {
+    let .Some(snap) = snapshot_decode(snapshot_faces(), "avery") else { assert false; return }
+    let restored = offline_faces_snapshot(snap)
+    let task = sidebar_hit(restored.rows[3])
+    assert task.key == "task:same" && task.owner_id == "sam" && task.owner_name == "Sam Rivera" && task.owner_left
+    assert task.avatar == "tile" && task.avatar_kind == "icon" && task.avatar_source == "catalog" && task.icon == "book"
+    assert task.avatar_color == "#123456" && task.avatar_dark_color == "#abcdef" && task.emoji.is_empty()
+    assert task.joined && !task.bot_tree && task.mentions == 3 && task.unread_marker && task.group_id == "same"
+    let bot = sidebar_hit(restored.rows[1])
+    assert bot.joined && bot.bot_tree && bot.system_key == "chief_of_staff" && bot.avatar.is_empty() && bot.icon.is_empty()
+    let child = sidebar_hit(restored.rows[4])
+    assert child.joined && !child.bot_tree && child.group_id == "same" && child.avatar.is_empty() && child.icon.is_empty()
+    assert restored.rows[9].kind == .Document && !restored.rows[9].joined && restored.rows[9].avatar.is_empty()
+    let channel = restored.directory[2]
+    assert channel.notify == "mentions" && !channel.channel_hidden && channel.unread == 9 && channel.mentions == 2 && !channel.marked_unread
+    assert channel.channel_kind == "channel" && channel.channel_visibility == "public"
+    let dm = restored.directory[3]
+    assert dm.notify == "none" && dm.channel_hidden && dm.marked_unread && dm.unread == 0
+    assert dm.avatar_user_id == "sam" && dm.channel_kind == "dm" && dm.avatar == "profile"
+    let .Some(moved) = sidebar_reproject(restored.rows, sidebar_move_reply(), 0, 0) else { assert false; return }
+    assert sidebar_hit(moved.rows[0]) == task
+    assert moved.rows[7].kind == .Folder && moved.rows[7].avatar.is_empty() && moved.rows[7].icon.is_empty()
+}
+
+test "off layout members retain root ownership, read fences and initial mentions without duplicate rows" {
+    let body = snapshot_faces().replace("\"task:same\",\"link:guide\"", "\"link:guide\"").replace("\"item\":\"task:same\"", "\"item\":\"nav:files\"")
+    let .Some(snap) = snapshot_decode(body, "avery") else { assert false; return }
+    assert !snap.tasks.contains("same") && !snap.agents.contains("root") && snap.directory.len() == 7
+    snap.directory[4].mention_cursor = snap.cursor.clone()
+    let restored = offline_faces_snapshot(snap)
+    assert restored.index.directory_tasks.get("same")? == 4 && restored.index.directory_agents.get("root")? == 4
+    assert restored.index.directory_agents.get("child")? == 5 && restored.index.directory_agents.get("leaf")? == 6
+    assert restored.index.mention_cursors.get("root")? == snap.cursor
+    let root = restored.directory[4]
+    assert root.key == "task:same" && root.joined && root.mentions == 3 && root.unread == 3 && root.unread_marker
+    assert root.avatar_dark_color == "#abcdef" && root.owner_left && root.group_id == "same"
+    assert restored.directory[6].joined && !restored.directory[6].bot_tree && restored.directory[6].group_id == "same"
+}

@@ -9,6 +9,8 @@ priv struct SavedPlacement {
     priv after: str = "",
     @std.Json(omit_empty)
     priv target: str = "",
+    @std.Json(omit_empty)
+    priv original: str = "",
     priv kind: str = "",
     priv revision: u64 = 0,
     priv mutation: str = "",
@@ -20,6 +22,8 @@ priv fn saved_placement(s: Store) -> SavedPlacement {
     if !s.sidebar_edit.saving || cmd.op == .MarkRead { return SavedPlacement {} }
     let op = match cmd.op {
         .Move => "move",
+        .Subtask => "subtask",
+        .Section => "section",
         .Hide => "hide",
         .Folder => "folder",
         .SplitLeading => "leading",
@@ -30,7 +34,7 @@ priv fn saved_placement(s: Store) -> SavedPlacement {
     }
     SavedPlacement {
         operation: op, space: cmd.space.clone(), item: cmd.item.clone(),
-        widget: cmd.widget.clone(), after: cmd.after.clone(), target: cmd.target.clone(), kind: pin_name(cmd.style),
+        widget: cmd.widget.clone(), after: cmd.after.clone(), target: cmd.target.clone(), original: cmd.original.clone(), kind: pin_name(cmd.style),
         revision: cmd.revision, mutation: s.actions.layout.mutation.clone(), created: s.actions.layout.created,
     }
 }
@@ -49,6 +53,8 @@ priv fn restore_placement(mut s: Store, record: SavedPlacement) -> bool {
     }
     let op: SidebarOperation = match record.operation {
         "move" => .Move,
+        "subtask" => .Subtask,
+        "section" => .Section,
         "order" => .Reorder,
         "hide" => .Hide,
         "folder" => .Folder,
@@ -57,7 +63,12 @@ priv fn restore_placement(mut s: Store, record: SavedPlacement) -> bool {
         "create" => .Create,
         _ => return false,
     }
-    if op == .Folder {
+    if op != .Subtask && !record.original.is_empty() { return false }
+    if op == .Subtask {
+        if !sidebar_segment(record.item) || !sidebar_segment(record.target) || !record.widget.is_empty() { return false }
+        if !record.original.is_empty() && !sidebar_segment(record.original) { return false }
+        if !record.after.is_empty() && !sidebar_segment(record.after) { return false }
+    } else if op == .Folder {
         if !sidebar_segment(record.target) || !record.widget.is_empty() { return false }
     } else if op == .SplitLeading || op == .SplitTrailing {
         if record.target.is_empty() || record.target.len() > 512 || record.target == record.item || !record.widget.is_empty() || !record.after.is_empty() { return false }
@@ -66,11 +77,12 @@ priv fn restore_placement(mut s: Store, record: SavedPlacement) -> bool {
         if record.widget.is_empty() || !record.item.is_empty() || record.after == record.widget { return false }
     } else if record.item.is_empty() || record.item == record.after { return false }
     if (op == .Create || op == .Hide) && (!record.widget.is_empty() || !record.after.is_empty()) { return false }
+    if op == .Section && (!record.widget.is_empty() || (!record.after.is_empty() && !sidebar_segment(record.after))) { return false }
     if record.created && (op != .Move || record.widget.is_empty()) { return false }
     s.actions.layout = SidebarWrite {
         mutation: record.mutation.clone(), created: record.created, validate: true,
         command: SidebarCommand {
-            op, style, space: record.space.clone(), item: record.item.clone(),
+            op, style, original: record.original.clone(), check_order: op == .Subtask, space: record.space.clone(), item: record.item.clone(),
             widget: record.widget.clone(), after: record.after.clone(), target: record.target.clone(), revision: record.revision,
         },
     }
@@ -87,6 +99,8 @@ priv fn placement_current(mut s: Store) -> bool {
         if space.id != cmd.space { continue }
         let plan = if cmd.op == .Reorder {
             sidebar_order(space, cmd)
+        } else if cmd.op == .Subtask {
+            sibling_plan(s.rows, space, cmd.clone())
         } else {
             let check = cmd.clone()
             if check.op == .Create { check.op = .Pin }
@@ -96,7 +110,7 @@ priv fn placement_current(mut s: Store) -> bool {
             sidebar_finish(mut s, "")
             return false
         }
-        if plan is .Send(_) && (cmd.op == .Create || cmd.revision == s.sidebar_revision) {
+        if plan is .Send(_) && (cmd.op == .Create || cmd.op == .Section || cmd.op == .Subtask || cmd.revision == s.sidebar_revision) {
             s.actions.layout.validate = false
             return true
         }

@@ -1,0 +1,64 @@
+namespace happy.workspace
+
+// A self-profile hint carries no personal fields. Only the scoped member
+// endpoint can supply the confirmed version, picture, and current status.
+priv fn profile_hint(mut s: Store, now: u64) {
+    if !optional_pending(s.engine.profile) { disk_meta(mut s) }
+    optional_request(mut s.engine.profile, s.event_cursor, now + 250)
+}
+
+priv fn profile_changed(mut s: Store, now: u64) needs { happy.Platform } {
+    if !s.restored { return }
+    profile_hint(mut s, now)
+    happy.ui.wake(250)
+}
+
+priv fn profile_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
+    if e.status == 401 && s.engine.profile.credential == s.engine.credential { unauthorized(mut s) }
+    if !optional_response(mut s.engine.profile, e) { return }
+    if !profile_received(mut s, e.text) {
+        optional_retry(mut s.engine.profile, e.now_ms)
+        return
+    }
+    s.engine.profile.failures = 0
+    disk_meta(mut s)
+}
+
+// Only a confirmed member change updates display copies. This walk is skipped
+// for ordinary status changes, matching echoes and unchanged profile reads.
+priv fn profile_display(mut s: Store, name: str, email: str, avatar: str) {
+    if s.user_id.is_empty() { return }
+    let renamed = s.account_name != name
+    let photo = s.avatar != avatar
+    if !renamed && !photo && s.email == email { return }
+    s.account_name = name.clone()
+    s.email = email.clone()
+    s.avatar = avatar.clone()
+    s.revision += 1
+    disk_meta(mut s)
+    if !renamed && !photo { return }
+    profile_copies(mut s, name, avatar, renamed, photo)
+}
+
+// A late layout response can still contribute its ordered rows. Replace only
+// its stale copies of the member display before the layout becomes visible.
+priv fn profile_copies(mut s: Store, name: str, avatar: str, renamed: bool, photo: bool) {
+    for i in 0..s.member_count {
+        if s.directory[i].kind != .User || s.directory[i].id != s.user_id { continue }
+        if s.directory[i].title != name || s.directory[i].avatar != avatar {
+            s.directory[i].title = name.clone()
+            s.directory[i].avatar = avatar.clone()
+            s.directory_revision += 1
+            disk_hit(mut s, i)
+        }
+        break
+    }
+    for i in 0..s.rows.len() {
+        let owner = renamed && s.rows[i].owner_id == s.user_id && s.rows[i].owner_name != name
+        let picture = photo && s.rows[i].avatar_user_id == s.user_id && s.rows[i].avatar != avatar
+        if !owner && !picture { continue }
+        if owner { s.rows[i].owner_name = name.clone() }
+        if picture { s.rows[i].avatar = avatar.clone() }
+        disk_row(mut s, i)
+    }
+}

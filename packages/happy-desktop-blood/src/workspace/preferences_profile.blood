@@ -1,0 +1,149 @@
+namespace happy.workspace
+
+// These are the member's server-local profile fields. Never substitute the
+// account directory's name, email or version when the member is unavailable.
+priv struct ProfileAction {
+    priv id: u32 = 0,
+    priv credential_revision: u64 = 0,
+    priv deadline: u64 = 0,
+    priv retry_at: u64 = 0,
+    priv backoff: u64 = 0,
+    priv updated_at: u64 = 0,
+    priv confirmed_name: str = "",
+    priv confirmed_email: str = "",
+    priv mutation: str = "",
+    priv confirmed_mutation: str = "",
+}
+
+priv fn profile_echo(s: Store, mutation_id: str) -> bool {
+    !mutation_id.is_empty() && (mutation_id == s.actions.profile.mutation || mutation_id == s.actions.profile.confirmed_mutation)
+}
+
+priv fn profile_version(value: str) -> bool {
+    if value.len() != 36 { return false }
+    for i in 0..36 {
+        let b = value.byte(i)
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if b != '-' { return false }
+        } else if !(b >= 'a' && b <= 'f') && !(b >= '0' && b <= '9') { return false }
+    }
+    true
+}
+
+priv fn profile_text(value: str, max: u64) -> bool {
+    let count: u64 = 0
+    for ch in value.chars() {
+        if ch < 32 || (ch >= 127 && ch <= 159) { return false }
+        count += 1
+        if count > max { return false }
+    }
+    !value.is_empty() && workspace_trim(value) == value
+}
+
+priv fn profile_conflict() -> str { "Your profile changed. Review the latest details before saving again." }
+
+priv fn profile_finish(mut s: Store, message: str) {
+    if !s.profile.saving && s.profile.error == message { return }
+    let pending = s.profile.saving
+    if pending {
+        s.profile.name = s.actions.profile.confirmed_name.clone()
+        s.profile.email = s.actions.profile.confirmed_email.clone()
+        s.actions.profile.id = 0
+        s.actions.profile.backoff = 0
+        s.actions.profile.retry_at = 0
+        s.actions.profile.mutation = ""
+        s.actions.journal.profile = 0
+        s.profile.pending_sync = false
+        s.profile.saving = false
+        let _ = disk_actions(mut s)
+    }
+    s.profile.error = message.clone()
+    s.revision += 1
+}
+
+/// An editor must supply the exact server version shown when it opened.
+/// Email is optional and clearing it sends a JSON null. Name cannot be cleared.
+pub fn profile_update(mut s: Store, name: str, email: str, version: str) needs { happy.Platform } {
+    if !s.restored || !s.profile.available || !s.profile.saved || s.profile.saving || s.status.saving { return }
+    if version != s.profile.version || !profile_version(version) {
+        profile_finish(mut s, profile_conflict())
+        return
+    }
+    let next_name = workspace_trim(name)
+    let next_email = workspace_trim(email)
+    if !profile_text(next_name, 256) || (!next_email.is_empty() && !profile_text(next_email, 320)) {
+        profile_finish(mut s, "Use a name of up to 256 characters and an optional email of up to 320 characters.")
+        return
+    }
+    if next_name == s.profile.name && next_email == s.profile.email {
+        profile_finish(mut s, "")
+        return
+    }
+    let mutation = happy.io.random_hex(16)
+    if mutation.is_empty() {
+        profile_finish(mut s, "Could not save your profile. Try again.")
+        return
+    }
+    s.actions.profile.mutation = move mutation
+    s.profile.name = move next_name
+    s.profile.email = move next_email
+    s.profile.saving = true
+    s.profile.pending_sync = false
+    s.profile.error = ""
+    let seq = disk_actions(mut s)
+    s.actions.journal.profile = seq
+    s.revision += 1
+    happy.ui.wake(1)
+}
+
+priv fn profile_body(s: Store) -> str {
+    let body = std.json.object()
+    if s.profile.name != s.actions.profile.confirmed_name { body.push("name", .Str(s.profile.name.clone())) }
+    if s.profile.email != s.actions.profile.confirmed_email {
+        body.push("email", if s.profile.email.is_empty() { .Null } else { .Str(s.profile.email.clone()) })
+    }
+    body.push("mutationId", .Str(s.actions.profile.mutation.clone()))
+    body.finish().encode()
+}
+
+// Retrying a conditional write cannot overwrite a competing version. Keep
+// the original mutation ID and the editor's version across every attempt.
+priv fn profile_retry(mut s: Store, now: u64) needs { happy.Platform } {
+    let delay = s.actions.profile.backoff * 2
+    if delay < 1000 { delay = 1000 }
+    if delay > 30000 { delay = 30000 }
+    s.actions.profile.id = 0
+    s.actions.profile.backoff = delay
+    s.actions.profile.retry_at = now + delay
+    happy.ui.wake(delay.to_u32())
+}
+
+priv fn profile_dispatch(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if s.actions.profile.id != 0 {
+        if e.now_ms >= s.actions.profile.deadline {
+            happy.io.cancel(s.actions.profile.id)
+            profile_retry(mut s, e.now_ms)
+            profile_changed(mut s, e.now_ms)
+        } else if e.kind == .Tick {
+            happy.ui.wake((s.actions.profile.deadline - e.now_ms).to_u32())
+        }
+        return
+    }
+    if e.now_ms < s.actions.profile.retry_at {
+        if e.kind == .Tick { happy.ui.wake((s.actions.profile.retry_at - e.now_ms).to_u32()) }
+        return
+    }
+    if !s.profile.available || !s.profile.saved || !profile_version(s.profile.version) {
+        profile_finish(mut s, profile_conflict())
+        return
+    }
+    let id = happy.io.profile_patch("${c.base_url}/v0/profile", c.token, s.profile.version, profile_body(s))
+    if id == 0 {
+        profile_retry(mut s, e.now_ms)
+        return
+    }
+    s.actions.profile.id = id
+    s.actions.profile.credential_revision = c.credential_revision
+    s.actions.profile.deadline = e.now_ms + 15000
+    happy.ui.wake(15000)
+}

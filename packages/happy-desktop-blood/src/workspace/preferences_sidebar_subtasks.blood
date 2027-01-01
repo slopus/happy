@@ -1,0 +1,112 @@
+namespace happy.workspace
+
+// Subtasks move only among visible active siblings. They are not sidebar
+// entries and use the agent route rather than an item placement mutation.
+priv fn active_sibling(row: Row) -> bool {
+    if row.depth == 0 || row.kind != .Agent || row.archived || row.agent_id.is_empty() || row.parent_id.is_empty() { return false }
+    match row.parent_kind {
+        .Agent | .Task | .Document | .Quest | .Artifact | .Bot => true,
+        _ => false,
+    }
+}
+
+priv fn same_siblings(left: Row, right: Row) -> bool {
+    active_sibling(right) && left.parent_kind == right.parent_kind && left.parent_id == right.parent_id &&
+        left.depth == right.depth && left.group_id == right.group_id && left.section == right.section
+}
+
+priv struct SiblingSlot {
+    priv source: u64,
+    priv before: u64,
+    priv previous: str,
+}
+
+priv fn sibling_slot(rows: Vec<Row>, space: Space, cmd: SidebarCommand) -> Option<SiblingSlot> {
+    if space.row_end > rows.len() || !sidebar_segment(cmd.item) || !sidebar_segment(cmd.target) || cmd.item == cmd.after { return .None }
+    let source = for i in space.row_start..space.row_end {
+        if rows[i].agent_id == cmd.item && rows[i].parent_id == cmd.target && active_sibling(rows[i]) { break i }
+    } else { return .None }
+    let row = rows[source]
+    let first = source
+    while first > space.row_start {
+        let other = rows[first - 1]
+        if other.depth < row.depth || (other.depth == row.depth && !same_siblings(row, other)) { break }
+        first -= 1
+    }
+    let start = first
+    while start < source && rows[start].depth > row.depth { start += 1 }
+    let at = start
+    let before = if cmd.after.is_empty() { start } else { space.row_end + 1 }
+    let previous = ""
+    while at < space.row_end && same_siblings(row, rows[at]) {
+        let next = subtree_end(rows, at, space.row_end)
+        if at < source { previous = rows[at].agent_id.clone() }
+        if rows[at].agent_id == cmd.after { before = next }
+        at = next
+    }
+    if before > space.row_end { return .None }
+    .Some(SiblingSlot { source, before, previous: move previous })
+}
+
+priv fn sibling_plan(rows: Vec<Row>, space: Space, move cmd: SidebarCommand) -> SidebarPlan {
+    let .Some(slot) = sibling_slot(rows, space, cmd) else { return .Refused("Choose a sibling of this subtask.") }
+    if slot.previous == cmd.after { return .Unchanged }
+    if cmd.original != slot.previous && cmd.check_order { return .Refused("The subtask order changed. Try again.") }
+    cmd.original = slot.previous.clone()
+    cmd.check_order = true
+    .Send(move cmd)
+}
+
+priv fn sibling_preview(mut view: SidebarView, rows: Vec<Row>, space: Space, cmd: SidebarCommand) {
+    let .Some(slot) = sibling_slot(rows, space, cmd) else { return }
+    if (cmd.check_order && slot.previous != cmd.original) || slot.previous == cmd.after { return }
+    let count = subtree_end(rows, slot.source, space.row_end) - slot.source
+    cut_rows(mut view, slot.source, count)
+    view.source = slot.source
+    view.length = count
+    view.target = if slot.before > slot.source { slot.before - count } else { slot.before }
+}
+
+// The focused response describes the moved agent. Its parent event carries
+// the authoritative, ordered tree. A successful response keeps the overlay
+// until that order is installed, regardless of which arrives first.
+priv fn sibling_observed(mut s: Store) {
+    if !s.sidebar_edit.saving || s.actions.layout.command.op != .Subtask { return }
+    let cmd = s.actions.layout.command
+    for space in s.spaces {
+        if space.id != cmd.space { continue }
+        if sibling_slot(s.rows, space, cmd) is .Some(slot) {
+            if slot.previous == cmd.after { sidebar_finish(mut s, ""); return }
+            if !cmd.check_order || slot.previous == cmd.original { return }
+        }
+        break
+    }
+    sidebar_finish(mut s, "The subtask order changed. Try again.")
+}
+
+priv fn sibling_parent(text: str, agent: str) -> str fails { std.json.Bad } {
+    if text.len() > 1048576 { return "" }
+    let documents = std.json.Cursor.new(text)
+    let .Some(root) = documents.next_doc()? else { return "" }
+    if !documents.at_end() { return "" }
+    let item = root.field("agent")?
+    if item.field("id")?.as_str()? != agent { return "" }
+    let parent = item.str_or("parentAgentId", "")?
+    if !sidebar_segment(parent) { return "" }
+    parent
+}
+
+priv fn sibling_response(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
+    sibling_observed(mut s)
+    if !s.sidebar_edit.saving { return }
+    let cmd = s.actions.layout.command
+    let parent = sibling_parent(e.text, cmd.item) ?? ""
+    if parent.is_empty() {
+        sidebar_finish(mut s, "Could not confirm this subtask order.")
+        return
+    }
+    s.actions.layout.verifying = true
+    s.actions.layout.deadline = e.now_ms + 15000
+    subtask_changed(mut s, parent, e.now_ms)
+    happy.ui.wake(15000)
+}

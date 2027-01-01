@@ -59,7 +59,7 @@ priv fn mention_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform }
     // Only the rows named on the page get this cursor. Advancing the stream
     // cursor here would drop unrelated updates that are still in flight.
     for read in page.reads {
-        if s.index.agents.contains(read.agent_id) {
+        if s.index.agents.contains(read.agent_id) || s.index.directory_agents.contains(read.agent_id) {
             let delta = Delta {
                 cursor: page.cursor.clone(), change: .Mentions,
                 id: read.agent_id.clone(), count: read.mentions, ahead: page.cursor > s.event_cursor,

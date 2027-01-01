@@ -89,7 +89,7 @@ priv fn disk_apply_row(mut row: Row, item: DiskRowUpdate) {
 // The cap bounds both startup work and log growth. Only pages reached by
 // updates are folded back into the base when the cap is reached.
 priv fn disk_compact(d: DiskDirty, index: DiskIndex, rows: u64) -> bool {
-    d.rows || index.rows != rows || d.positions.len() > 1024 ||
+    d.rows || d.layout || index.rows != rows || d.positions.len() > 1024 ||
         (!d.positions.is_empty() && (index.batches >= 48 || index.update_bytes >= 1048576 || index.bytes > 31457280))
 }
 

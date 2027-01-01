@@ -10,6 +10,7 @@ priv struct PreparedPage {
 
 priv struct DiskStage {
     priv pages: Map<u64, PreparedPage> = Map.new(),
+    priv layout: Vec<u64> = [],
     priv next: u64 = 0,
     priv bytes: u64 = 0,
     priv revisit: Vec<u64> = [],
@@ -44,7 +45,17 @@ priv fn disk_prepare_page(mut s: Store, key: u64) -> bool {
 // Return true when the active scope is ready to submit atomically. A normal
 // incremental commit or a small workspace never enters this path.
 priv fn disk_prepared(mut s: Store) -> bool {
-    let rows = if s.disk.dirty.rows { disk_pages(s.rows.len()) } else { 0 }
+    if s.disk.dirty.layout && !s.disk.dirty.rows && s.disk.stage.next == 0 {
+        let upper = disk_row_key(disk_pages(s.rows.len()))
+        for key in s.disk.index.covered.keys { disk_mark(mut s.disk.dirty, key) }
+        // Removed pages are deleted atomically during the final pass. Only
+        // prepare changed pages still present in the new layout.
+        s.disk.stage.layout = []
+        for key in s.disk.dirty.keys {
+            if key >= 3 && key < upper { s.disk.stage.layout.push(key) }
+        }
+    }
+    let rows = if s.disk.dirty.rows { disk_pages(s.rows.len()) } else { s.disk.stage.layout.len() }
     let hits = if s.disk.dirty.hits { disk_pages(s.directory.len()) } else { 0 }
     if rows + hits <= 12 || rows + hits > 4093 { return true }
     let bytes = s.disk.stage.bytes
@@ -54,7 +65,8 @@ priv fn disk_prepared(mut s: Store) -> bool {
         if s.disk.stage.next < rows + hits {
             let i = s.disk.stage.next
             s.disk.stage.next += 1
-            key = if i < rows { disk_row_key(i) } else { disk_hit_key(i - rows) }
+            key = if i >= rows { disk_hit_key(i - rows) } else if s.disk.dirty.rows { disk_row_key(i) }
+                else { s.disk.stage.layout[i] }
         } else if s.disk.stage.retry < s.disk.stage.revisit.len() {
             key = s.disk.stage.revisit[s.disk.stage.retry]
             s.disk.stage.retry += 1

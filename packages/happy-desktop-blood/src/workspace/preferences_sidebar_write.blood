@@ -12,6 +12,9 @@ priv struct SidebarWrite {
     priv previous: str = "",
     priv created: bool = false,
     priv validate: bool = false,
+    priv verifying: bool = false,
+    priv retry_at: u64 = 0,
+    priv backoff: u64 = 0,
 }
 
 priv fn layout_echo(s: Store, mutation_id: str) -> bool {
@@ -41,7 +44,11 @@ priv fn sidebar_body(cmd: SidebarCommand, mutation: str) -> str {
             }
         },
         .Reorder => { body.push("afterWidgetId", sidebar_nullable(cmd.after)) },
-        .Create => { body.push("kind", .Str(pin_name(cmd.style))) },
+        .Create | .Section => {
+            body.push("kind", .Str(pin_name(cmd.style)))
+            if cmd.op == .Section { body.push("afterWidgetId", sidebar_nullable(cmd.after)) }
+        },
+        .Subtask => { body.push("afterId", sidebar_nullable(cmd.after)) },
         .MarkRead => {},
         .Pin => return "",
     }
@@ -55,7 +62,8 @@ priv fn sidebar_path(cmd: SidebarCommand) -> str {
         .Folder => "/v0/sidebar/folders/${cmd.target}/items/move",
         .SplitLeading | .SplitTrailing => "/v0/sidebar/splits",
         .Reorder => "/v0/sidebar/widgets/${cmd.widget}",
-        .Create => "/v0/sidebar/spaces/${cmd.space}/widgets",
+        .Create | .Section => "/v0/sidebar/spaces/${cmd.space}/widgets",
+        .Subtask => "/v0/agents/${cmd.item}/subtask-reorder",
         .MarkRead => "/v0/tasks/${cmd.item}/read",
         .Pin => "",
     }
@@ -67,6 +75,9 @@ priv fn sidebar_finish(mut s: Store, message: str) {
     let persist = s.sidebar_edit.saving && s.actions.layout.command.op != .MarkRead
     s.actions.journal.layout = 0
     s.actions.layout.validate = false
+    s.actions.layout.verifying = false
+    s.actions.layout.retry_at = 0
+    s.actions.layout.backoff = 0
     s.actions.layout.command = SidebarCommand {}
     s.actions.layout.created = false
     s.actions.layout.mutation = ""
@@ -96,9 +107,19 @@ priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: 
         }
         return
     }
-    if s.actions.layout.validate && !placement_current(mut s) { return }
+    if s.actions.layout.verifying {
+        if e.now_ms >= s.actions.layout.deadline {
+            sidebar_finish(mut s, "Could not confirm subtask order. Check your connection.")
+        } else if e.kind == .Tick { happy.ui.wake((s.actions.layout.deadline - e.now_ms).to_u32()) }
+        return
+    }
+    if e.now_ms < s.actions.layout.retry_at {
+        if e.kind == .Tick { happy.ui.wake((s.actions.layout.retry_at - e.now_ms).to_u32()) }
+        return
+    }
+    if (s.actions.layout.validate || s.actions.layout.command.op == .Subtask) && !placement_current(mut s) { return }
     let cmd = s.actions.layout.command
-    if !s.restored || cmd.space != s.space_id || (cmd.op != .Create && cmd.revision != s.sidebar_revision) {
+    if !s.restored || cmd.space != s.space_id || (cmd.op != .Create && cmd.op != .Section && cmd.op != .Subtask && cmd.revision != s.sidebar_revision) {
         sidebar_finish(mut s, "Your sidebar changed. Try again.")
         return
     }
@@ -165,6 +186,10 @@ priv fn sidebar_response(mut s: Store, e: happy.ui.Event, credential_revision: u
         }
         return
     }
+    if s.actions.layout.command.op == .Subtask {
+        sibling_response(mut s, e)
+        return
+    }
     if !layout_accept(mut s, e.text, e.now_ms) {
         sidebar_finish(mut s, "Could not confirm your sidebar change.")
         layout_changed(mut s, e.now_ms)
@@ -173,7 +198,7 @@ priv fn sidebar_response(mut s: Store, e: happy.ui.Event, credential_revision: u
     s.actions.layout.previous = s.actions.layout.confirmed.clone()
     s.actions.layout.confirmed = s.actions.layout.mutation.clone()
     s.actions.layout.mutation = ""
-    if s.actions.layout.command.op == .Create {
+    if s.actions.layout.command.op == .Create || s.actions.layout.command.op == .Section {
         s.actions.layout.created = true
         let root = std.json.Cursor.new(e.text)
         let widget_id = root.str_or("widgetId", "") ?? ""

@@ -90,9 +90,13 @@ priv struct Delta {
     priv running: Option<bool> = .None,
     priv marker: Option<bool> = .None,
     priv count: u64 = 0,
+    priv channel_count: u64 = 0,
+    priv channel_mentions: u64 = 0,
+    priv marked: bool = false,
     priv ahead: bool = false,
     priv settings: str = "",
     priv channel: ChannelPatch = ChannelPatch {},
+    priv children: Option<Vec<str>> = .None,
 }
 
 priv fn decode_patch(mut d: Delta, p: std.json.Cursor, task: bool) fails { std.json.Bad } {
@@ -109,6 +113,9 @@ priv fn decode_patch(mut d: Delta, p: std.json.Cursor, task: bool) fails { std.j
     } else {
         d.id = p.field("agentId")?.as_str()?
         d.change = .Agent
+        if changes.get_field("subtasks")? is .Some(tree) {
+            d.children = .Some(subtask_ids(tree)?)
+        }
         d.title = changes.opt_str("title")?
         if changes.opt_str("status")? is .Some(status) { d.running = .Some(status == "running") }
         if changes.get_field("unread")? is .Some(unread) { d.marker = .Some(unread.kind()? != .Null) }
@@ -174,8 +181,11 @@ priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str
         if read.str_or("userId", user_id)? != user_id { return }
         d.change = .ChannelRead
         d.id = p.field("channelId")?.as_str()?
-        d.count = std.num.max(read.u64_or("unread", 0)?, read.u64_or("mentions", 0)?)
-        if d.count == 0 && read.bool_or("markedUnread", false)? { d.count = 1 }
+        d.channel_count = read.u64_or("unread", 0)?
+        d.channel_mentions = read.u64_or("mentions", 0)?
+        d.marked = read.bool_or("markedUnread", false)?
+        d.count = std.num.max(d.channel_count, d.channel_mentions)
+        if d.count == 0 && d.marked { d.count = 1 }
     } else if name == "widget.updated" {
         d.change = .Card
         d.id = p.field("widgetId")?.as_str()?
@@ -184,8 +194,12 @@ priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str
     } else if name == "config.updated" {
         d.change = .Config
     } else if name == "profile.updated" {
-        d.change = .Profile
-        if p.field("userId")?.as_str()? == user_id { d.id = p.str_or("mutationId", "")? }
+        let member = p.field("userId")?.as_str()?
+        if member.is_empty() { fail event_error() }
+        if member == user_id {
+            d.change = .Profile
+            d.id = p.str_or("mutationId", "")?
+        } else { d.change = .Layout }
     } else if name == "member.removed" {
         d.change = .MemberRemoved
         d.id = p.field("accountId")?.as_str()?

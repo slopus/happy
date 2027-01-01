@@ -6,6 +6,7 @@ priv struct DiskDirty {
     priv meta: bool = false,
     priv actions: bool = false,
     priv rows: bool = false,
+    priv layout: bool = false,
     priv hits: bool = false,
     priv positions: Vec<u64> = [],
     priv recorded: Set<u64> = Set.new(),
@@ -45,15 +46,59 @@ priv fn disk_layout(mut s: Store) {
     s.disk.dirty.rows = true
 }
 
+// A confirmed reorder may move only two neighboring entries in a large
+// workspace. Keep the old order long enough to identify changed pages. The
+// same transaction folds any compact changes addressed by the old positions.
+priv fn disk_layout_delta(mut s: Store, old: Vec<Row>) {
+    disk_meta(mut s)
+    if s.disk.dirty.rows {
+        disk_layout(mut s)
+        return
+    }
+    let pages = disk_pages(std.num.max(s.rows.len(), old.len()))
+    for page in 0..pages {
+        let first = page * 64
+        let end = first + 64
+        let before = std.num.min(end, old.len())
+        let after = std.num.min(end, s.rows.len())
+        let changed = before != after
+        if !changed {
+            for i in first..after {
+                if old[i] != s.rows[i] {
+                    changed = true
+                    break
+                }
+            }
+        }
+        if changed {
+            s.disk.dirty.layout = true
+            disk_mark(mut s.disk.dirty, disk_row_key(page))
+        }
+    }
+    s.disk.stage = DiskStage {}
+}
+
+// In-place subtask rearrangement never changes the row count. The engine
+// supplies the half-open interval including descendants that moved together.
+priv fn disk_layout_range(mut s: Store, start: u64, end: u64) {
+    if start == end { return }
+    if start > end || end > s.rows.len() || s.disk.dirty.rows {
+        disk_layout(mut s)
+        return
+    }
+    s.disk.stage = DiskStage {}
+    s.disk.dirty.meta = true
+    s.disk.dirty.layout = true
+    for page in (start / 64)..disk_pages(end) { disk_mark(mut s.disk.dirty, disk_row_key(page)) }
+}
+
 priv fn disk_mark(mut dirty: DiskDirty, key: u64) {
     if dirty.seen.insert(key) { dirty.keys.push(key) }
 }
 
 priv fn disk_row(mut s: Store, index: u64) {
-    if s.disk.dirty.rows {
-        disk_invalidate(mut s.disk.stage, disk_row_key(index / 64))
-        return
-    }
+    disk_invalidate(mut s.disk.stage, disk_row_key(index / 64))
+    if s.disk.dirty.rows { return }
     disk_mark(mut s.disk.dirty, disk_row_key(index / 64))
     if s.disk.dirty.positions.len() <= 1024 && s.disk.dirty.recorded.insert(index) {
         s.disk.dirty.positions.push(index)
@@ -128,6 +173,15 @@ priv fn disk_revoke(mut s: Store) needs { happy.Platform } {
     happy.io.cancel(s.disk.read)
     let _ = happy.io.cache_clear(s.account_id, s.disk.scope)
     s.disk = Disk {}
+}
+
+// A confirmed logout or revoked membership already has a cache clear queued
+// by its owner. Do not submit even a chained write while tearing down the view.
+// Ordinary server selection continues to use reset and its final save.
+pub fn discard(mut s: Store) needs { happy.Platform } {
+    happy.io.cancel(s.disk.read)
+    s.disk = Disk {}
+    reset(mut s)
 }
 
 priv fn disk_exit(mut s: Store) needs { happy.Platform } {

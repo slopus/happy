@@ -38,7 +38,10 @@ priv fn install_layout(mut s: Store, move snap: Snapshot) {
     std.mem.swap(mut s.index.inbox_rows, mut snap.inbox_rows)
     s.space_id = move space
     s.sidebar_revision = snap.sidebar_revision
-    if changed { disk_layout(mut s) } else { disk_meta(mut s) }
+    if changed {
+        unread_rebuild(mut s)
+        disk_layout_delta(mut s, snap.rows)
+    } else { disk_meta(mut s) }
     if changed {
         s.dirty = Dirty {}
         s.revision += 1
