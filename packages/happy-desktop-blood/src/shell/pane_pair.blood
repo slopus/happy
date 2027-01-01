@@ -41,10 +41,28 @@ pub struct SplitState {
     priv pressed: Option<PairPress> = .None
     priv first_open: bool = false
     priv second_open: bool = false
+    priv first_files: bool = false
+    priv second_files: bool = false
 }
 
 pub fn split_new() -> SplitState { SplitState {} }
 pub fn split_width(s: SplitState) -> f64 { s.ratio }
+
+// The shell keeps this pair of flags per typed task. Closing its secondary
+// pane retains the active tab, even while the opposite task stays open.
+pub fn split_panel(s: SplitState, right: bool) -> u64 {
+    let open = if right { s.second_open } else { s.first_open }
+    let files = if right { s.second_files } else { s.first_files }
+    let value: u64 = if open { 1 } else { 0 }
+    if files { value + 2 } else { value }
+}
+
+pub fn split_restore_panel(mut s: SplitState, right: bool, panel: u64) {
+    let open = panel == 1 || panel == 3
+    let files = panel == 2 || panel == 3
+    if right { s.second_open = open; s.second_files = files }
+    else { s.first_open = open; s.first_files = files }
+}
 
 priv fn stored_share(value: f64) -> f64 {
     if !(value > 0.0) { return 0.5 }
