@@ -1,0 +1,148 @@
+namespace happy.workspace
+
+/// The section determines how its pins are drawn. There is no independent
+/// per-item size or section height in the sidebar protocol.
+@derive(Copy, Eq)
+pub enum PinKind { List, Icons, Avatars }
+
+@derive(Copy, Eq)
+priv enum SidebarOperation { Move, Hide, Reorder, Pin, Create }
+
+priv struct SidebarCommand {
+    priv op: SidebarOperation = .Move,
+    priv space: str = "",
+    priv item: str = "",
+    priv widget: str = "",
+    priv after: str = "",
+    priv style: PinKind = .List,
+    priv revision: u64 = 0,
+}
+
+priv enum SidebarPlan { Unchanged, Refused(str), Send(SidebarCommand) }
+
+priv fn pin_name(style: PinKind) -> str {
+    match style { .List => "list", .Icons => "icons", .Avatars => "avatars" }
+}
+
+priv fn sidebar_segment(value: str) -> bool {
+    if value.is_empty() || value.len() > 512 { return false }
+    for i in 0..value.len() {
+        let b = value.byte(i)
+        if (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '-' || b == '_' { continue }
+        return false
+    }
+    true
+}
+
+priv fn sidebar_order(space: Space, cmd: SidebarCommand) -> SidebarPlan {
+    let found = false
+    let anchor = cmd.after.is_empty()
+    let previous = ""
+    for widget in space.widgets {
+        if widget.id == cmd.widget {
+            if previous == cmd.after { return .Unchanged }
+            found = true
+        } else if widget.id == cmd.after { anchor = true }
+        previous = widget.id.clone()
+    }
+    if !found || !anchor || !sidebar_segment(cmd.widget) { return .Refused("That section has changed.") }
+    .Send(cmd.clone())
+}
+
+// A drop is planned once on release. Only the active space is consulted.
+// A nested entry can belong to a shared folder. Moving it would change that
+// folder for other members, so this action accepts only top-level entries.
+priv fn sidebar_entry(rows: Vec<Row>, space: Space, move cmd: SidebarCommand) -> SidebarPlan {
+    if space.row_end > rows.len() || cmd.item.is_empty() || cmd.item.len() > 512 || cmd.item == cmd.after {
+        return .Refused("That item has changed.")
+    }
+    let dest = ""
+    for widget in space.widgets {
+        if (cmd.op == .Pin && widget.kind == pin_name(cmd.style)) || (cmd.op == .Move && widget.id == cmd.widget) {
+            dest = widget.kind.clone()
+            cmd.widget = widget.id.clone()
+            break
+        }
+    }
+    if !cmd.widget.is_empty() && dest != "list" && dest != "icons" && dest != "avatars" {
+        return .Refused("That section has changed.")
+    }
+    let creating = cmd.op == .Pin && dest.is_empty()
+    if creating { dest = pin_name(cmd.style) }
+    let anchor = cmd.after.is_empty()
+    let found = false
+    let previous = ""
+    let count: u64 = 0
+    for i in space.row_start..space.row_end {
+        let row = rows[i]
+        if row.depth != 0 || row.item.is_empty() { continue }
+        let there = !creating && row.section == cmd.widget
+        if row.item == cmd.item {
+            if cmd.op == .Hide { return .Send(move cmd) }
+            if there && (cmd.op == .Pin || previous == cmd.after) { return .Unchanged }
+            if (row.kind == .Folder || row.kind == .Split) && (dest == "icons" || dest == "avatars") {
+                return .Refused("Folders and splits need a list or Recents.")
+            }
+            found = true
+        } else if there {
+            if row.item == cmd.after { anchor = true }
+            previous = row.item.clone()
+            count += 1
+        }
+        if found && anchor && (creating || dest.is_empty()) { break }
+    }
+    if !found || !anchor { return .Refused("That item or its position has changed.") }
+    if dest == "avatars" && count >= 3 { return .Refused("Large pins are limited to three per section.") }
+    if !dest.is_empty() && count >= 96 { return .Refused("That pin section is full.") }
+    if creating {
+        if space.widgets.len() >= 16 || !sidebar_segment(space.id) { return .Refused("Cannot add another pin section.") }
+        cmd.op = .Create
+    } else if cmd.op == .Pin {
+        cmd.op = .Move
+        cmd.after = move previous
+    }
+    .Send(move cmd)
+}
+
+priv fn sidebar_plan(s: Store, move cmd: SidebarCommand) -> SidebarPlan {
+    if !s.restored || s.sidebar_edit.saving || s.space_id.is_empty() { return .Unchanged }
+    cmd.space = s.space_id.clone()
+    cmd.revision = s.sidebar_revision
+    for space in s.spaces {
+        if space.id != cmd.space { continue }
+        if cmd.op == .Reorder { return sidebar_order(space, cmd) }
+        return sidebar_entry(s.rows, space, move cmd)
+    }
+    .Refused("That space has changed.")
+}
+
+priv fn sidebar_submit(mut s: Store, move cmd: SidebarCommand) needs { happy.Platform } {
+    match sidebar_plan(s, move cmd) {
+        .Unchanged => {},
+        .Refused(reason) => sidebar_finish(mut s, reason),
+        .Send(command) => {
+            s.actions.layout.command = move command
+            s.sidebar_edit = SidebarEdit { saving: true }
+            s.revision += 1
+            happy.ui.wake(1)
+        },
+    }
+}
+
+/// Empty widget_id means Recents, empty after_item means first. Entry IDs are
+/// the opaque Row.item values from the current space, including their type.
+pub fn sidebar_move(mut s: Store, item: str, widget_id: str, after_item: str) needs { happy.Platform } {
+    sidebar_submit(mut s, SidebarCommand { item: item.clone(), widget: widget_id.clone(), after: after_item.clone() })
+}
+
+pub fn sidebar_remove(mut s: Store, item: str) needs { happy.Platform } {
+    sidebar_submit(mut s, SidebarCommand { op: .Hide, item: item.clone() })
+}
+
+pub fn sidebar_pin(mut s: Store, item: str, kind: PinKind) needs { happy.Platform } {
+    sidebar_submit(mut s, SidebarCommand { op: .Pin, item: item.clone(), style: kind })
+}
+
+pub fn sidebar_widget_move(mut s: Store, widget_id: str, after_widget_id: str) needs { happy.Platform } {
+    sidebar_submit(mut s, SidebarCommand { op: .Reorder, widget: widget_id.clone(), after: after_widget_id.clone() })
+}

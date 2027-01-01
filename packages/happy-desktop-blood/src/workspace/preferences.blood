@@ -6,6 +6,7 @@ priv struct Actions {
     priv search: SearchRequest = SearchRequest {},
     priv devices: DeviceRead = DeviceRead {},
     priv status: StatusAction = StatusAction {},
+    priv layout: SidebarWrite = SidebarWrite {},
     priv preferences: Preferences = Preferences {},
     priv local: DevicePreferences = DevicePreferences {},
     priv storage_key: str = "",
@@ -33,6 +34,7 @@ priv fn actions_pause(mut s: Store) needs { happy.Platform } {
     happy.io.cancel(s.actions.search.id)
     happy.io.cancel(s.actions.devices.id)
     happy.io.cancel(s.actions.status.id)
+    happy.io.cancel(s.actions.layout.id)
     happy.io.cancel(s.actions.preferences.write.id)
     actions_retire(mut s.actions)
 }
@@ -44,6 +46,7 @@ priv fn actions_retire(mut a: Actions) {
     }
     a.devices.id = 0
     a.status.id = 0
+    a.layout.id = 0
     if a.preferences.write.id != 0 {
         a.preferences.write.id = 0
         a.preferences.write.deadline = 0
@@ -70,6 +73,8 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
             devices_response(mut s, e, connection.credential_revision)
         } else if e.id == s.actions.status.id {
             status_response(mut s, e, connection.credential_revision)
+        } else if e.id == s.actions.layout.id {
+            sidebar_response(mut s, e, connection.credential_revision)
         }
     }
     if s.blocked != .Allowed { return }
@@ -77,6 +82,7 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
     if s.settings.saving { preference_dispatch(mut s, connection, e) }
     if s.devices.phase == .Loading { devices_dispatch(mut s, connection, e) }
     if s.status.saving { status_dispatch(mut s, connection, e) }
+    if s.sidebar_edit.saving { sidebar_dispatch(mut s, connection, e) }
 }
 
 priv fn actions_snapshot(mut s: Store, items: Vec<PreferenceValue>, account_devices: bool) needs { happy.Platform } {
