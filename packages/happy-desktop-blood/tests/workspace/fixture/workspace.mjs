@@ -41,13 +41,16 @@ function imageAsset(key) {
 function createServer(name, options, pause) {
   // Build only the selected server. A clean scale model can be discarded after switching.
   let materialized;
+  const owners = options.multiOwner && name === 'Studio';
+  let taskImage = owners ? imageAsset('orbit') : null;
+  const pictureTask = 't10000000000000000000006';
   function model() {
     if (!materialized) {
       if (options.tenant) {
         pause.cool?.();
         pause.cool = () => { if (sequence === 10) materialized = undefined; };
       }
-      materialized = createModel(name, options);
+      materialized = createModel(name, owners ? { ...options, taskPicture: taskImage?.meta } : options);
     }
     return materialized;
   }
@@ -88,6 +91,18 @@ function createServer(name, options, pause) {
     if (options.avatars) result.config = structuredClone(config());
     if (savedLayout) result.sidebar = { ...structuredClone(savedLayout), cursor: latest() };
     return result;
+  }
+  function taskAvatar(mode) {
+    if (!owners || !['original', 'replacement', 'missing'].includes(mode)) throw Error('Expected the two-owner Studio fixture');
+    const current = snapshot().tasks.find(item => item.id === pictureTask);
+    if (!current) throw Error('Missing pictured task');
+    taskImage = mode === 'missing' ? null : imageAsset(mode === 'replacement' ? 'replacement' : 'orbit');
+    const avatar = taskImage?.meta ?? null;
+    if (avatar?.thumbhash !== current.avatar?.thumbhash) {
+      publish([envelope(sequence + 1, 'task.updated', {
+        taskId: current.id, previousVersion: current.version, version: cursor(sequence + 1), changes: { avatar, updatedAt: Date.now() },
+      })]);
+    }
   }
   function avatar(mode) {
     if (!options.avatars || !original || !['original', 'replacement', 'missing', 'error'].includes(mode)) {
@@ -155,7 +170,7 @@ function createServer(name, options, pause) {
   }
 
   function loseNextAck(operation) {
-    if (!['write', 'layout', 'status', 'profileWrite', 'read'].includes(operation)) throw Error('Expected a write operation');
+    if (!['write', 'layout', 'status', 'profileWrite', 'read', 'subtask'].includes(operation)) throw Error('Expected a write operation');
     lostAcks.add(operation);
   }
 
@@ -245,7 +260,7 @@ function createServer(name, options, pause) {
   }
 
   function delay(op, ms) {
-    if (![...routes.values(), 'layout', 'read'].includes(op) || !Number.isInteger(ms) || ms < 0 || ms > 60000) {
+    if (![...routes.values(), 'layout', 'read', 'subtask', 'taskAvatar'].includes(op) || !Number.isInteger(ms) || ms < 0 || ms > 60000) {
       throw Error('Invalid operation or delay');
     }
     delays.set(op, ms);
@@ -257,7 +272,9 @@ function createServer(name, options, pause) {
     const layout = pathname.startsWith('/v0/sidebar/') ? await import('./layout.mjs') : undefined;
     const action = layout?.layoutRoute(path);
     const taskRead = /^POST \/v0\/tasks\/([a-z][a-z0-9]{23})\/read$/.exec(path);
-    const operation = action ? 'layout' : taskRead ? 'read' : routes.get(path);
+    const taskAvatar = /^GET \/v0\/tasks\/([a-z][a-z0-9]{23})\/avatar$/.exec(path);
+    const reorder = /^POST \/v0\/agents\/([a-z][a-z0-9]{23})\/subtask-reorder$/.exec(path);
+    const operation = action ? 'layout' : taskRead ? 'read' : taskAvatar ? 'taskAvatar' : reorder ? 'subtask' : routes.get(path);
     if (closed) return res.writeHead(503).end();
     // Never retain query strings, request bodies, credentials or unrecognized paths.
     const key = operation ? path : 'unknown';
@@ -285,7 +302,7 @@ function createServer(name, options, pause) {
         stamp.lostAck = true;
         disconnect();
       }
-      publish([event]);
+      publish(Array.isArray(event) ? event : [event]);
     }
     const hold = pause.current;
     if (hold) await hold.promise;
@@ -350,6 +367,17 @@ function createServer(name, options, pause) {
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
     switch (operation) {
+      case 'taskAvatar': return taskAvatar[1] === pictureTask && taskImage
+        ? send(200, taskImage.bytes) : send(404, { code: 'not_found' });
+      case 'subtask': {
+        if (Object.keys(body).some(key => !['afterId', 'mutationId'].includes(key)) ||
+            [body.afterId, body.mutationId].some(field => field != null && typeof field !== 'string')) return invalid();
+        const reordered = model().reorder(reorder[1], body.afterId, body.mutationId, sequence);
+        if (!reordered) return send(409, { code: 'conflict' });
+        const lastCursor = latest();
+        if (reordered.events.length) commit(reordered.events);
+        return send(200, { agent: { ...reordered.agent, lastCursor }, profiles: [], slashCommands: [] });
+      }
       case 'read': {
         const id = taskRead[1];
         const change = model().taskRead(id);
@@ -485,7 +513,7 @@ function createServer(name, options, pause) {
     disconnect();
   }
   const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext, mismatchNext,
-    avatar, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
+    avatar, taskAvatar, delay, offline, offlineChanges, loseNextAck, timings: () => structuredClone(log),
     orderedTasks: space => model().orderedTasks(space), seedTasks: count => model().seedTasks(count), sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
   function resume(from) {

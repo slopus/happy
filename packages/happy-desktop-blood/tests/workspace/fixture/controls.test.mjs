@@ -297,3 +297,57 @@ test('a delayed drop and an explicit rejection keep the first successful layout'
   assert.equal((await pending).status, 200);
   assert.deepEqual(studio.snapshot().sidebar, saved);
 });
+
+
+test('distinct owners keep a protected image, an emoji and two levels of reorderable plain children', async t => {
+  const { studio, request } = capture(t, { multiOwner: true, sharedStudio: true });
+  const { tasks, teammates } = studio.snapshot();
+  assert.equal(tasks.length, 8);
+  for (const [i, item] of tasks.entries()) {
+    assert.equal(item.ownerUserId, teammates[i % 2].id);
+    assert.equal(item.agent.creatorUserId, item.ownerUserId);
+    if (![4, 5].includes(i)) assert.equal(item.avatar, null);
+  }
+  assert.equal(tasks[4].avatar.kind, 'emoji');
+  assert.equal(tasks[5].avatar.kind, 'image');
+  const path = `tasks/${tasks[5].id}/avatar?size=64&theme=light`;
+  const photo = await request(path);
+  assert.equal(photo.status, 200);
+  assert.equal((await request(path, scopes.MinaStudio)).status, 404);
+  assert.equal((await request(path, scopes.Orbit)).status, 404);
+  const stream = await request('events/stream');
+  studio.taskAvatar('replacement');
+  assert.notDeepEqual((await request(path)).chunks[0], photo.chunks[0]);
+  assert.notEqual(studio.snapshot().tasks[5].avatar.thumbhash, tasks[5].avatar.thumbhash);
+  assert.match(stream.chunks.at(-1), /task.updated/);
+  studio.taskAvatar('missing');
+  assert.equal((await request(path)).status, 404);
+  studio.taskAvatar('original');
+  assert.deepEqual((await request(path)).chunks[0], photo.chunks[0]);
+  const root = tasks[1].agent;
+  const [branch, second, third] = root.subtasks;
+  assert.equal(branch.subtasks.length, 2);
+  for (const child of branch.subtasks) {
+    assert.equal(child.rootAgentId, root.id);
+    assert.equal(child.parentAgentId, branch.id);
+    assert.equal(child.lastCursor, root.lastCursor);
+    assert.equal(child.avatar, undefined);
+  }
+  const move = (agent, afterId) => request(`agents/${agent.id}/subtask-reorder`, scopes.Studio,
+    { afterId, mutationId: `move-${agent.id}` });
+  assert.equal((await move(branch, branch.id)).status, 409);
+  assert.equal((await move(branch, branch.subtasks[1].id)).status, 409);
+  const saved = (await move(branch, third.id)).json();
+  assert.equal(saved.agent.id, branch.id);
+  const children = () => studio.snapshot().tasks[1].agent.subtasks;
+  assert.deepEqual(children().map(s => s.id), [second.id, third.id, branch.id]);
+  assert.ok(stream.chunks.at(-1).includes(`move-${branch.id}`));
+  assert.ok(stream.chunks.at(-1).includes('subtaskOrderKey'));
+  const synced = studio.sequence();
+  assert.equal((await move(branch, third.id)).status, 200);
+  assert.equal(studio.sequence(), synced);
+  const grandchild = branch.subtasks[1];
+  assert.equal((await move(grandchild, null)).status, 200);
+  assert.equal(children()[2].subtasks[0].id, grandchild.id);
+  assert.equal(studio.metrics().operations.subtask.commits, 2);
+});
