@@ -1,0 +1,16 @@
+namespace happy.controls
+
+/// Each card in the workspace has its own exterior shadows. The space between
+/// cards shows the window ground. Keep shadows outside any content clips.
+pub fn pane_surface(x: f64, width: f64, height: f64, p: Palette) needs { happy.Platform } {
+    if width <= 0.0 || height <= 0.0 { return }
+    let shade: u32 = if p.dark { 0x0000004d } else { 0x00000012 }
+    happy.ui.shadow(x, 8.0, width, height, 10.0, 0.0, 8.0, 24.0, shade)
+    happy.ui.shadow(x, 8.0, width, height, 10.0, 0.0, 1.0, 2.0, shade)
+    happy.ui.rect(x, 8.0, width, height, 10.0, p.surface)
+}
+
+/// Pair with restore after the header and body. Popovers live above this clip.
+pub fn pane_clip(x: f64, width: f64, height: f64) needs { happy.Platform } {
+    happy.ui.round_clip(x, 8.0, width, height, 10.0)
+}
