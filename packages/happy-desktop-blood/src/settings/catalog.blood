@@ -34,7 +34,7 @@ pub fn icon(page: Page) -> str {
 
 pub fn keywords(page: Page) -> str {
     match page {
-        .General => "appearance theme system light dark midnight sidebar hide subtasks scrollbars unread dots",
+        .General => "appearance theme system light dark midnight sidebar hide subtasks scrollbars shimmer titles unread dots",
         .Account => "profile name email happy cloud server sign out logout",
         .Sharing => "sharing auto join tasks notifications",
         .Devices => "account devices sign in phone tablet desktop browser",

@@ -4,9 +4,10 @@ test "General filters only supported controls and rejects unavailable search hit
     let store = happy.workspace.new()
     store.restored = true
     let rows = entries(store, .General, true, false, "")
-    assert rows.len() == 5
+    assert rows.len() == 6
     assert rows[0] == .Preference(.Theme)
-    assert rows[4] == .Preference(.UnreadDots)
+    assert rows[3] == .Preference(.TitleShimmer)
+    assert rows[5] == .Preference(.UnreadDots)
     assert entries(store, .General, false, true, "only device").is_empty()
     store.settings.theme_device_available = true
     assert entries(store, .General, false, true, "only device")[0] == .Preference(.DeviceTheme)

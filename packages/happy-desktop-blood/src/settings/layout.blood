@@ -107,7 +107,7 @@ priv fn matches(entry: Entry, words: Vec<str>, native: bool) -> bool {
                 .Scrollbars => "automatic always visible appearance",
                 .JoinTasks => "sharing notifications auto join",
                 .HideSubtasks | .UnreadDots => "sidebar subtasks",
-                .ThemeSwitch => "appearance",
+                .ThemeSwitch | .TitleShimmer => "appearance",
             }
             "${title(preference_page(pref))} ${preference_label(pref)} $extra"
         },
