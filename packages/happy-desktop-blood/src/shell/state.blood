@@ -42,6 +42,8 @@ pub struct State {
     priv keyboard: bool = false
     priv hover: Target = Target {}
     priv hover_at: u64 = 0
+    priv rail_press: RailPress = RailPress {}
+    priv reorder: Option<Reorder> = .None
     priv rail_index: u64 = 0
     priv rail_focus_id: str = ""
     priv rail_count: u64 = 0

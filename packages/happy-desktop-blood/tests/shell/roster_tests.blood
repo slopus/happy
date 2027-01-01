@@ -14,3 +14,30 @@ test "plus offers every authorized membership independent of linked order" {
     select_server_id(mut s, store, store.server_directory[0].id.clone())
     assert take_switch_server(mut s) == "two" && take_switch_server(mut s).is_empty()
 }
+
+test "stable rail press crosses four points then the adjacent midpoint and cancels on roster change" {
+    let store = long_store(3)
+    for i in 0..17 { store.server_directory.push(happy.session.Server { id: "s-$i", name: "Workspace ${i}" }) }
+    store.servers = [store.server_directory[7].clone(), store.server_directory[1].clone(), store.server_directory[15].clone()]
+    let press = rail_press(store, 0, 70.0, 0.0)
+    rail_travel(mut press, 73.0, 0.0)
+    assert !press.moving
+    rail_travel(mut press, 74.0, 0.0)
+    assert press.moving && rail_request(press, store).is_none()
+    rail_travel(mut press, 93.0, 0.0)
+    assert press.position == 1 && rail_shift(press, 1) == -44.0
+    let down = rail_request(press, store) ?? Reorder { id: "", after_id: "" }
+    assert down.id == "s-7" && down.after_id == "s-1"
+    store.roster_revision += 1
+    assert rail_request(press, store).is_none()
+    let back = rail_press(store, 2, 158.0, 0.0)
+    rail_travel(mut back, 70.0, 0.0)
+    let first = rail_request(back, store) ?? Reorder { id: "", after_id: "bad" }
+    assert first.id == "s-15" && first.after_id.is_empty()
+    let s = new()
+    s.reorder = .Some(move first)
+    assert take_reorder(mut s).is_some() && take_reorder(mut s).is_none()
+    assert menu_count(.Account, store) == 19 && menu_label(.Account, 16, store) == "Workspace 16"
+    select_server_id(mut s, store, store.server_directory[16].id)
+    assert take_switch_server(mut s) == "s-16"
+}

@@ -1,0 +1,106 @@
+namespace happy.shell
+
+pub struct Reorder { pub id: str, pub after_id: str }
+
+pub fn take_reorder(mut s: State) -> Option<Reorder> { std.mem.replace(mut s.reorder, .None) }
+
+/// Only linked Cloud sessions participate. The picker and its candidates
+/// never belong to a reorder, even if they have identical labels.
+priv struct RailPress {
+    priv id: str = ""
+    priv account: str = ""
+    priv revision: u64 = 0
+    priv epoch: u64 = 0
+    priv count: u64 = 0
+    priv origin: u64 = 0
+    priv position: u64 = 0
+    priv start: f64 = 0.0
+    priv offset: f64 = 0.0
+    priv delta: f64 = 0.0
+    priv moving: bool = false
+    priv capture: bool = false
+}
+
+priv fn rail_press(store: happy.workspace.Store, index: u64, y: f64, offset: f64) -> RailPress {
+    if index >= store.servers.len() { return RailPress {} }
+    RailPress { id: store.servers[index].id.clone(), account: store.account_id.clone(), revision: store.roster_revision,
+        epoch: store.epoch, count: store.servers.len(), origin: index, position: index, start: y, offset: offset }
+}
+
+priv fn rail_valid(press: RailPress, store: happy.workspace.Store) -> bool {
+    !press.id.is_empty() && press.epoch == store.epoch && press.account == store.account_id &&
+        press.revision == store.roster_revision && press.count == store.servers.len() &&
+        press.origin < press.count && store.servers[press.origin].id == press.id
+}
+
+priv fn rail_travel(mut press: RailPress, y: f64, offset: f64) {
+    if press.count <= 1 { return }
+    let travel = y - press.start + offset - press.offset
+    if !press.moving && travel > -4.0 && travel < 4.0 { return }
+    press.moving = true
+    let top = press.origin.to_f64() * 44.0
+    press.delta = std.num.clamp(travel, -top, (press.count - 1).to_f64() * 44.0 - top)
+    let destination = top + press.delta
+    while press.position + 1 < press.count && destination > press.position.to_f64() * 44.0 + 22.0 { press.position += 1 }
+    while press.position > 0 && destination < press.position.to_f64() * 44.0 - 22.0 { press.position -= 1 }
+}
+
+priv fn rail_shift(press: RailPress, i: u64) -> f64 {
+    if !press.moving { return 0.0 }
+    if i == press.origin { return press.delta }
+    if i > press.origin && i <= press.position { return -44.0 }
+    if i < press.origin && i >= press.position { return 44.0 }
+    0.0
+}
+
+priv fn rail_request(press: RailPress, store: happy.workspace.Store) -> Option<Reorder> {
+    if !press.moving || press.position == press.origin || !rail_valid(press, store) || press.position >= press.count { return .None }
+    let after = if press.position == 0 { "" } else if press.position < press.origin {
+        store.servers[press.position - 1].id.clone()
+    } else { store.servers[press.position].id.clone() }
+    .Some(Reorder { id: press.id.clone(), after_id: move after })
+}
+
+priv fn rail_cancel(mut s: State) needs { happy.Platform } {
+    if s.rail_press.capture { let _ = happy.ui.capture(false) }
+    s.rail_press = RailPress {}
+}
+
+priv fn rail_event(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) -> bool needs { happy.Platform } {
+    if s.rail_press.id.is_empty() {
+        if !e.native || e.kind != .Down || e.secondary || s.menu != .None || s.searching || s.project_visible ||
+           s.gesture.held || !s.commands.items.is_empty() || (s.hidden && s.surface != .Settings) || e.x >= 56.0 { return false }
+        let target = rail_target(s, store, e)
+        if target.control != .Server { return false }
+        s.rail_press = rail_press(store, target.index, e.y, s.rail_offset)
+        s.rail_press.capture = happy.ui.capture(true)
+        s.hover = target
+        s.keyboard = false
+        return true
+    }
+    if e.kind == .Cancel || e.kind == .Blur || e.kind == .Resize || e.kind == .Key || e.kind == .Down ||
+       !e.native || !rail_valid(s.rail_press, store) {
+        rail_cancel(mut s)
+        s.hover = Target {}
+        happy.ui.invalidate()
+        return true
+    }
+    if e.kind == .Scroll { s.rail_offset = switching_scroll(store.servers.len(), s.rail_offset, e) }
+    if e.kind == .Move || e.kind == .Scroll || e.kind == .Up {
+        rail_travel(mut s.rail_press, e.y, s.rail_offset)
+        happy.ui.invalidate()
+    }
+    if e.kind != .Up { return true }
+    let id = s.rail_press.origin
+    let release = rail_target(s, store, e)
+    if !e.secondary && s.rail_press.moving {
+        s.reorder = rail_request(s.rail_press, store)
+    } else if !e.secondary && release.control == .Server && release.index == id {
+        s.focus = .Rail
+        rail_focus(mut s, store, id)
+        server_select(mut s, store, id)
+    }
+    rail_cancel(mut s)
+    s.hover = Target {}
+    true
+}
