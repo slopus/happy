@@ -175,6 +175,59 @@ void hb_text(const uint8_t *p, size_t n, double x, double y, double size, uint32
     hb_tracked_text(p, n, x, y, size, weight, color, font, 0);
 }
 
+static void textGradient(CGColorSpaceRef space, NSArray *colors, double start, double end) {
+    CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
+    CGContextDrawLinearGradient(canvas, gradient, CGPointMake(start, 0), CGPointMake(end, 0),
+        kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
+    CGGradientRelease(gradient);
+}
+
+void hb_ramp_text(const uint8_t *p, size_t n, double x, double y, double size, uint32_t weight,
+                  uint32_t color, uint32_t font, double center, double radius, uint32_t highlight,
+                  double fadeStart, double fadeEnd) {
+    if (!n || size <= 0) return;
+    BOOL ramp = radius > 0 && color != highlight;
+    BOOL fade = fadeEnd > fadeStart;
+    if (!ramp && !fade) {
+        hb_text(p, n, x, y, size, weight, color, font);
+        return;
+    }
+    NSFont *face = typeface(size, weight, font);
+    CTLineRef line = textLine(utf8(p, n), face, 0);
+    double baseline = y + (face.ascender + face.descender) / 2;
+    CGRect ink = CTLineGetBoundsWithOptions(line, kCTLineBoundsUseGlyphPathBounds);
+    CGRect bounds = CGRectInset(CGRectMake(x + ink.origin.x, baseline - CGRectGetMaxY(ink),
+                                            ink.size.width, ink.size.height), -1, -1);
+    bounds = CGRectIntersection(bounds, CGContextGetClipBoundingBox(canvas));
+    if (fade) bounds = CGRectIntersection(bounds, CGRectMake(bounds.origin.x, bounds.origin.y,
+        MAX(0, fadeEnd - bounds.origin.x), bounds.size.height));
+    if (CGRectIsEmpty(bounds)) { CFRelease(line); return; }
+    // Only the clipped line needs a transparency group, never the whole view.
+    CGContextSaveGState(canvas);
+    CGContextClipToRect(canvas, bounds);
+    CGContextBeginTransparencyLayerWithRect(canvas, bounds, NULL);
+    CGContextSetTextMatrix(canvas, CGAffineTransformMakeScale(1, -1));
+    CGContextSetTextPosition(canvas, x, baseline);
+    CGContextSetShouldSmoothFonts(canvas, false);
+    CGContextSetFillColorWithColor(canvas, rgba(color).CGColor);
+    if (ramp) CGContextSetRGBFillColor(canvas, 1, 1, 1, 1);
+    CTLineDraw(line, canvas);
+    CFRelease(line);
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    if (ramp) {
+        id base = (__bridge id)rgba(color).CGColor;
+        CGContextSetBlendMode(canvas, kCGBlendModeSourceIn);
+        textGradient(space, @[base, (__bridge id)rgba(highlight).CGColor, base], center - radius, center + radius);
+    }
+    if (fade) {
+        CGContextSetBlendMode(canvas, kCGBlendModeDestinationIn);
+        textGradient(space, @[(__bridge id)rgba(0xffffffff).CGColor, (__bridge id)rgba(0xffffff00).CGColor], fadeStart, fadeEnd);
+    }
+    CGColorSpaceRelease(space);
+    CGContextEndTransparencyLayer(canvas);
+    CGContextRestoreGState(canvas);
+}
+
 // All cache bookkeeping is on the main queue. Only decoding runs off-thread.
 static NSCache *images;
 static NSMutableSet<NSString *> *pending, *visibleImages, *previousImages;
