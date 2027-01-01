@@ -1,0 +1,246 @@
+namespace happy.workspace
+
+// One read covers all joined tasks. The active in-memory index contains only
+// checkout identities and counts. Files, repository details and paths are not
+// part of the workspace, including during an overlapping stream update.
+priv struct CheckoutBook {
+    priv ready: bool = false,
+    priv items: Map<str, CheckoutCount> = Map.new(),
+    priv newer: Map<str, CheckoutPatch> = Map.new(),
+}
+
+priv struct CheckoutPatch {
+    priv id: str,
+    priv agent: str,
+    priv removed: bool = false,
+    priv insertions: u64 = 0,
+    priv deletions: u64 = 0,
+}
+
+priv fn checkout_patch(payload: std.json.Cursor, removed: bool) -> CheckoutPatch fails { std.json.Bad } {
+    let agent = payload.field("agentId")?.as_str()?
+    if agent.is_empty() || agent.len() > 256 { fail event_error() }
+    if removed {
+        let id = payload.field("checkoutId")?.as_str()?
+        if id.is_empty() || id.len() > 256 { fail event_error() }
+        return CheckoutPatch { agent: agent.clone(), id: id.clone(), removed: true }
+    }
+    let checkout = payload.field("checkout")?
+    let id = checkout.field("id")?.as_str()?
+    if id.is_empty() || id.len() > 256 || checkout.str_or("agentId", agent)? != agent { fail event_error() }
+    let patch = CheckoutPatch { agent: agent.clone(), id: id.clone() }
+    if checkout.str_or("status", "")? != "failed" && checkout.opt_field("changes")? is .Some(changes) {
+        patch.insertions = changes.u64_or("insertions", 0)?
+        patch.deletions = changes.u64_or("deletions", 0)?
+        if patch.insertions > 1000000000000 || patch.deletions > 1000000000000 { fail event_error() }
+    }
+    patch
+}
+
+// Resolve a newly announced checkout from placed agents. A child contributes
+// to itself and to its root task, never to intermediate agent parents.
+priv fn checkout_target(s: Store, patch: CheckoutPatch) -> Option<CheckoutCount> {
+    let .Some(positions) = s.index.agents.get_view(patch.agent) else { return .None }
+    if positions.is_empty() { return .None }
+    let row = s.rows[positions[0]]
+    if row.bot_tree || row.archived || !row.joined { return .None }
+    let task = if row.kind == .Agent { row.group_id.clone() } else { row.id.clone() }
+    let .Some(roots) = s.index.tasks.get_view(task) else { return .None }
+    if roots.is_empty() { return .None }
+    let root = s.rows[roots[0]]
+    if !root.joined || root.archived || root.agent_id.is_empty() { return .None }
+    .Some(CheckoutCount { task_id: task.clone(), root_agent_id: root.agent_id.clone(),
+        checkout_id: patch.id.clone(), agent_id: patch.agent.clone(),
+        insertions: patch.insertions, deletions: patch.deletions })
+}
+
+priv fn checkout_matches(s: Store, value: CheckoutCount) -> bool {
+    let .Some(roots) = s.index.tasks.get_view(value.task_id) else { return false }
+    if roots.is_empty() { return false }
+    let root = s.rows[roots[0]]
+    root.joined && !root.archived && root.agent_id == value.root_agent_id
+}
+
+priv struct Lines {
+    priv added: u64 = 0,
+    priv removed: u64 = 0,
+}
+
+priv fn sum_lines(mut totals: Map<str, Lines>, agent: str, item: CheckoutCount) {
+    let total = totals.remove(agent) ?? Lines {}
+    total.added += item.insertions
+    total.removed += item.deletions
+    totals.insert(agent.clone(), move total)
+}
+
+priv fn checkout_totals(items: Map<str, CheckoutCount>) -> Map<str, Lines> {
+    let totals: Map<str, Lines> = Map.new()
+    for id in items.keys() {
+        let .Some(item) = items.get_view(id) else { continue }
+        sum_lines(mut totals, item.root_agent_id, item)
+        if item.agent_id != item.root_agent_id { sum_lines(mut totals, item.agent_id, item) }
+    }
+    totals
+}
+
+priv fn checkout_write(mut s: Store, at: u64, added: u64, removed: u64, now: u64) {
+    if s.rows[at].insertions == added && s.rows[at].deletions == removed { return }
+    s.rows[at].insertions = added
+    s.rows[at].deletions = removed
+    mark_row(mut s.dirty, at, now)
+    if s.restored { disk_row(mut s, at) }
+}
+
+priv fn checkout_adjust(mut rows: Vec<Row>, mut dirty: Dirty, positions: Vec<u64>,
+    old: Lines, next: Lines, now: u64) {
+    for i in positions {
+        let a = rows[i].insertions
+        let b = rows[i].deletions
+        rows[i].insertions = if a >= old.added { a - old.added + next.added } else { next.added }
+        rows[i].deletions = if b >= old.removed { b - old.removed + next.removed } else { next.removed }
+        if a == rows[i].insertions && b == rows[i].deletions { continue }
+        mark_row(mut dirty, i, now)
+        dirty.changed.push(i)
+    }
+}
+
+priv fn checkout_replace(mut s: Store, patch: CheckoutPatch, now: u64) {
+    let item = s.engine.checkouts.items.remove(patch.id)
+    let old = Lines {}
+    if item is .Some(prior) {
+        if prior.agent_id != patch.agent || !checkout_matches(s, prior) {
+            s.engine.checkouts.items.insert(patch.id.clone(), prior.clone())
+            return
+        }
+        old.added = prior.insertions
+        old.removed = prior.deletions
+    } else {
+        if patch.removed { return }
+        if s.engine.checkouts.items.len() >= 100000 {
+            if !optional_pending(s.engine.repositories) { optional_request(mut s.engine.repositories, s.event_cursor, now + 500) }
+            return
+        }
+        item = checkout_target(s, patch)
+    }
+    let .Some(value) = item else { return }
+    let next = Lines {}
+    if !patch.removed {
+        next.added = patch.insertions
+        next.removed = patch.deletions
+        let update = value.clone()
+        update.insertions = next.added
+        update.deletions = next.removed
+        s.engine.checkouts.items.insert(patch.id.clone(), move update)
+    }
+    if old.added == next.added && old.removed == next.removed { return }
+    if s.index.tasks.get_view(value.task_id) is .Some(roots) {
+        checkout_adjust(mut s.rows, mut s.dirty, roots, old, next, now)
+    }
+    if value.agent_id != value.root_agent_id && s.index.agents.get_view(value.agent_id) is .Some(children) {
+        checkout_adjust(mut s.rows, mut s.dirty, children, old, next, now)
+    }
+    if s.restored {
+        for i in 0..s.dirty.changed.len() {
+            let at = s.dirty.changed[i]
+            disk_row(mut s, at)
+        }
+    }
+    s.dirty.changed.clear()
+}
+
+priv fn checkout_event(mut s: Store, patch: CheckoutPatch, now: u64) {
+    if !s.engine.task_repositories && !s.engine.repositories_unknown { return }
+    if !s.index.agents.contains(patch.agent) && !s.engine.checkouts.items.contains(patch.id) { return }
+    if s.engine.repositories.id != 0 && s.engine.repositories.due == 0 {
+        if s.engine.checkouts.newer.len() >= 512 && !s.engine.checkouts.newer.contains(patch.id) {
+            s.engine.checkouts.newer.clear()
+            optional_request(mut s.engine.repositories, s.event_cursor, now + 500)
+        } else { s.engine.checkouts.newer.insert(patch.id.clone(), patch.clone()) }
+    }
+    if s.engine.checkouts.ready { checkout_replace(mut s, patch, now) }
+}
+
+// Resolve events newer than a delayed response before deriving a single
+// visible result. A deletion in this map is a tombstone for that response.
+priv fn checkout_install(mut s: Store, counts: Vec<CheckoutCount>, now: u64) {
+    let items: Map<str, CheckoutCount> = Map.new()
+    for count in counts {
+        if checkout_matches(s, count) { items.insert(count.checkout_id.clone(), count.clone()) }
+    }
+    for id in s.engine.checkouts.newer.keys() {
+        let .Some(patch) = s.engine.checkouts.newer.get_view(id) else { continue }
+        if items.get_view(id) is .Some(prior) && prior.agent_id != patch.agent { continue }
+        if patch.removed {
+            let _ = items.remove(id)
+        } else if items.remove(id) is .Some(previous) {
+            let item = previous.clone()
+            item.insertions = patch.insertions
+            item.deletions = patch.deletions
+            items.insert(id.clone(), move item)
+        } else if checkout_target(s, patch) is .Some(item) {
+            items.insert(id.clone(), item.clone())
+        }
+    }
+    let totals = checkout_totals(items)
+    s.engine.checkouts = CheckoutBook { ready: true, items: move items }
+    for i in 0..s.rows.len() {
+        if s.rows[i].agent_id.is_empty() || s.rows[i].bot_tree { continue }
+        if totals.get_view(s.rows[i].agent_id) is .Some(total) {
+            checkout_write(mut s, i, total.added, total.removed, now)
+        } else { checkout_write(mut s, i, 0, 0, now) }
+    }
+}
+
+priv fn checkout_restore_lines(mut rows: Vec<Row>, old: Vec<Row>, agents: Map<str, Vec<u64>>) {
+    for i in 0..rows.len() {
+        if !rows[i].joined || rows[i].bot_tree || rows[i].agent_id.is_empty() { continue }
+        let .Some(positions) = agents.get_view(rows[i].agent_id) else { continue }
+        if positions.is_empty() { continue }
+        let prior = old[positions[0]]
+        if prior.group_id == rows[i].group_id && prior.id == rows[i].id {
+            rows[i].insertions = prior.insertions
+            rows[i].deletions = prior.deletions
+        }
+    }
+}
+
+priv fn checkout_schedule(mut s: Store, now: u64) {
+    if !s.engine.task_repositories && !s.engine.repositories_unknown { return }
+    if s.engine.checkouts.ready && !s.engine.repositories.deferred { return }
+    if s.engine.repositories.id == 0 && s.engine.repositories.due == 0 {
+        optional_request(mut s.engine.repositories, s.event_cursor, now)
+    }
+}
+
+priv fn checkout_reset(mut s: Store, enabled: bool, now: u64) needs { happy.Platform } {
+    happy.io.cancel(s.engine.repositories.id)
+    s.engine.repositories = OptionalRead {}
+    s.engine.checkouts = CheckoutBook {}
+    s.engine.task_repositories = enabled
+    s.engine.repositories_unknown = false
+    if s.engine.stream.hello { checkout_schedule(mut s, now) }
+}
+
+priv fn checkout_result(mut s: Store, e: happy.ui.Event) {
+    if e.status == 401 && s.engine.repositories.credential == s.engine.credential { unauthorized(mut s) }
+    if e.status == 404 && s.engine.repositories_unknown && s.engine.repositories.credential == s.engine.credential {
+        s.engine.repositories_unknown = false
+        s.engine.task_repositories = false
+        s.engine.repositories = OptionalRead {}
+        s.engine.checkouts = CheckoutBook {}
+        disk_meta(mut s)
+        return
+    }
+    if !optional_response(mut s.engine.repositories, e) { return }
+    let .Some(counts) = checkout_counts(e.text) else {
+        optional_retry(mut s.engine.repositories, e.now_ms)
+        return
+    }
+    s.engine.repositories = OptionalRead {}
+    if s.engine.repositories_unknown {
+        s.engine.repositories_unknown = false
+        s.engine.task_repositories = true
+        disk_meta(mut s)
+    }
+    checkout_install(mut s, counts, e.now_ms)
+}

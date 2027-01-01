@@ -204,13 +204,22 @@ priv fn patch_row(mut row: Row, d: Delta) -> bool {
     }
     let before = row.unread
     let mentioned_before = mentioned(row)
-    if d.change == .ChannelRead { row.mentions = d.channel_mentions }
+    if d.change == .ChannelRead {
+        row.mentions = d.channel_mentions
+        row.unread_marker = d.marked
+    }
     if d.change == .Inbox || d.change == .Feed || d.change == .ChannelRead {
         row.unread = d.count
     } else if d.change == .Mentions || d.marker.is_some() {
         if d.change == .Mentions { row.mentions = d.count }
         if d.marker is .Some(marker) {
-            if d.change == .Membership || row.kind == .Agent || row.kind == .Bot { row.unread_marker = marker }
+            if d.change == .Membership || row.kind == .Agent || row.kind == .Bot || !row.joined {
+                row.unread_marker = marker
+                if row.unread_mentioned != d.unread_mentioned {
+                    row.unread_mentioned = d.unread_mentioned
+                    changed = true
+                }
+            }
         }
         row.unread = if row.unread_marker && row.mentions == 0 { 1 } else { row.mentions }
     }
@@ -333,7 +342,7 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
             s.dirty.all = true
             if s.dirty.due == 0 { s.dirty.due = now + 16 }
         },
-        .Layout | .Settings | .MemberRemoved | .Profile | .Config | .Sidebar | .Card | .Ignore => (),
+        .Layout | .Settings | .MemberRemoved | .Profile | .Config | .Sidebar | .Card | .Checkout | .Ignore => (),
     }
     if d.change == .Agent && !s.dirty.changed.is_empty() && (d.running.is_some() || d.waiting.is_some() ||
         d.awaiting_input.is_some() || d.active_subagents.is_some()) {

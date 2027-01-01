@@ -1,0 +1,65 @@
+namespace happy.workspace
+
+priv fn checkout_example() -> Store {
+    let s = Store { rows: [
+        Row { kind: .Quest, id: "task", group_id: "task", joined: true, agent_id: "root" },
+        Row { kind: .Agent, id: "middle", group_id: "task", joined: true, agent_id: "middle", depth: 1 },
+        Row { kind: .Agent, id: "child", group_id: "task", joined: true, agent_id: "child", depth: 2 },
+        Row { kind: .Quest, id: "task", group_id: "task", joined: true, agent_id: "root", pinned: true },
+    ] }
+    s.index.tasks.insert("task", [0,3])
+    for i in 0..s.rows.len() { s.index.agents.push_entry(s.rows[i].agent_id.clone(), i) }
+    s.engine.task_repositories = true
+    s
+}
+
+priv fn checkout_seed() -> Vec<CheckoutCount> {
+    [CheckoutCount { task_id: "task", root_agent_id: "root", agent_id: "root", checkout_id: "a", insertions: 11, deletions: 3 },
+     CheckoutCount { task_id: "task", root_agent_id: "root", agent_id: "child", checkout_id: "b", insertions: 9, deletions: 4 }]
+}
+
+test "a checkout contributes once to its root and only to the specific child agent" {
+    let s = checkout_example()
+    checkout_install(mut s, checkout_seed(), 1)
+    publish_rows(mut s, 17)
+    assert s.rows[0].insertions == 20 && s.rows[3].deletions == 7 && s.rows[2].deletions == 4
+    assert s.rows[1].insertions == 0 && s.rows[1].deletions == 0
+    let change = CheckoutPatch { agent: "child", id: "b", insertions: 7, deletions: 6 }
+    for _ in 0..150 { checkout_event(mut s, change, 20) }
+    publish_rows(mut s, 36)
+    assert s.rows[0].insertions == 18 && s.rows[3].deletions == 9 && s.rows[2].deletions == 6
+    assert s.revision == 2 && s.rows_revision == 0 && s.changed_rows.len() == 3 && !s.changed_rows.contains(1)
+    checkout_event(mut s, change, 40)
+    checkout_event(mut s, CheckoutPatch { agent: "other", id: "b", removed: true }, 42)
+    assert s.dirty.due == 0 && s.rows[0].insertions == 18
+}
+
+test "late aggregate totals retain newer edits, deletions and failed checkout state" {
+    let s = checkout_example()
+    s.engine.repositories.id = 9
+    checkout_event(mut s, CheckoutPatch { agent: "root", id: "a", removed: true }, 1)
+    checkout_event(mut s, CheckoutPatch { agent: "child", id: "b", insertions: 53 }, 2)
+    checkout_install(mut s, checkout_seed(), 3)
+    assert s.rows[0].insertions == 53 && s.rows[2].insertions == 53 && s.rows[3].deletions == 0
+    let failed = checkout_patch(std.json.Cursor.new(r#"{"agentId":"child","checkout":{"id":"b","status":"failed","changes":{"insertions":88}}}"#), false)?
+    checkout_event(mut s, failed, 4)
+    assert s.rows[0].insertions == 0 && s.rows[2].deletions == 0
+    let spoof = r#"{"agentId":"child","checkout":{"id":"b","agentId":"other"}}"#
+    assert (try checkout_patch(std.json.Cursor.new(spoof), false)).is_err()
+}
+
+test "only known support or a legacy unknown record can queue one repository list" {
+    let s = Store {}
+    checkout_schedule(mut s, 10)
+    assert !optional_pending(s.engine.repositories)
+    s.engine.repositories_unknown = true
+    checkout_schedule(mut s, 20)
+    checkout_schedule(mut s, 30)
+    assert s.engine.repositories.due == 20
+    s.engine.repositories = OptionalRead {}
+    s.engine.repositories_unknown = false
+    s.engine.task_repositories = true
+    s.engine.checkouts.ready = true
+    checkout_schedule(mut s, 40)
+    assert !optional_pending(s.engine.repositories)
+}

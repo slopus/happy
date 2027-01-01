@@ -11,7 +11,7 @@ test "a duplicate or older resource on a fresh event cursor cannot change task a
     project_delta(mut s, patch, 1)
     publish_rows(mut s, 17)
     assert s.revision == 1 && s.picture_revision == 1 && s.rows[0].task_version == saved
-    for version in [saved.clone(), middle.clone()] {
+    for version in [saved.clone(), middle] {
         let stale = Delta { cursor: "00000000-0009-7000-8000-000000000000", change: .Task, id: "t",
             task_version: version.clone(), title: .Some("Stale"), appearance: Appearance { picture: true } }
         assert task_outdated(s, stale)
