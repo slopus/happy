@@ -21,6 +21,11 @@ test "web and computer links keep their distinct artwork in saved folders" {
     let saved = offline_faces_snapshot(s)
     assert saved.rows[6].item == "link:guide" && saved.rows[6].icon == "computer"
     assert saved.rows[10].item == "nav:quests" && saved.rows[10].icon == "folder"
+    s.rows[6].icon = "link"
+    s.rows[10].icon = "quests"
+    let old = offline_faces_snapshot(s)
+    assert old.rows[6].item == "link:guide" && old.rows[6].icon == "globe"
+    assert old.rows[10].item == "nav:quests" && old.rows[10].icon == "folder"
 }
 
 test "live layout updates preserve order and indexes when an unsupported page comes back" {

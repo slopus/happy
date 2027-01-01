@@ -61,6 +61,7 @@ priv fn checkout_matches(s: Store, value: CheckoutCount) -> bool {
     root.joined && !root.archived && root.agent_id == value.root_agent_id
 }
 
+@derive(Copy)
 priv struct Lines {
     priv added: u64 = 0,
     priv removed: u64 = 0,
