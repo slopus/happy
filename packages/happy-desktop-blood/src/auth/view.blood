@@ -138,6 +138,7 @@ pub fn draw_launch_retry(e: happy.ui.Event) needs { happy.Platform } {
     let ink: u32 = if e.dark { 0xffffffff } else { 0x14112eff }
     let y = std.num.max(24.0, view_title_y(e.height))
     view_center("Unable to load this workspace. Retrying…", e.width * 0.5, y, 16.0, 400, ink)
+    view_center("Press Esc to sign out.", e.width * 0.5, y + 28.0, 14.0, 400, ink)
 }
 
 priv fn view_label(s: State, row: u64) -> str {
