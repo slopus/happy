@@ -1,0 +1,72 @@
+namespace happy.probe
+
+// The only output is a bounded test observation. The runner never receives
+// callback URLs, response bodies, account identifiers or token values.
+priv fn observe(s: happy.auth.State) -> u32 {
+    let phase: u32 = match s.phase {
+        .Boot => 0
+        .SignedOut => 1
+        .Authorizing => 2
+        .Connecting => 3
+        .NoServer => 4
+        .Failed => 5
+        .Ready => 6
+    }
+    let host = s.active.base_url
+    let server: u32 = if host.starts_with("https://studio.") { 1 } else if host.starts_with("https://orbit.") { 2 } else if host.starts_with("https://harbor.") { 3 } else { 0 }
+    phase + server * 10 + s.active.credential_revision.to_u32() * 100 + s.active.epoch.to_u32() * 10000
+}
+
+priv fn slot() -> u64 needs { happy.Platform } {
+    let saved = happy.Platform.slot(0)
+    if saved != 0 { return saved }
+    happy.Platform.slot(std.hot.box_new(happy.auth.new()))
+}
+
+@export("hb_test_event")
+pub fn event(kind: u32, id: u32, status: u32, now: u32, native: u32, bytes: [u8]) -> u32 needs { happy.Platform } {
+    let e = happy.ui.Event {
+        kind: happy.ui.kind(kind), id, status, now_ms: now.to_u64(),
+        native: native == 1, width: 1280.0, height: 800.0, reduced_motion: true,
+        text: std.text.from_utf8_slice(bytes) ?? ""
+    }
+    std.hot.with_box_mut<happy.auth.State, u32>(slot()) { mut s =>
+        happy.auth.update(mut s, e)
+        observe(s)
+    }
+}
+
+@export("hb_test_action")
+pub fn action(op: u32) -> u32 needs { happy.Platform } {
+    std.hot.with_box_mut<happy.auth.State, u32>(slot()) { mut s =>
+        let epoch = s.active.epoch
+        match op {
+            1 => happy.auth.sign_out(mut s)
+            2 => happy.auth.unauthorized(mut s, epoch)
+            3 => happy.auth.unavailable(mut s, epoch)
+            4 => {
+                if s.active.servers.len() >= 2 {
+                    let id = s.active.servers[1].id.clone()
+                    happy.auth.switch_server(mut s, id)
+                }
+            }
+            5 => happy.auth.cancel(mut s)
+            6 => happy.auth.retry(mut s)
+            7 => happy.auth.begin(mut s, .Apple)
+            8 => happy.auth.unauthorized(mut s, 0)
+            _ => {}
+        }
+        observe(s)
+    }
+}
+
+@export("hb_test_owner")
+pub fn owner() -> u32 needs { happy.Platform } {
+    std.hot.with_box<happy.auth.State, u32>(slot()) { s =>
+        if happy.auth.checking(s) { 3 }
+        else if s.phase != .Ready { 0 }
+        else if s.active.account_id == "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" { 1 }
+        else if s.active.account_id == "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" { 2 }
+        else { 4 }
+    }
+}
