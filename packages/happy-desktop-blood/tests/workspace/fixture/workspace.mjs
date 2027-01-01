@@ -6,6 +6,10 @@ export { cursor, envelope, scopes };
 
 const routes = new Map([
   ['GET /v0/health', 'health'],
+  ['GET /v0/teams', 'teams'],
+  ['GET /v0/repositories', 'repositoryList'],
+  ['GET /v0/skills', 'skills'],
+  ['POST /v0/tasks', 'draft'],
   ['GET /v0/config', 'config'],
   ['GET /v0/sidebar', 'sidebar'],
   ['POST /v0/sidebar/entries/move', 'layout'],
@@ -73,7 +77,7 @@ function createServer(name, options, pause) {
   const endpoints = {};
   const operations = {};
   const responses = new Set();
-  const lostAcks = new Set();
+  const lostAcks = new Map();
   const mutations = new Map();
   const creations = new Map();
   let disconnected = false;
@@ -310,9 +314,10 @@ function createServer(name, options, pause) {
     }
   }
 
-  function loseNextAck(operation) {
-    if (!['write', 'layout', 'status', 'profileWrite', 'read', 'subtask'].includes(operation)) throw Error('Expected a write operation');
-    lostAcks.add(operation);
+  function loseNextAck(operation, { afterHeaders = false } = {}) {
+    if (!['write', 'layout', 'status', 'profileWrite', 'read', 'subtask', 'draft'].includes(operation)) throw Error('Expected a write operation');
+    if (afterHeaders && operation !== 'draft') throw Error('Partial reply requires a draft');
+    lostAcks.set(operation, afterHeaders);
   }
 
   function offlineChanges({ key = 'sidebar.hideSubtasks', value = true, otherKey = 'receipts.send',
@@ -396,7 +401,7 @@ function createServer(name, options, pause) {
   }
 
   function mismatchNext(kind) {
-    if (!['health', 'instance', 'member'].includes(kind)) throw Error('Unknown mismatch');
+    if (!['health', 'instance', 'member', 'profile'].includes(kind)) throw Error('Unknown mismatch');
     mismatches.add(kind);
   }
 
@@ -410,12 +415,18 @@ function createServer(name, options, pause) {
   async function respond(req, res) {
     const { pathname, searchParams: params } = new URL(req.url, 'http://127.0.0.1');
     const path = `${req.method} ${pathname}`;
+    const draftRead = /^GET \/v0\/(agents|tasks)\/([a-z][a-z0-9]{23})(?:\/(draft|messages))?$/.exec(path);
+    const readOp = draftRead && (draftRead[3] === 'draft' ? 'composer' : draftRead[3] === 'messages' ? 'history' : 'detail');
+    const forbidden = /^POST \/v0\/(?:agents|tasks)\/[a-z][a-z0-9]{23}\/(send|messages|run|execute|start)$/.exec(path);
+    const attempted = forbidden && (['send', 'messages'].includes(forbidden[1]) ? 'message' : 'execution');
+    const channel = /^GET \/v0\/messaging\/channels\/([a-z][a-z0-9]{23})(?:\/(members|messages|agent))?$/.exec(path);
+    const focus = channel && ({ members: 'channelMembers', messages: 'channelMessages', agent: 'channelAgent' }[channel[2]] ?? 'channel');
     const layout = pathname.startsWith('/v0/sidebar/') ? await import('./layout.mjs') : undefined;
     const action = layout?.layoutRoute(path);
     const taskRead = /^POST \/v0\/tasks\/([a-z][a-z0-9]{23})\/read$/.exec(path);
     const taskAvatar = /^GET \/v0\/tasks\/([a-z][a-z0-9]{23})\/avatar$/.exec(path);
     const reorder = /^POST \/v0\/agents\/([a-z][a-z0-9]{23})\/subtask-reorder$/.exec(path);
-    const operation = action ? 'layout' : taskRead ? 'read' : taskAvatar ? 'taskAvatar' : reorder ? 'subtask' : routes.get(path);
+    const operation = action ? 'layout' : taskRead ? 'read' : taskAvatar ? 'taskAvatar' : reorder ? 'subtask' : focus ?? readOp ?? attempted ?? routes.get(path);
     if (closed) return res.writeHead(503).end();
     // Never retain query strings, request bodies, credentials or unrecognized paths.
     const key = operation ? path : 'unknown';
@@ -438,9 +449,11 @@ function createServer(name, options, pause) {
     res.once('close', () => responses.delete(res));
     function commit(event) {
       op.commits++;
+      const partial = lostAcks.get(operation);
       if (lostAcks.delete(operation)) {
         op.lostAcks++;
         stamp.lostAck = true;
+        if (partial) stamp.partial = true;
         disconnect();
       }
       publish(Array.isArray(event) ? event : [event]);
@@ -472,6 +485,18 @@ function createServer(name, options, pause) {
       return true;
     }
     async function send(status, value) {
+      if (stamp.partial) {
+        // An empty reused socket can be retried by the browser before it
+        // reports a failure. Mid-body loss exercises an uncertain write.
+        if (!await release(status)) return;
+        const prefix = '{"task":';
+        stamp.responseBytes = Buffer.byteLength(prefix);
+        counts.responseBytes += stamp.responseBytes;
+        res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+          'Content-Length': Buffer.byteLength(JSON.stringify(value)), Connection: 'close' });
+        res.write(prefix, () => res.destroy());
+        return;
+      }
       if (stamp.lostAck) return res.destroy();
       const binary = Buffer.isBuffer(value);
       const text = binary ? value : JSON.stringify(value);
@@ -508,6 +533,58 @@ function createServer(name, options, pause) {
     if (fault) return send(fault.status, { code: fault.code });
     const after = params.get('after');
     switch (operation) {
+      case 'message': case 'execution': return send(403, { code: 'forbidden' });
+      case 'draft': {
+        if (body.draft !== true) {
+          op.ordinaryTasks = (op.ordinaryTasks ?? 0) + 1;
+          return invalid();
+        }
+        if (Object.keys(body).some(key => !['draft', 'mutationId', 'id', 'agentId'].includes(key)) ||
+            [body.id, body.agentId].some(id => id != null && (typeof id !== 'string' || !/^[a-z][a-z0-9]{1,95}$/.test(id))) ||
+            (body.mutationId !== undefined && typeof body.mutationId !== 'string')) return invalid();
+        const result = model().openDraft(options.now + sequence, body);
+        if (!result) return send(404, { code: 'not_found' });
+        if (result.conflict) return send(409, { code: 'conflict' });
+        const state = snapshot();
+        const task = state.tasks.find(t => t.id === result.id);
+        const membership = state.taskMemberships.find(m => m.taskId === result.id);
+        if (result.created) {
+          const echo = body.mutationId ? { mutationId: body.mutationId } : {};
+          commit([envelope(sequence + 1, 'task.created', { task, ...echo }),
+            envelope(sequence + 2, 'task.joined', { membership, ...echo }),
+            envelope(sequence + 3, 'agent.created', { agent: task.agent, ...echo })]);
+        }
+        return send(result.status, { task, membership });
+      }
+      case 'composer': case 'history': case 'detail': {
+        const [_, kind, id] = draftRead;
+        const state = snapshot();
+        const task = state.tasks.find(t => t.draft && (kind === 'tasks' ? t.id : t.agent.id) === id);
+        if (!task || (kind === 'tasks' && operation !== 'detail')) return send(404, { code: 'not_found' });
+        if (operation === 'composer') return send(200, { draft: model().composer(id) });
+        if (operation === 'history') return send(200, { runs: [], cursor: latest(), hasMore: false });
+        if (kind === 'agents') return send(200, { agent: task.agent });
+        return send(200, { task, membership: state.taskMemberships.find(m => m.taskId === id) });
+      }
+      case 'repositoryList': {
+        const { repositoryList } = await import('./directory.mjs');
+        return send(200, repositoryList(name));
+      }
+      case 'skills': {
+        const { skillPage } = await import('./directory.mjs');
+        const page = skillPage(name, params, latest(), options.now, options.missingSkillPack);
+        return page ? send(200, page) : invalid();
+      }
+      case 'teams': {
+        const { teamList } = await import('./directory.mjs');
+        const accountId = (options.tenant ?? scopes[name]).accountId;
+        return send(200, teamList(accountId, name === 'Studio' ? 2 : 1, cursor(1), options.now));
+      }
+      case 'channel': case 'channelMembers': case 'channelMessages': case 'channelAgent': {
+        const { channelReply } = await import('./directory.mjs');
+        const result = channelReply(snapshot(), channel[1], operation, options.now);
+        return result ? send(200, result) : send(404, { code: 'not_found' });
+      }
       case 'taskAvatar': {
         if (targets.size && !materialized) model();
         const picture = pictures.get(taskAvatar[1]);
@@ -615,7 +692,11 @@ function createServer(name, options, pause) {
             (types !== undefined && !Array.isArray(types)) || !Number.isInteger(limit) || limit < 1 || limit > 100) return invalid();
         return send(200, model().search(body));
       }
-      case 'profile': return send(200, { profile: model().profile() });
+      case 'profile': {
+        const profile = model().profile();
+        if (mismatches.delete('profile')) profile.userId = scopes[other].userId;
+        return send(200, { profile });
+      }
       case 'profileWrite': {
         const profile = model().profile();
         const expected = req.headers?.['if-match']?.trim().replace(/^"|"$/g, '');
