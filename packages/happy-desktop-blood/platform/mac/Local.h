@@ -96,10 +96,44 @@ static BOOL localReadOne(NSArray *args, NSData **output) {
     return rc == SQLITE_DONE || rc == SQLITE_ROW;
 }
 
-typedef struct { int64_t reads, writes, bytesRead, bytesChanged; } HBLocalCounts;
+typedef struct {
+    int64_t reads, writes, bytesRead, bytesChanged;
+#if HB_QA
+    BOOL actionChanged, actionPresent;
+#endif
+} HBLocalCounts;
 #if HB_QA
 static HBLocalCounts localCounters;
-static NSUInteger localCommitAttempt;
+static NSUInteger localCommitAttempt, localActionCommits;
+static int64_t localCheckpointGeneration;
+// Crash-recovery instrumentation is one-shot and opt-in. Use only the private
+// profile directory, never an externally supplied marker path. No payloads.
+static int localBoundaryArm(BOOL *pauseAfter) {
+    const char *phase = getenv("HAPPY_BLOOD_QA_ACTION_BOUNDARY");
+    if (!phase || (strcmp(phase, "before") && strcmp(phase, "after"))) return -1;
+    *pauseAfter = !strcmp(phase, "after");
+    int dir = privateDirectory();
+    if (dir < 0) return -1;
+    struct stat st;
+    if (fstatat(dir, "qa-action-arm", &st, AT_SYMLINK_NOFOLLOW) || !S_ISREG(st.st_mode) ||
+        st.st_size || st.st_nlink != 1 || st.st_uid != geteuid() ||
+        !fstatat(dir, "qa-action-before", &st, AT_SYMLINK_NOFOLLOW) || errno != ENOENT ||
+        !fstatat(dir, "qa-action-after", &st, AT_SYMLINK_NOFOLLOW) || errno != ENOENT ||
+        unlinkat(dir, "qa-action-arm", 0)) {
+        close(dir);
+        return -1;
+    }
+    return dir;
+}
+
+static void localBoundaryMark(int dir, const char *name, BOOL hold) {
+    int fd = openat(dir, name, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0) return;
+    close(fd);
+    // The QA driver owns termination. If it disappears, resume automatically.
+    if (hold) dispatch_semaphore_wait(dispatch_semaphore_create(0), dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC));
+}
+
 // Aggregate counts only. No account names, record keys, values or paths.
 static NSDictionary *localQASnapshot;
 NSDictionary *hb_local_qa_metrics(void) { return localQASnapshot ?: @{}; }
@@ -132,6 +166,9 @@ static uint32_t localSnapshot(HBOperation *op, NSArray *scope, HBLocalCounts *co
                 rc = SQLITE_TOOBIG;
                 break;
             }
+#if HB_QA
+            if (n == 9 && !memcmp(key, "10002.100", 9)) counts->actionPresent = YES;
+#endif
             NSMutableData *line = [NSMutableData dataWithBytes:key length:(NSUInteger)n];
             [line appendBytes:"\n" length:1];
             if (length) [line appendBytes:sqlite3_column_blob(stmt, 1) length:(NSUInteger)length];
@@ -220,9 +257,13 @@ static uint32_t localApply(HBOperation *op, uint32_t action, NSString *account, 
                     if (!localKey(name) || [seen containsObject:name] || ![text isKindOfClass:NSString.class] || !remove ||
                         CFGetTypeID((__bridge CFTypeRef)remove) != CFBooleanGetTypeID()) return 0;
                     [seen addObject:name];
+#if HB_QA
+                    int64_t writesBefore = counts->writes;
+#endif
                     NSData *data = utf8(text);
                     if (!data || data.length > maxValue || !localChange(@[account, scope, name], remove.boolValue ? nil : data, &total, &count, counts)) return 0;
 #if HB_QA
+                    if (counts->writes != writesBefore && [name isEqualToString:@"10002.100"]) counts->actionChanged = YES;
                     if (fail && strtoul(fail, NULL, 10) == localCommitAttempt && seen.count == (batch.count + 1) / 2) return 0;
 #endif
                 }
@@ -250,7 +291,19 @@ static uint32_t localRun(HBOperation *op, uint32_t action, NSString *account, NS
     } else if (action == 1 && !string(value.bytes, value.length, maxValue)) return 0;
     if (!localExec(action == 0 || action == 3 ? "BEGIN" : "BEGIN IMMEDIATE", @[])) return 0;
     uint32_t status = localApply(op, action, account, scope, key, value, batch, result, counts);
-    if (status && localExec("COMMIT", @[])) return status;
+#if HB_QA
+    BOOL pauseAfter = NO;
+    int boundary = action == 4 && status == 1 && counts->actionChanged ? localBoundaryArm(&pauseAfter) : -1;
+    if (boundary >= 0) localBoundaryMark(boundary, "qa-action-before", !pauseAfter);
+#endif
+    BOOL committed = status && localExec("COMMIT", @[]);
+#if HB_QA
+    if (boundary >= 0) {
+        if (committed) localBoundaryMark(boundary, "qa-action-after", pauseAfter);
+        close(boundary);
+    }
+#endif
+    if (committed) return status;
     localExec("ROLLBACK", @[]);
     return 0;
 }
@@ -297,10 +350,15 @@ uint32_t hb_local(uint32_t action, const uint8_t *ap, size_t an, const uint8_t *
             localCounters.bytesRead += delta.bytesRead;
             localCounters.writes += delta.writes;
             localCounters.bytesChanged += delta.bytesChanged;
+            if (action == 3 || action == 4) localCheckpointGeneration = string(result.bytes, result.length, 32).longLongValue;
+            if (action == 3) localCounters.actionPresent = delta.actionPresent;
+            if (action == 4 && status == 1 && delta.actionChanged) localActionCommits++;
         }
         int64_t size = localDB ? localNumber("SELECT coalesce(sum(bytes),0) FROM checkpoints", @[]) : 0;
         NSDictionary *snapshot = @{@"reads":@(localCounters.reads), @"writes":@(localCounters.writes), @"bytesRead":@(localCounters.bytesRead),
-            @"bytesChanged":@(localCounters.bytesChanged), @"storedBytes":@(size)};
+            @"bytesChanged":@(localCounters.bytesChanged), @"storedBytes":@(size),
+            @"checkpointGeneration":@(localCheckpointGeneration), @"actionCommits":@(localActionCommits),
+            @"lastReadHasActionRecord":@(localCounters.actionPresent)};
 #endif
         dispatch_async(dispatch_get_main_queue(), ^{
             requests--;

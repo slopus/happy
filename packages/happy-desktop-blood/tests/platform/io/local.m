@@ -78,6 +78,34 @@ int main(int argc, const char **argv) {
         assert(!call(3, @"", scope, @"", @""));
         assert(!call(6, @"", @"", @"", @""));
         assert(!call(4, @"A", @"", @"0", @"[]"));
+        if (!strncmp(argv[1], "boundary-", 9)) {
+            NSString *initial = @"[{\"key\":\"10002.100\",\"value\":\"old\",\"remove\":false},{\"key\":\"cursor\",\"value\":\"old\",\"remove\":false}]";
+            NSString *update = @"[{\"key\":\"10002.100\",\"value\":\"new\",\"remove\":false},{\"key\":\"cursor\",\"value\":\"new\",\"remove\":false}]";
+            if (!strcmp(argv[1], "boundary-seed")) {
+                check(4, @"A", scope, @"0", initial, 1);
+                assert([hb_local_qa_metrics()[@"actionCommits"] intValue] == 1);
+                assert([hb_local_qa_metrics()[@"checkpointGeneration"] intValue] == 1);
+            } else if (!strcmp(argv[1], "boundary-edit")) {
+                NSString *g = check(3, @"A", scope, @"", @"", 1);
+                check(4, @"A", scope, @"0", update, 3);
+                check(4, @"A", scope, g, initial, 1);
+                check(4, @"A", scope, g, @"[{\"key\":\"10002.100\",\"value\":\"bad\",\"remove\":false},{}]", 0);
+                g = check(4, @"A", scope, g, @"[{\"key\":\"10002.1000\",\"value\":\"neighbor\",\"remove\":false}]", 1);
+                check(4, @"A", scope, g, update, 1);
+            } else {
+                BOOL after = !strcmp(argv[1], "boundary-after");
+                assert(after || !strcmp(argv[1], "boundary-before"));
+                NSString *g = check(3, @"A", scope, @"", @"", 1);
+                assert([g isEqual:after ? @"3" : @"2"]);
+                assert([hb_local_qa_metrics()[@"checkpointGeneration"] intValue] == g.intValue);
+                assert([hb_local_qa_metrics()[@"lastReadHasActionRecord"] boolValue]);
+                assert([hb_local_qa_metrics()[@"actionCommits"] intValue] == 0);
+                assert(rows.count == 3 && [rows[1] isEqual:@"10002.1000\nneighbor"]);
+                assert([rows[0] isEqual:after ? @"10002.100\nnew" : @"10002.100\nold"]);
+                assert([rows[2] isEqual:after ? @"cursor\nnew" : @"cursor\nold"]);
+            }
+            return 0;
+        }
         if (!strcmp(argv[1], "empty")) {
             assert([check(3, @"A", scope, @"", @"", 2) isEqual:@"0"]);
             check(0, @"", @"auth", @"profile", @"", 2);

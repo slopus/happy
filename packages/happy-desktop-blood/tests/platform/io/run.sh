@@ -35,6 +35,11 @@ if [[ $(uname) == Darwin ]]; then
     clang -std=gnu11 -O2 -Wall -Wextra -Werror -fobjc-arc -mmacosx-version-min=13.0 -DHB_QA=1 \
         -framework AppKit -framework Security -framework AuthenticationServices -framework ImageIO -lsqlite3 \
         tests/platform/io/local.m -o "$TMPDIR/local"
+    if grep -aqE 'HAPPY_BLOOD_QA_ACTION_BOUNDARY|qa-action-(arm|before|after)|10002\.100' "$TMPDIR/mac-0"; then
+        echo 'Unexpected QA commit hook in production binary' >&2
+        exit 1
+    fi
+    python3 -B tests/platform/io/commit-boundary.py "$TMPDIR/local"
     HAPPY_BLOOD_PROFILE="$TMPDIR/local-one" "$TMPDIR/local" seed
     HAPPY_BLOOD_PROFILE="$TMPDIR/local-other" "$TMPDIR/local" empty
     HAPPY_BLOOD_PROFILE="$TMPDIR/local-one" HAPPY_BLOOD_QA_FAIL_COMMIT=1 "$TMPDIR/local" fault
