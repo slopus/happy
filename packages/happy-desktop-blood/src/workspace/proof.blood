@@ -5,6 +5,7 @@ namespace happy.workspace
 // A clean restart never enters this lane. A current bootstrap proves both.
 priv struct WriteProof {
     priv verified: bool = false,
+    priv drafts: bool = false,
     priv credential: u64 = 0,
     priv member: u32 = 0,
     priv health: u32 = 0,
@@ -46,6 +47,7 @@ priv fn proof_snapshot(mut s: Store) needs { happy.Platform } {
     proof_pause(mut s)
     s.engine.proof.credential = s.engine.credential
     s.engine.proof.verified = !s.user_id.is_empty() && !s.instance_id.is_empty()
+    s.engine.proof.drafts = s.task_drafts
 }
 
 priv fn proof_later(mut p: WriteProof, now: u64, tick: bool) needs { happy.Platform } {
@@ -92,10 +94,15 @@ priv fn proof_response(mut s: Store, e: happy.ui.Event) needs { happy.Platform }
         return
     }
     if member { s.engine.proof.profile = e.text.clone() }
+    else if (try std.json.decode<SidebarHealth>(e.text)) is .Ok(health) {
+        s.engine.proof.drafts = health.capabilities.task_drafts
+    }
     if s.engine.proof.member != 0 || s.engine.proof.health != 0 { return }
     let profile = ""
     std.mem.swap(mut profile, mut s.engine.proof.profile)
+    let drafts = s.engine.proof.drafts
     proof_snapshot(mut s)
+    s.engine.proof.drafts = drafts
     // Consume the profile only after both independent identities match. A
     // concurrent, newer profile change is still fenced by its own version.
     let _ = profile_received(mut s, profile)
@@ -108,7 +115,7 @@ priv fn proof_step(mut s: Store, c: happy.session.Connection, e: happy.ui.Event)
         s.engine.proof.credential = s.engine.credential
     }
     if c.paused || s.engine.paused || s.blocked != .Allowed || !s.restored || s.phase != .Ready ||
-        c.credential_revision != s.engine.credential || !actions_need_proof(s) {
+        c.credential_revision != s.engine.credential || (!actions_need_proof(s) && !draft_demand(s)) {
         if s.engine.proof.expires != 0 { proof_pause(mut s) }
         return
     }

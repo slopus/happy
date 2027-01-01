@@ -333,6 +333,7 @@ pub struct Store {
     pub node_emoji: str = "",
     pub links_offered: bool = false,
     pub task_drafts: bool = false,
+    pub task_draft: TaskDraft = TaskDraft {},
     pub email: str = "",
     pub avatar: str = "",
     pub server_directory: Vec<happy.session.Server> = [],

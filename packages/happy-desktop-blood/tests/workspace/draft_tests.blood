@@ -1,0 +1,82 @@
+namespace happy.workspace
+
+priv fn draft_fixture() -> Store {
+    Store { account_id: "a", server_id: "s", user_id: "user1", instance_id: "n", restored: true, task_drafts: true }
+}
+
+priv fn draft_example() -> str { "0123456789abcdef0011223344556677" }
+
+priv fn draft_result(member: str, owner: str, id: str, draft: bool) -> str {
+    std.json.encode(DraftResponse {
+        task: SidebarRoot { id: "task1", name: "Untitled", status: "active", draft,
+            owner_user_id: .Some(owner.clone()), agent: .Some(SidebarAgent { id: "agent1", status: "idle" }) },
+        membership: SidebarMembership { task_id: id.clone(), user_id: member.clone() },
+    })
+}
+
+test "draft operation is stable, nonzero, safe in JSON and rejects an invalid random value" {
+    let s = draft_fixture()
+    assert draft_begin(mut s, "") == 0
+    assert draft_begin(mut s, "1234") == 0
+    assert draft_operation("ffffffffffffffffffffffffffffffff") == 4503599627370496
+    let operation = draft_begin(mut s, draft_example())
+    assert operation != 0 && operation == draft_operation(draft_example())
+    assert s.task_draft.phase == .Pending && !draft_demand(s)
+    s.engine.draft.serial = 3
+    s.disk.confirmed = 2
+    assert !draft_demand(s)
+    s.disk.confirmed = 3
+    assert draft_demand(s)
+    s.engine.draft.id = 4
+    assert !draft_demand(s)
+    assert draft_current(s, 4) && !draft_current(s, 3)
+    s.engine.credential += 1
+    assert !draft_current(s, 4)
+}
+
+test "restored draft stays dormant until explicit New Tab" {
+    let s = draft_fixture()
+    let operation = draft_begin(mut s, draft_example())
+    let record = actions_encode(s)
+    let reopened = draft_fixture()
+    let .Some(saved) = decode_actions(reopened, record) else { assert false; return }
+    assert restore_actions(mut reopened, move saved)
+    assert reopened.task_draft.operation == operation
+    assert reopened.task_draft.phase == .Pending && reopened.task_draft.dormant && !draft_demand(reopened)
+    assert saved_draft(s) == saved_draft(reopened)
+    reopened.user_id = "user2"
+    assert decode_actions(reopened, record).is_none()
+    reopened.user_id = "user1"
+    reopened.instance_id = "new"
+    assert decode_actions(reopened, record).is_none()
+}
+
+test "only a matching owner draft and its exact membership can bind a slot" {
+    let s = draft_fixture()
+    let operation = draft_begin(mut s, draft_example())
+    for body in ["{}", draft_result("user2", "user1", "task1", true),
+        draft_result("user1", "user2", "task1", true), draft_result("user1", "user1", "task2", true),
+        draft_result("user1", "user1", "task1", false)] {
+        assert !draft_accept(mut s.task_draft, body, "user1")
+        assert s.task_draft.phase == .Pending && s.task_draft.task_id.is_empty()
+    }
+    assert draft_accept(mut s.task_draft, draft_result("user1", "user1", "task1", true), "user1")
+    assert s.task_draft.phase == .Confirmed && s.task_draft.operation == operation
+    assert s.task_draft.task_id == "task1" && s.task_draft.agent_id == "agent1"
+    let next = draft_fixture()
+    assert restore_draft(mut next, saved_draft(s))
+    assert next.task_draft == s.task_draft && !draft_demand(next)
+}
+
+test "unresolved saved draft cannot contain a task or an invalid operation" {
+    let s = draft_fixture()
+    assert !restore_draft(mut s, .Some(SavedDraft { mutation: draft_example(), phase: .Pending, task: "task1", agent: "agent1" }))
+    assert !restore_draft(mut s, .Some(SavedDraft { mutation: "", phase: .Pending, task: "", agent: "" }))
+    assert !restore_draft(mut s, .Some(SavedDraft { mutation: draft_example(), phase: .Confirmed, task: "task1", agent: "task1" }))
+    assert restore_draft(mut s, .None) && s.task_draft.phase == .Idle
+}
+
+test "draft request asks Cloud for owner reuse and cannot start a task" {
+    let body = std.json.encode(DraftCreate { draft: true, mutation_id: draft_example() })
+    assert body == "{\"draft\":true,\"mutationId\":\"0123456789abcdef0011223344556677\"}"
+}
