@@ -105,6 +105,7 @@ priv fn sidebar_place(mut result: Snapshot, items: SidebarItems, hidden: Set<str
     row.depth = depth
     let index = result.rows.len()
     if key.starts_with("task:") { result.tasks.push_entry(row.id.clone(), index) }
+    if row.kind == .Bot { result.bots.push_entry(row.id.clone(), index) }
     if key.starts_with("widget:") { result.widget_rows.push_entry(row.id.clone(), index) }
     if row.kind == .Channel { result.channels.push_entry(row.id.clone(), index) }
     if !row.agent_id.is_empty() { result.agents.push_entry(row.agent_id.clone(), index) }
