@@ -94,6 +94,7 @@ priv enum Operation {
     Session
     Directory
     Add
+    AddRefresh
     Issue
     RefreshAccount
     RefreshServer
