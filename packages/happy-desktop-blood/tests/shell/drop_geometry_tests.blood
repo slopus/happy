@@ -1,0 +1,33 @@
+namespace happy.shell
+
+test "wrapped captions keep the press, grid move, row drop and section grip on the painted band" {
+    let store = drag_store()
+    let s = new()
+    reindex(mut s.side, store)
+    assert set_pin_height(mut s.side, 0, 3)
+    for platform in 0..2 {
+        let dx = if platform == 1 { 56.0 } else { 0.0 }
+        let dy = if platform == 1 { 8.0 } else { 0.0 }
+        let e = pointer(34.0 + dx, 322.0 + dy)
+        e.native = platform == 1
+        let down = target_at(s, store, e)
+        assert down.control == .Row && down.index == s.side.bands[2].first
+        let pin = inspect_pickup(s.side, store, down, e) ?? Pickup {}
+        assert pin.widget == "small"
+        let next = destination(s.side, store, pin, 102.0, e.y - body_top(e), 276.0, true)
+        assert next.mark == .Cell && next.intent.widget == "small" && next.intent.after == store.rows[6].item
+        e.x = 84.0 + dx
+        e.y = 276.0 + dy
+        let triage = inspect_pickup(s.side, store, target_at(s, store, e), e) ?? Pickup {}
+        assert triage.item == store.rows[4].item
+        let earlier = destination(s.side, store, triage, 54.0, 217.0 + dy - body_top(e), 276.0, false)
+        assert earlier.mark == .Line && earlier.intent.widget == "pin" && earlier.intent.after.is_empty()
+        e.x = 144.0 + dx
+        e.y = 300.0 + dy
+        let grip = target_at(s, store, e)
+        assert grip.control == .Section && grip.index == 2
+        let section = inspect_pickup(s.side, store, grip, e) ?? Pickup {}
+        let up = destination(s.side, store, section, 138.0, 139.0 + dy - body_top(e), 276.0, false)
+        assert up.intent.kind == .Reorder && up.intent.widget == "small" && up.intent.after.is_empty()
+    }
+}

@@ -146,7 +146,7 @@ priv fn section_at(side: Sidebar, y: f64) -> Option<u64> {
     for i in 0..side.bands.len() {
         let b = side.bands[i]
         if b.id.is_empty() { break }
-        let top = b.top + b.shift
+        let top = b.top
         if y >= top - 7.0 && y < top + 3.0 { return .Some(i) }
     }
     .None
@@ -157,10 +157,10 @@ priv fn section_place(side: Sidebar, p: Pickup, y: f64, w: f64) -> Landing {
     let edge = 52.0
     for band in side.bands {
         if band.id.is_empty() { break }
-        let middle = (band.top + band.bottom) * 0.5 + band.shift
-        if y < middle { edge = band.top + band.shift; break }
+        let middle = (band.top + band.bottom) * 0.5
+        if y < middle { edge = band.top; break }
         before += 1
-        edge = band.bottom + band.shift
+        edge = band.bottom
     }
     let intent = drop_for(p)
     intent.kind = .Reorder
@@ -238,7 +238,7 @@ priv fn list_landing(side: Sidebar, store: happy.workspace.Store, p: Pickup, ban
     if side.slots[root].split && root == p.slot { return Landing {} }
     let before = if after || pos != root { root + 1 } else { root }
     while before < band.end && side.slots[before].depth > 0 { before += 1 }
-    let edge = if before == band.end { band.bottom + band.shift + 1.0 } else { slot_top(side, side.slots[before]) - 1.0 }
+    let edge = if before == band.end { band.bottom + 1.0 } else { slot_top(side, side.slots[before]) - 1.0 }
     let intent = drop_for(p)
     intent.widget = band.id.clone()
     intent.after = preceding_item(side, store, band.first, before, p.item)
@@ -250,7 +250,7 @@ priv fn destination(side: Sidebar, store: happy.workspace.Store, p: Pickup, x: f
     if !p.subtask {
         for band in side.bands {
             if band.first != band.end || band.id == p.widget { continue }
-            let top = band.top + band.shift
+            let top = band.top
             if y >= top - 2.0 && y < top + 10.0 {
                 let intent = drop_for(p)
                 intent.widget = band.id.clone()
@@ -260,8 +260,8 @@ priv fn destination(side: Sidebar, store: happy.workspace.Store, p: Pickup, x: f
     }
     for band in side.bands {
         if band.first == band.end { continue }
-        let start = band.top + band.shift
-        let end = band.bottom + band.shift
+        let start = band.top
+        let end = band.bottom
         if y < start - 3.0 || y >= end + 3.0 { continue }
         if band.tile == .None { return list_landing(side, store, p, band, x, y, width, join) }
         if p.subtask { return Landing {} }
