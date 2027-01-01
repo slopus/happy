@@ -419,7 +419,13 @@ test('the same live activity controls work for roots, nested rows and both pin s
       assert.equal(current().status, 'working');
       assert.ok(studio.snapshot().tasks.every(t => t.status === 'active'));
       assert.ok(stream.chunks.at(-1).includes('"status":"working"'));
+      studio.activity(key, 'running_tools', { waiting: true });
+      assert.equal(current().wait.dueAt - current().wait.startedAt, 60000);
+      studio.activity(key, 'running_tools', { waiting: false, question: true });
+      assert.equal(current().wait, null);
+      assert.ok(current().pendingQuestionId);
       const off = studio.activity(key, 'idle');
+      assert.equal(current().pendingQuestionId, null);
       assert.equal(current().version, off[0].cursor);
       const state = studio.snapshot();
       studio.replay(on);
@@ -429,4 +435,26 @@ test('the same live activity controls work for roots, nested rows and both pin s
     assert.deepEqual(rows().map(a => a.id), ids);
     assert.throws(() => studio.activity('root', 'paused'));
   }
+});
+
+
+test('the old task picture is frozen before the revision changes on the same route', async t => {
+  const { studio, request } = capture(t, { multiOwner: true, avatars: true });
+  const path = `tasks/${studio.snapshot().tasks[5].id}/avatar?size=64&theme=light`;
+  const original = (await request(path)).chunks[0];
+  const gate = studio.holdNext('taskAvatar');
+  const pending = request(path);
+  let latest;
+  try {
+    await gate.entered;
+    const node = (await request('node/avatar')).chunks[0];
+    studio.taskAvatar('replacement');
+    latest = (await request(path)).chunks[0];
+    assert.notDeepEqual(latest, original);
+    assert.deepEqual((await request('node/avatar')).chunks[0], node);
+  } finally { gate.release(); }
+  assert.deepEqual((await pending).chunks[0], original);
+  assert.deepEqual((await request(path)).chunks[0], latest);
+  const [, held, replacement] = studio.timings().filter(t => t.op === 'taskAvatar');
+  assert.ok(held.readyMs <= replacement.startedMs && replacement.doneMs <= held.sentMs);
 });

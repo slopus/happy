@@ -94,7 +94,7 @@ function createServer(name, options, pause) {
   }
   // Publish the same versioned status and direct-child count updates consumed by
   // the app. Return the batch for delayed replay without advancing the journal.
-  function activity(target, status) {
+  function activity(target, status, state = {}) {
     if (name !== 'Studio' || (!owners && !options.populated)) throw Error('Select a Studio activity fixture');
     if (!['idle', 'thinking', 'working', 'running_tools'].includes(status)) throw Error('Invalid agent stage');
     const ids = { root: 'a10000000000000000000002', large: 'a10000000000000000000001',
@@ -102,14 +102,29 @@ function createServer(name, options, pause) {
     const roots = snapshot().tasks.map(task => task.agent);
     const row = roots.flatMap(a => [a, ...a.subtasks]).find(a => a.id === ids[target]);
     if (!row || (['large', 'small'].includes(target) && !options.populated)) throw Error('No such activity target');
-    if (row.status === status) return [];
+    const changes = {};
+    if (row.status !== status) changes.status = status;
+    if (state.waiting !== undefined || status === 'idle') {
+      const waiting = status !== 'idle' && state.waiting;
+      if (Boolean(row.wait) !== Boolean(waiting)) {
+        const startedAt = options.now + sequence + 1;
+        changes.wait = waiting ? { startedAt, dueAt: startedAt + 60000 } : null;
+      }
+    }
+    if (state.question !== undefined || status === 'idle') {
+      const question = status !== 'idle' && state.question;
+      if (Boolean(row.pendingQuestionId) !== Boolean(question)) {
+        changes.pendingQuestionId = question ? `q${row.id.slice(1)}` : null;
+      }
+    }
+    if (!Object.keys(changes).length) return [];
     const batch = [];
     function update(agent, changes) {
       const n = sequence + batch.length + 1;
       batch.push(envelope(n, 'agent.updated', { agentId: agent.id, previousVersion: agent.version,
         version: cursor(n), changes: { ...changes, updatedAt: options.now + n } }));
     }
-    update(row, { status });
+    update(row, changes);
     const parent = roots.find(a => a.id === row.parentAgentId);
     if (parent && (row.status === 'idle') !== (status === 'idle')) {
       const running = parent.subtasks.filter(a => (a.id === row.id ? status : a.status) !== 'idle').length;
@@ -492,6 +507,7 @@ function createServer(name, options, pause) {
         const expected = req.headers?.['if-match']?.trim().replace(/^"|"$/g, '');
         if (expected !== undefined) {
           if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(expected)) return invalid();
+          counts.conditionalRequests = (counts.conditionalRequests ?? 0) + 1;
           if (expected !== profile.version) return send(409, { code: 'conflict', currentVersion: profile.version, profile });
         }
         const { name = profile.name, email = profile.email, mutationId } = body;
