@@ -1,0 +1,162 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import { createSessions } from './sessions.mjs';
+
+// Keep the request vocabulary closed. Metrics never contain query strings,
+// request bodies, callback values, credentials or unbounded labels.
+const routes = new Map([
+    ['POST /qa/authorize', 'authorize'],
+    ['POST /idp/token', 'identity'],
+    ['POST /v1/session', 'session'],
+    ['GET /v1/servers', 'servers'],
+    ['POST /token', 'refresh'],
+    ['POST /revoke', 'revoke'],
+    ['GET /auth/login', 'login'],
+    ['GET /auth/handoff', 'handoff'],
+    ['GET /auth/session', 'webSession'],
+    ['POST /auth/refresh', 'webRefresh'],
+    ['POST /auth/logout', 'logout'],
+]);
+
+function routeOf(req, path) {
+    if (req.method === 'POST' && /^\/v1\/servers\/[^/]+\/token$/.test(path)) return 'grant';
+    if (path.startsWith('/s/') || path.startsWith('/v0/')) return 'workspace';
+    return routes.get(`${req.method} ${path}`);
+}
+
+async function readBody(req) {
+    const parts = [];
+    let bytes = 0;
+    for await (const chunk of req) {
+        bytes += chunk.length;
+        if (bytes > 16384) throw new RangeError();
+        parts.push(chunk);
+    }
+    if (!bytes) return { bytes, body: {} };
+    const text = Buffer.concat(parts).toString();
+    const type = req.headers['content-type']?.split(';')[0];
+    if (type === 'application/json') return { bytes, body: JSON.parse(text) };
+    if (type === 'application/x-www-form-urlencoded') {
+        const form = new URLSearchParams(text);
+        if (form.size === new Set(form.keys()).size) return { bytes, body: Object.fromEntries(form) };
+    }
+    throw new TypeError();
+}
+
+// Holds block only the next matching response and release on shutdown, even
+// when the app has canceled the request and disconnected in the meantime.
+function barrier() {
+    const arrived = Promise.withResolvers();
+    const released = Promise.withResolvers();
+    return {
+        reached: arrived.promise,
+        release: released.resolve,
+        wait() {
+            arrived.resolve();
+            return released.promise;
+        },
+    };
+}
+
+export async function startCloud({ workspace, serve, picker = false } = {}) {
+    const sessions = createSessions({ picker });
+    const metrics = {};
+    const holds = new Map();
+    const pending = new Set();
+    const failures = new Map();
+    const operations = new Set([...routes.values(), 'grant']);
+    let origin;
+
+    async function dispatch(req, res) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        const reject = (status) => res.writeHead(status).end();
+        if (`http://${req.headers.host}` !== origin ||
+            (req.headers.origin !== undefined && req.headers.origin !== origin) ||
+            req.headers['sec-fetch-site'] === 'cross-site') return reject(403);
+        if (!req.url.startsWith('/') || req.url.startsWith('//') || req.url.includes('\\')) return reject(400);
+        const url = new URL(req.url, origin);
+        if (url.origin !== origin || url.pathname !== req.url.split('?')[0]) return reject(400);
+        if (req.method === 'OPTIONS') return reject(204);
+        if (url.pathname.startsWith('/v0/') || url.pathname.startsWith('/auth/')) {
+            if (!['GET', 'HEAD'].includes(req.method) && req.headers.origin !== origin) return reject(403);
+        }
+        const op = routeOf(req, url.pathname);
+        if (!op) {
+            if (/^\/(auth|qa|idp|v1|token|revoke)(\/|$)/.test(url.pathname)) return reject(404);
+            if (serve && ['GET', 'HEAD'].includes(req.method)) return serve(req, res);
+            return reject(404);
+        }
+        if (op === 'workspace') {
+            const scope = sessions.scope(url.pathname, req.headers);
+            if (!scope) return reject(401);
+            if (!workspace) return reject(404);
+            req.url = req.url.replace(/^\/s\/[^/]+\//, '/');
+            delete req.headers.authorization;
+            delete req.headers.cookie;
+            return workspace(req, res, scope);
+        }
+
+        const entry = metrics[op] ??= { calls: 0, requestBytes: 0, responseBytes: 0, statuses: {} };
+        entry.calls++;
+        const { bytes, body } = await readBody(req);
+        const type = req.headers['content-type']?.split(';')[0];
+        if (['identity', 'refresh', 'revoke'].includes(op) && type !== 'application/x-www-form-urlencoded') return reject(415);
+        if (['authorize', 'session'].includes(op) && type !== 'application/json') return reject(415);
+        entry.requestBytes += bytes;
+        const failure = failures.get(op);
+        failures.delete(op);
+        const reply = failure ? { status: failure, body: { error: 'unavailable' } }
+            : sessions.respond(op, url, req.headers, body);
+        const hold = holds.get(op);
+        if (hold) {
+            holds.delete(op);
+            await hold.wait();
+            pending.delete(hold);
+        }
+        if (res.destroyed) return;
+        const { status = 200, headers = {} } = reply;
+        const text = typeof reply.body === 'string';
+        const data = text ? reply.body : JSON.stringify(reply.body) ?? '';
+        entry.responseBytes += Buffer.byteLength(data);
+        entry.statuses[status] = (entry.statuses[status] ?? 0) + 1;
+        res.writeHead(status, { 'Content-Type': text ? 'text/plain' : 'application/json', ...headers });
+        res.end(data);
+    }
+
+    const server = createServer((req, res) => {
+        dispatch(req, res).catch((error) => {
+            if (res.headersSent) return res.destroy();
+            const invalid = error instanceof RangeError || error instanceof SyntaxError || error instanceof TypeError;
+            res.writeHead(invalid ? 400 : 500).end();
+        });
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    origin = `http://127.0.0.1:${server.address().port}`;
+    return {
+        origin, select: sessions.select, authorize: sessions.authorize,
+        expire: sessions.expire, servers: sessions.servers,
+        stats: () => structuredClone(metrics),
+        failNext(op, status = 503) {
+            if (!operations.has(op) || !(status >= 400 && status < 600)) throw new Error('Invalid failure');
+            failures.set(op, status);
+        },
+        hold(op) {
+            if (!operations.has(op) || holds.has(op)) throw new Error('Invalid hold');
+            const hold = barrier();
+            holds.set(op, hold);
+            pending.add(hold);
+            return hold;
+        },
+        async close() {
+            for (const hold of pending) hold.release();
+            if (!server.listening) return;
+            const closed = once(server, 'close');
+            server.close();
+            server.closeAllConnections();
+            await closed;
+        },
+    };
+}
