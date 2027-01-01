@@ -18,6 +18,9 @@ uint64_t hb_slot(uint64_t value) {
 }
 
 void hb_invalidate(void) {}
+void hb_frame_next(void) {}
+void hb_drag(void) {}
+void hb_damage(double x, double y, double w, double h) {}
 
 void hb_test_report(const uint8_t *p, size_t n) {
     fwrite(p, 1, n, stdout);

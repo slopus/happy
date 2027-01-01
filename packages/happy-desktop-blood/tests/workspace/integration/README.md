@@ -9,7 +9,23 @@ tests/workspace/integration/check
 
 Run with TCP loopback available. Every listener binds to an ephemeral port on 127.0.0.1. The test entry compiles the app's actual workspace store with the package IO adapters, a disposable profile and a synthetic Cloud server. No app service or signed-in user is needed. Both targets run in sequence. The build script removes its private temporary directory on exit.
 
+The browser uses the package's QA transport to map the hosted origin onto loopback. The real Blood controller starts signed out, navigates to the synthetic sign-in page, checks the returned session and binds workspace requests. A reload opens the saved descriptor through the controller. The tests can hold the session check while inspecting the restored data. The host never supplies a cookie, a session marker or a web token. The native store driver obtains each synthetic grant over the local fixture's HTTP flow.
+
+To run only the checkout, read-state and pending edit regressions, pass the Node selector through the build script.
+
+```sh
+tests/workspace/integration/check --test-name-pattern='checkout totals|deleted checkout|independent task|authorize one pending edit' tests/workspace/integration/scenarios.mjs
+```
+
 The deterministic Wasm probe can deliver canceled callbacks, out-of-order grants and early timers. The native and Chromium scenarios exercise the real request paths, pagination, dropped streams, stale subscriptions, session changes and the first restored store state. The packaged app tests separately verify drawing, presentation and startup with the network unavailable.
+
+`WORKSPACE_TEST_TIMINGS=1` records up to 20,000 native command samples per host. Each contains the operation name, the number of earlier commands still pending and the elapsed milliseconds through response parsing. This includes pipe and main-thread waiting. The separate host counters cover native callback work. Neither measures a presented window. The timing log excludes command arguments, response contents and session credentials.
+
+## Drafts and teams
+
+An explicit `drafts` option on Studio enables owner-only creation and reuse. Choose `both` for an existing empty draft followed by a newer saved composer, `nonempty` for the composer alone, or `none` for no existing drafts. The harness rejects regular task creation and message sends. A client that sends its own task and agent IDs receives that pair with HTTP 201. Replaying the same IDs returns the existing draft with 201 and no additional commit. An ID-free request reuses an empty draft with 200.
+
+`holdNext('draft')` holds a prepared reply. `failNext('draft')` rejects before committing. `loseNextAck('draft')` closes the connection after committing. A browser can transparently repeat the same request on a fresh connection. The test verifies a single store request and a single browser fetch in that case. To require a new user action, `loseNextAck('draft', {afterHeaders:true})` interrupts the response body. Both paths check the operation, task, agent and number of commits. Other cases exercise a dormant restored draft and closing a tab before the reply arrives. The team list is fetched on demand, with failure, recovery and offline lookup checked separately.
 
 ## Checking a local restart
 
@@ -18,6 +34,14 @@ The deterministic Wasm probe can deliver canceled callbacks, out-of-order grants
 The checkpoint test compares all 1,000 saved rows, the event cursor, local generation and theme while the workspace connection is paused. It submits the last title and checks for zero remote search calls. The visible palette filters local rows in a separate UI test. Full offline application startup, including cached web assets and session restoration, needs the packaged app tests. The storage tests use the normal native SQLite and web IndexedDB adapters.
 
 The journal test restarts with a pending preference, profile status and sidebar move, confirms one server commit each, then restarts offline again. The conflict test changes the same preference on the server alongside a separate preference, a task deletion and an insertion. The native switch test alternates saved profiles without starting a request.
+
+## Checking nested work, unread indicators and checkout totals
+
+`createWorkspace({tall:true,avatars:true})` gives Studio a quest, two levels of work, a separate task mention, protected pictures and a second server. Use `visibleLines:true` to place the second checkout on Update design tokens. The saved layout remains the same. In `hierarchy.mjs`, the first stream is held before its hello, then the repository response is held after it is prepared. The tests check that the batch starts once after hello and that a newer deletion survives the delayed response. They also check the saved counts on a native restart or page reload while all workspace HTTP is held.
+
+`createWorkspace({readMatrix:true})` starts a separate quiet quest with a joined channel. Use `studio.readState('quest','new_messages')`, `studio.readState('child','turn_finished')` or `studio.readState('deep','mention')`. Each returns the new events for optional replay. `read` clears the specified conversation. On the quest it clears the task membership and its mentions. The channel accepts `manual`, `mute`, `unmute` and `read`. The child unread preference is local and can be changed in the test host with `client.command('subtaskUnread', true)`.
+
+`createWorkspace({pipelines:true})` tests a legacy page with a same-name task, channel and saved URL. `studio.pipelineNav(false)` removes just the built-in destination. `createWorkspace({rows:5000,taskPictures:{Studio:[6,5000]}})` gives two independent pictures. Use `studio.taskAvatar('replacement',6)`, change the picture again and pass the first batch to `studio.staleTaskAvatar(batch)` to deliver an old version at a newer cursor.
 
 ## Driving a measurement
 

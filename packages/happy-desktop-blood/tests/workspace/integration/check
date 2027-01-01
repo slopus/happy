@@ -6,7 +6,7 @@ HERE=$ROOT/tests/workspace/integration
 export WORKSPACE_TEST_BUILD=$TMPDIR/build
 mkdir -p "$WORKSPACE_TEST_BUILD" "$TMPDIR/pkg/src" "$TMPDIR/home"
 cp package.blood "$TMPDIR/pkg/"
-cp -R src/{platform.blood,io,session,ui,workspace} tests/workspace/load/probe.blood "$HERE/entry.blood" "$HERE/gesture.blood" "$TMPDIR/pkg/src/"
+cp -R src/{platform.blood,io,auth,session,ui,workspace,shell/motion.blood,shell/placeholders.blood} tests/workspace/load/probe.blood "$HERE/entry.blood" "$HERE/gesture.blood" "$TMPDIR/pkg/src/"
 cp "$HERE/checkpoint.blood" "$TMPDIR/pkg/src/workspace/"
 (
     cd "$TMPDIR/pkg"
