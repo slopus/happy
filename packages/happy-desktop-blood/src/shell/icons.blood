@@ -1,0 +1,166 @@
+namespace happy.controls
+
+/// The selected names come from Desktop's Icon vocabulary and the Expo glyph maps
+/// shipped with the licensed Ionicons and Octicons faces in assets/fonts.
+priv struct Glyph {
+    priv text: str
+    priv font: u32 = 1
+}
+
+priv fn glyph(name: str) -> Glyph {
+    match name {
+        "agents" => Glyph { text: "" }, // hardware-chip-outline
+        "alert" => Glyph { text: "" }, // alert-circle-outline
+        "alert-circle" => Glyph { text: "" }, // alert-circle-outline
+        "archive" => Glyph { text: "" }, // archive-outline
+        "arrow-down" => Glyph { text: "" }, // arrow-down-outline
+        "arrow-left" => Glyph { text: "" }, // arrow-back-outline
+        "arrow-right" => Glyph { text: "" }, // arrow-forward-outline
+        "arrow-up" => Glyph { text: "" }, // arrow-up-outline
+        "at" => Glyph { text: "" }, // at-outline
+        "bell" => Glyph { text: "" }, // notifications-outline
+        "bell-off" => Glyph { text: "" }, // notifications-off-outline
+        "book" => Glyph { text: "" }, // book-outline
+        "bot" => Glyph { text: "" }, // hardware-chip-outline
+        "braces" => Glyph { text: "", font: 2 }, // code
+        "branch" => Glyph { text: "", font: 2 }, // git-branch
+        "bug" => Glyph { text: "" }, // bug-outline
+        "calendar" => Glyph { text: "" }, // calendar-outline
+        "call" => Glyph { text: "" }, // call-outline
+        "chat" => Glyph { text: "" }, // chatbubble-outline
+        "check" => Glyph { text: "" }, // checkmark-outline
+        "check-circle" => Glyph { text: "" }, // checkmark-circle-outline
+        "chevron-down" => Glyph { text: "" }, // chevron-down-outline
+        "chevron-left" => Glyph { text: "" }, // chevron-back-outline
+        "chevron-right" => Glyph { text: "" }, // chevron-forward-outline
+        "chevron-up" => Glyph { text: "" }, // chevron-up-outline
+        "clock" => Glyph { text: "" }, // time-outline
+        "close" => Glyph { text: "" }, // close-outline
+        "code" => Glyph { text: "" }, // code-slash-outline
+        "coffee" => Glyph { text: "" }, // cafe-outline
+        "compose" => Glyph { text: "" }, // create-outline
+        "computer" => Glyph { text: "" }, // desktop-outline
+        "copy" => Glyph { text: "" }, // copy-outline
+        "dice" => Glyph { text: "" }, // dice-outline
+        "doc" => Glyph { text: "" }, // document-text-outline
+        "dot" => Glyph { text: "" }, // ellipse
+        "download" => Glyph { text: "" }, // download-outline
+        "edit" => Glyph { text: "", font: 2 }, // pencil
+        "eye" => Glyph { text: "" }, // eye-outline
+        "eye-off" => Glyph { text: "" }, // eye-off-outline
+        "feed" => Glyph { text: "", font: 2 }, // pulse
+        "file-diff" => Glyph { text: "", font: 2 }, // file-diff
+        "files" => Glyph { text: "" }, // documents-outline
+        "filter" => Glyph { text: "" }, // funnel-outline
+        "fold" => Glyph { text: "", font: 2 }, // fold
+        "folder" => Glyph { text: "" }, // folder-outline
+        "folder-open" => Glyph { text: "" }, // folder-open-outline
+        "forward" => Glyph { text: "" }, // arrow-redo-outline
+        "full-screen" => Glyph { text: "" }, // scan-outline
+        "globe" => Glyph { text: "" }, // globe-outline
+        "hash" => Glyph { text: "", font: 2 }, // hash
+        "history" => Glyph { text: "", font: 2 }, // history
+        "home" => Glyph { text: "" }, // home-outline
+        "image" => Glyph { text: "" }, // image-outline
+        "inbox" => Glyph { text: "" }, // file-tray-outline
+        "ion:arrow-back-outline" => Glyph { text: "" }, // arrow-back-outline
+        "ion:chevron-down-outline" => Glyph { text: "" }, // chevron-down-outline
+        "ion:color-palette-outline" => Glyph { text: "" }, // color-palette-outline
+        "ion:contrast-outline" => Glyph { text: "" }, // contrast-outline
+        "ion:desktop-outline" => Glyph { text: "" }, // desktop-outline
+        "ion:ellipse-outline" => Glyph { text: "" }, // ellipse-outline
+        "ion:log-out-outline" => Glyph { text: "" }, // log-out-outline
+        "ion:person-circle-outline" => Glyph { text: "" }, // person-circle-outline
+        "ion:return-down-back" => Glyph { text: "" }, // return-down-back
+        "ion:search-outline" => Glyph { text: "" }, // search-outline
+        "ion:time-outline" => Glyph { text: "" }, // time-outline
+        "laptop" => Glyph { text: "" }, // laptop-outline
+        "link" => Glyph { text: "" }, // link-outline
+        "list" => Glyph { text: "" }, // list-outline
+        "locate" => Glyph { text: "" }, // locate-outline
+        "location" => Glyph { text: "" }, // location-outline
+        "lock" => Glyph { text: "" }, // lock-closed-outline
+        "log-out" => Glyph { text: "" }, // log-out-outline
+        "memory" => Glyph { text: "" }, // share-social-outline
+        "merge" => Glyph { text: "", font: 2 }, // git-merge
+        "mic" => Glyph { text: "" }, // mic-outline
+        "mic-off" => Glyph { text: "" }, // mic-off-outline
+        "mobile" => Glyph { text: "" }, // phone-portrait-outline
+        "model" => Glyph { text: "" }, // cube-outline
+        "moon" => Glyph { text: "" }, // moon-outline
+        "more" => Glyph { text: "" }, // ellipsis-horizontal
+        "oct:dot-fill" => Glyph { text: "", font: 2 }, // dot-fill
+        "oct:git-branch" => Glyph { text: "", font: 2 }, // git-branch
+        "oct:hash" => Glyph { text: "", font: 2 }, // hash
+        "oct:history" => Glyph { text: "", font: 2 }, // history
+        "oct:pin" => Glyph { text: "", font: 2 }, // pin
+        "open-external" => Glyph { text: "" }, // open-outline
+        "package" => Glyph { text: "" }, // cube-outline
+        "paperclip" => Glyph { text: "" }, // attach-outline
+        "pause" => Glyph { text: "" }, // pause-outline
+        "person" => Glyph { text: "" }, // person-outline
+        "pin" => Glyph { text: "" }, // pin-outline
+        "pipeline" => Glyph { text: "" }, // git-network-outline
+        "play" => Glyph { text: "" }, // play-outline
+        "plugin" => Glyph { text: "" }, // extension-puzzle-outline
+        "plus" => Glyph { text: "" }, // add-outline
+        "pulse" => Glyph { text: "" }, // pulse-outline
+        "pushpin" => Glyph { text: "", font: 2 }, // pin
+        "question" => Glyph { text: "" }, // help-circle-outline
+        "repeat" => Glyph { text: "" }, // repeat-outline
+        "reply" => Glyph { text: "" }, // arrow-undo-outline
+        "repository" => Glyph { text: "", font: 2 }, // repo
+        "search" => Glyph { text: "" }, // search-outline
+        "send" => Glyph { text: "" }, // paper-plane-outline
+        "settings" => Glyph { text: "" }, // settings-outline
+        "share" => Glyph { text: "" }, // share-outline
+        "shield" => Glyph { text: "" }, // shield-checkmark-outline
+        "sign-out" => Glyph { text: "" }, // log-out-outline
+        "smile" => Glyph { text: "" }, // happy-outline
+        "space" => Glyph { text: "" }, // layers-outline
+        "spark" => Glyph { text: "" }, // sparkles-outline
+        "star" => Glyph { text: "" }, // star-outline
+        "stop" => Glyph { text: "" }, // square
+        "sun" => Glyph { text: "" }, // sunny-outline
+        "swap" => Glyph { text: "" }, // swap-horizontal-outline
+        "swap-horizontal" => Glyph { text: "" }, // swap-horizontal-outline
+        "tasks" => Glyph { text: "" }, // checkbox-outline
+        "terminal" => Glyph { text: "" }, // terminal-outline
+        "trash" => Glyph { text: "" }, // trash-outline
+        "unfold" => Glyph { text: "", font: 2 }, // unfold
+        "unlink" => Glyph { text: "" }, // unlink-outline
+        "unread" => Glyph { text: "" }, // mail-unread-outline
+        "users" => Glyph { text: "" }, // people-outline
+        "vault" => Glyph { text: "" }, // file-tray-stacked-outline
+        "widget" => Glyph { text: "" }, // grid-outline
+        "width-center" => Glyph { text: "" }, // contract-outline
+        "width-expand" => Glyph { text: "" }, // expand-outline
+        "zap" => Glyph { text: "" }, // flash-outline
+        _ => Glyph { text: "" },
+    }
+}
+
+/// The one exception in Desktop's icon system is the arrow-free 14 × 12 panel.
+priv fn panel(name: str, cx: f64, cy: f64, size: f64, color: u32) needs { happy.Platform } {
+    let unit = size / 16.0
+    let toward = if name.starts_with("sidebar") { -unit } else { unit }
+    let closed = name.ends_with("expand")
+    let x = cx + toward * if closed { 4.5 } else { 2.5 }
+    let half = unit * if closed { 4.0 } else { 5.5 }
+    happy.ui.stroke(cx - unit * 7.0, cy - unit * 6.0, unit * 14.0, unit * 12.0, unit * 2.0, unit, color)
+    happy.ui.rect(x - unit * 0.5, cy - half, unit, half * 2.0, unit * 0.5, color)
+}
+
+pub fn icon(name: str, cx: f64, cy: f64, size: f64, color: u32) needs { happy.Platform } {
+    if name == "sidebar-expand" || name == "sidebar-collapse" || name == "panel-expand" || name == "panel-collapse" {
+        panel(name, cx, cy, size, color)
+        return
+    }
+    let g = glyph(name)
+    if g.text.is_empty() { return }
+    let box = if name == "close" || name == "plus" { std.num.max(16.0, size) } else { size }
+    let scale: f64 = if name == "close" { 1.1 } else if g.font == 2 || name == "copy" { 0.875 } else { 1.0 }
+    let width = box * scale
+    let opt = if name == "compose" { size / 16.0 } else { 0.0 }
+    happy.ui.text(g.text, cx - width / 2.0 + opt * 0.5, cy - opt, width, 400, color, g.font)
+}

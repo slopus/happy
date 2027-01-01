@@ -1,0 +1,29 @@
+namespace happy.workspace
+
+test "a fresh workspace has no identity, data, cursor or pending effects" {
+    let s = new()
+    assert s.phase == .Idle
+    assert s.account_id.is_empty() && s.user_id.is_empty() && s.server_id.is_empty()
+    assert s.rows.is_empty() && s.spaces.is_empty() && s.servers.is_empty()
+    assert s.search.phase == .Idle && s.search.scope == .Everything
+    assert s.settings.theme == .System && !s.settings.hide_subtasks
+    assert s.settings.auto_join_tasks && s.settings.auto_join_surfaces && s.settings.send_receipts
+    assert cursor(s).is_empty() && !take_unauthorized(mut s)
+}
+
+test "selection changes once for an existing space without changing layout" {
+    let s = new()
+    s.spaces.push(Space { id: "home" })
+    space_select(mut s, "home")
+    space_select(mut s, "home")
+    space_select(mut s, "missing")
+    assert s.space_id == "home" && s.revision == 1 && s.rows_revision == 0
+}
+
+test "authentication expiry is consumed only once per store lifetime" {
+    let s = new()
+    unauthorized(mut s)
+    assert take_unauthorized(mut s)
+    unauthorized(mut s)
+    assert !take_unauthorized(mut s)
+}

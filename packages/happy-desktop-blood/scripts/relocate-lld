@@ -1,0 +1,14 @@
+#!/bin/bash
+# The official Apple silicon bottle expects Homebrew to replace its placeholders.
+# Relocate only the project copy, keeping the installed LLVM and zstd read-only.
+set -euo pipefail
+cd "$1"
+for path in lib/*.dylib bin/lld; do
+    if [[ -L $path ]]; then continue; fi
+    chmod u+w "$path"
+    install_name_tool \
+        -change '@@HOMEBREW_PREFIX@@/opt/llvm/lib/libLLVM.23.1.dylib' /opt/homebrew/opt/llvm/lib/libLLVM.23.1.dylib \
+        -change '@@HOMEBREW_PREFIX@@/opt/zstd/lib/libzstd.1.dylib' /opt/homebrew/opt/zstd/lib/libzstd.1.dylib "$path"
+    codesign --force --sign - "$path"
+done
+bin/wasm-ld --version

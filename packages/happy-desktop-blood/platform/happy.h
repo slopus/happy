@@ -37,3 +37,5 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len);
 uint32_t hb_origin(uint8_t *out, size_t capacity);
 uint32_t hb_navigate(const uint8_t *url, size_t len);
 uint32_t hb_secret(uint32_t op, const uint8_t *key, size_t key_len, const uint8_t *value, size_t value_len);
+
+void hb_drag(void);

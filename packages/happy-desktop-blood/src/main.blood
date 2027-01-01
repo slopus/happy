@@ -1,0 +1,94 @@
+namespace happy
+
+priv struct Application {
+    event: happy.ui.Event = happy.ui.Event {}
+    started: bool = false
+    session: happy.auth.State = happy.auth.new()
+}
+
+// Only the opaque std.hot slot is retained by the native window / browser
+// instance. Blood owns all data and the lifetime of each event payload.
+priv fn state() -> u64 needs { Platform } {
+    let slot = Platform.slot(0)
+    if slot != 0 { return slot }
+    Platform.slot(std.hot.box_new(Application {}))
+}
+
+priv fn input(raw: u32, flags: u32) -> happy.ui.Event {
+    let native = flags & 4u32 != 0
+    let fullscreen = flags & 128u32 != 0
+    let inset = native && !fullscreen
+    happy.ui.Event {
+        kind: happy.ui.kind(raw),
+        dark: flags & 1u32 != 0,
+        reduced_motion: flags & 2u32 != 0,
+        native,
+        cmd: flags & 8u32 != 0,
+        shift: flags & 16u32 != 0,
+        alt: flags & 32u32 != 0,
+        ctrl: flags & 64u32 != 0,
+        fullscreen,
+        titlebar_height: if inset { 40.0 } else { 0.0 },
+        traffic_width: if inset { 84.0 } else { 0.0 },
+    }
+}
+
+@export("hb_event")
+pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64, now_ms: f64, flags: u32, id: u32, status: u32, text: [u8]) needs { Platform } {
+    let e = input(raw, flags)
+    e.width = width
+    e.height = height
+    e.x = x
+    e.y = y
+    e.dx = dx
+    e.dy = dy
+    e.now_ms = now_ms.to_u64()
+    e.id = id
+    e.status = status
+    e.text = std.text.from_utf8_slice(text) ?? ""
+    let slot = state()
+    std.hot.with_box_mut<Application, ()>(slot) { mut app =>
+        let resize = !app.started || e.width != app.event.width || e.height != app.event.height || e.dark != app.event.dark
+        let previous = app.session.phase
+        happy.auth.update(mut app.session, e)
+        if resize || app.session.phase != previous || e.kind == .Resize { happy.ui.invalidate() }
+        if app.session.phase == .Ready && e.kind == .Key && e.text == "Escape" {
+            happy.auth.sign_out(mut app.session)
+            happy.ui.invalidate()
+        }
+        app.started = true
+        app.event = move e
+        app.event.text = ""
+    }
+}
+
+@export("hb_draw")
+pub fn draw() needs { Platform } {
+    let slot = state()
+    std.hot.with_box<Application, ()>(slot) { app =>
+        if app.session.phase == .Ready {
+            draw_ready(app.session.active, app.event)
+        } else {
+            happy.auth.draw(app.session, app.event)
+        }
+    }
+}
+
+test "only a windowed Mac reserves traffic light space" {
+    assert input(11, 4).traffic_width == 84.0
+    assert input(11, 132).traffic_width == 0.0
+    assert input(11, 0).titlebar_height == 0.0
+    assert input(5, 13).cmd && input(5, 13).dark
+}
+
+priv fn draw_ready(connection: happy.session.Connection, e: happy.ui.Event) needs { Platform } {
+    let background = if e.dark { 0x19191bffu32 } else { 0xffffffffu32 }
+    let foreground = if e.dark { 0xfafafaffu32 } else { 0x1c1c1effu32 }
+    happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, background)
+    let title = connection.server_name
+    let width = happy.ui.measure(title, 24.0, 600, 0)
+    happy.ui.text(title, (e.width - width) * 0.5, e.height * 0.5 - 16.0, 24.0, 600, foreground, 0)
+    let note = "Connected to Happy Cloud. Press Escape to sign out."
+    let line = happy.ui.measure(note, 14.0, 400, 0)
+    happy.ui.text(note, (e.width - line) * 0.5, e.height * 0.5 + 18.0, 14.0, 400, foreground, 0)
+}

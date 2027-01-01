@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Happy</title>
+  <style>
+    body { margin: 0; overflow: hidden; font: 1rem system-ui; }
+    canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+    textarea { position: fixed; inset: 0 auto auto 0; width: 1px; height: 1px; padding: 0;
+      border: 0; opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <canvas id="surface" aria-label="Happy"></canvas>
+  <textarea id="input" aria-label="Text input" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+  <script type="module" src="./surface.mjs"></script>
+</body>
+</html>

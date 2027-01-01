@@ -1,0 +1,17 @@
+#!/bin/bash
+source "$(dirname "$0")/env"
+# Blood scans only `src`. Stage the external unit tests in that source tree,
+# excluding independent harnesses that use their own fixtures and exports.
+mkdir -p "$TMPDIR/pkg/src/tests"
+cp package.blood "$TMPDIR/pkg/"
+cp -R src/. "$TMPDIR/pkg/src/"
+while IFS= read -r file; do
+    mkdir -p "$TMPDIR/pkg/src/$(dirname "$file")"
+    cp "$file" "$TMPDIR/pkg/src/$file"
+done < <(find tests -type f -name '*_tests.blood' | sort)
+cd "$TMPDIR/pkg"
+BLOOD_DB=$(mktemp -d "$CACHE/db/test.XXXXXXXX")
+trap 'rm -rf "$BLOOD_DB" "$TMPDIR"' EXIT
+blood check
+blood test "$@"
+blood lint

@@ -1,0 +1,56 @@
+namespace happy.controls
+
+/// Desktop theme roles, expressed as unpremultiplied RGBA for both renderers.
+pub struct Palette {
+    pub dark: bool = false
+    pub ground: u32 = 0xfafafaff
+    pub background: u32 = 0xfafafaff
+    pub surface: u32 = 0xffffffff
+    pub raised: u32 = 0xf3f3f3ff
+    pub inset: u32 = 0xf5f5f5ff
+    pub divider: u32 = 0xe6e6e6ff
+    pub text: u32 = 0x1a1a1aff
+    pub secondary: u32 = 0x505050ff
+    pub tertiary: u32 = 0x737373ff
+    pub accent: u32 = 0x0066d6ff
+    pub info: u32 = 0x0066d6ff
+    pub success: u32 = 0x34c759ff
+    pub warning: u32 = 0xff9500ff
+    pub danger: u32 = 0xff3b30ff
+    pub hover: u32 = 0xf3f3f3ff
+    pub selected: u32 = 0xeeeeeeff
+    pub scrim: u32 = 0x0f0f0fbf
+    pub soft_scrim: u32 = 0x0f0f0f1f
+    pub modal_border: u32 = 0x0000001a
+    pub focus: u32 = 0x0066d6ff
+}
+
+pub fn palette(theme: happy.workspace.Theme, system_dark: bool) -> Palette {
+    if theme == .Light || (theme == .System && !system_dark) { return Palette {} }
+    let p = Palette {
+        dark: true, ground: 0x1a1a1aff, background: 0x1e1e1eff, surface: 0x212121ff,
+        raised: 0x171717ff, inset: 0x303030ff, divider: 0x292929ff,
+        text: 0xffffffff, secondary: 0xcac4d0ff, tertiary: 0x8e8e93ff,
+        accent: 0x2bacccff, info: 0x0a84ffff, success: 0x32d74bff,
+        warning: 0xff9f0aff, danger: 0xff453aff, hover: 0x2c2c2eff,
+        selected: 0x2c2c2eff, soft_scrim: 0x00000066, modal_border: 0xffffff1a,
+        focus: 0x2bacccff,
+    }
+    if theme == .Midnight {
+        p.ground = 0x050505ff
+        p.background = 0x0b0b0bff
+        p.surface = 0x121212ff
+        p.raised = 0x0d0d0dff
+        p.inset = 0x1a1a1aff
+        p.divider = 0x1f1f1fff
+        p.text = 0xecececff
+        p.secondary = 0xa3a3a3ff
+        p.tertiary = 0x8f8f8fff
+        p.hover = 0x1c1c1cff
+        p.selected = 0x1f1f1fff
+        p.scrim = 0x000000b8
+        p.soft_scrim = 0x0000007a
+        p.modal_border = 0xffffff14
+    }
+    p
+}

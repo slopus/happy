@@ -1,0 +1,91 @@
+#import <Foundation/Foundation.h>
+#include "../../../platform/happy.h"
+#include <assert.h>
+
+#define S(s) (const uint8_t *)(s), sizeof(s)-1
+#define API "https://api.happy-clusters.com"
+
+static uint32_t expected, kind, status, events, heartbeats, opens;
+static NSString *text;
+static BOOL done;
+
+void hb_receive(uint32_t which, uint32_t number, uint32_t code, const uint8_t *p, size_t n) {
+    assert([NSThread isMainThread]);
+    assert(expected == number && kind == which && !done);
+    status = code;
+    text = [[NSString alloc] initWithBytes:p length:n encoding:NSUTF8StringEncoding];
+    if (which == 13) {
+        if (code == 200) { opens++; return; }
+        if (code == 2) { heartbeats++; return; }
+        if (code == 1) {
+            assert(opens == 1 && heartbeats == 1);
+            NSString *frame = [NSString stringWithFormat:@"id: %u\ndata: café", events];
+            assert([text isEqualToString:frame]);
+            events++;
+            return;
+        }
+    }
+    done = YES;
+}
+
+static void expect(uint32_t number, uint32_t which, uint32_t code) {
+    assert(number);
+    expected = number;
+    kind = which;
+    done = NO;
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:12];
+    while (!done && deadline.timeIntervalSinceNow > 0) {
+        @autoreleasepool {
+            [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.02]];
+        }
+    }
+    assert(done && status == code);
+}
+
+int main(void) {
+    @autoreleasepool {
+        assert(getenv("HAPPY_BLOOD_PROFILE"));
+        assert(hb_wall_ms() > 1700000000000.0);
+        uint8_t a[32] = {0}, b[32] = {0};
+        assert(hb_random(a, 32) && hb_random(b, 32) && memcmp(a, b, 32));
+        assert(!hb_random(a, 65537));
+        assert(!hb_open(S("https://example.invalid/")));
+        assert(!hb_open(S("file:///etc/hosts")));
+        assert(hb_store(0, S("../pref"), S("café")) == 1);
+        a[0] = 0;
+        assert(hb_load(0, S("../pref"), a, 2) == 5 && a[0] == 0);
+        assert(hb_load(0, S("../pref"), a, 32) == 5 && !memcmp(a, "café", 5));
+        assert(!hb_load(1, S("../pref"), a, 32));
+        assert(hb_remove(0, S("../pref")) && hb_remove(0, S("../pref")));
+        expect(hb_secret(1, S("session"), S("synthetic")), 15, 1);
+        expect(hb_secret(0, S("session"), S("")), 15, 1);
+        assert([text isEqualToString:@"synthetic"]);
+        hb_cancel(hb_secret(1, S("session"), S("updated")));
+        hb_cancel(hb_secret(2, S("session"), S("")));
+        expect(hb_secret(0, S("session"), S("")), 15, 2);
+        hb_cancel(hb_digest(S("cancel")));
+        expect(hb_digest(S("abc")), 14, 1);
+        assert([text isEqualToString:@"ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0"]);
+        assert(!hb_request(0, S("GET"), S("https://example.invalid/"), S(""), S("")));
+        assert(!hb_request(0, S("GET"), S(API "/ok"), S("bad\nvalue"), S("")));
+        assert(!hb_request(0, S("GET"), S("http://api.happy-clusters.com/ok"), S(""), S("")));
+#if HB_QA
+        hb_cancel(hb_request(0, S("GET"), S(API "/delay"), S(""), S("")));
+        expect(hb_request(8, S("GET"), S(API "/ok"), S("fixture"), S("")), 9, 200);
+        assert([text isEqualToString:@"café"]);
+        expect(hb_request(1, S("POST"), S("https://auth.happy.engineering/token"), S(""), S("x=y")), 9, 201);
+        expect(hb_request(0, S("DELETE"), S(API "/delete"), S(""), S("")), 9, 204);
+        expect(hb_request(0, S("POST"), S(API "/redirect"), S("fixture"), S("{}")), 9, 0);
+        expect(hb_authorize(S("https://auth.happy.engineering/authorize"), S("happy://oauth/callback")), 12, 1);
+        CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+        expect(hb_request(10, S("GET"), S("https://studio.happy-clusters.com/v0/events"), S("fixture"), S("")), 13, 0);
+        assert(opens == 1 && heartbeats == 1 && events == 10000);
+        printf("Mac QA passed, %u events in %.0f ms\n", events, (CFAbsoluteTimeGetCurrent() - start) * 1000);
+#else
+        assert(!hb_request(0, S("GET"), S(API "/ok"), S(""), S("")));
+        assert(!hb_authorize(S("https://auth.happy.engineering/authorize"), S("happy://oauth/callback")));
+        puts("Mac profile isolation passed");
+#endif
+    }
+    return 0;
+}

@@ -1,0 +1,181 @@
+// Core Graphics operates in the flipped view's logical points. The view supplies
+// the backing transform so clipping and drawing share one coordinate system.
+#import <CoreText/CoreText.h>
+#import <ImageIO/ImageIO.h>
+
+static CGContextRef canvas;
+static unsigned clipDepth;
+
+static NSColor *rgba(uint32_t c) {
+    return [NSColor colorWithSRGBRed:(c >> 24) / 255.0 green:((c >> 16) & 255) / 255.0
+                                blue:((c >> 8) & 255) / 255.0 alpha:(c & 255) / 255.0];
+}
+
+static void shape(double x, double y, double w, double h, double r) {
+    CGRect bounds = CGRectMake(x, y, w, h);
+    r = MIN(r, MIN(w, h) * 0.5);
+    if (r <= 0) {
+        CGContextAddRect(canvas, bounds);
+        return;
+    }
+    CGPathRef path = CGPathCreateWithRoundedRect(bounds, r, r, NULL);
+    CGContextAddPath(canvas, path);
+    CGPathRelease(path);
+}
+
+void hb_rect(double x, double y, double w, double h, double r, uint32_t color) {
+    if (w <= 0 || h <= 0) return;
+    CGContextSetFillColorWithColor(canvas, rgba(color).CGColor);
+    shape(x, y, w, h, r);
+    CGContextFillPath(canvas);
+}
+
+void hb_stroke(double x, double y, double w, double h, double r, double width, uint32_t color) {
+    if (w <= 0 || h <= 0 || width <= 0) return;
+    CGContextSetStrokeColorWithColor(canvas, rgba(color).CGColor);
+    CGContextSetLineWidth(canvas, width);
+    shape(x, y, w, h, r);
+    CGContextStrokePath(canvas);
+}
+
+void hb_line(double x, double y, double x2, double y2, double width, uint32_t color) {
+    if (width <= 0) return;
+    CGContextSetStrokeColorWithColor(canvas, rgba(color).CGColor);
+    CGContextSetLineWidth(canvas, width);
+    CGContextMoveToPoint(canvas, x, y);
+    CGContextAddLineToPoint(canvas, x2, y2);
+    CGContextStrokePath(canvas);
+}
+
+void hb_clip(double x, double y, double w, double h) {
+    CGContextSaveGState(canvas);
+    clipDepth++;
+    CGContextClipToRect(canvas, CGRectMake(x, y, MAX(w, 0), MAX(h, 0)));
+}
+
+void hb_restore(void) {
+    if (clipDepth) {
+        CGContextRestoreGState(canvas);
+        clipDepth--;
+    }
+}
+
+static NSURL *asset(NSString *path) {
+    NSURL *root = [NSBundle.mainBundle.resourceURL URLByAppendingPathComponent:@"assets" isDirectory:YES];
+    return [root URLByAppendingPathComponent:path];
+}
+
+static NSFont *typeface(double size, uint32_t weight, uint32_t font) {
+    static NSCache *fonts;
+    static NSFontDescriptor *faces[4];
+    if (!fonts) {
+        fonts = [NSCache new];
+        fonts.countLimit = 128;
+        NSArray *paths = @[@"Figtree", @"Ionicons", @"Octicons", @"JetBrainsMono"];
+        for (unsigned i = 0; i < 4; i++) {
+            NSURL *url = asset([NSString stringWithFormat:@"fonts/%@.ttf", paths[i]]);
+            NSArray *descriptors = CFBridgingRelease(CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)url));
+            faces[i] = descriptors.firstObject;
+        }
+    }
+    if (font > 3) font = 0;
+    NSArray *key = @[@(size), @(weight), @(font)];
+    NSFont *face = [fonts objectForKey:key];
+    if (!face) {
+        NSFontDescriptor *descriptor = faces[font];
+        if (descriptor && (font == 0 || font == 3)) {
+            descriptor = [descriptor fontDescriptorByAddingAttributes:@{
+                NSFontVariationAttribute: @{@(0x77676874): @(weight ?: 400)} // OpenType wght
+            }];
+        }
+        if (descriptor) face = [NSFont fontWithDescriptor:descriptor size:size];
+        if (!face) {
+            NSFontWeight w = weight >= 700 ? NSFontWeightBold : weight >= 600 ? NSFontWeightSemibold :
+                             weight >= 500 ? NSFontWeightMedium : NSFontWeightRegular;
+            face = font == 3 ? [NSFont monospacedSystemFontOfSize:size weight:w] : [NSFont systemFontOfSize:size weight:w];
+        }
+        [fonts setObject:face forKey:key];
+    }
+    return face;
+}
+
+static CTLineRef textLine(NSString *value, NSFont *font) CF_RETURNS_RETAINED {
+    NSDictionary *style = @{NSFontAttributeName:font, (__bridge NSString *)kCTForegroundColorFromContextAttributeName:@YES};
+    NSAttributedString *string = [[NSAttributedString alloc] initWithString:value attributes:style];
+    return CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)string);
+}
+
+double hb_measure(const uint8_t *p, size_t n, double size, uint32_t weight, uint32_t font) {
+    if (!n || size <= 0) return 0;
+    CTLineRef line = textLine(utf8(p, n), typeface(size, weight, font));
+    double width = CTLineGetTypographicBounds(line, NULL, NULL, NULL);
+    CFRelease(line);
+    return width;
+}
+
+void hb_text(const uint8_t *p, size_t n, double x, double y, double size, uint32_t weight, uint32_t color, uint32_t font) {
+    if (!n || size <= 0) return;
+    NSFont *face = typeface(size, weight, font);
+    CTLineRef line = textLine(utf8(p, n), face);
+    CGContextSetFillColorWithColor(canvas, rgba(color).CGColor);
+    CGContextSetTextMatrix(canvas, CGAffineTransformMakeScale(1, -1));
+    CGContextSetTextPosition(canvas, x, y + (face.ascender + face.descender) / 2);
+    CTLineDraw(line, canvas);
+    CFRelease(line);
+}
+
+// All cache bookkeeping is on the main queue. Only decoding runs off-thread.
+static NSCache *images;
+static NSMutableSet<NSString *> *pending, *visibleImages, *previousImages;
+static dispatch_queue_t decoder;
+
+static void finishImages(void) {
+    [previousImages minusSet:visibleImages];
+    for (NSString *path in previousImages) [images removeObjectForKey:path];
+    previousImages = visibleImages;
+    visibleImages = nil;
+}
+
+void hb_image(const uint8_t *p, size_t n, double x, double y, double w, double h, double alpha) {
+    if (!n || n > 1024 || w <= 0 || h <= 0) return;
+    NSString *path = utf8(p, n);
+    if (![path.pathExtension isEqualToString:@"png"] || path.isAbsolutePath || [path.pathComponents containsObject:@".."]) return;
+    if (!images) {
+        images = [NSCache new];
+        images.totalCostLimit = 48 * 1024 * 1024;
+        images.countLimit = 128;
+        pending = [NSMutableSet set];
+        decoder = dispatch_queue_create("app.graphics.images", DISPATCH_QUEUE_SERIAL);
+    }
+    if (!visibleImages) visibleImages = [NSMutableSet set];
+    [visibleImages addObject:path];
+    id cached = [images objectForKey:path];
+    if (!cached) {
+        if (pending.count >= 32 || [pending containsObject:path]) return;
+        [pending addObject:path];
+        NSURL *url = asset(path);
+        dispatch_async(decoder, ^{ @autoreleasepool {
+            CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, NULL);
+            NSDictionary *options = @{(__bridge NSString *)kCGImageSourceShouldCacheImmediately:@YES};
+            CGImageRef image = src ? CGImageSourceCreateImageAtIndex(src, 0, (__bridge CFDictionaryRef)options) : NULL;
+            if (src) CFRelease(src);
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [pending removeObject:path];
+                if ([previousImages containsObject:path]) {
+                    NSUInteger bytes = image ? CGImageGetBytesPerRow(image) * CGImageGetHeight(image) : 0;
+                    [images setObject:image ? (__bridge id)image : NSNull.null forKey:path cost:bytes];
+                    if (image) hb_invalidate();
+                }
+                if (image) CGImageRelease(image);
+            });
+        }});
+        return;
+    }
+    if (cached == NSNull.null || alpha <= 0) return;
+    CGContextSaveGState(canvas);
+    CGContextSetAlpha(canvas, MIN(1, alpha));
+    CGContextTranslateCTM(canvas, x, y + h);
+    CGContextScaleCTM(canvas, 1, -1);
+    CGContextDrawImage(canvas, CGRectMake(0, 0, w, h), (__bridge CGImageRef)cached);
+    CGContextRestoreGState(canvas);
+}

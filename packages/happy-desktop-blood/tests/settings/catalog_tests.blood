@@ -1,0 +1,33 @@
+namespace happy.settings
+
+test "Cloud catalog lists only usable pages in Desktop order" {
+    let store = happy.workspace.new()
+    for native in [true, false] {
+        let list = pages(store, native)
+        assert list[0] == .General
+        assert list[1] == .Account
+        assert list[2] == .Sharing
+        assert title(list[2]) == "Notifications"
+        for page in list {
+            assert !title(page).is_empty()
+            assert !icon(page).is_empty()
+            assert !keywords(page).is_empty()
+            assert !subtitle(page).is_empty()
+        }
+    }
+}
+
+test "Theme labels and positions round trip in display order" {
+    let labels = ["System", "Dark", "Light", "Midnight"]
+    for i in 0..labels.len() {
+        assert theme_index(theme_at(i)) == i
+        assert theme_name(theme_at(i)) == labels[i]
+    }
+}
+
+test "Local settings filter matches all terms across words" {
+    assert includes_words("Hide subtasks", ["sub", "hide"])
+    assert !includes_words("Hide subtasks", ["theme", "hide"])
+    assert includes_words("Join other people’s tasks", [])
+    assert includes_words("Spacing", [""])
+}
