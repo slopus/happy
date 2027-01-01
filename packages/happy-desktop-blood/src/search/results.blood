@@ -32,6 +32,7 @@ priv struct Line {
     choice: Choice,
     heading: str,
     top: f64,
+    height: f64,
 }
 
 priv struct Results {
@@ -56,8 +57,9 @@ priv fn append(mut out: Results, caption: str, numbered: bool, move choice: Choi
         out.numbered.push(out.lines.len())
         choice.shortcut = "⌘${out.numbered.len()}"
     }
-    out.lines.push(Line { choice: move choice, top: out.height - 8.0, heading: caption.clone() })
-    out.height += 40.0
+    let height = if choice.preference.is_some() { 56.0 } else { 40.0 }
+    out.lines.push(Line { choice: move choice, top: out.height - 8.0, height, heading: caption.clone() })
+    out.height += height
 }
 
 priv fn next_heading(out: Results, start: u64, caption: str) -> str {
@@ -168,13 +170,15 @@ priv fn setting_rows(store: happy.workspace.Store, native: bool, q: Query) -> Ve
     for pref in happy.settings.preferences() {
         // These two inline rows are shared by Desktop and this host. Additional
         // supported preferences are reachable through their settings pages.
-        if !(pref is .Theme | .Scrollbars) || !happy.settings.available(store, pref) { continue }
+        if !(pref is .Theme | .Scrollbars) || !happy.settings.offered(store, pref) || !happy.settings.available(store, pref) { continue }
         let title = happy.settings.preference_label(pref)
         let words = if pref == .Theme { "appearance theme system dark light midnight" }
             else { "appearance automatic always visible scrolling" }
         offer(mut rows, q, Choice {
             key: "preference:$title", title: title.clone(),
             icon: if pref == .Theme { "sun" } else { "settings" },
+            detail: if pref == .Theme { "Applies to this window immediately" }
+                else { "Automatic hides two seconds after user scrolling stops" },
             preference: .Some(pref), action: .None,
         }, words)
     }

@@ -2,6 +2,7 @@ namespace happy.search
 
 pub struct State {
     priv field: happy.controls.Field,
+    priv controls: happy.settings.ControlMotion = happy.settings.control_motion(),
     priv visible: u64 = 0,
     priv presence: Presence = Presence {},
     priv highlight: Highlight = Highlight {},
@@ -45,7 +46,7 @@ priv fn reveal(mut s: State, viewport: f64) {
     if s.selected >= s.results.lines.len() { return }
     let top = s.results.lines[s.selected].top
     let from = if s.selected == 0 { 0.0 } else { top }
-    let next = happy.controls.reveal(s.offset, from, top + 40.0, viewport)
+    let next = happy.controls.reveal(s.offset, from, top + s.results.lines[s.selected].height, viewport)
     s.offset = happy.controls.scroll(next, 0.0, s.results.height, viewport)
 }
 
@@ -127,7 +128,7 @@ priv fn navigate(mut s: State, up: bool, viewport: f64) {
     reveal(mut s, viewport)
 }
 
-priv fn commit(s: State, mut store: happy.workspace.Store, index: u64, e: happy.ui.Event) -> Action needs { happy.Platform } {
+priv fn commit(mut s: State, mut store: happy.workspace.Store, index: u64, e: happy.ui.Event) -> Action needs { happy.Platform } {
     if index >= s.results.lines.len() { return .None }
     if s.results.lines[index].choice.more {
         if s.ready && store.search.can_load_more { happy.workspace.search_more(mut store) }
@@ -135,14 +136,14 @@ priv fn commit(s: State, mut store: happy.workspace.Store, index: u64, e: happy.
     }
     let row = s.results.lines[index]
     if row.choice.preference is .Some(pref) {
-        if !happy.settings.available(store, pref) { return .None }
+        if !happy.settings.offered(store, pref) || !happy.settings.available(store, pref) { return .None }
         let next = (happy.settings.value(store, pref) + 1) % happy.settings.choice_count(pref)
         if e.kind == .Up {
             let f = frame(e, s.results.height)
-            let cy = f.body_y - s.offset + row.top + 20.0
+            let cy = f.body_y - s.offset + row.top + row.height / 2.0
             next = happy.settings.control_hit(store, pref, f.x + 133.0, cy, f.width - 162.0, e) ?? next
         }
-        happy.settings.select(mut store, pref, next)
+        happy.settings.select_animated(mut s.controls, mut store, pref, next, e)
         return .None
     }
     if row.choice.action is .Settings(page) {
@@ -155,7 +156,7 @@ priv fn key_press(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Ev
     if e.text == "Escape" { return .Close }
     if (e.cmd || e.ctrl) && !e.shift && !e.alt {
         if e.text == "k" || e.text == "K" { return .Close }
-        if number_index(s, e.text) is .Some(at) { return commit(s, mut store, at, e) }
+        if number_index(s, e.text) is .Some(at) { return commit(mut s, mut store, at, e) }
     }
     if !e.cmd && !e.ctrl && !e.alt {
         if e.text == "Tab" {
@@ -167,7 +168,10 @@ priv fn key_press(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Ev
             navigate(mut s, e.text == "ArrowUp", f.viewport)
             return .None
         }
-        if e.text == "Enter" { return commit(s, mut store, s.selected, e) }
+        if e.text == "Enter" {
+            let at = s.selected
+            return commit(mut s, mut store, at, e)
+        }
     }
     edit(mut s, mut store, e, f)
     .None
@@ -216,6 +220,17 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Even
         happy.ui.invalidate()
     }
     let hit = line_hit(s.results.lines, f, s.offset, e)
+    let segment: Option<(happy.settings.Preference, u64)> = .None
+    if hit is .Some(index) {
+        let row = s.results.lines[index]
+        if row.choice.preference is .Some(pref) {
+            let cy = f.body_y - s.offset + row.top + row.height / 2.0
+            if happy.settings.control_hit(store, pref, f.x + 133.0, cy, f.width - 162.0, e) is .Some(at) {
+                segment = .Some((pref, at))
+            }
+        }
+    }
+    happy.settings.control_hover(mut s.controls, store, segment, e)
     if e.kind == .Move {
         if hit is .Some(at) {
             if s.selected != at {
@@ -234,7 +249,7 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Even
     } else if hit is .Some(at) {
         let key = s.results.lines[at].choice.key.clone()
         if e.kind == .Down { s.pressed = key.clone() }
-        else if pressed == key { return commit(s, mut store, at, e) }
+        else if pressed == key { return commit(mut s, mut store, at, e) }
     }
     .None
 }
@@ -275,6 +290,10 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
     }
     defer { if scanning(s.index) { happy.ui.wake(1) } }
     let f = frame(e, s.results.height)
+    if e.kind is .Key | .Text | .Blur | .Scroll | .Resize | .Cancel {
+        happy.settings.control_hover(mut s.controls, store, .None, e)
+    }
+    if e.kind == .Frame || e.reduced_motion { happy.settings.control_frame(mut s.controls, e) }
     let intentional = pointer_intent(mut s, e)
     if e.kind == .Move && !intentional && !s.field.dragging { return .None }
     match e.kind {
