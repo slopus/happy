@@ -9,7 +9,7 @@ pub struct ViewState {
     priv focus: u64 = 1
     priv pressed: u64 = 0
     priv hover: u64 = 0
-    priv keyboard: bool = true
+    priv keyboard: bool = false
 }
 
 priv fn view_count(phase: Phase) -> u64 {
@@ -63,7 +63,7 @@ priv fn view_sync(mut s: State) needs { happy.Platform } {
     s.view.pressed = 0
     s.view.hover = 0
     s.view.focus = 1
-    s.view.keyboard = true
+    s.view.keyboard = false
     happy.ui.invalidate()
 }
 
@@ -75,6 +75,23 @@ pub fn launch_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     }
     if s.phase is .Ready { return }
     splash_update(mut s.view, s.started_ms, e)
+}
+
+// The first provider accepts Enter immediately, but receives a visible ring
+// only when keyboard navigation moves focus to it.
+priv fn view_key(mut v: ViewState, count: u64, key: str, shift: bool) -> u64 {
+    if count == 0 { return 0 }
+    if key == "Enter" || key == " " { return v.focus }
+    if key != "Tab" && key != "ArrowUp" && key != "ArrowDown" { return 0 }
+    let reverse = key == "ArrowUp" || (key == "Tab" && shift)
+    if reverse {
+        v.focus = if v.focus == 1 { count } else { v.focus - 1 }
+    } else {
+        v.focus = if v.focus == count { 1 } else { v.focus + 1 }
+    }
+    v.keyboard = true
+    v.pressed = 0
+    0
 }
 
 pub fn view_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
@@ -104,23 +121,11 @@ pub fn view_update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         s.view.hover = 0
         happy.ui.invalidate()
     } else if e.kind is .Key && !e.cmd && !e.ctrl && !e.alt {
-        let key = e.text
-        if key == "Tab" || key == "ArrowUp" || key == "ArrowDown" {
-            let reverse = key == "ArrowUp" || (key == "Tab" && e.shift)
-            let focus = s.view.focus
-            if reverse {
-                s.view.focus = if focus == 1 { count } else { focus - 1 }
-            } else {
-                s.view.focus = if focus == count { 1 } else { focus + 1 }
-            }
-            s.view.keyboard = true
-            s.view.pressed = 0
-            happy.ui.invalidate()
-        } else if key == "Enter" || key == " " {
-            action = s.view.focus
-        } else if key == "Escape" && (s.phase is .Authorizing || s.phase is .Connecting) {
-            action = 1
-        }
+        let focus = s.view.focus
+        let keyboard = s.view.keyboard
+        action = view_key(mut s.view, count, e.text, e.shift)
+        if focus != s.view.focus || keyboard != s.view.keyboard { happy.ui.invalidate() }
+        if e.text == "Escape" && (s.phase is .Authorizing || s.phase is .Connecting) { action = 1 }
     }
     if action != 0 {
         view_activate(mut s, action)
