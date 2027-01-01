@@ -10,6 +10,7 @@ priv fn page_link(page: Page) -> str {
         .Devices => "happy://settings/devices",
         .Members => "happy://settings/members",
         .Teams => "happy://settings/teams",
+        .Repositories => "happy://settings/repositories",
     }
 }
 
@@ -22,12 +23,7 @@ priv struct Share {
 }
 
 priv fn page_shareable(s: State, store: happy.workspace.Store) -> bool {
-    if !store.restored || s.filtering { return false }
-    match s.page {
-        .Devices => store.devices.available,
-        .Teams => store.teams.available,
-        _ => true,
-    }
+    !s.filtering && page_available(s.page, store)
 }
 
 priv fn share_hit(f: Frame, e: happy.ui.Event) -> bool {
@@ -120,10 +116,13 @@ priv fn draw_share(s: State, f: Frame, p: happy.controls.Palette) needs { happy.
     happy.ui.stroke(x + 0.5, y + 0.5, w - 1.0, 39.0, 9.5, 1.0, p.divider)
     if s.share.visible {
         if s.keyboard || s.share.over { happy.ui.rect(x + 4.0, y + 4.0, w - 8.0, 32.0, 6.0, p.selected) }
-        happy.controls.icon("copy", x + 20.0, y + 20.0, 16.0, p.secondary)
+        happy.controls.icon("link", x + 20.0, y + 20.0, 14.0, p.secondary)
         happy.controls.label(happy.controls.tr(f.locale, "Copy link"), x + 36.0, y + 20.0, w - 46.0, 13.0, 500, p.text)
         if s.share.over { happy.ui.cursor(1) }
     } else {
-        happy.controls.label(happy.controls.tr(f.locale, s.share.feedback), x + 12.0, y + 20.0, w - 24.0, 13.0, 500, p.text)
+        let success = s.share.feedback == "Copied"
+        let inset = if success { 36.0 } else { 12.0 }
+        if success { happy.controls.icon("check", x + 20.0, y + 20.0, 14.0, p.secondary) }
+        happy.controls.label(happy.controls.tr(f.locale, s.share.feedback), x + inset, y + 20.0, w - inset - 12.0, 13.0, 500, p.text)
     }
 }

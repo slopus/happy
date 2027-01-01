@@ -23,6 +23,7 @@ pub struct State {
     priv picture_revision: u64 = 0
     priv watching_devices: bool = false
     priv watching_teams: bool = false
+    priv watching_repositories: bool = false
     priv filtering: bool = false
     priv draft: StatusDraft = StatusDraft {}
     priv author: AuthorDraft = AuthorDraft {}
@@ -43,7 +44,8 @@ pub fn open(mut s: State, page: Page) {
     let watching = s.watching_devices
     let teams = s.watching_teams
     let pictures = s.picture_revision
-    s = State { page: page, focus: .Category(page), watching_devices: watching, watching_teams: teams, picture_revision: pictures }
+    let repositories = s.watching_repositories
+    s = State { page: page, focus: .Category(page), watching_devices: watching, watching_teams: teams, watching_repositories: repositories, picture_revision: pictures }
 }
 
 /// The gear and keyboard shortcut enter the searchable overview. Explicit
@@ -60,6 +62,7 @@ pub fn visibility(mut s: State, mut store: happy.workspace.Store, shown: bool, e
     } else {
         if s.watching_devices { happy.workspace.devices_watch(mut store, false) }
         if s.watching_teams { happy.workspace.teams_watch(mut store, false) }
+        if s.watching_repositories { happy.workspace.repositories_watch(mut store, false) }
         s = new()
     }
 }
@@ -78,7 +81,7 @@ priv fn search(mut s: State) {
 
 priv fn stale(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> bool {
     s.form.avatars != f.avatars || s.form.locale != f.locale || s.form.author != has_author(store) || s.form.status != store.status.available || s.form.w != f.w || s.form.native != native || s.form.devices != store.devices.available || s.form.teams != store.teams.available ||
-        s.form.device != store.settings.theme_device_available
+        s.form.repositories != store.repositories.available || s.form.device != store.settings.theme_device_available
 }
 
 priv fn page_layout(s: State, store: happy.workspace.Store, f: Frame, native: bool) -> Layout needs { happy.Platform } {
@@ -88,15 +91,36 @@ priv fn page_layout(s: State, store: happy.workspace.Store, f: Frame, native: bo
     result
 }
 
+priv fn page_available(page: Page, store: happy.workspace.Store) -> bool {
+    if !store.restored { return false }
+    match page {
+        .Devices => store.devices.available,
+        .Teams => store.teams.available,
+        .Repositories => store.repositories.available,
+        _ => true,
+    }
+}
+
+priv fn target_available(target: Target, store: happy.workspace.Store) -> bool {
+    if target is .Category(page) { return page_available(page, store) }
+    if target is .Item(.Destination(page)) { return page_available(page, store) }
+    true
+}
+
 priv fn guard_page(mut s: State, store: happy.workspace.Store) {
-    if s.page == .Devices && !store.devices.available { open(mut s, .General) }
-    if s.page == .Teams && !store.teams.available { open(mut s, .General) }
-    if !store.teams.available && (s.focus is .Category(.Teams) | .Item(.Destination(.Teams))) {
+    if !page_available(s.page, store) {
+        if !s.filtering || !store.restored { open(mut s, .General); return }
+        // The old page is behind the search surface. Drop the invalid route
+        // without losing the typed query, caret or current result anchor.
+        s.page = .General
+        s.directory = Directory {}
+        s.form.w = -1.0
+    }
+    if !target_available(s.focus, store) {
         s.focus = if s.filtering { .Search } else { .Category(s.page) }
     }
-    if !store.devices.available && (s.focus is .Category(.Devices) | .Item(.Destination(.Devices))) {
-        s.focus = if s.filtering { .Search } else { .Category(s.page) }
-    }
+    if !target_available(s.pressed.target, store) { s.pressed = Hit {} }
+    if !target_available(s.hover.target, store) { s.hover = Hit {} }
 }
 
 priv fn prepare(mut s: State, mut store: happy.workspace.Store, f: Frame, native: bool) needs { happy.Platform } {
@@ -111,6 +135,11 @@ priv fn prepare(mut s: State, mut store: happy.workspace.Store, f: Frame, native
     if s.watching_teams != teams {
         s.watching_teams = teams
         happy.workspace.teams_watch(mut store, teams)
+    }
+    let repositories = s.page == .Repositories && !s.filtering && store.restored && store.repositories.available
+    if s.watching_repositories != repositories {
+        s.watching_repositories = repositories
+        happy.workspace.repositories_watch(mut store, repositories)
     }
     if stale(s, store, f, native) {
         s.motion = ControlMotion {}

@@ -1,7 +1,11 @@
 namespace happy.settings
 
 priv fn category_top(page: Page, index: u64, f: Frame) -> f64 {
-    let space: f64 = if page == .Members || page == .Teams { 36.0 } else { 0.0 }
+    let space: f64 = match page {
+        .Members | .Teams => 36.0,
+        .Repositories => 72.0,
+        _ => 0.0,
+    }
     f.navigation_top + 52.0 + 34.0 * index.to_f64() + space
 }
 

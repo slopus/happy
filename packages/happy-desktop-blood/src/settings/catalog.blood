@@ -2,7 +2,7 @@ namespace happy.settings
 
 /// Only supported Cloud destinations belong in either settings or the palette.
 @derive(Copy, Eq)
-pub enum Page { General, Account, Sharing, Devices, Members, Teams }
+pub enum Page { General, Account, Sharing, Devices, Members, Teams, Repositories }
 
 pub fn pages(store: happy.workspace.Store, native: bool) -> Vec<Page> {
     if !store.restored { return [] }
@@ -10,6 +10,7 @@ pub fn pages(store: happy.workspace.Store, native: bool) -> Vec<Page> {
     if store.devices.available { result.push(.Devices) }
     result.push(.Members)
     if store.teams.available { result.push(.Teams) }
+    if store.repositories.available { result.push(.Repositories) }
     result
 }
 
@@ -21,6 +22,7 @@ pub fn title(page: Page) -> str {
         .Devices => "Devices",
         .Members => "Members",
         .Teams => "Teams",
+        .Repositories => "Repositories",
     }
 }
 
@@ -31,6 +33,7 @@ pub fn icon(page: Page) -> str {
         .Sharing => "bell",
         .Devices => "laptop",
         .Members | .Teams => "users",
+        .Repositories => "repository",
     }
 }
 
@@ -42,6 +45,7 @@ pub fn keywords(page: Page) -> str {
         .Devices => "account devices sign in phone tablet desktop browser",
         .Members => "server members people teammates",
         .Teams => "server teams groups members",
+        .Repositories => "repository repositories git host path branch code",
     }
 }
 
@@ -53,6 +57,7 @@ priv fn subtitle(page: Page) -> str {
         .Devices => "Every device signed in to your Happy account",
         .Members => "Who is on this server",
         .Teams => "Groups of people on this server",
+        .Repositories => "The code this server's agents work on",
     }
 }
 

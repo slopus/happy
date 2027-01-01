@@ -10,32 +10,39 @@ priv struct Directory {
     priv key: str = ""
 }
 
-priv fn directory_page(s: State) -> bool { !s.filtering && (s.page is .Members | .Devices | .Teams) }
+priv fn directory_page(s: State) -> bool { !s.filtering && (s.page is .Members | .Devices | .Teams | .Repositories) }
 
 priv fn directory_revision(page: Page, store: happy.workspace.Store) -> u64 {
+    if page == .Repositories { return store.repositories.revision }
     if page == .Teams { return store.teams.revision }
     if page == .Devices { store.devices.revision } else { store.directory_revision }
 }
 
 priv fn directory_count(page: Page, store: happy.workspace.Store) -> u64 {
+    if page == .Repositories { return if store.restored && store.repositories.available { store.repositories.items.len() } else { 0 } }
     if page == .Teams { return if store.restored && store.teams.available { store.teams.items.len() } else { 0 } }
     if page == .Members { return std.num.min(store.member_count, store.directory.len()) }
     if store.devices.available { store.devices.items.len() } else { 0 }
 }
 
 priv fn same_key(page: Page, store: happy.workspace.Store, index: u64, key: str) -> bool {
+    if page == .Repositories { return store.repositories.items[index].id == key }
     if page == .Teams { return store.teams.items[index].id == key }
     if page == .Members { store.directory[index].id == key } else { store.devices.items[index].id == key }
 }
 
-priv fn first_row(scroll: f64) -> u64 { (std.num.max(0.0, scroll - 34.0) / 60.0).to_u64() }
+priv fn directory_step(page: Page) -> f64 { if page == .Repositories { 56.0 } else { 60.0 } }
+
+priv fn first_row(page: Page, scroll: f64) -> u64 {
+    (std.num.max(0.0, scroll - 34.0) / directory_step(page)).to_u64()
+}
 
 /// The bottom boundary is exclusive. Do not fetch another member when the
 /// next row just touches the bottom of the viewport.
-priv fn end_row(bottom: f64, count: u64) -> u64 {
-    let index = first_row(bottom)
+priv fn end_row(page: Page, bottom: f64, count: u64) -> u64 {
+    let index = first_row(page, bottom)
     if index >= count { return count }
-    if bottom > 34.0 + 60.0 * index.to_f64() { index + 1 } else { index }
+    if bottom > 34.0 + directory_step(page) * index.to_f64() { index + 1 } else { index }
 }
 
 /// This is sampled by the shared picture manager before drawing. Idle ticks
@@ -50,8 +57,8 @@ pub fn visible_hits(s: State, store: happy.workspace.Store, e: happy.ui.Event) -
     let h = e.height - body_top(e.native) - 8.0
     if h <= 0.0 || e.width <= 0.0 || s.directory.end == 0 { return hits }
     let count = directory_count(.Members, store)
-    let first = std.num.min(count, first_row(s.scroll))
-    let end = end_row(s.scroll + h, count)
+    let first = std.num.min(count, first_row(s.page, s.scroll))
+    let end = end_row(s.page, s.scroll + h, count)
     for i in first..end {
         let item = store.directory[i]
         if item.kind == .User && !item.id.is_empty() { hits.push(item.clone()) }
@@ -72,16 +79,16 @@ priv fn prepare_directory(mut s: State, store: happy.workspace.Store, f: Frame) 
         // search the current range after the anchored row actually moved.
         for i in 0..count {
             if same_key(s.page, store, i, s.directory.key) {
-                s.scroll += (i.to_f64() - old.to_f64()) * 60.0
+                s.scroll += (i.to_f64() - old.to_f64()) * directory_step(s.page)
                 break
             }
         }
     }
-    s.form.height = 82.0 + count.to_f64() * 60.0
+    s.form.height = 82.0 + count.to_f64() * directory_step(s.page)
     s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h)
-    let first = first_row(s.scroll)
+    let first = first_row(s.page, s.scroll)
     if s.page == .Members {
-        let end = if f.h > 0.0 && f.w > 0.0 { end_row(s.scroll + f.h, count) } else { 0 }
+        let end = if f.h > 0.0 && f.w > 0.0 { end_row(s.page, s.scroll + f.h, count) } else { 0 }
         if changed || old != first || end != s.directory.end || s.picture_revision == 0 {
             s.picture_revision += 1
         }
@@ -93,7 +100,9 @@ priv fn prepare_directory(mut s: State, store: happy.workspace.Store, f: Frame) 
         if !s.directory.key.is_empty() { s.directory.key = "" }
     } else if old != first || s.directory.key.is_empty() || (changed && !same_key(s.page, store, first, s.directory.key)) {
         s.directory.key = if s.page == .Members { store.directory[first].id.clone() }
-            else if s.page == .Teams { store.teams.items[first].id.clone() } else { store.devices.items[first].id.clone() }
+            else if s.page == .Teams { store.teams.items[first].id.clone() }
+            else if s.page == .Repositories { store.repositories.items[first].id.clone() }
+            else { store.devices.items[first].id.clone() }
     }
 }
 
@@ -150,6 +159,7 @@ priv fn device_detail(item: happy.workspace.Device) -> str {
 }
 
 priv fn directory_message(page: Page, store: happy.workspace.Store) -> str {
+    if page == .Repositories { return repository_message(store) }
     if page == .Teams {
         return match store.teams.phase {
             .Loading | .Idle => "Reading teams…",
@@ -219,30 +229,37 @@ priv fn draw_device(item: happy.workspace.Device, cy: f64, f: Frame, p: happy.co
 }
 
 priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette, pictures: Map<str, u32>) needs { happy.Platform } {
+    if s.page == .Repositories && (!store.restored || !store.repositories.available) { return }
     if s.page == .Teams && !store.teams.available { return }
     if s.page == .Devices && !store.devices.available { return }
     let count = directory_count(s.page, store)
     let top = f.top + 34.0 - s.scroll
-    let first = std.num.min(count, first_row(s.scroll))
-    let last = end_row(s.scroll + f.h, count)
+    let first = std.num.min(count, first_row(s.page, s.scroll))
+    let last = end_row(s.page, s.scroll + f.h, count)
     happy.ui.clip(f.left, f.top, f.panel, f.h)
     if count == 0 {
-        happy.controls.center(directory_message(s.page, store), f.x + f.w / 2.0, f.top + std.num.min(180.0, f.h / 2.0), 13.0, 600, p.secondary)
+        happy.controls.center(happy.controls.tr(f.locale, directory_message(s.page, store)), f.x + f.w / 2.0, f.top + std.num.min(180.0, f.h / 2.0), 13.0, 600, p.secondary)
     } else {
         if top > f.top {
-            let heading = if s.page == .Teams && store.teams.phase == .Failed { "Teams unavailable" } else if s.page == .Members || s.page == .Teams { store.server_name.clone() } else if store.devices.phase == .Failed { "Devices unavailable" } else { "When each one last used your account, to within 15 minutes." }
+            let heading = match s.page {
+                .Repositories => happy.controls.tr(f.locale, if store.repositories.phase == .Failed { "Repositories unavailable" } else { "The code this server's agents work on. You can see them but not change them." }),
+                .Teams => if store.teams.phase == .Failed { "Teams unavailable" } else { store.server_name.clone() },
+                .Members => store.server_name.clone(),
+                _ => if store.devices.phase == .Failed { "Devices unavailable" } else { "When each one last used your account, to within 15 minutes." },
+            }
             happy.controls.label(heading, f.x + 12.0, top - 17.0, f.w - 24.0, 13.0, 400, p.secondary)
         }
         // Limit the card to the clip plus one radius, even on a huge server.
         let y = std.num.max(36.0, top)
-        let bottom = std.num.min(f.top + 12.0 + f.h, top + count.to_f64() * 60.0)
+        let bottom = std.num.min(f.top + 12.0 + f.h, top + count.to_f64() * directory_step(s.page))
         happy.ui.rect(f.x, y, f.w, bottom - y, 10.0, p.inset)
         for i in first..last {
-            let row = top + 60.0 * i.to_f64()
+            let row = top + directory_step(s.page) * i.to_f64()
             if i != 0 { happy.ui.rect(f.x + 12.0, row - 1.0, f.w - 24.0, 1.0, 0.0, p.divider) }
             if s.page == .Members {
                 if store.directory[i].kind == .User { draw_member(store.directory[i], store, row + 30.0, f, p, pictures) }
             }
+            else if s.page == .Repositories { draw_repository(store.repositories.items[i], row + 28.0, f, p) }
             else if s.page == .Teams { draw_team(store.teams.items[i], row + 30.0, f, p) }
             else { draw_device(store.devices.items[i], row + 30.0, f, p) }
         }
