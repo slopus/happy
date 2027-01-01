@@ -69,8 +69,8 @@ test "Opening a page drops transient search, menu, scroll and hover state" {
     assert state.hover.target == .None
     let store = happy.workspace.new()
     store.restored = true
-    assert category_next(.Sharing, pages(store, true), false) == .General
-    assert category_next(.General, pages(store, false), true) == .Sharing
+    assert category_next(.Sharing, pages(store, true), false) == .Members
+    assert category_next(.General, pages(store, false), true) == .Members
 }
 
 test "Loading, reconnecting, unsaved errors and pending saves remain distinguishable" {

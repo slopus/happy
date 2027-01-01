@@ -2,11 +2,14 @@ namespace happy.settings
 
 /// Only supported Cloud destinations belong in either settings or the palette.
 @derive(Copy, Eq)
-pub enum Page { General, Account, Sharing }
+pub enum Page { General, Account, Sharing, Devices, Members }
 
 pub fn pages(store: happy.workspace.Store, native: bool) -> Vec<Page> {
     if !store.restored { return [] }
-    [.General, .Account, .Sharing]
+    let result: Vec<Page> = [.General, .Account, .Sharing]
+    if store.devices.available { result.push(.Devices) }
+    result.push(.Members)
+    result
 }
 
 pub fn title(page: Page) -> str {
@@ -14,6 +17,8 @@ pub fn title(page: Page) -> str {
         .General => "General",
         .Account => "Account",
         .Sharing => "Notifications",
+        .Devices => "Devices",
+        .Members => "Members",
     }
 }
 
@@ -22,6 +27,8 @@ pub fn icon(page: Page) -> str {
         .General => "settings",
         .Account => "users",
         .Sharing => "bell",
+        .Devices => "laptop",
+        .Members => "users",
     }
 }
 
@@ -30,6 +37,8 @@ pub fn keywords(page: Page) -> str {
         .General => "appearance theme system light dark midnight sidebar hide subtasks scrollbars unread dots",
         .Account => "profile name email happy cloud server sign out logout",
         .Sharing => "sharing auto join tasks notifications",
+        .Devices => "account devices sign in phone tablet desktop browser",
+        .Members => "server members people teammates",
     }
 }
 
@@ -38,6 +47,8 @@ priv fn subtitle(page: Page) -> str {
         .General => "Appearance and sidebar preferences",
         .Account => "Your name, email and Happy account",
         .Sharing => "Which of other people’s tasks come to you",
+        .Devices => "Every device signed in to your Happy account",
+        .Members => "Who is on this server",
     }
 }
 

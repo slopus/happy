@@ -1,0 +1,74 @@
+namespace happy.settings
+
+test "Only authorized Cloud pages enter the catalog, search and direct routes" {
+    let store = happy.workspace.new()
+    let s = new()
+    store.restored = true
+    for native in [false, true] {
+        let visible = pages(store, native)
+        assert visible.len() == 4
+        assert visible[3] == .Members
+        assert entries(store, .General, native, true, "devices").is_empty()
+        let found = entries(store, .General, native, true, "members")
+        assert found.len() == 1 && found[0] == .Destination(.Members)
+        for denied in ["danger", "administration", "roles", "billing", "policies", "invites", "payments", "agents", "audit", "plugins", "teams", "monitors", "mail settings", "access", "terms", "server settings", "developer"] {
+            assert entries(store, .General, native, true, denied).is_empty()
+        }
+    }
+    open(mut s, .Devices)
+    guard_page(mut s, store)
+    assert s.page == .General && s.focus == .Category(.General)
+    store.devices.available = true
+    open(mut s, .Devices)
+    guard_page(mut s, store)
+    assert directory_page(s)
+    assert pages(store, false)[3] == .Devices
+    assert entries(store, .General, false, true, "devices")[0] == .Destination(.Devices)
+    search(mut s)
+    assert !directory_page(s)
+    store.devices.available = false
+    guard_page(mut s, store)
+    assert s.page == .General
+}
+
+test "Members omits channels and holds the first visible person after a prepend" {
+    let store = happy.workspace.new()
+    let s = new()
+    let f = frame(happy.ui.Event { width: 1024.0, height: 720.0 }, 56.0, 288.0)
+    open(mut s, .Members)
+    store.directory.push(happy.workspace.Hit { id: "shared", kind: .Channel })
+    for i in 0..1000 { store.directory.push(happy.workspace.Hit { id: "person-$i", kind: .User }) }
+    prepare_directory(mut s, store, f)
+    assert s.directory.indices.len() == 1000 && s.directory.indices[0] == 1
+    s.scroll = 6042.0
+    assert s.directory.keys[first_row(s.scroll)] == "person-100"
+    store.directory[0] = happy.workspace.Hit { id: "new-member", kind: .User }
+    store.directory_revision += 1
+    prepare_directory(mut s, store, f)
+    assert s.scroll == 6102.0 && s.directory.keys[first_row(s.scroll)] == "person-100"
+    assert first_row(s.scroll + f.h) - first_row(s.scroll) <= 12
+    store.directory = []
+    store.directory_revision += 1
+    prepare_directory(mut s, store, f)
+    assert s.scroll == 0.0 && s.directory.indices.is_empty()
+}
+
+test "Devices never presents opaque IDs or failure as an empty list" {
+    let store = happy.workspace.new()
+    let device = happy.workspace.Device { id: "opaque-id", kind: "phone", current: true }
+    store.devices.items.push(device.clone())
+    assert directory_index(.Devices, store, 0).keys.is_empty()
+    store.devices.available = true
+    assert directory_index(.Devices, store, 0).keys.len() == 1
+    assert device_name(device) == "Phone"
+    assert device_detail(device) == "This device"
+    device.current = false
+    device.last_used_at = "2026-12-28T23:15:00Z"
+    assert device_detail(device) == "2026-12-28 23:15 UTC"
+    store.devices.phase = .Loading
+    assert directory_message(.Devices, store) == "Reading your devices…"
+    store.devices.phase = .Failed
+    assert directory_message(.Devices, store) == "Devices unavailable"
+    store.devices.phase = .Ready
+    assert directory_message(.Devices, store) == "No devices"
+}

@@ -1,6 +1,9 @@
 namespace happy.settings
 
-priv fn category_top(index: u64) -> f64 { 92.0 + 34.0 * index.to_f64() }
+priv fn category_top(page: Page, index: u64) -> f64 {
+    let space: f64 = if page == .Members { 36.0 } else { 0.0 }
+    92.0 + 34.0 * index.to_f64() + space
+}
 
 priv fn thumb_height(f: Frame, content: f64) -> f64 {
     if content <= f.h { return 0.0 }
@@ -21,7 +24,7 @@ priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event
         }
         let list = pages(store, e.native)
         for i in 0..list.len() {
-            if happy.controls.hit(e, f.rail + 6.0, category_top(i), f.sidebar - 12.0, 32.0) {
+            if happy.controls.hit(e, f.rail + 6.0, category_top(list[i], i), f.sidebar - 12.0, 32.0) {
                 return Hit { target: .Category(list[i]) }
             }
         }
@@ -43,6 +46,8 @@ priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event
             if !segmented(pref) && available(store, pref) {
                 return Hit { target: .Item(row.entry), choice: .Some(1 - value(store, pref)) }
             }
+        } else if row.entry is .Destination(_) {
+            return Hit { target: .Item(row.entry) }
         } else if row.entry != .Identity {
             let w = entry_width(row.entry)
             if happy.controls.hit(e, x + room - w, cy - 14.0, w, 28.0) { return Hit { target: .Item(row.entry) } }
@@ -115,7 +120,7 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
 pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) -> Action needs { happy.Platform } {
     if !store.restored { return .None }
     let f = frame(e, rail_width, sidebar_width)
-    prepare(mut s, store, f, e.native)
+    prepare(mut s, mut store, f, e.native)
     if s.menu { reconcile_server(mut s, store, 8) }
     if e.kind == .Tick {
         if s.scroll_until > 0 {
@@ -152,6 +157,6 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         },
         _ => pointer(mut s, mut store, f, e),
     }
-    if action == .None { prepare(mut s, store, f, e.native) }
+    if action == .None { prepare(mut s, mut store, f, e.native) }
     action
 }
