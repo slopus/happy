@@ -57,7 +57,10 @@ priv fn cards_result(mut s: Store, e: happy.ui.Event) {
         return
     }
     s.engine.cards.failures = 0
-    if same_cards(s.cards, cards) { return }
+    if same_cards(s.cards, cards) {
+        disk_meta(mut s)
+        return
+    }
     s.cards = move cards
     cards_changed(mut s)
 }

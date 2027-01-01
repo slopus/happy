@@ -12,3 +12,16 @@ test "compact saved rows preserve the read state and skip empty hints" {
     let result: Hit = std.json.decode(text)?
     assert result == hit
 }
+
+
+test "an optional read ahead of the saved stream survives a row round trip" {
+    let s = Store { rows: [Row { id: "a", kind: .Agent, agent_id: "a" }], event_cursor: "c2" }
+    s.index.agents.insert("a", [0])
+    project_delta(mut s, Delta { cursor: "c5", change: .Mentions, id: "a", count: 4, ahead: true }, 1)
+    let restored: Row = std.json.decode(std.json.encode(s.rows[0]))?
+    assert restored.mention_cursor == "c5" && restored.mentions == 4 && cursor(s) == "c2"
+    project_delta(mut s, Delta { cursor: "c4", change: .Mentions, id: "a", count: 3 }, 2)
+    assert s.rows[0].mentions == 4
+    project_delta(mut s, Delta { cursor: "c6", change: .Mentions, id: "a", count: 1 }, 3)
+    assert s.rows[0].mention_cursor.is_empty() && s.rows[0].unread == 1
+}

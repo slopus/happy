@@ -90,6 +90,7 @@ priv struct Delta {
     priv running: Option<bool> = .None,
     priv marker: Option<bool> = .None,
     priv count: u64 = 0,
+    priv ahead: bool = false,
     priv settings: str = "",
     priv channel: ChannelPatch = ChannelPatch {},
 }
