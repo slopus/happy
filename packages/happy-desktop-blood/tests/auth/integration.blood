@@ -52,6 +52,8 @@ pub fn observe(field: u32, expected: [u8]) -> u64 needs { happy.Platform } {
             4 => if state.active.account_id == value { 1 } else { 0 }
             5 => if state.active.server_id == value { 1 } else { 0 }
             6 => if state.active.token.is_empty() { 1 } else { 0 }
+            7 => if happy.auth.checking(state) { 1 } else { 0 }
+            8 => if happy.auth.connection(state).is_some() { 1 } else { 0 }
             _ => match state.phase {
                 .Boot => 0
                 .SignedOut => 1

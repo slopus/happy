@@ -18,11 +18,11 @@ const clock = Date.now;
 before(() => { Date.now = () => 1700000000000; });
 after(() => { Date.now = clock; });
 
-function profile() {
-    return { sessions: createSessions({ webServer: 'studio' }), secrets: new Map(), cookie: '' };
+function profile(sharedStudio = false) {
+    return { sessions: createSessions({ webServer: 'studio', sharedStudio }), secrets: new Map(), cookie: '', signals: 0 };
 }
 
-function controller({ saved = profile(), native = true } = {}) {
+function controller({ saved = profile(), native = true, tab = new Map() } = {}) {
     const { sessions, secrets } = saved;
     const queue = [], calls = [], history = [];
     let exports, slot = 0n, sequence = 0, now = 1, alarm = Infinity;
@@ -90,6 +90,31 @@ function controller({ saved = profile(), native = true } = {}) {
             if (request) request.canceled = true;
         },
         hb_request: http,
+        hb_load(mode, kp, kn, out, cap) {
+            assert.equal(mode, 2);
+            const value = Buffer.from(tab.get(text(kp, kn)) ?? '');
+            if (value.length <= cap) bytes(out, value.length).set(value);
+            return value.length;
+        },
+        hb_store(mode, kp, kn, vp, vn) {
+            assert.ok(!native);
+            const key = text(kp, kn);
+            if (mode === 2) {
+                assert.equal(key, 'cloud.login');
+                tab.set(key, text(vp, vn));
+            } else {
+                assert.equal(mode, 0);
+                assert.equal(key, 'signal.session');
+                assert.ok(/^[\da-f]{32}$/.test(text(vp, vn)));
+                saved.signals++;
+            }
+            return 1;
+        },
+        hb_remove(mode, kp, kn) {
+            assert.equal(mode, 2);
+            tab.delete(text(kp, kn));
+            return 1;
+        },
         hb_secret(op, kp, kn, vp, vn) {
             assert.ok(native, 'Browser attempted secret storage');
             const key = text(kp, kn);
@@ -117,7 +142,7 @@ function controller({ saved = profile(), native = true } = {}) {
             assert.equal(url.searchParams.get('provider'), 'github');
             assert.equal(url.searchParams.get('return'), '/');
             const login = sessions.respond('login', url, {}, {});
-            const proof = login.headers['Set-Cookie'].split(';')[0];
+            const proof = `${saved.cookie}; ${login.headers['Set-Cookie'].split(';')[0]}`;
             const handoff = sessions.respond('handoff', new URL(login.headers.Location, origin), { cookie: proof }, {});
             saved.cookie = handoff.headers['Set-Cookie'][0].split(';')[0];
             calls.push('login');
@@ -176,7 +201,7 @@ function controller({ saved = profile(), native = true } = {}) {
         assert.equal(observe(3), 0n, 'Workspace remained paused');
     }
     event();
-    return { queue, calls, history, saved, action, deliver, event, settle, advance, observe, ready, snapshot };
+    return { queue, calls, history, saved, tab, action, deliver, event, settle, advance, observe, ready, snapshot };
 }
 
 function signedIn(native = true) {
@@ -190,10 +215,12 @@ function signedIn(native = true) {
         return login;
     }
     assert.deepEqual(login.calls, ['webSession', 'login']);
-    const hosted = controller({ native, saved: login.saved });
+    const hosted = controller({ native, saved: login.saved, tab: login.tab });
     hosted.settle();
     hosted.ready();
     assert.deepEqual(hosted.calls, ['webSession']);
+    assert.equal(hosted.saved.signals, 1);
+    assert.equal(hosted.tab.size, 0);
     return hosted;
 }
 
@@ -375,4 +402,61 @@ test('the previous server never becomes ready during a slow selected-server rest
     app.deliver('servers');
     assert.deepEqual(app.history, ['boot', 'ready']);
     app.ready(avery, orbit);
+});
+
+test('two tabs recheck the shared cookie before showing any old or replacement workspace', () => {
+    const saved = profile(true);
+    const load = (tab) => controller({ native: false, saved, tab });
+    const signal = { kind: 16, body: 'signal.session' };
+    const first = load();
+    const second = load();
+    first.settle();
+    second.settle();
+    first.action('begin');
+    const averyPage = load(first.tab);
+    averyPage.settle();
+    averyPage.ready();
+    const epoch = averyPage.observe(1);
+    const reloaded = load(first.tab);
+    reloaded.settle();
+    reloaded.ready();
+    assert.equal(saved.signals, 1, 'Same-account reload announced a session change');
+    averyPage.event({ kind: 16, body: 'unrelated' });
+    assert.equal(averyPage.queue.length, 0);
+    // Simulate an old page being resumed before the new identity returns.
+    averyPage.event({ kind: 17 });
+    assert.equal(averyPage.observe(7), 1n);
+    assert.equal(averyPage.observe(8), 0n);
+    saved.sessions.select('harbor');
+    second.action('begin');
+    const minaPage = load(second.tab);
+    minaPage.settle();
+    minaPage.ready(mina);
+    assert.equal(saved.signals, 2);
+    for (let i = 0; i < 100; i++) averyPage.event(signal);
+    assert.equal(averyPage.queue.length, 1);
+    averyPage.advance(5000);
+    averyPage.deliver('webSession'); // superseded Avery reply
+    assert.equal(averyPage.observe(7), 1n);
+    assert.equal(averyPage.observe(8), 0n);
+    assert.equal(averyPage.queue.length, 1);
+    averyPage.deliver('webSession');
+    averyPage.ready(mina);
+    assert.ok(averyPage.observe(1) > epoch);
+    assert.equal(averyPage.observe(7), 0n);
+    assert.equal(averyPage.observe(8), 1n);
+    assert.equal(saved.signals, 2, 'Storage notification created a feedback loop');
+    const switched = averyPage.observe(1);
+    averyPage.event({ kind: 17 });
+    averyPage.settle();
+    assert.equal(averyPage.observe(1), switched, 'Same account resumed with a different epoch');
+    minaPage.action('signOut');
+    minaPage.settle();
+    assert.equal(saved.signals, 3);
+    averyPage.event(signal);
+    assert.equal(averyPage.observe(8), 0n);
+    assert.equal(averyPage.settle(), 'signedOut');
+    averyPage.advance(3600000);
+    assert.equal(averyPage.queue.length, 0);
+    assert.equal(saved.signals, 3);
 });
