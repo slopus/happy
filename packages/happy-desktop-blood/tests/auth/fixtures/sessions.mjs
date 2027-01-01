@@ -47,12 +47,45 @@ function scaleAccount(scale) {
     return { ...accounts[0], servers: structuredClone(scale) };
 }
 
-export function createSessions({ picker, webServer, sharedStudio = false, avatars = false, scale }) {
-    const directory = scale ? [scaleAccount(scale)] : accounts;
+// Directory visibility, linked order and grant eligibility are different.
+// The server supplies the directory. Only explicit selections create links.
+function makeRail(rail) {
+    const { servers, initial, linked, active, added, removed } = structuredClone(rail);
+    const all = new Map(servers.map(s => [s.key, s]));
+    const accountId = accounts[0].accountId;
+    if (all.size !== 19 || servers.length !== 19 || new Set(servers.map(s => s.serverId)).size !== 19 ||
+        new Set(servers.map(s => s.userId)).size !== 19 || initial.length !== 18 || new Set(initial).size !== 18 ||
+        initial.some(key => !all.has(key)) || !all.has(added) || initial.includes(added) || !initial.includes(removed) ||
+        linked.length !== 7 || new Set(linked).size !== 7 || !linked.includes(active) ||
+        linked.some(key => !initial.includes(key) || all.get(key).onboarding_chat_open) ||
+        servers.some(s => s.accountId !== accountId || !/^(studio|orbit|scale0[3-9]|scale1[0-9])$/.test(s.key) ||
+            s.slug !== s.key || s.url !== resource(s) || s.webUrl !== `https://${s.key}.happybases.com/` ||
+            !s.userId || !s.serverId || !s.displayName) || initial.filter(k => !all.get(k).onboarding_chat_open).length !== 17) {
+        throw new Error('Invalid populated account fixture');
+    }
+    let visible = new Set(initial);
+    const eligible = server => visible.has(slug(server)) && !server.onboarding_chat_open;
+    return {
+        all, eligible,
+        account: { ...accounts[0], servers },
+        roster: () => servers.filter(server => visible.has(slug(server))),
+        change(mode) {
+            if (!['initial', 'added', 'removed', 'changed'].includes(mode)) throw new Error('Invalid roster change');
+            visible = new Set(initial);
+            if (mode === 'added' || mode === 'changed') visible.add(added);
+            if (mode === 'removed' || mode === 'changed') visible.delete(removed);
+        },
+    };
+}
+
+export function createSessions({ picker, webServer, sharedStudio = false, avatars = false, scale, rail }) {
+    if (rail && (scale || sharedStudio)) throw new Error('Choose a single fixture account');
+    const group = rail ? makeRail(rail) : null;
+    const directory = group ? [group.account] : scale ? [scaleAccount(scale)] : accounts;
     const find = name => membership(name, directory);
     const pictures = new Map();
     const meta = avatars ? JSON.parse(readFileSync(new URL('./avatars/metadata.json', import.meta.url))) : {};
-    const source = name => name === 'scale01' ? 'studio' : name === 'scale02' ? 'orbit' : name;
+    const source = name => group ? group.all.get(name)?.picture : name === 'scale01' ? 'studio' : name === 'scale02' ? 'orbit' : name;
     const picture = name => {
         const mode = pictures.get(name);
         if (mode === 'missing') return null;
@@ -127,16 +160,16 @@ export function createSessions({ picker, webServer, sharedStudio = false, avatar
 
     function offered(account) {
         if (listing === 'empty') return [];
-        const list = listing === 'studioOnly' ? account.servers.filter(server => slug(server) === 'studio') : account.servers;
+        const list = group ? group.roster() : listing === 'studioOnly' ? account.servers.filter(server => slug(server) === 'studio') : account.servers;
         return list.map((server, index) => ({
             id: server.serverId,
             name: slug(server),
-            displayName: avatars && !scale && listing !== 'studioOnly' ? { studio: 'Creative Studio', orbit: 'Research Orbit', harbor: 'Quiet Harbor' }[slug(server)] : server.name,
+            displayName: group ? server.displayName : avatars && !scale && listing !== 'studioOnly' ? { studio: 'Creative Studio', orbit: 'Research Orbit', harbor: 'Quiet Harbor' }[slug(server)] : server.name,
             url: resource(server),
             webUrl: `https://${slug(server)}.happybases.com/`,
             image: description(server),
             createdAt: 1700000000000,
-            onboarding_chat_open: listing === 'ineligible' || (listing === 'mixed' && index === 0),
+            onboarding_chat_open: group ? server.onboarding_chat_open : listing === 'ineligible' || (listing === 'mixed' && index === 0),
         }));
     }
 
@@ -216,7 +249,7 @@ export function createSessions({ picker, webServer, sharedStudio = false, avatar
             if (!pending || pending.expires <= now() || cookie(headers, 'fixture_nonce') !== pending.proof) return unauthorized;
             browsers.delete(id);
             const member = members.get(pending.account.accountId);
-            if (!picker && !member) {
+            if (!picker && (!member || (group && !group.eligible(member)))) {
                 return { status: 403, headers: { 'Set-Cookie': sessionCookie() }, body: { code: 'not_a_member' } };
             }
             const next = nonce();
@@ -244,6 +277,17 @@ export function createSessions({ picker, webServer, sharedStudio = false, avatar
 
     return {
         select(name) { selected = find(name); },
+        roster(mode) {
+            if (!group) throw new Error('No populated fixture');
+            group.change(mode);
+            // Removing access invalidates existing capabilities irreversibly.
+            // Rejoining the directory must not revive an old grant.
+            for (const table of [access, refresh, browsers]) {
+                for (const [key, session] of table) {
+                    if (session.server && !group.eligible(session.server)) table.delete(key);
+                }
+            }
+        },
         member(name) {
             const { account, server } = find(name);
             return { accountId: account.accountId, serverId: server.serverId, userId: server.userId };

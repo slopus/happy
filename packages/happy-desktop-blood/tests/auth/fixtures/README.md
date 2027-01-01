@@ -70,3 +70,13 @@ The three test images are the existing synthetic `scripts/mobile-captures/fixtur
 Pass the same `servers` array from `tests/workspace/scale50/manifest.mjs` to `createWorkspace({scale:servers})` and `startCloud({scale:servers,workspace:fixture.workspace})`. This selects the 50-server roster in place of the two-account baseline. Use `signIn(cloud, 'scale50')` to exercise the last server or `signInAccount(cloud)` once to request individual grants from the directory. Web contexts each have one pinned `webServer` handle and an independent cookie jar. Match the logical origin in the QA adapter to this handle. The default in this mode is `scale01`.
 
 For the optional directory traversal in `integration-check.sh`, set `HAPPY_BLOOD_TEST_SCALE` to the absolute path of the shared JSON manifest, with its `servers` array. This drives the optimized controller through all 50 choices and checks grant ownership, exact recency eviction, relaunch selection, return visits and sign-out. It loads no workspace task rows.
+
+## Populated account and linked servers
+
+Load `rail/manifest.json` from this fixture folder. Pass the parsed object as `rail` to `createWorkspace({rail, tall: true, avatars: true})` and `startCloud({rail, avatars: true, workspace: fixture.workspace})`. Keep the original two-server Avery case separate by omitting `rail` in both constructors. Use the matching QA transport only.
+
+Avery starts with 17 eligible destinations and one onboarding-open directory row. The nineteenth entry becomes available later. Studio and Orbit retain their existing identities. Choose Studio explicitly on first sign-in and open the next six keys in `rail.linked` in order. This creates a single Cloud group. A directory row alone must never establish a saved link. A canceled or denied addition must leave the previous choice intact.
+
+- `cloud.roster('added')` makes the nineteenth entry eligible. `cloud.roster('removed')` removes Orbit. `cloud.roster('changed')` does both, leaving 17 eligible. `cloud.roster('initial')` restores the original directory. Removed credentials stay invalid even if the membership returns.
+- Only Studio, Orbit and Beacon have directory image responses. The `picture` field selects their test bytes. `nodeAvatar` and `nodePicture` describe the active workspace independently. The seven examples include image, icon, art, emoji and missing pictures. Check inactive and active rendering separately.
+- `node --test tests/auth/integration-rail-contract.mjs` verifies the fixture in memory. The optimized controller check also exercises explicit selection, grant scope, interruption, reordering and relaunch. Use the same scratch setup as above. Neither test demonstrates foreground app draws or native storage.
