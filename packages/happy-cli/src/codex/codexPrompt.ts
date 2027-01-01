@@ -79,7 +79,7 @@ export function buildCodexDeveloperInstructions({
     connectorGuidance?: string;
     /** Which project env keys reached the agent process (aplus F1); a fact, so not under the Saycode switch. */
     envKeyGuidance?: string;
-    /** Saycode MCP servers' initialize instructions (skill catalogs); Codex does not surface them itself. */
+    /** Saycode MCP servers' initialize instructions (skill catalogs); Codex does not surface them itself. Which skills are connected is a fact, so not under the Saycode switch. */
     mcpServerInstructions?: string;
     checkpointGuidance?: string;
     agentOrchestrationPrompt?: string;
@@ -89,10 +89,7 @@ export function buildCodexDeveloperInstructions({
 }): string | undefined {
     const blocks = [connectorGuidance, envKeyGuidance];
     if (mode.sessionPrompt) blocks.push('Only if this chat has no title: ' + CHANGE_TITLE_INSTRUCTION);
-    if (mode.saycodeSystemPromptEnabled !== false) {
-        blocks.push(mcpServerInstructions);
-    }
-    blocks.push(checkpointGuidance);
+    blocks.push(mcpServerInstructions, checkpointGuidance);
     if (isSaycodePromptBlockEnabled(
         'agentOrchestration',
         mode.saycodePromptBlocks,
