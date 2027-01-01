@@ -45,6 +45,12 @@ priv fn photo_route(row: happy.workspace.Row, dark: bool) -> str {
 
 priv fn hit_route(hit: happy.workspace.Hit, item: str, dark: bool) -> str {
     if item.is_empty() || hit.avatar.is_empty() || hit.avatar.len() > 256 || !hit.emoji.is_empty() { return "" }
+    // Account and directory entries identify the member directly. The
+    // optional avatar_user_id is for other entities which refer to a member.
+    if hit.kind == .User {
+        if !photo_id(hit.id, true) || (!hit.avatar_user_id.is_empty() && hit.avatar_user_id != hit.id) { return "" }
+        return "/v0/users/${hit.id}/photo"
+    }
     entity_route(hit.id, hit.kind, hit.avatar_user_id, dark)
 }
 
@@ -163,6 +169,22 @@ test "picture paths are limited to signed workspace entities and approved member
     row.kind = .Bot
     row.emoji = "🐞"
     assert photo_route(row, false).is_empty()
+}
+
+test "profile and directory photos require a valid matching member and revision" {
+    let hit = happy.workspace.Hit { id: "u42", kind: .User, avatar: "revision" }
+    let key = happy.controls.hit_picture_key(hit)
+    assert hit_route(hit, key, false) == "/v0/users/u42/photo"
+    hit.avatar_user_id = "u99"
+    assert hit_route(hit, key, true).is_empty()
+    hit.avatar_user_id = ""
+    hit.id = "ext_guest1"
+    assert hit_route(hit, happy.controls.hit_picture_key(hit), true) == "/v0/users/ext_guest1/photo"
+    hit.id = "guest/other"
+    assert hit_route(hit, happy.controls.hit_picture_key(hit), true).is_empty()
+    hit.id = "u42"
+    hit.avatar = ""
+    assert hit_route(hit, key, false).is_empty()
 }
 
 test "visible search pictures use the same approved route as the sidebar" {
