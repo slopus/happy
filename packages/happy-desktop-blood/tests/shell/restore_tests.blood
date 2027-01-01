@@ -157,3 +157,28 @@ test "local clicks only queue a save for material changes and share one wake" {
     assert s.session.dirty && s.session.due == 500
     assert s.session.last.is_empty()
 }
+
+test "old sidebar-only project focus and obsolete navigation restore no synthetic destinations" {
+    let store = long_store(8)
+    store.rows[4].title = "Pipelines"
+    let s = new()
+    let invalid = entity_key(.Link, "nav:pipelines")
+    let saved = SavedView { scope: "old", space: "inbox", focus: "project-add", tabs: [SavedTab { id: invalid.clone() }], back: [invalid.clone()], forward: [invalid.clone()] }
+    apply_view(mut s, store, saved, 700.0)
+    assert s.tabs.items.is_empty() && s.tabs.back.is_empty() && s.tabs.forward.is_empty()
+    assert s.focus == .Content
+    assert s.side.identities.contains(row_key(store.rows[4])) && !s.side.identities.contains(invalid)
+    let last = s.side.slots[s.side.slots.len() - 1]
+    assert s.side.extent == slot_top(s.side, last) + last.height
+}
+
+test "a serialized previous Cloud profile ignores the obsolete disclosure and keeps valid tab geometry" {
+    let data = "{\"version\":1,\"scope\":\"old\",\"space\":\"inbox\",\"projects_closed\":true,\"focus\":\"projects\",\"preferred\":316,\"tabs\":[{\"id\":\"link:nav:pipelines\"},{\"id\":\"task:task-4\"}],\"active\":1,\"back\":[\"link:nav:pipelines\"]}"
+    let store = long_store(8)
+    store.rows[4].title = "Pipelines"
+    let s = new()
+    apply_view(mut s, store, decode_view(data, "old", "inbox"), 700.0)
+    assert s.preferred == 316.0 && s.focus == .Content
+    assert s.tabs.items.len() == 1 && selected(s.tabs, "task-4", .Task)
+    assert s.tabs.back.is_empty() && !std.json.encode(save_view(s)).contains("projects_closed")
+}
