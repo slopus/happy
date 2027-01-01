@@ -4,8 +4,59 @@ priv struct Application {
     event: happy.ui.Event = happy.ui.Event {}
     started: bool = false
     store: happy.workspace.Store = happy.workspace.new()
+    shell: happy.shell.State = happy.shell.new()
+    screen: Route = .Launch
     monitor: Monitor = Monitor {}
     session: happy.auth.State = happy.auth.new()
+}
+
+priv fn clear_workspace(mut app: Application) needs { Platform } {
+    if app.store.phase == .Idle { return }
+    happy.shell.flush(mut app.shell)
+    happy.workspace.reset(mut app.store)
+    app.shell = happy.shell.new()
+}
+
+priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64) needs { Platform } {
+    if !same_workspace(app.session.active, app.store) { clear_workspace(mut app) }
+    happy.workspace.update(mut app.store, app.session.active, e)
+    let epoch = app.store.epoch
+    if happy.workspace.take_unavailable(mut app.store) {
+        happy.auth.unavailable(mut app.session, epoch)
+    } else if happy.workspace.take_unauthorized(mut app.store) {
+        happy.auth.unauthorized(mut app.session, epoch)
+    }
+    if app.session.phase != .Ready { return }
+    let next = route(app.session, app.store, app.store.restored)
+    if next != .Workspace {
+        happy.auth.launch_update(mut app.session, e)
+        if next == .Retrying && e.kind == .Key && e.text == "Escape" {
+            happy.auth.sign_out(mut app.session)
+        }
+        return
+    }
+    if app.screen != .Workspace {
+        // Do not replay the input or response that completed restoration into
+        // the newly mounted workspace. Layout is final before the first draw.
+        let initial = happy.ui.Event {
+            kind: .Resize, width: e.width, height: e.height, scale: e.scale,
+            dark: e.dark, native: e.native, reduced_motion: e.reduced_motion,
+            fullscreen: e.fullscreen, titlebar_height: e.titlebar_height,
+            traffic_width: e.traffic_width, now_ms: e.now_ms,
+        }
+        happy.shell.update(mut app.shell, mut app.store, initial)
+    } else if e.kind != .Stream || revision != app.store.revision {
+        happy.shell.update(mut app.shell, mut app.store, e)
+    }
+    if revision != app.store.revision && happy.shell.store_visible(app.shell, app.store, e, revision) {
+        happy.ui.invalidate()
+    }
+    if happy.shell.take_sign_out(mut app.shell) {
+        happy.auth.sign_out(mut app.session)
+    } else {
+        let target = happy.shell.take_switch_server(mut app.shell)
+        if !target.is_empty() { happy.auth.switch_server(mut app.session, target) }
+    }
 }
 
 // Only the opaque std.hot slot is retained by the native window / browser
@@ -52,15 +103,15 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
     e.text = std.text.from_utf8_slice(text) ?? ""
     let slot = state()
     std.hot.with_box_mut<Application, ()>(slot) { mut app =>
-        let resize = !app.started || e.width != app.event.width || e.height != app.event.height || e.dark != app.event.dark
+        let resize = !app.started || e.width != app.event.width || e.height != app.event.height || e.dark != app.event.dark || e.scale != app.event.scale || e.reduced_motion != app.event.reduced_motion || e.fullscreen != app.event.fullscreen
         let previous = app.session.phase
         let revision = app.store.revision
         happy.auth.update(mut app.session, e)
-        if resize || app.session.phase != previous || e.kind == .Resize { happy.ui.invalidate() }
-        if app.session.phase == .Ready && e.kind == .Key && e.text == "Escape" {
-            happy.auth.sign_out(mut app.session)
-            happy.ui.invalidate()
-        }
+        if app.session.phase == .Ready { update_workspace(mut app, e, revision) }
+        if app.session.phase != .Ready || !same_workspace(app.session.active, app.store) { clear_workspace(mut app) }
+        let screen = route(app.session, app.store, app.store.restored)
+        if resize || app.session.phase != previous || e.kind == .Resize || app.screen != screen { happy.ui.invalidate() }
+        app.screen = screen
         record(mut app.monitor, raw, revision, app.store.revision)
         app.started = true
         app.event = move e
@@ -71,12 +122,17 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
 @export("hb_draw")
 pub fn draw() needs { Platform } {
     let slot = state()
-    std.hot.with_box<Application, ()>(slot) { app =>
-        if app.session.phase == .Ready {
-            draw_ready(app.session.active, app.event)
-        } else {
-            happy.auth.draw(app.session, app.event)
+    std.hot.with_box_mut<Application, ()>(slot) { mut app =>
+        match app.screen {
+            .Workspace => happy.shell.draw(app.shell, app.store, app.event),
+            .Launch => happy.auth.draw_launch(app.session, app.event),
+            .Retrying => {
+                happy.auth.draw_launch(app.session, app.event)
+                happy.auth.draw_launch_retry(app.event)
+            },
+            .Auth => happy.auth.draw(app.session, app.event),
         }
+        record_frame(mut app)
     }
 }
 
@@ -89,14 +145,3 @@ test "only a windowed Mac reserves traffic light space" {
     assert input(5, 13).cmd && input(5, 13).dark
 }
 
-priv fn draw_ready(connection: happy.session.Connection, e: happy.ui.Event) needs { Platform } {
-    let background = if e.dark { 0x19191bffu32 } else { 0xffffffffu32 }
-    let foreground = if e.dark { 0xfafafaffu32 } else { 0x1c1c1effu32 }
-    happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, background)
-    let title = connection.server_name
-    let width = happy.ui.measure(title, 24.0, 600, 0)
-    happy.ui.text(title, (e.width - width) * 0.5, e.height * 0.5 - 16.0, 24.0, 600, foreground, 0)
-    let note = "Connected to Happy Cloud. Press Escape to sign out."
-    let line = happy.ui.measure(note, 14.0, 400, 0)
-    happy.ui.text(note, (e.width - line) * 0.5, e.height * 0.5 + 18.0, 14.0, 400, foreground, 0)
-}

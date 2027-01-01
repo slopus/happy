@@ -1,5 +1,7 @@
 namespace happy
 
 // The normal build has no instrumentation or state-export hooks.
+@derive(Copy)
 priv struct Monitor {}
 priv fn record(mut m: Monitor, raw: u32, before: u64, after: u64) {}
+priv fn record_frame(mut app: Application) {}
