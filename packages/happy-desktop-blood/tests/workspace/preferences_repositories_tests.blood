@@ -1,0 +1,110 @@
+namespace happy.workspace
+
+priv fn repository_sample() -> str {
+    r#"{"repositories":[{"id":"z","name":"Zulu","host":"git.example.test","path":"org/z","defaultBranch":null,"credentialId":"private-key","url":"private-url","description":"private-description","lastCheck":{"error":"private-error"},"canEdit":true},{"id":"a","name":"Alpha","host":"git.example.test","path":"org/a","defaultBranch":"stable"}]}"#
+}
+
+priv fn repository_store() -> Store {
+    let s = action_sample()
+    s.restored = true
+    s.local_checked = true
+    s.phase = .Ready
+    s.engine.credential = 3
+    s.repositories.available = true
+    s.actions.repositories = RepositoryRead { id: 2, credential_revision: 3, watching: true }
+    s
+}
+
+priv fn repository_reply(id: u32) -> happy.ui.Event {
+    happy.ui.Event { kind: .Http, id, now_ms: 1000, status: 200, text: repository_sample() }
+}
+
+test "Only authorized repository display fields survive restart in exact server order" {
+    let s = repository_store()
+    repositories_response(mut s, repository_reply(2), 3)
+    assert s.repositories.phase == .Ready && s.repositories.items.len() == 2
+    assert s.repositories.items[0].name == "Zulu" && s.repositories.items[0].default_branch.is_empty()
+    assert s.repositories.items[1].id == "a" && s.repositories.items[1].default_branch == "stable"
+    assert s.repositories.items[1].host == "git.example.test" && s.repositories.items[1].path == "org/a"
+    let saved = actions_encode(s)
+    assert !saved.contains("private-") && !saved.contains("credentialId") && !saved.contains("canEdit")
+    let copy = action_sample()
+    let .Some(record) = decode_actions(copy, saved) else { assert false; return }
+    assert restore_actions(mut copy, move record)
+    assert copy.repositories.items == s.repositories.items && copy.repositories.phase == .Ready
+    assert !copy.actions.repositories.watching && !copy.actions.repositories.pending && !actions_need_proof(copy)
+    copy.user_id = "other"
+    assert decode_actions(copy, saved).is_none()
+    copy.user_id = s.user_id.clone()
+    copy.server_id = "other"
+    assert decode_actions(copy, saved).is_none()
+    let rev = s.revision
+    let serial = s.disk.serial
+    s.actions.repositories.id = 3
+    repositories_response(mut s, repository_reply(3), 3)
+    assert s.revision == rev && s.disk.serial == serial && s.repositories.revision == 1
+}
+
+test "A policy hint removes saved and visible rows before an earlier successful read can return" {
+    let s = repository_store()
+    repositories_response(mut s, repository_reply(2), 3)
+    let serial = s.disk.serial
+    s.actions.repositories.id = 4
+    repositories_changed(mut s, false)
+    assert s.repositories.items.len() == 2 && s.disk.serial == serial
+    for _ in 0..10000 { repositories_changed(mut s, true) }
+    assert s.disk.serial == serial + 1 && s.repositories.items.is_empty() && s.actions.repositories.pending
+    assert s.repositories.phase == .Loading && !actions_encode(s).contains("Zulu")
+    repositories_response(mut s, repository_reply(4), 3)
+    assert s.actions.repositories.id == 0 && s.actions.repositories.pending && s.repositories.items.is_empty()
+    s.actions.repositories.id = 5
+    s.actions.repositories.pending = false
+    repositories_response(mut s, happy.ui.Event { kind: .Http, id: 5, status: 200, text: r#"{"repositories":[]}"# }, 3)
+    assert s.repositories.phase == .Ready && s.repositories.items.is_empty() && s.actions.repositories.known
+    let .Some(after) = decode_actions(s, actions_encode(s)) else { assert false; return }
+    assert after.repositories.is_some()
+    s.actions.repositories.watching = false
+    repositories_changed(mut s, true)
+    assert s.repositories.phase == .Idle && !s.actions.repositories.known && !s.actions.repositories.watching
+}
+
+test "Only a current denial removes the repository directory while a temporary error keeps the cache" {
+    for status in [403u32, 404] {
+        let s = repository_store()
+        repositories_response(mut s, repository_reply(2), 3)
+        let saved = actions_encode(s)
+        s.actions.repositories.id = 3
+        repositories_response(mut s, happy.ui.Event { kind: .Http, id: 3, status: 503, text: "private-message" }, 3)
+        assert actions_encode(s) == saved && !s.repositories.error.is_empty() && !s.repositories.error.contains("private-")
+        s.actions.repositories.id = 4
+        assert action_current(s, 4) && !action_current(s, 3)
+        repositories_response(mut s, happy.ui.Event { kind: .Http, id: 4, status: status }, 4)
+        assert s.repositories.available && s.actions.repositories.pending && s.repositories.items.len() == 2
+        s.actions.repositories.id = 5
+        repositories_response(mut s, happy.ui.Event { kind: .Http, id: 5, status: status }, 3)
+        assert !s.repositories.available && s.repositories.items.is_empty() && !s.actions.repositories.watching
+        assert saved_repositories(s).is_none() && !actions_encode(s).contains("Zulu")
+        repositories_response(mut s, repository_reply(4), 3)
+        assert !s.repositories.available && s.repositories.items.is_empty()
+    }
+}
+
+test "Repositories reject incomplete and duplicate summaries and retain watch intent on renewal" {
+    let s = repository_store()
+    actions_retire(mut s.actions)
+    assert s.actions.repositories.pending && s.actions.repositories.id == 0 && !action_current(s, 2)
+    repositories_response(mut s, repository_reply(2), 3)
+    assert s.repositories.items.is_empty()
+    s.actions.repositories.id = 3
+    repositories_response(mut s, happy.ui.Event { kind: .Http, id: 3, status: 401 }, 3)
+    assert take_unauthorized(mut s) && s.actions.repositories.pending && s.repositories.available
+    let invalid = repository_store()
+    repositories_response(mut invalid, repository_reply(2), 3)
+    invalid.actions.repositories.id = 4
+    repositories_response(mut invalid, happy.ui.Event { kind: .Http, id: 4, status: 200, text: "{}" }, 3)
+    assert invalid.repositories.phase == .Failed && !invalid.actions.repositories.known && invalid.repositories.items.is_empty()
+    assert repository_list(r#"{"repositories":[{"id":"x","name":"No path","host":"git.example.test"}]}"#).is_none()
+    let item = RepositorySummary { id: "x", name: "Repo", host: "git.example.test", path: "org/x" }
+    assert !valid_repositories([item.clone(), item.clone()])
+    assert !valid_repositories(Vec.filled<RepositorySummary>(1025, item))
+}
