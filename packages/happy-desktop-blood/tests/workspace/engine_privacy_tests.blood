@@ -1,0 +1,31 @@
+namespace happy.workspace
+
+test "private locks and shared task markers follow independent patches across all placements" {
+    let s = Store { rows: [Row { id: "t", kind: .Task }, Row { id: "t", kind: .Task, pinned: true }] }
+    s.index.tasks.insert("t", [0,1])
+    s.search.results.push(Hit { id: "t", kind: .Task })
+    let lock = example_delta("task.updated", r#"{"taskId":"t","changes":{"private":true}}"#)?
+    project_delta(mut s, lock, 1)
+    assert s.rows[0].privacy == .Private && s.search.results[0].privacy == .Private
+    let share = example_delta("task.updated", r#"{"taskId":"t","changes":{"sharedWith":["recipient"]}}"#)?
+    project_delta(mut s, share, 2)
+    publish_rows(mut s, 30)
+    assert s.rows[0].privacy == .Shared && s.rows[1].privacy == .Shared && s.search.results[0].privacy == .Shared
+    project_delta(mut s, share, 31)
+    assert s.dirty.due == 0 && s.rows_revision == 0
+    let unshare = example_delta("task.updated", r#"{"taskId":"t","changes":{"sharedWith":[]}}"#)?
+    project_delta(mut s, unshare, 32)
+    assert s.rows[1].privacy == .Private
+    let publish = example_delta("task.updated", r#"{"taskId":"t","changes":{"private":false}}"#)?
+    project_delta(mut s, publish, 33)
+    assert s.rows[0].privacy == .Public && s.search.results[0].privacy == .Public
+}
+
+test "sharing metadata on a public row cannot manufacture a private task" {
+    let s = Store { directory: [Hit { kind: .Task, id: "u", title: "Public" }] }
+    s.index.directory_tasks.insert("u", 0)
+    project_delta(mut s, example_delta("task.updated", r#"{"taskId":"u","changes":{"sharedWith":["x"]}}"#)?, 1)
+    assert s.directory[0].privacy == .Public && s.directory_revision == 0
+    project_delta(mut s, example_delta("task.updated", r#"{"taskId":"u","changes":{"private":true,"sharedWith":["x"]}}"#)?, 2)
+    assert s.directory[0].privacy == .Shared && s.directory_revision == 1
+}

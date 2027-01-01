@@ -112,6 +112,13 @@ priv fn project_directory_conversation(mut s: Store, d: Delta, now: u64) {
     let versioned = !d.task_version.is_empty() && s.directory[at].task_version != d.task_version
     if versioned { s.directory[at].task_version = d.task_version.clone() }
     let metadata = false
+    if d.task_private.is_some() || d.has_shares.is_some() {
+        let next = privacy_after(s.directory[at].privacy, d)
+        if next != s.directory[at].privacy {
+            s.directory[at].privacy = next
+            metadata = true
+        }
+    }
     if d.change == .Task && picture_hit(mut s.directory[at], d.appearance) {
         s.dirty.pictures = true
         metadata = true
