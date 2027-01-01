@@ -21,6 +21,10 @@ priv fn clear_workspace(mut app: Application) needs { Platform } {
 priv fn update_workspace(mut app: Application, e: happy.ui.Event, revision: u64) needs { Platform } {
     if !same_workspace(app.session.active, app.store) { clear_workspace(mut app) }
     happy.workspace.update(mut app.store, app.session.active, e)
+    // A peer changed the browser cookie. The paused store has already canceled
+    // pending requests. No controls, stale access errors or untrusted input may
+    // become visible until the active account is confirmed.
+    if happy.auth.checking(app.session) { return }
     let epoch = app.store.epoch
     if happy.workspace.take_unavailable(mut app.store) {
         happy.auth.unavailable(mut app.session, epoch)
