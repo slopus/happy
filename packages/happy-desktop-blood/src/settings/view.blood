@@ -79,7 +79,8 @@ priv fn draw_heading(s: State, store: happy.workspace.Store, f: Frame, p: happy.
     let detail = if s.filtering { "" } else { happy.controls.tr(f.locale, subtitle(s.page)) }
     let name_w = 28.0 + happy.ui.measure(name, 15.0, 600, 0)
     let detail_w = if detail.is_empty() { 0.0 } else { 8.0 + happy.ui.measure(detail, 13.0, 400, 0) }
-    let shown = detail_w > 0.0 && detail_w + name_w <= f.w
+    let reserve: f64 = if page_shareable(s, store) { 36.0 } else { 0.0 }
+    let shown = detail_w > 0.0 && detail_w + name_w <= f.w - 2.0 * reserve
     let total = if shown { name_w + detail_w } else { name_w }
     let start = f.x + (f.w - total) / 2.0
     tile(s.page, s.filtering, start + 10.0, f.title_y, p.dark)
@@ -92,7 +93,7 @@ priv fn draw_heading(s: State, store: happy.workspace.Store, f: Frame, p: happy.
     }
     let color = if !store.settings.error.is_empty() { p.danger } else { p.secondary }
     let left = start + name_w + 8.0
-    if happy.ui.measure(status, 12.0, 400, 0) <= f.x + f.w - left {
+    if happy.ui.measure(status, 12.0, 400, 0) <= f.x + f.w - left - reserve {
         happy.ui.text(status, left, f.title_y + 1.0, 12.0, 400, color, 0)
     } else {
         happy.controls.label(status, f.x, f.top - 3.0, f.w, 11.0, 400, color)
@@ -217,6 +218,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
     draw_navigation(s, store, e, f, p)
     happy.ui.round_clip(f.left, y, f.panel, height, 10.0)
     draw_heading(s, store, f, p)
+    if page_shareable(s, store) { share_button(s, f, p) }
     if directory_page(s) {
         draw_directory(s, store, f, p)
     } else if stale(s, store, f, e.native) {
@@ -227,6 +229,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
         draw_form(s, e, store, s.form, f, p)
     }
     happy.ui.restore()
+    if page_shareable(s, store) { draw_share(s, f, p) }
     if s.language.visible { draw_language_menu(s, e, f, p) }
     if s.draft.picker { draw_picker(s, f, p) }
     if author_field(s.hover.target) || s.hover.target == .Item(.Status) || (s.filtering && s.hover.target == .Search) { happy.ui.cursor(2) }
