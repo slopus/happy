@@ -45,6 +45,7 @@ pub struct State {
     priv provider: Provider = .Cloud
     priv state: str = ""
     priv pick: Pick = Pick {}
+    priv chooser: Chooser = Chooser {}
     priv verifier: str = ""
     priv origin: str = ""
     priv profile: Account = Account {}
@@ -134,6 +135,7 @@ priv fn advance(mut s: State) {
     s.verifier = ""
     s.state = ""
     s.pick = Pick {}
+    s.chooser = Chooser {}
     s.error = ""
 }
 

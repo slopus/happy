@@ -19,3 +19,30 @@ test "A pending server selection expires and rejects invalid marker formats" {
         assert !valid_pick(bad, 1700000000001)
     }
 }
+
+test "the selected picker account and authenticated directory are both required" {
+    let s = State { origin: PICKER, chooser: Chooser { active: true }, profile: Account { id: "a" } }
+    assert !choosing_server(s)
+    s.roster.push(Membership { id: "active", name: "studio" })
+    s.saved.account_id = "other"
+    assert !choosing_server(s)
+    s.saved.account_id = "a"
+    assert choosing_server(s)
+    s.operation = .WebSession
+    assert !choosing_server(s)
+    s.operation = .Idle
+    s.native = true
+    assert !choosing_server(s)
+}
+
+test "picker keyboard and pointer can reach the final server among fifty" {
+    let c = Chooser { active: true }
+    let rows = chooser_capacity(800.0)
+    assert chooser_key(mut c, 50, rows, happy.ui.Event { text: "End" }) == 0
+    assert c.focus == 50 && c.first == 50 - rows
+    let y = chooser_top(800.0, rows) + (rows - 1).to_f64() * 56.0 + 20.0
+    assert chooser_hit(c.first, 50, happy.ui.Event { width: 1280.0, height: 800.0, x: 640.0, y: y }) == 50
+    assert chooser_key(mut c, 50, rows, happy.ui.Event { text: "Enter" }) == 50
+    assert chooser_key(mut c, 50, rows, happy.ui.Event { text: "Home" }) == 0
+    assert c.first == 0 && c.focus == 1
+}

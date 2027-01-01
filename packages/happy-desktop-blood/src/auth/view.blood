@@ -220,6 +220,7 @@ pub fn draw_launch(s: State, e: happy.ui.Event) needs { happy.Platform } {
 }
 
 pub fn draw(s: State, e: happy.ui.Event) needs { happy.Platform } {
+    if choosing_server(s) { chooser_draw(s, e); return }
     draw_launch(s, e)
     let count = view_count(s.phase)
     if count == 0 { return }

@@ -37,6 +37,7 @@ pub fn action(code: u32, epoch: u64, text: [u8]) needs { happy.Platform } {
             6 => happy.auth.unauthorized(mut state, epoch)
             7 => happy.auth.unavailable(mut state, epoch)
             8 => happy.auth.reconcile(mut state, epoch)
+            9 => happy.auth.open_picker(mut state)
             _ => {}
         }
     }
@@ -60,6 +61,7 @@ pub fn observe(field: u32, expected: [u8]) -> u64 needs { happy.Platform } {
             11 => state.active.principal_epoch
             12 => happy.auth.directory_avatar(state, value).to_u64()
             13 => if !value.is_empty() && state.active.token == value { 1 } else { 0 }
+            14 => if happy.auth.choosing_server(state) { 1 } else { 0 }
             _ => match state.phase {
                 .Boot => 0
                 .SignedOut => 1

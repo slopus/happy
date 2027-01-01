@@ -167,5 +167,6 @@ pub fn update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         let at = next_deadline(s)
         if at > s.now_ms { happy.ui.wake((at - s.now_ms).to_u32()) }
     }
+    if choosing_server(s) { chooser_update(mut s, e); return }
     if s.phase != .Ready { view_update(mut s, e) }
 }
