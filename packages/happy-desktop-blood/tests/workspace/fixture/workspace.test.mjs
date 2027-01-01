@@ -41,6 +41,25 @@ const write = { method: 'PUT', body: { value: true } };
 const search = (q, limit = 50) => ({ method: 'POST', body: { q, types: ['task'], limit } });
 const feed = n => envelope(n, 'feed.highlights.updated', { highlightsUnread: n });
 
+test('health and member identity agree across reads and one-shot mismatches are isolated', async t => {
+  const { json, studio } = await listen(t, { sharedStudio: true });
+  const health = await json('health');
+  assert.equal(health.webOrigin, 'https://studio.happybases.com');
+  assert.notEqual(health.instanceId, scopes.Studio.serverId);
+  assert.deepEqual((await json(bootstrap)).health, health);
+  assert.deepEqual(await json('health', { name: 'MinaStudio' }), health);
+  const other = await json('health', { name: 'Harbor' });
+  assert.notEqual(other.instanceId, health.instanceId);
+  studio.mismatchNext('health');
+  assert.deepEqual(await json('health'), other);
+  assert.deepEqual(await json('health'), health);
+  studio.mismatchNext('instance');
+  assert.deepEqual((await json(bootstrap)).health, other);
+  studio.mismatchNext('member');
+  assert.equal((await json(bootstrap)).profile.userId, scopes.Harbor.userId);
+  assert.deepEqual(await json(bootstrap), studio.snapshot());
+});
+
 test('paginated mentions and ranked task search use different continuation rules', async t => {
   const { json, request, studio } = await listen(t, { rows: 80, extraMentions: 5, mentionPageSize: 2 });
   assert.equal((await request(bootstrap, { name: 'unknown' })).status, 401);

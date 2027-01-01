@@ -135,7 +135,7 @@ export async function runStore({ target, initial = 'Studio', ...options }, run) 
   const profile = mkdtempSync(join(build, 'profile-'));
   const fixture = createWorkspace(options);
   const studio = fixture.server('Studio');
-  const cloud = await startCloud({ workspace: fixture.workspace, webServer: initial.toLowerCase(), serve });
+  const cloud = await startCloud({ workspace: fixture.workspace, webServer: initial.toLowerCase(), sharedStudio: options.sharedStudio, serve });
   let host;
   try {
     assert.match(cloud.origin, /^http:\/\/127\.0\.0\.1:[1-9]\d*$/);
@@ -153,13 +153,15 @@ export async function runStore({ target, initial = 'Studio', ...options }, run) 
       } while (performance.now() < deadline);
       throw Error(`Timed out waiting for ${label} (phase ${last.phase}, rows ${last.rowCount}, rev ${last.revision})`);
     }
-    async function connect(label) {
-      if (target === 'web') assert.equal(label, initial, 'Hosted servers require separate browser origins');
-      const { baseUrl, token } = await host.connect(label.toLowerCase());
+    async function prepare(label) {
+      const shared = target === 'web' && options.sharedStudio && label === 'MinaStudio';
+      if (target === 'web') assert.equal(shared ? 'Studio' : label, initial, 'Hosted servers require separate browser origins');
+      const { baseUrl, token } = await host.connect(shared ? 'harbor' : label.toLowerCase());
       const { accountId, serverId, userId, name, email } = scopes[label];
-      return host.invoke({ op: 'connect', account: accountId, server: serverId, user: userId,
-        label, name, email, token, base: baseUrl, epoch: ++epoch });
+      return async () => host.invoke({ op: 'connect', account: accountId, server: serverId, user: userId,
+        label: shared ? 'Studio' : label, name, email, token, base: baseUrl, epoch: ++epoch });
     }
+    async function connect(label) { return (await prepare(label))(); }
     async function reset() {
       const empty = await command('reset');
       await host.logout?.();
@@ -173,7 +175,8 @@ export async function runStore({ target, initial = 'Studio', ...options }, run) 
       }
       return connect(initial);
     }
-    const client = { command, state, connect, reset, until, relaunch, get pid() { return host.pid; },
+    const client = { command, state, connect, reset, until, relaunch,
+      prepare: target === 'mac' ? prepare : undefined, get pid() { return host.pid; },
       projection: () => command('projection'), metrics: () => host.invoke('metrics') };
     const server = fixture.server(initial);
     await connect(initial);
