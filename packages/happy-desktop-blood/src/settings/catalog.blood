@@ -26,7 +26,7 @@ pub fn icon(page: Page) -> str {
 
 pub fn keywords(page: Page) -> str {
     match page {
-        .General => "appearance theme system light dark midnight sidebar hide subtasks",
+        .General => "appearance theme system light dark midnight sidebar hide subtasks scrollbars unread dots",
         .Account => "profile name email happy cloud server sign out logout",
         .Sharing => "sharing auto join tasks notifications",
     }
@@ -34,9 +34,9 @@ pub fn keywords(page: Page) -> str {
 
 priv fn subtitle(page: Page) -> str {
     match page {
-        .General => "Appearance, behavior and new-session defaults",
-        .Account => "Your name, photo and Happy account",
-        .Sharing => "Which of other people’s tasks, docs, lists and calendars come to you",
+        .General => "Appearance and sidebar preferences",
+        .Account => "Your name, email and Happy account",
+        .Sharing => "Which of other people’s tasks come to you",
     }
 }
 

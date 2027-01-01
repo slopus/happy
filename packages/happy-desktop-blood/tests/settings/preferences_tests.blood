@@ -5,6 +5,9 @@ test "Only changed, valid preference choices request a write" {
     store.phase = .Ready
     store.account_id = "a"
     store.server_id = "b"
+    assert !offered(store, .DeviceTheme)
+    assert !can_select(store, .DeviceTheme, 1)
+    store.settings.theme_device_available = true
     for pref in preferences() {
         let index = value(store, pref)
         assert !can_select(store, pref, index)
