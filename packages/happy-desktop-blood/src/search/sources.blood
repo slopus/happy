@@ -141,11 +141,11 @@ priv fn remote_rows(mut out: Results, store: happy.workspace.Store, answer: happ
     }
 }
 
-priv fn project(store: happy.workspace.Store, index: Index, recent: Vec<Recent>, hidden: bool, native: bool, text: str, scope: happy.workspace.SearchScope) -> Results {
+priv fn project_context(store: happy.workspace.Store, index: Index, recent: Vec<Recent>, hidden: bool, native: bool, text: str, scope: happy.workspace.SearchScope, panel: Option<(str, bool)>) -> Results {
     let out = Results {}
     if !store.restored { return out }
     if text.is_empty() && scope == .Everything {
-        suggestions(mut out, store, recent, hidden)
+        suggestions(mut out, store, recent, hidden, panel)
         return out
     }
     let q = query(text)
@@ -155,7 +155,7 @@ priv fn project(store: happy.workspace.Store, index: Index, recent: Vec<Recent>,
     let ready = current && store.search.phase == .Ready
     if scope == .Everything {
         if ready { pages(mut rows, store.search, q) }
-        heading_order(mut out, rows, action_rows(q, hidden), setting_rows(store, native, q))
+        heading_order(mut out, rows, action_rows(q, hidden, panel), setting_rows(store, native, q))
     } else {
         section(mut out, scope_label(scope), rows, 50, true)
     }
