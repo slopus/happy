@@ -24,6 +24,16 @@ describe('claudePlanTier (aplus specs/org-member-ai-plan-usage P2·P3·P5)', () 
         expect(claudePlanTier({ account: { ...ownLogin, subscriptionType: 'team' } })).toBe('claude:team');
     });
 
+    it('reads the display name newer Claude Code reports in place of the plan id', () => {
+        // Agent SDK 0.3.346 / Claude Code 2.1.355 accountInfo(), 2026-12-23.
+        expect(claudePlanTier({ account: { ...ownLogin, subscriptionType: 'Claude Pro' } })).toBe('claude:pro');
+        expect(claudePlanTier({ account: { ...ownLogin, subscriptionType: 'Claude Max' } })).toBe('claude:max');
+        expect(claudePlanTier({ account: { ...ownLogin, subscriptionType: 'Claude Max' }, authStatus: authStatus({ planTier: 'max_5x' }) }))
+            .toBe('claude:max_5x');
+        // Its name for a login that carries no subscription.
+        expect(claudePlanTier({ account: { ...ownLogin, subscriptionType: 'Claude API' } })).toBeNull();
+    });
+
     it('refines Max with the CLI plan tier when the status names the same login', () => {
         expect(claudePlanTier({ account: { ...ownLogin, subscriptionType: 'max' }, authStatus: authStatus() }))
             .toBe('claude:max_20x');

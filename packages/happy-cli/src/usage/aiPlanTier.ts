@@ -31,6 +31,13 @@ export type AiPlanTierSource = {
 
 const TIER = /^[a-z0-9_]{1,40}$/;
 
+/** Claude Code 2.1.355 names the subscription for display (`Claude Max`); older ones give the plan id (`max`). */
+function claudeSubscription(account: AccountInfo): string | null {
+    const reported = account.subscriptionType?.trim() ?? '';
+    const subscription = /^Claude (Pro|Max|Team|Enterprise)$/.exec(reported)?.[1].toLowerCase() ?? reported;
+    return TIER.test(subscription) ? subscription : null;
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -81,8 +88,8 @@ export function claudePlanTier(input: {
 }): string | null {
     const { account } = input;
     if (!spendsStoredClaudeAiLogin(account, input.env)) return null;
-    const subscription = account.subscriptionType?.trim();
-    if (!subscription || !TIER.test(subscription)) return null;
+    const subscription = claudeSubscription(account);
+    if (!subscription) return null;
     if (subscription !== 'max') return `claude:${subscription}`;
     return `claude:${maxMultiplier(account, input.authStatus) ?? 'max'}`;
 }

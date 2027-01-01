@@ -27,7 +27,7 @@ function withDeadline<T>(work: Promise<T>, timeoutMs: number): Promise<T | undef
 }
 
 /** The same executable the SDK query runs when `HAPPY_CLAUDE_PATH` names one; otherwise `claude` on PATH. */
-function runClaudeAuthStatus(env: NodeJS.ProcessEnv): Promise<string> {
+export function runClaudeAuthStatus(env: NodeJS.ProcessEnv): Promise<string> {
     const configured = env.HAPPY_CLAUDE_PATH;
     const args = ['auth', 'status', '--json'];
     const [command, commandArgs] = configured && isAbsolute(configured)

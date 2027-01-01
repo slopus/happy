@@ -305,7 +305,7 @@ function findEmptySyncedPluginServers(): string[] {
 
 // Keep SDK's bundled default. An explicit override must never silently select
 // another install, and validation must not execute a probe outside the sandbox.
-function resolveExplicitClaudeExecutable(): string | undefined {
+export function resolveExplicitClaudeExecutable(): string | undefined {
     const configured = process.env.HAPPY_CLAUDE_PATH
     if (configured === undefined) return undefined
     if (!configured || configured.includes('\0') || !isAbsolute(configured)) {
