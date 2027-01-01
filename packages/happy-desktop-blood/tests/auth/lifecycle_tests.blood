@@ -62,3 +62,30 @@ test "A completed account lookup accepts login on the same frame" {
     s.phase = .Authorizing
     assert !accepts_login(s)
 }
+
+test "Renewal preserves a mounted workspace and its user while swapping only the credential" {
+    let s = State { phase: .Ready, native: true, epoch: 9, target: "first", profile: Account { id: "owner" } }
+    s.active = happy.session.Connection { account_id: "owner", server_id: "first", user_id: "member", base_url: "https://studio.happy-clusters.com", epoch: 9, credential_revision: 2, token: "old", paused: true }
+    s.saved = Saved { account_id: "owner", server_id: "first", server_name: "studio", server: Grant { access_token: "new" } }
+    assert rotate(mut s)
+    assert s.phase == .Ready && s.active.epoch == 9 && s.active.user_id == "member"
+    assert s.active.credential_revision == 3 && !s.active.paused && s.active.token == "new"
+    s.profile.id = "different"
+    assert !rotate(mut s)
+    assert s.active.credential_revision == 3
+}
+
+test "A pending renewal admits no duplicate request and wakes at expiry" {
+    let s = State { phase: .Ready, now_ms: 90, refresh_at: 90, expires_at: 100 }
+    assert renewal_due(s)
+    s.operation = .WebRefresh
+    s.deadline = 110
+    assert !renewal_due(s)
+    assert next_deadline(s) == 100
+    pause_expired(mut s)
+    assert !s.active.paused
+    s.now_ms = 101
+    pause_expired(mut s)
+    assert s.active.paused && next_deadline(s) == 110
+    assert s.phase == .Ready
+}
