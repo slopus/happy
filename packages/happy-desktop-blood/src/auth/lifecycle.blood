@@ -131,6 +131,7 @@ pub fn sign_out(mut s: State) needs { happy.Platform } {
     if !can_sign_out(s) { signed_out(mut s); return }
     clear_account(s)
     if s.native {
+        if s.directory_refresh != 0 { happy.io.cancel(s.directory_refresh) }
         happy.io.cancel(s.choice_write)
         for entry in s.recent { revoke(entry.grant.refresh_token) }
         revoke(s.saved.server.refresh_token)
@@ -178,11 +179,19 @@ priv fn refresh(mut s: State, account: bool) needs { happy.Platform } {
         wait_for(mut s, .WebRefresh, happy.io.http("POST", "${s.origin}/auth/refresh", "", ""))
         return
     }
+    let op: Operation = if !account { .RefreshServer } else if !s.adding.is_empty() { .AddRefresh } else { .RefreshAccount }
+    // Selection can need the same account rotation as a recently opened
+    // directory. Join its request rather than reusing the old refresh token.
+    let id = if account && s.directory_refresh != 0 { s.directory_refresh } else { native_refresh(s, account) }
+    if account { s.directory_refresh = 0; s.directory_epoch = 0 }
+    wait_for(mut s, op, id)
+}
+
+priv fn native_refresh(s: State, account: bool) -> u32 needs { happy.Platform } {
     let resource = if account { "$ACCOUNTS/" } else { "${server_origin(s.saved.server_name)}/" }
     let token = if account { form(s.saved.account.refresh_token) } else { form(s.saved.server.refresh_token) }
     let body = "grant_type=refresh_token&client_id=happy&refresh_token=$token&resource=${form(resource)}"
-    let op: Operation = if !account { .RefreshServer } else if !s.adding.is_empty() { .AddRefresh } else { .RefreshAccount }
-    wait_for(mut s, op, happy.io.http_form("POST", "$ACCOUNTS/token", "", body))
+    happy.io.http_form("POST", "$ACCOUNTS/token", "", body)
 }
 
 priv fn read_directory(mut s: State) needs { happy.Platform } {

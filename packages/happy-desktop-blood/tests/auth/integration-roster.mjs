@@ -27,6 +27,114 @@ export function checkRoster({ controller, profile, avery, awaitingDirectory, cho
         assert.equal(app.observe(16, studio.serverId), 1n);
         return app;
     }
+    function longSession(linked = false) {
+        const app = firstVisit();
+        if (linked) {
+            open(app, orbit, studio);
+            select(app, studio.serverId);
+            app.settle();
+            app.ready();
+        }
+        // Server access renews independently. No reason to wake up for
+        // the otherwise unused directory credential while the menu is shut.
+        const before = app.calls.length;
+        app.advance(3570000);
+        app.settle();
+        app.ready();
+        assert.equal(app.calls.slice(before).filter(op => op === 'refresh').length, 1);
+        app.advance(31000);
+        assert.equal(app.calls.slice(before).filter(op => op === 'servers').length, 0);
+        return app;
+    }
+    test('opening Add during a long session can discover new memberships once', () => {
+        const app = longSession();
+        const before = app.calls.length;
+        const epoch = app.observe(1);
+        const credential = app.observe(2);
+        app.saved.sessions.roster('changed');
+        for (let i = 0; i < 100; i++) app.action('directory');
+        app.ready();
+        assert.deepEqual(app.calls.slice(before), ['refresh']);
+        app.deliver('refresh');
+        app.ready();
+        app.settle();
+        app.ready();
+        assert.equal(app.observe(1), epoch);
+        assert.equal(app.observe(2), credential);
+        assert.deepEqual(app.calls.slice(before).filter(op => op !== 'save'), ['refresh', 'servers', 'clearServer']);
+        assert.ok(app.saved.purges.some(p => p.scope.includes(orbit.serverId)));
+        open(app, rail.servers[18], studio);
+    });
+    for (const target of ['linked', 'unopened', 'canceled', 'logout']) {
+        test(`one held directory renewal safely follows a ${target} selection`, () => {
+            const app = longSession(target === 'linked');
+            const before = app.calls.length;
+            const requests = () => app.calls.slice(before).filter(op => !['save', 'revoke'].includes(op));
+            app.action('directory');
+            assert.deepEqual(requests(), ['refresh']);
+            if (target === 'logout') {
+                app.action('signOut');
+                app.deliver('refresh');
+                assert.equal(app.settle(), 'signedOut');
+                const reload = controller({ saved: app.saved });
+                assert.equal(reload.settle(), 'signedOut');
+                assert.deepEqual(reload.calls, ['load']);
+                return;
+            }
+            app.action('switch', orbit.serverId);
+            if (target === 'linked') {
+                // Local identity is usable before a credential or roster reply.
+                assert.equal(app.snapshot(), 'ready');
+                assert.equal(app.observe(5, orbit.serverId), 1n);
+                assert.equal(app.observe(3), 1n);
+                app.action('reconcile');
+            } else {
+                app.ready();
+                assert.equal(app.observe(17, orbit.serverId), 1n);
+                if (target === 'canceled') app.action('cancelAdd');
+            }
+            app.advance(150);
+            assert.deepEqual(requests(), ['refresh']);
+            app.deliver('refresh');
+            app.settle();
+            app.ready(avery, target === 'canceled' ? studio : orbit);
+            assert.equal(requests().filter(op => op === 'refresh').length, 1);
+            assert.equal(requests().filter(op => op === 'grant').length, target === 'canceled' ? 0 : 1);
+            if (target === 'unopened' || target === 'canceled') assert.ok(!requests().includes('servers'));
+        });
+    }
+    for (const status of [503, 401, 'invalid']) {
+        test(`directory renewal handles ${status} without granting any new workspace`, () => {
+            const app = longSession();
+            const epoch = app.observe(1);
+            const before = app.calls.length;
+            app.action('directory');
+            if (status === 'invalid') {
+                const item = app.queue.find(op => op.name === 'refresh');
+                item.body = JSON.stringify({ ...JSON.parse(item.body), access_token: 'invalid' });
+                app.deliver('refresh');
+            } else {
+                app.deliver('refresh', status);
+            }
+            app.noteDiscarded(epoch, true);
+            app.settle();
+            if (status === 401) {
+                assert.equal(app.snapshot(), 'signedOut');
+                assert.equal(app.observe(20), 1n);
+                assert.ok(app.saved.purges.some(p => p.account === avery.accountId && !p.scope));
+                assert.equal(controller({ saved: app.saved }).settle(), 'signedOut');
+            } else {
+                app.ready();
+                assert.equal(app.observe(1), epoch);
+                assert.equal(app.observe(20), 0n);
+                app.advance(60000);
+                app.ready();
+                assert.equal(app.saved.purges.length, 0);
+                assert.deepEqual(app.calls.slice(before), ['refresh']);
+            }
+            assert.ok(!app.calls.slice(before).includes('grant'));
+        });
+    }
     function ordered(app, list) {
         assert.equal(app.observe(15), BigInt(list.length));
         for (const server of rail.servers) {
