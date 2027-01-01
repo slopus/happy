@@ -7,12 +7,14 @@ priv struct VisitIndex {
     layout: u64 = 0,
     directory: u64 = 0,
     changes: u64 = 0,
+    links: bool = false,
     known: Set<str> = Set.new(),
     positions: Map<u64, u64> = Map.new(),
 }
 
 priv fn visits_changed(mut s: State, store: happy.workspace.Store) -> bool {
     if s.recent.is_empty() { return false }
+    if s.visits.links != store.links_offered { return true }
     if !s.visits.ready || s.visits.layout != store.rows_revision || s.visits.directory != store.directory_revision { return true }
     if s.visits.changes == store.changed_rows_revision { return false }
     let complete = s.visits.changes + 1 == store.changed_rows_revision && !store.changed_rows.is_empty()
@@ -32,12 +34,21 @@ priv fn refresh_visits(mut s: State, store: happy.workspace.Store) {
     if !visits_changed(mut s, store) { return }
     let next = VisitIndex {
         ready: true, layout: store.rows_revision, directory: store.directory_revision,
-        changes: store.changed_rows_revision,
+        changes: store.changed_rows_revision, links: store.links_offered,
     }
     let kept: Vec<Recent> = []
     for visit in s.recent {
-        if !happy.workspace.destination_available(visit.kind, visit.id) { continue }
         if visit.hit is .Some(hit) && hit.archived { continue }
+        if visit.kind == .Link {
+            let hit = visit_hit(visit)
+            if !available(store, hit) { continue }
+            if happy.workspace.search_row_index(store, .Link, hit.id) is .Some(at) {
+                next.positions.insert(at, kept.len())
+                let live = row_hit(store.rows[at])
+                kept.push(Recent { title: live.title.clone(), hit: .Some(move live), ..visit.clone() })
+                continue
+            }
+        }
         if visit.kind is .Task | .Quest {
             if happy.workspace.task_kind(store, visit.id) is .Some(kind) {
                 let _ = next.known.insert(visit.id.clone())
@@ -51,4 +62,16 @@ priv fn refresh_visits(mut s: State, store: happy.workspace.Store) {
     }
     s.recent = resolved_visits(store, kept)
     s.visits = move next
+}
+
+// A cached label or a server reply cannot grant access to a personal link.
+// Only the live, authorized placement supplies its target. A built-in route
+// has its own typed key and does not require the personal links feature.
+priv fn available(store: happy.workspace.Store, hit: happy.workspace.Hit) -> bool {
+    if hit.kind != .Link { return true }
+    if hit.archived || !happy.workspace.hit_available(store, hit) { return false }
+    if hit.id.starts_with("nav:") { return true }
+    let .Some(at) = happy.workspace.search_row_index(store, .Link, hit.id) else { return false }
+    let live = store.rows[at]
+    !live.archived && live.item == hit.key && happy.workspace.row_available(store, live)
 }

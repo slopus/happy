@@ -64,21 +64,21 @@ priv fn local_rows(store: happy.workspace.Store, index: Index, recent: Vec<Recen
     let rows: Vec<Ranked> = []
     for i in 0..index.rows.len() {
         let item = index.rows[i]
-        if !eligible(item.hit, scope) { continue }
+        if !eligible(store, item.hit, scope) { continue }
         let score = rank(item.title, "", q)
         if score < 6 { add_hit(mut rows, item.hit, recent, score, store.rows[index.first + i].updated_at) }
     }
     for entry in index.more.matches { rows.push(entry.clone()) }
     for r in recent {
         let hit = visit_hit(r)
-        if !eligible(hit, scope) { continue }
+        if !eligible(store, hit, scope) || !available(store, hit) { continue }
         let score = rank(match_label(hit), "", q)
         if score < 6 { add_hit(mut rows, hit, recent, score, 0) }
     }
     if scope is .Everything | .People | .Channels | .Agents {
         for i in 0..std.num.min(128, store.directory.len()) {
             let hit = store.directory[i]
-            if !eligible(hit, scope) { continue }
+            if !eligible(store, hit, scope) || !available(store, hit) { continue }
             let score = rank(match_label(hit), std.text.lower(hit.snippet), q)
             if score < 6 { add_hit(mut rows, hit, recent, score, 0) }
         }
@@ -119,7 +119,10 @@ priv fn remote_rows(mut out: Results, store: happy.workspace.Store, answer: happ
         if source.kind is .Page | .Other || source.id.is_empty() { continue }
         let hit = resolved_task(store, source)
         if hit.title.is_empty() { continue }
-        if !happy.workspace.destination_available(hit.kind, hit.id) { continue }
+        if !available(store, hit) { continue }
+        if hit.kind == .Link && happy.workspace.search_row_index(store, .Link, hit.id) is .Some(at) {
+            hit = row_hit(store.rows[at])
+        }
         if !in_scope(answer.scope, hit) || out.seen.contains(identity(hit)) { continue }
         let choice = choice_for(hit, visit_time(recent, hit))
         choice.icon = result_icon(hit, true)
@@ -142,7 +145,7 @@ priv fn project(store: happy.workspace.Store, index: Index, recent: Vec<Recent>,
     let out = Results {}
     if !store.restored { return out }
     if text.is_empty() && scope == .Everything {
-        suggestions(mut out, recent, hidden)
+        suggestions(mut out, store, recent, hidden)
         return out
     }
     let q = query(text)

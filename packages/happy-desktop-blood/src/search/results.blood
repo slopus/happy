@@ -214,16 +214,17 @@ priv fn visit_hit(r: Recent) -> happy.workspace.Hit {
     }
     happy.workspace.Hit {
         kind: r.kind, id: r.id.clone(), title: r.title.clone(), agent_id: r.agent_id.clone(),
+        key: if r.kind != .Link { "" } else if r.id.starts_with("nav:") { r.id.clone() } else { "link:${r.id}" },
         channel_id: if r.kind == .Channel { r.id.clone() } else { "" },
     }
 }
 
-priv fn suggestions(mut out: Results, recent: Vec<Recent>, hidden: bool) {
+priv fn suggestions(mut out: Results, store: happy.workspace.Store, recent: Vec<Recent>, hidden: bool) {
     for r in recent {
         if out.lines.len() >= 50 { break }
         if r.active || r.title.is_empty() || r.id.is_empty() { continue }
-        if !happy.workspace.destination_available(r.kind, r.id) { continue }
         let hit = visit_hit(r)
+        if !available(store, hit) { continue }
         let caption = next_heading(out, 0, "Recent")
         append(mut out, caption, true, choice_for(hit, r.visited_at))
     }

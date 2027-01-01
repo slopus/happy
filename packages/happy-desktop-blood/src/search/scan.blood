@@ -28,8 +28,8 @@ priv fn start_scan(mut index: Index, store: happy.workspace.Store, scope: happy.
 
 priv fn scanning(index: Index) -> bool { index.more.cursor < index.more.total }
 
-priv fn extra_hit(mut scan: Scan, hit: happy.workspace.Hit, at: u64, activity: u64) {
-    if !eligible(hit, scan.scope) { return }
+priv fn extra_hit(mut scan: Scan, store: happy.workspace.Store, hit: happy.workspace.Hit, at: u64, activity: u64) {
+    if !eligible(store, hit, scan.scope) { return }
     let score = rank(match_label(hit), std.text.lower(hit.snippet), scan.q)
     ranked_hit(mut scan, hit, at, activity, score)
 }
@@ -71,7 +71,7 @@ priv fn revalidate(mut index: Index, store: happy.workspace.Store, previous: Res
         let at = position(index, row)
         if at >= index.more.row_count { continue }
         let live = store.rows[row]
-        extra_hit(mut index.more, row_hit(live), at, live.updated_at)
+        extra_hit(mut index.more, store, row_hit(live), at, live.updated_at)
         if index.more.matches.len() == 50 { break }
     }
     sorted(mut index.more.matches)
@@ -101,7 +101,7 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
             } else { rank(row_label(row), "", index.more.q) }
             if score < 6 {
                 let hit = row_hit(row)
-                if eligible(hit, index.more.scope) {
+                if eligible(store, hit, index.more.scope) {
                     ranked_hit(mut index.more, hit, i, row.updated_at, score)
                 }
             }
@@ -109,7 +109,7 @@ priv fn advance(mut index: Index, store: happy.workspace.Store) -> bool {
             let at = i - index.more.row_count + 128
             let hit = store.directory[at]
             index.more.label_bytes += hit.title.len() + hit.snippet.len()
-            extra_hit(mut index.more, hit, i, 0)
+            extra_hit(mut index.more, store, hit, i, 0)
         }
     }
     index.more.cursor = stop
@@ -160,11 +160,11 @@ priv fn patch_scanned(mut index: Index, store: happy.workspace.Store, row: u64) 
         index.more = Scan {}
         return true
     }
-    if i >= index.more.cursor || !eligible(live, index.more.scope) { return false }
+    if i >= index.more.cursor || !eligible(store, live, index.more.scope) { return false }
     let score = rank(match_label(live), "", index.more.q)
     if score == 6 { return false }
     if index.more.matches.len() >= 50 && score >= index.more.matches[49].score { return false }
-    extra_hit(mut index.more, live, i, store.rows[row].updated_at)
+    extra_hit(mut index.more, store, live, i, store.rows[row].updated_at)
     trim_matches(mut index.more)
     true
 }
