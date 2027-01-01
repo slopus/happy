@@ -1,11 +1,10 @@
 namespace happy.auth
 
-// Only visible time counts. Input, resizing and late frames all sample the
-// same clock, so skipping a display frame never queues catch-up work.
+// Input, resizing and late frames all sample the same clock. Both hosts
+// suspend callbacks while hidden. On return, sample once at the new time.
 @derive(Copy)
 priv struct LaunchClock {
     initialized: bool = false
-    paused: bool = false
     reduced: bool = false
     settled: bool = false
     previous_ms: u64 = 0
@@ -13,16 +12,13 @@ priv struct LaunchClock {
 }
 
 priv fn advance_clock(mut clock: LaunchClock, e: happy.ui.Event) {
-    let resume = e.kind == .Focus || e.kind == .Resume
-    if clock.initialized && !clock.paused && !clock.reduced && !resume && e.now_ms > clock.previous_ms {
+    if clock.initialized && !clock.reduced && e.now_ms > clock.previous_ms {
         clock.elapsed_ms += e.now_ms - clock.previous_ms
     }
     clock.initialized = true
     clock.previous_ms = e.now_ms
-    if e.kind == .Blur { clock.paused = true }
-    if resume { clock.paused = false }
     clock.reduced = e.reduced_motion
-    if clock.reduced { clock.settled = true }
+    if clock.reduced || clock.elapsed_ms >= scene_start(2) + 3000 { clock.settled = true }
 }
 
 // Desktop picks an appearance between 200 and 2400 ms, and starts the

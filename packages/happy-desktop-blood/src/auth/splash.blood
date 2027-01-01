@@ -8,31 +8,36 @@ priv fn splash_frame(elapsed: u64, still: bool) -> u64 {
     if still || elapsed >= 3000 { REST_FRAME } else { elapsed * 30 / 1000 }
 }
 
-priv fn splash_update(mut v: ViewState, started: u64, e: happy.ui.Event) needs { happy.Platform } {
-    let elapsed = if e.now_ms < started { 0 } else { e.now_ms - started }
-    let frame = splash_frame(elapsed, e.reduced_motion || e.width < 900.0 || e.height < 420.0)
-    if v.frame != frame {
-        v.frame = frame
-        happy.ui.invalidate()
-    }
-    if frame < REST_FRAME && (e.kind is .Tick || v.wake_at <= e.now_ms) {
-        // Schedule from the original clock. A late tick skips dropped frames.
-        let next = ((frame + 1) * 1000 + 29) / 30
-        v.wake_at = started + next
-        happy.ui.wake((next - elapsed).to_u32())
-    }
+priv fn splash_update(mut v: ViewState, e: happy.ui.Event) needs { happy.Platform } {
+    let still = v.clock.reduced
+    advance_clock(mut v.clock, e)
+    if still != v.clock.reduced { happy.ui.invalidate() }
+    if v.clock.reduced { return }
+    // The two background shaders keep moving after the Lotties settle.
+    // The host suppresses frames when hidden and stops when the view exits.
+    if e.width > 0.0 && e.height > 0.0 { happy.ui.frame() }
 }
 
-priv fn scene(frame: u64, path: str, slot: f64, x: f64, y: f64, size: f64) needs { happy.Platform } {
+priv fn scene(clock: LaunchClock, path: str, slot: u64, x: f64, y: f64, size: f64) needs { happy.Platform } {
+    let elapsed = clock.elapsed_ms
+    let frame = scene_pose(slot, elapsed, clock.settled)
+    // Start loading the sheet shortly before the first translucent frame.
+    // A settled scene releases its full sheet as soon as it switches to rest.
+    if frame != REST_FRAME && elapsed + 150 < scene_appear(slot) { return }
+    let opacity = scene_opacity(slot, elapsed, clock.settled)
     let left = (x - size * 0.5 + 0.5).to_u64().to_f64()
     let top = (y - size * 0.5 + 0.5).to_u64().to_f64()
     happy.ui.clip(left, top, size, size)
-    if frame == REST_FRAME {
-        happy.ui.image("auth/rest.png", left - slot * 100.0, top, 600.0, 100.0, 0.9)
+    if elapsed < scene_start(slot) || frame == REST_FRAME {
+        let still = if frame == REST_FRAME { "auth/rest.png" } else { "auth/start.png" }
+        happy.ui.image(still, left - slot.to_f64() * 100.0, top, 600.0, 100.0, opacity)
+        if frame != REST_FRAME && elapsed + 180 >= scene_start(slot) {
+            happy.ui.image(path, left, top, 10.0 * size, 9.0 * size, 0.0)
+        }
     } else {
         let column = (frame % 10).to_f64()
         let row = (frame / 10).to_f64()
-        happy.ui.image(path, left - column * size, top - row * size, 10.0 * size, 9.0 * size, 0.9)
+        happy.ui.image(path, left - column * size, top - row * size, 10.0 * size, 9.0 * size, opacity)
     }
     happy.ui.restore()
 }
@@ -45,24 +50,24 @@ priv fn sky_texture(dark: bool, scale: f64) -> str {
     }
 }
 
-priv fn splash_draw(frame: u64, e: happy.ui.Event) needs { happy.Platform } {
+priv fn splash_draw(clock: LaunchClock, e: happy.ui.Event) needs { happy.Platform } {
     let w = e.width
     let h = e.height
     // The WebP carries the original grain and a lossless fade in its alpha
     // channel. One sample blends both gradients over the theme's base color.
     happy.ui.rect(0.0, 0.0, w, h, 0.0, if e.dark { 0x06050fff } else { 0xf4f2ffff })
     happy.ui.image(sky_texture(e.dark, e.scale), 0.0, 0.0, w, h, 1.0)
+    sky_drift(clock, e)
     if w < 900.0 || h < 420.0 { return }
-    if frame < REST_FRAME {
-        // Warm the tiny resting sheet before the final tick. Both hosts decode
-        // asynchronously and drop sheets that disappear from the display list.
+    if !clock.settled && clock.elapsed_ms >= scene_start(0) + 2800 && clock.elapsed_ms < scene_start(0) + 3000 {
+        // Warm the shared rest poses only when the first scene is finishing.
         happy.ui.image("auth/rest.png", 0.0, 0.0, 600.0, 100.0, 0.0)
     }
     // Use one stable scatter throughout startup, sign-in and recovery.
-    scene(frame, "auth/cloud-variation.png", 0.0, w * 0.190, h * 0.189, 67.0)
-    scene(frame, "auth/robot.png", 1.0, w * 0.177, h * 0.469, 70.0)
-    scene(frame, "auth/sparkles.png", 2.0, w * 0.095, h * 0.730, 92.0)
-    scene(frame, "auth/llama.png", 3.0, w * 0.921, h * 0.219, 81.0)
-    scene(frame, "auth/closed-lock.png", 4.0, w * 0.859, h * 0.520, 100.0)
-    scene(frame, "auth/tree.png", 5.0, w * 0.863, h * 0.749, 99.0)
+    scene(clock, "auth/cloud-variation.png", 0, w * 0.190, h * 0.189, 67.0)
+    scene(clock, "auth/robot.png", 1, w * 0.177, h * 0.469, 70.0)
+    scene(clock, "auth/sparkles.png", 2, w * 0.095, h * 0.730, 92.0)
+    scene(clock, "auth/llama.png", 3, w * 0.921, h * 0.219, 81.0)
+    scene(clock, "auth/closed-lock.png", 4, w * 0.859, h * 0.520, 100.0)
+    scene(clock, "auth/tree.png", 5, w * 0.863, h * 0.749, 99.0)
 }
