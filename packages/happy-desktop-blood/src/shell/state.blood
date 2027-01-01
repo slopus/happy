@@ -268,3 +268,8 @@ priv fn settings_event(mut s: State, mut store: happy.workspace.Store, e: happy.
         .ServerPicker => { s.picker_requested = true },
     }
 }
+
+/// The entry layer applies these device-wide preferences before the next frame.
+pub fn take_language(mut s: State) -> str { happy.settings.take_language(mut s.settings) }
+
+pub fn take_avatars(mut s: State) -> Option<bool> { happy.settings.take_avatars(mut s.settings) }
