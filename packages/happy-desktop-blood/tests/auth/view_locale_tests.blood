@@ -1,0 +1,36 @@
+namespace happy.auth
+
+test "the login uses Desktop translations and preserves provider brands" {
+    assert happy.controls.tr("fr", panel_label(.SignedOut, 4, false)) == "Continuer avec une adresse e-mail"
+    assert happy.controls.tr("de", panel_label(.SignedOut, 1, false)) == "Mit Apple anmelden"
+    assert happy.controls.tr("zh-Hans", panel_label(.SignedOut, 4, false)) == "通过邮箱继续"
+    assert happy.controls.tr("en", panel_label(.SignedOut, 3, false)) == "Sign in with GitHub"
+    assert view_beta("ja") == "ベータ"
+    assert view_beta("en") == "BETA"
+}
+
+test "unknown login messages and unsupported languages keep their original text" {
+    assert status_text("ja", "A server label") == "A server label"
+    assert status_text("fr", "Open") == "Open"
+    assert status_text("en", "Press Esc to sign out.") == "Press Esc to sign out."
+    assert status_text("xx", "No server is ready for this account.") == "No server is ready for this account."
+    assert status_text("fr", "Connecting to your server…") == "Connexion à votre serveur…"
+    assert status_text("zh-Hant", "The sign-in window couldn’t open.") == "無法開啟登入視窗。"
+}
+
+test "long translations keep a single provider column inside the original button" {
+    let normal = fit_providers(148.0)
+    assert normal.inset == 57.0 && normal.size == 14.0
+    let moved = fit_providers(200.0)
+    assert moved.inset == 34.0 && moved.size == 14.0
+    let wide = fit_providers(252.0)
+    assert wide.inset == 18.0 && wide.size == 12.0
+}
+
+test "translated copy wraps at a nearby space or a complete Unicode character" {
+    assert view_break("Hello world") == 5
+    let cjk = "连接到你的服务器"
+    let split = view_break(cjk)
+    assert split > 0 && split < cjk.len() && cjk.is_char_boundary(split)
+    assert view_break("") == 0
+}
