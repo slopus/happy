@@ -1,0 +1,16 @@
+namespace happy.auth
+
+// Directory image URLs carry an opaque revision. Constrain the whole URL
+// before attaching the account bearer. A server token is never needed here.
+priv fn directory_version(member: Membership) -> str {
+    let .Some(image) = member.image else { return "" }
+    if member.id.len() > 128 || !url_safe(member.id) { return "" }
+    let prefix = "$ACCOUNTS/v1/servers/${member.id}/image?v="
+    if image.url.len() != prefix.len() + 64 || !image.url.starts_with(prefix) { return "" }
+    let version = image.url[prefix.len()..image.url.len()]
+    for i in 0..version.len() {
+        let byte = version.byte(i)
+        if !(byte >= 48 && byte <= 57) && !(byte >= 97 && byte <= 102) { return "" }
+    }
+    version.clone()
+}
