@@ -67,7 +67,7 @@ function populate(sidebar, tasks, userId, nested) {
 
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
-  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture, pipelines = false, tallProfile, matrix,
+  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture, pipelines = false, tallProfile, matrix, sharedDocument,
 } = {}) {
   const { userId } = tenant ?? scopes[server];
   let { name, email } = tenant ? (scale?.account ?? avery) : scopes[server];
@@ -174,7 +174,7 @@ export function createModel(server, {
           readMessageId: null, readAt: null, seenAt: null, firstMentionId: id('m', i) });
       }
     }
-    tallProfile?.setupTall(home, agents, now);
+    tallProfile?.setupTall(home, agents, now, sharedDocument);
     matrix?.seed(home, now);
     if (studio && multiSpace) {
       for (const title of ['Work review', 'Check deployment logs', 'Draft status post']) work.push(addTask(title, now));
@@ -258,7 +258,7 @@ export function createModel(server, {
       }),
       conversationMentions: page.reads, conversationMentionsComplete: page.complete,
     });
-    tallProfile?.tallLayout(result);
+    tallProfile?.tallLayout(result, sharedDocument);
     matrix?.project(result);
     if (rich) populate(result.sidebar, result.tasks, userId, studio);
     if (legacy) {

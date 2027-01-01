@@ -101,7 +101,8 @@ function createServer(name, options, pause) {
   let broken = false;
   let savedLayout;
   function config() {
-    return { ...(options.tallProfile ? { featureFlags: ['quests'], taskContentKinds: [{ kind: 'quest', format: 1 }] } : {}), node: { name: options.railEntry?.name ?? options.tenant?.name ?? (name === 'MinaStudio' ? 'Studio' : name), avatar: nodeAvatar } };
+    const nodeName = options.railEntry?.name ?? options.tenant?.name ?? (name === 'MinaStudio' ? 'Studio' : name);
+    return { ...options.tallProfile?.tallConfig(options.sharedDocument), node: { name: nodeName, avatar: nodeAvatar } };
   }
   function snapshot() {
     const result = model().snapshot(latest());
@@ -677,7 +678,7 @@ function createServer(name, options, pause) {
 
 export function createWorkspace(options = {}) {
   const pause = { current: null };
-  const tall = options.tall || options.readMatrix ? createRequire(import.meta.url)('./tall.mjs') : null;
+  const tall = options.tall || options.readMatrix || options.sharedDocument ? createRequire(import.meta.url)('./tall.mjs') : null;
   const readProfile = options.readMatrix ? createRequire(import.meta.url)('./read-matrix.mjs') : null;
   const scale = options.scale;
   const rail = options.rail;
