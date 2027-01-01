@@ -83,7 +83,14 @@ priv fn offline_position(mut scan: OfflineProgress, mut index: RowIndex, rows: V
     if row.depth == 0 {
         if !row.parent_id.is_empty() || row.parent_kind != .Other { return false }
     } else {
-        let parent = rows[scan.ancestors[row.depth - 1]]
+        // Both split faces precede their trees. The first level of each tree
+        // names a face by typed identity, even across a 64-row boundary.
+        let at = scan.ancestors[row.depth - 1]
+        if row.depth == 2 && rows[scan.ancestors[0]].kind == .Split {
+            let leading = scan.ancestors[0] + 1
+            if rows[leading].kind == row.parent_kind && rows[leading].id == row.parent_id { at = leading }
+        }
+        let parent = rows[at]
         if parent.kind != row.parent_kind || parent.id != row.parent_id { return false }
         if parent.kind != .Folder && parent.kind != .Split && (row.kind != .Agent || row.group_id != parent.group_id) { return false }
     }

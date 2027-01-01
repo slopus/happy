@@ -1,0 +1,81 @@
+namespace happy.workspace
+
+priv fn sidebar_join_reply() -> str {
+    return """
+    {
+      "revision":8,"splitId":"joined",
+      "spaces":[{"id":"home","name":"Home","widgets":[
+          {"id":"small","kind":"icons"},{"id":"pinned","kind":"list"}
+      ]}],
+      "entries":[
+        {"spaceId":"home","item":"split:joined","widgetId":"pinned"},
+        {"spaceId":"home","item":"folder:docs","widgetId":null}
+      ],
+      "hidden":[],"links":[],
+      "splits":[{"spaceId":"home","id":"joined","items":["task:same","channel:room"],"ratio":0.5}],
+      "folders":[{"id":"docs","name":"Research","items":["task:notes"]}]
+    }
+    """
+}
+
+priv fn sidebar_lift_reply() -> str {
+    return """
+    {
+      "revision":10,
+      "spaces":[{"id":"home","name":"Home","widgets":[
+          {"id":"small","kind":"icons"},{"id":"pinned","kind":"list"}
+      ]}],
+      "entries":[
+        {"spaceId":"home","item":"channel:room","widgetId":null},
+        {"spaceId":"home","item":"folder:docs","widgetId":null}
+      ],
+      "hidden":[],"links":[],"splits":[],
+      "folders":[{"id":"docs","name":"Research","items":["task:notes","task:same"]}]
+    }
+    """
+}
+
+priv fn sidebar_joined_rows() -> Vec<Row> {
+    let .Some(initial) = snapshot_decode(sidebar_example(), "avery") else { assert false; return [] }
+    let .Some(separate) = sidebar_reproject(initial.rows, sidebar_move_reply(), 0, 0) else { assert false; return [] }
+    assert separate.rows[1].item == "agent:child" && separate.rows[2].item == "agent:leaf"
+    separate.rows[2].title = "Live change"
+    let .Some(joined) = sidebar_reproject(separate.rows, sidebar_join_reply(), 0, 0) else { assert false; return [] }
+    assert joined.rows[0].item == "split:joined" && joined.rows[0].section == "pinned"
+    assert joined.rows[1].item == "task:same" && joined.rows[2].item == "channel:room"
+    for i in 1..=2 {
+        assert joined.rows[i].parent_kind == .Split && joined.rows[i].parent_id == "joined" && joined.rows[i].depth == 1
+    }
+    return move joined.rows
+}
+
+test "a split face lifted into a folder keeps the whole live subtask tree" {
+    let rows = sidebar_joined_rows()
+    let .Some(lifted) = sidebar_reproject(rows, sidebar_lift_reply(), 0, 0) else { assert false; return }
+    assert lifted.rows[0].item == "channel:room" && lifted.rows[0].parent_id.is_empty()
+    assert lifted.rows[1].item == "folder:docs" && lifted.rows[2].item == "task:notes"
+    assert lifted.rows[3].item == "task:same" && lifted.rows[3].parent_kind == .Folder && lifted.rows[3].parent_id == "docs"
+    assert lifted.agents.contains("child") && lifted.agents.contains("leaf")
+    assert lifted.rows[4].item == "agent:child" && lifted.rows[4].depth == 2 && lifted.rows[4].parent_kind == .Task
+    assert lifted.rows[5].title == "Live change" && lifted.rows[5].depth == 3 && lifted.rows[5].parent_kind == .Agent
+}
+
+test "the whole split moves into recents then survives an offline restore and face lift" {
+    let rows = sidebar_joined_rows()
+    let edit = sidebar_join_reply().replace("\"widgetId\":\"pinned\"", "\"widgetId\":null").replace("\"revision\":8", "\"revision\":9")
+    let .Some(snap) = sidebar_reproject(rows, edit, 0, 0) else { assert false; return }
+    assert snap.spaces[0].recents_start == 0 && snap.spaces[0].widgets.len() == 2
+    let source = offline_test_identity()
+    source.space_id = snap.space_id.clone()
+    source.spaces = snap.spaces.clone()
+    source.rows = snap.rows.clone()
+    source.sidebar_revision = snap.sidebar_revision
+    let restored = offline_test_identity()
+    let p = offline_test_pages(source)
+    assert offline_install(mut restored, move p, source.rows.len(), 0)
+    assert restored.rows == source.rows && restored.spaces == source.spaces && restored.sidebar_revision == 9
+    assert restored.rows[0].kind == .Split && restored.rows[0].section.is_empty()
+    assert restored.index.tasks.get("same")?[0] == 1 && restored.index.channels.get("room")?[0] == 2
+    let .Some(lifted) = sidebar_reproject(restored.rows, sidebar_lift_reply(), 0, 0) else { assert false; return }
+    assert lifted.agents.contains("leaf") && lifted.rows[5].title == "Live change"
+}
