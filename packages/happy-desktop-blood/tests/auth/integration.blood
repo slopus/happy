@@ -54,6 +54,11 @@ pub fn observe(field: u32, expected: [u8]) -> u64 needs { happy.Platform } {
             6 => if state.active.token.is_empty() { 1 } else { 0 }
             7 => if happy.auth.checking(state) { 1 } else { 0 }
             8 => if happy.auth.connection(state).is_some() { 1 } else { 0 }
+            9 => state.active.servers.len()
+            10 => if state.active.warm_grant { 1 } else { 0 }
+            11 => state.active.principal_epoch
+            12 => happy.auth.directory_avatar(state, value).to_u64()
+            13 => if !value.is_empty() && state.active.token == value { 1 } else { 0 }
             _ => match state.phase {
                 .Boot => 0
                 .SignedOut => 1

@@ -62,3 +62,5 @@ The three test images are the existing synthetic `scripts/mobile-captures/fixtur
 ## Large directory
 
 Pass the same `servers` array from `tests/workspace/scale50/manifest.mjs` to `createWorkspace({scale:servers})` and `startCloud({scale:servers,workspace:fixture.workspace})`. This selects the 50-server roster in place of the two-account baseline. Use `signIn(cloud, 'scale50')` to exercise the last server or `signInAccount(cloud)` once to request individual grants from the directory. Web contexts each have one pinned `webServer` handle and an independent cookie jar. Match the logical origin in the QA adapter to this handle. The default in this mode is `scale01`.
+
+For the optional directory traversal in `integration-check.sh`, set `HAPPY_BLOOD_TEST_SCALE` to the absolute path of the shared JSON manifest, with its `servers` array. This drives the optimized controller through all 50 choices and checks grant ownership, exact recency eviction, relaunch selection, return visits and sign-out. It loads no workspace task rows.

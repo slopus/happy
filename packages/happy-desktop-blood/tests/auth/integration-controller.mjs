@@ -24,7 +24,8 @@ function profile(sharedStudio = false) {
 
 function controller({ saved = profile(), native = true, tab = new Map() } = {}) {
     const { sessions, secrets } = saved;
-    const queue = [], calls = [], history = [];
+    const queue = [], calls = [], history = [], avatars = [];
+    const revoked = new Set(), revocations = [], issued = new Map(), access = new Map();
     let exports, slot = 0n, sequence = 0, now = 1, alarm = Infinity;
     const started = Date.now();
     const bytes = (p, n) => new Uint8Array(exports.memory.buffer, p >>> 0, n);
@@ -68,7 +69,16 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         assert.equal(mode, ['identity', 'refresh', 'revoke'].includes(name) ? 1 : 0);
         const headers = tn ? { authorization: `Bearer ${text(tp, tn)}` } : { cookie: saved.cookie };
         const body = mode ? Object.fromEntries(new URLSearchParams(text(bp, bn))) : JSON.parse(text(bp, bn) || '{}');
+        if (name === 'revoke') {
+            revoked.add(body.token);
+            revocations.push(issued.get(body.token) ?? 'other');
+        }
         const reply = sessions.respond(name, url, headers, body);
+        if (grant && reply.body?.refresh_token) {
+            const server = url.pathname.split('/')[3];
+            issued.set(reply.body.refresh_token, server);
+            access.set(server, reply.body.access_token);
+        }
         const cookie = reply.headers?.['Set-Cookie'];
         if (cookie) saved.cookie = cookie.split(';')[0];
         return enqueue(name, 9, reply.status ?? 200, JSON.stringify(reply.body) ?? '');
@@ -90,6 +100,18 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             if (request) request.canceled = true;
         },
         hb_request: http,
+        hb_avatar_prepare(p, n, tp, tn) {
+            assert.ok(native && tn, 'Directory image has no account credential');
+            const url = new URL(text(p, n));
+            assert.equal(url.origin, api);
+            assert.match(url.pathname, /^\/v1\/servers\/[0-9a-f-]+\/image$/);
+            const reply = sessions.respond('image', url, { authorization: `Bearer ${text(tp, tn)}` }, {});
+            assert.ok(Buffer.isBuffer(reply.body), 'Wrong image or authorization');
+            const digest = createHash('sha256').update(reply.body).digest('hex');
+            assert.equal(url.search, `?v=${digest}`);
+            avatars.push({ id: url.pathname.split('/')[3], digest });
+            return avatars.length;
+        },
         hb_load(mode, kp, kn, out, cap) {
             assert.equal(mode, 2);
             const value = Buffer.from(tab.get(text(kp, kn)) ?? '');
@@ -201,7 +223,17 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         assert.equal(observe(3), 0n, 'Workspace remained paused');
     }
     event();
-    return { queue, calls, history, saved, tab, action, deliver, event, settle, advance, observe, ready, snapshot };
+    return {
+        queue, calls, history, saved, tab, action, deliver, event, settle, advance, observe, ready, snapshot,
+        avatars, revocations, revokedCount: () => revoked.size,
+        verifyGrant(server) {
+            const token = access.get(server.serverId);
+            assert.equal(observe(13, token), 1n, 'Active grant does not match the selected resource');
+            const scope = sessions.scope(`/s/${server.key}/v0/bootstrap/desktop`, { authorization: `Bearer ${token}` });
+            assert.equal(scope?.serverId, server.serverId);
+            assert.equal(scope?.userId, server.userId);
+        },
+    };
 }
 
 function signedIn(native = true) {
@@ -459,4 +491,220 @@ test('two tabs recheck the shared cookie before showing any old or replacement w
     averyPage.advance(3600000);
     assert.equal(averyPage.queue.length, 0);
     assert.equal(saved.signals, 3);
+});
+
+function awaitingDirectory(saved = profile()) {
+    const app = controller({ saved });
+    assert.equal(app.settle(), 'signedOut');
+    app.action('begin');
+    for (const op of ['digest', 'authorize', 'identity', 'session']) app.deliver(op);
+    assert.equal(app.queue[0].name, 'servers');
+    return app;
+}
+
+test('another account in the directory cannot receive a workspace grant', () => {
+    const app = awaitingDirectory();
+    const directory = JSON.parse(app.queue[0].body);
+    directory.account.id = mina.accountId;
+    app.queue[0].body = JSON.stringify(directory);
+    app.settle();
+    assert.ok(!app.calls.includes('grant'));
+    assert.ok(!app.history.includes('ready'));
+    assert.equal(app.saved.secrets.size, 0);
+    assert.equal(app.observe(8), 0n);
+});
+
+for (const change of ['opaque', 'account', 'audience', 'resource']) {
+    test(`refuse a mismatched server grant before saving or mounting it (${change})`, () => {
+        const app = awaitingDirectory();
+        app.deliver('servers');
+        assert.equal(app.queue[0].name, 'grant');
+        const grant = JSON.parse(app.queue[0].body);
+        // The first Desktop QA failure used an opaque server grant. The other
+        // variants isolate individual fields on our response-only fixture handle.
+        const token = grant.access_token.split('.');
+        const claims = JSON.parse(Buffer.from(token[1], 'base64url'));
+        if (change === 'account') claims.sub = mina.accountId;
+        if (change === 'audience') claims.aud[0] = 'https://orbit.happy-clusters.com/';
+        if (change === 'resource') claims.happy_server = 'https://orbit.happy-clusters.com/';
+        token[1] = Buffer.from(JSON.stringify(claims)).toString('base64url');
+        grant.access_token = change === 'opaque' ? 'opaque-fixture' : token.join('.');
+        app.queue[0].body = JSON.stringify(grant);
+        app.settle();
+        assert.ok(!app.calls.includes('save'));
+        assert.ok(!app.history.includes('ready'));
+        assert.equal(app.saved.secrets.size, 0);
+        assert.equal(app.observe(8), 0n);
+    });
+}
+
+test('failed peer validation hides the former account through bounded retries', () => {
+    const saved = profile(true);
+    const login = controller({ saved, native: false });
+    login.settle();
+    login.action('begin');
+    const first = controller({ saved, native: false, tab: login.tab });
+    first.settle();
+    first.ready();
+    const second = controller({ saved, native: false });
+    second.settle();
+    second.ready();
+    const count = first.calls.length + second.calls.length;
+    // No idle reads in either tab between readiness and scheduled renewal.
+    for (const app of [first, second]) app.advance(3500000);
+    assert.equal(first.calls.length + second.calls.length, count);
+    first.event({ kind: 16, body: 'signal.session' });
+    first.advance(2500);
+    for (const delay of [1000, 4000]) {
+        first.deliver('webSession', 503);
+        assert.equal(first.observe(8), 0n);
+        first.advance(delay - 1);
+        assert.equal(first.queue.length, 0);
+        first.advance(1);
+        assert.equal(first.queue.length, 1);
+    }
+    assert.equal(first.deliver('webSession', 503), 'failed');
+    assert.equal(first.observe(8), 0n);
+    first.advance(60000);
+    assert.equal(first.queue.length, 0);
+    second.action('signOut');
+    second.settle();
+    second.saved.sessions.select('harbor');
+    second.action('begin');
+    first.action('retry');
+    first.settle();
+    first.ready(mina);
+});
+
+test('a held cold switch keeps only the final choice and reuses grants on return', () => {
+    const app = signedIn();
+    const principal = app.observe(11);
+    const grantCount = () => app.calls.filter(name => name === 'grant').length;
+    app.action('switch', orbit.serverId);
+    assert.equal(app.snapshot(), 'boot');
+    app.advance(100);
+    for (let i = 0; i < 100; i++) app.action('switch', i % 2 ? studio.serverId : orbit.serverId);
+    assert.equal(grantCount(), 2);
+    assert.equal(app.observe(8), 0n);
+    app.advance(50);
+    app.deliver('grant');
+    app.ready();
+    assert.equal(app.observe(11), principal);
+    app.action('switch', orbit.serverId);
+    app.ready(avery, orbit);
+    assert.equal(app.observe(10), 1n);
+    assert.equal(app.observe(11), principal);
+    assert.equal(grantCount(), 2);
+    app.advance(35);
+    app.settle();
+    app.action('switch', studio.serverId);
+    app.ready();
+    assert.equal(app.observe(10), 1n);
+    assert.equal(grantCount(), 2);
+    app.advance(35);
+    app.settle();
+    assert.equal(app.calls.filter(name => name === 'servers').length, 1);
+    assert.equal(app.calls.includes('revoke'), false);
+    app.action('signOut');
+    app.advance(150);
+    app.settle();
+    assert.equal(app.revokedCount(), 3);
+    assert.equal(app.saved.secrets.size, 0);
+    app.advance(3600000);
+    assert.equal(app.queue.length, 0);
+});
+
+test('active account pictures are fetched only when explicitly requested and match their servers', () => {
+    const saved = profile();
+    saved.sessions = createSessions({ avatars: true });
+    const app = awaitingDirectory(saved);
+    app.settle();
+    app.ready();
+    assert.equal(app.avatars.length, 0);
+    const pictures = JSON.parse(readFileSync(new URL('./fixtures/avatars/metadata.json', import.meta.url)));
+    for (const server of [studio, orbit, studio]) {
+        app.action('switch', server.serverId);
+        app.settle();
+        app.ready(avery, server);
+        assert.ok(app.observe(12, server.serverId) > 0n);
+        assert.deepEqual(app.avatars.at(-1), { id: server.serverId, digest: pictures[server.name.toLowerCase()].digest });
+    }
+    assert.equal(app.avatars.length, 3);
+    assert.equal(app.observe(12, mina.servers[0].serverId), 0n);
+    app.action('signOut');
+    app.settle();
+    assert.equal(app.observe(12, studio.serverId), 0n);
+});
+
+// The shared workspace manifest is supplied by the scale harness. Keep this
+// test runnable in a controller-only checkout without loading any task rows.
+if (process.env.HAPPY_BLOOD_TEST_SCALE) {
+    const { servers: scale } = JSON.parse(readFileSync(process.env.HAPPY_BLOOD_TEST_SCALE));
+    test('all 50 selections bind their grants, evict the ninth inactive server and restore the last choice', () => {
+        const saved = profile();
+        saved.sessions = createSessions({ scale, avatars: true });
+        const app = awaitingDirectory(saved);
+        app.settle();
+        assert.equal(app.observe(9), 50n);
+        const grantCount = () => app.calls.filter(name => name === 'grant').length;
+        for (const [index, server] of scale.entries()) {
+            if (index) {
+                app.action('switch', server.serverId);
+                app.advance(150);
+                app.deliver('grant');
+                app.advance(35);
+                app.settle();
+            }
+            app.ready(avery, server);
+            app.verifyGrant(server);
+            assert.equal(grantCount(), index + 1);
+            assert.equal(app.revocations.length, Math.max(0, index - 8));
+            if (index >= 9) assert.equal(app.revocations.at(-1), scale[index - 9].serverId);
+        }
+        assert.equal(app.avatars.length, 0);
+        assert.equal(app.calls.filter(op => op === 'servers').length, 1);
+        assert.equal(app.calls.filter(op => op === 'refresh').length, 0);
+        assert.equal(app.revokedCount(), 41);
+        const restored = controller({ saved: { ...saved, secrets: new Map(saved.secrets) } });
+        restored.settle();
+        restored.ready(avery, scale.at(-1));
+        assert.deepEqual(restored.calls, ['load', 'servers']);
+        app.action('switch', scale[0].serverId);
+        assert.equal(grantCount(), 51, 'Evicted server reused an old grant');
+        app.settle();
+        app.ready(avery, scale[0]);
+        app.verifyGrant(scale[0]);
+        assert.equal(app.revocations.at(-1), scale[41].serverId);
+        app.action('switch', scale.at(-1).serverId);
+        app.settle();
+        app.ready(avery, scale.at(-1));
+        app.verifyGrant(scale.at(-1));
+        assert.equal(grantCount(), 51, 'A recent visit requested a grant again');
+        assert.equal(app.avatars.length, 0);
+        app.action('signOut');
+        app.settle();
+        assert.equal(app.revokedCount(), 52, 'Expected all 51 server grants and one account grant revoked');
+        assert.equal(app.saved.secrets.size, 0);
+        assert.equal(app.observe(8), 0n);
+    });
+}
+
+test('a stale inactive grant is revoked before revisiting the former server', () => {
+    const app = awaitingDirectory();
+    app.deliver('servers');
+    const grant = JSON.parse(app.queue[0].body);
+    grant.expires_in = 60;
+    app.queue[0].body = JSON.stringify(grant);
+    app.settle();
+    app.ready();
+    app.action('switch', orbit.serverId);
+    app.settle();
+    app.ready(avery, orbit);
+    app.advance(61000);
+    app.action('switch', studio.serverId);
+    assert.deepEqual(app.revocations, [studio.serverId]);
+    app.settle();
+    app.ready();
+    assert.equal(app.observe(10), 0n);
+    assert.equal(app.calls.filter(op => op === 'grant').length, 3);
 });
