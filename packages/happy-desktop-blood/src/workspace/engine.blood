@@ -25,6 +25,7 @@ priv struct Stream {
 
 priv struct Engine {
     priv proof: WriteProof = WriteProof {},
+    priv conflict: ScopeConflict = ScopeConflict {},
     priv principal_epoch: u64 = 0,
     priv draft: DraftRequest = DraftRequest {},
     priv link_refresh: LinkRefresh = .Unchecked,
@@ -80,6 +81,7 @@ priv fn cancel_reads(engine: Engine) needs { happy.Platform } {
 // required bootstrap (initial load or gap) still takes precedence over catch-up.
 priv fn pause_reads(mut engine: Engine) {
     engine.paused = true
+    engine.conflict = ScopeConflict {}
     engine.stream = Stream {}
     if engine.read.kind == .None || !engine.refresh.floor.is_empty() {
         engine.read = Read { kind: .Catchup }
@@ -436,6 +438,7 @@ priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happ
         return
     }
     if connection.credential_revision > s.engine.credential {
+        s.engine.conflict = ScopeConflict {}
         s.engine.credential = connection.credential_revision
         s.engine.paused = false
         if s.blocked == .Unauthorized {

@@ -37,3 +37,17 @@ test "read responses from an older credential cannot prove a pending edit" {
     s.restored = false
     assert !proof_ready(s)
 }
+
+test "only a repeated coherent member and instance confirm a workspace replacement" {
+    let engine = Engine {}
+    assert !confirm_conflict(mut engine.conflict, "member", "instance")
+    assert !confirm_conflict(mut engine.conflict, "another", "instance")
+    assert !confirm_conflict(mut engine.conflict, "another", "other")
+    assert confirm_conflict(mut engine.conflict, "another", "other")
+    pause_reads(mut engine)
+    assert !confirm_conflict(mut engine.conflict, "another", "other")
+    assert !confirm_conflict(mut engine.conflict, "", "other")
+    assert !confirm_conflict(mut engine.conflict, "another", "other")
+    assert !confirm_conflict(mut engine.conflict, "another", "x".repeat(257))
+    assert engine.conflict.instance.is_empty() && engine.conflict.user.is_empty()
+}
