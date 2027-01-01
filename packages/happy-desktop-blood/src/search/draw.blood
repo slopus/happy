@@ -79,8 +79,10 @@ priv fn words(title: str, detail: str, x: f64, cy: f64, end: f64, notice: bool, 
     }
 }
 
-priv fn draw_row(row: Choice, store: happy.workspace.Store, f: Frame, cy: f64, active: bool, p: happy.controls.Palette) needs { happy.Platform } {
-    if active { happy.ui.rect(f.x + 9.0, cy - 20.0, f.width - 26.0, 40.0, 6.0, p.selected) }
+priv fn draw_row(row: Choice, store: happy.workspace.Store, f: Frame, cy: f64, active: bool, amount: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    if amount > 0.0 {
+        happy.ui.rect(f.x + 9.0, cy - 20.0, f.width - 26.0, 40.0, 6.0, happy.controls.mix_color(0, p.selected, amount))
+    }
     if !row.avatar.is_empty() { happy.controls.avatar(row.avatar, f.x + 31.0, cy, 20.0, p) }
     else { happy.controls.icon(row.icon, f.x + 31.0, cy, 16.0, if active { p.text } else { p.secondary }) }
     let end = f.x + f.width - 29.0
@@ -103,7 +105,7 @@ priv fn draw_row(row: Choice, store: happy.workspace.Store, f: Frame, cy: f64, a
     words(row.title, row.detail, f.x + 53.0, cy, end, false, p)
 }
 
-priv fn body(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn body(s: State, store: happy.workspace.Store, f: Frame, now: u64, p: happy.controls.Palette) needs { happy.Platform } {
     let top = f.body_y - s.offset
     happy.ui.clip(f.x + 1.0, f.body_y, f.width - 2.0, f.viewport)
     let first = first_line(s.results.lines, s.offset)
@@ -117,7 +119,9 @@ priv fn body(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls
             happy.ui.text(s.results.lines[i].heading, f.x + 21.0, top + y - 14.0, 12.0, 500, p.secondary, 0)
         }
         if y >= s.offset + f.viewport { break }
-        draw_row(s.results.lines[i].choice, store, f, top + y + 20.0, s.selected == i, p)
+        let choice = s.results.lines[i].choice
+        let amount = tint(s.highlight, choice.key, s.selected == i, now)
+        draw_row(choice, store, f, top + y + 20.0, s.selected == i, amount, p)
         drawn += 1
     }
     if !s.results.notice.is_empty() && s.results.height - 48.0 < s.offset + f.viewport {
@@ -134,14 +138,24 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { h
     if !same_session(s, store) { return }
     let p = happy.controls.palette(store.settings.theme, e.dark)
     let f = frame(e, s.results.height)
-    happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, p.soft_scrim)
-    if f.width <= 74.0 { return }
+    let dim = happy.controls.sample(s.presence.dim, e.now_ms)
+    let alpha = dim * happy.controls.sample(s.presence.opacity, e.now_ms)
+    let scale = happy.controls.sample(s.presence.scale, e.now_ms)
+    let dy = happy.controls.sample(s.presence.dy, e.now_ms)
+    happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, happy.controls.mix_color(0, p.soft_scrim, dim))
+    if f.width <= 74.0 || alpha == 0.0 { return }
+    f.y += dy
+    f.body_y += dy
+    let layer = scale != 1.0 || alpha != 1.0
+    if layer { happy.ui.layer(f.x + f.width / 2.0, f.y, scale, alpha) }
     card(f, p)
     happy.ui.clip(f.x + 1.0, f.y + 1.0, f.width - 2.0, f.height - 2.0)
     header(s, f, p)
-    body(s, store, f, p)
+    body(s, store, f, e.now_ms, p)
     footer(f, p)
     happy.ui.restore()
+    if layer { happy.ui.restore() }
+    if exiting(s) { return }
     if happy.controls.hit(e, f.x + 53.0, f.y + 9.0, f.width - 74.0, 40.0) { happy.ui.cursor(2) }
     else if scope_hit(f, e).is_some() || line_hit(s.results.lines, f, s.offset, e).is_some() { happy.ui.cursor(1) }
     else { happy.ui.cursor(0) }

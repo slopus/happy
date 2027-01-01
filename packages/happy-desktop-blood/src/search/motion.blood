@@ -1,0 +1,113 @@
+namespace happy.search
+
+// Timings and transforms follow Desktop's top-anchored ModalOverlayPresence.
+priv struct Presence {
+    closing: bool = false,
+    dim: happy.controls.Motion = happy.controls.motion(1.0),
+    opacity: happy.controls.Motion = happy.controls.motion(1.0),
+    scale: happy.controls.Motion = happy.controls.motion(1.0),
+    dy: happy.controls.Motion = happy.controls.motion(0.0),
+}
+
+priv struct Highlight {
+    previous: str = "",
+    current: str = "",
+    from: happy.controls.Motion = happy.controls.motion(0.0),
+    to: happy.controls.Motion = happy.controls.motion(1.0),
+}
+
+priv fn entering(mut p: Presence, now: u64, reduced: bool) {
+    if !p.closing {
+        p = Presence {
+            dim: happy.controls.motion(0.0), opacity: happy.controls.motion(0.0),
+            scale: happy.controls.motion(0.97), dy: happy.controls.motion(-4.0),
+        }
+    }
+    p.closing = false
+    let out: happy.controls.Curve = .Bezier(0.16, 1.0, 0.3, 1.0)
+    happy.controls.retarget(mut p.dim, 1.0, 120, out, now, reduced)
+    happy.controls.retarget(mut p.opacity, 1.0, 150, out, now, reduced)
+    happy.controls.retarget(mut p.scale, 1.0, 150, out, now, reduced)
+    happy.controls.retarget(mut p.dy, 0.0, 150, out, now, reduced)
+}
+
+priv fn leaving(mut p: Presence, now: u64) {
+    p.closing = true
+    let ease: happy.controls.Curve = .Bezier(0.4, 0.0, 1.0, 1.0)
+    happy.controls.retarget(mut p.dim, 0.0, 100, ease, now, false)
+    happy.controls.retarget(mut p.opacity, 0.0, 100, ease, now, false)
+    happy.controls.retarget(mut p.scale, 0.98, 100, ease, now, false)
+    happy.controls.retarget(mut p.dy, 0.0, 100, ease, now, false)
+}
+
+priv fn transitioning(p: Presence, now: u64) -> bool {
+    happy.controls.moving(p.opacity, now) || happy.controls.moving(p.dim, now) ||
+        happy.controls.moving(p.scale, now) || happy.controls.moving(p.dy, now)
+}
+
+priv fn tint(h: Highlight, key: str, active: bool, now: u64) -> f64 {
+    if active && key == h.current { return happy.controls.sample(h.to, now) }
+    if !active && key == h.previous { return happy.controls.sample(h.from, now) }
+    if active { 1.0 } else { 0.0 }
+}
+
+priv fn highlight(mut h: Highlight, key: str, now: u64, immediate: bool) {
+    if immediate || key.is_empty() || h.current.is_empty() {
+        h = Highlight { current: key.clone() }
+        return
+    }
+    if h.current == key { return }
+    let current = happy.controls.sample(h.to, now)
+    let next = tint(h, key, false, now)
+    h.previous = h.current.clone()
+    h.current = key.clone()
+    h.from = happy.controls.motion(current)
+    h.to = happy.controls.motion(next)
+    happy.controls.retarget(mut h.from, 0.0, 120, .Ease, now, false)
+    happy.controls.retarget(mut h.to, 1.0, 120, .Ease, now, false)
+}
+
+priv fn schedule(s: State, now: u64) needs { happy.Platform } {
+    if transitioning(s.presence, now) || happy.controls.moving(s.highlight.to, now) ||
+        happy.controls.moving(s.highlight.from, now) { happy.ui.frame() }
+}
+
+pub fn present(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    entering(mut s.presence, e.now_ms, e.reduced_motion)
+    s.highlight = Highlight { current: active_key(s) }
+    schedule(s, e.now_ms)
+}
+
+pub fn exiting(s: State) -> bool { s.presence.closing }
+
+pub fn dismiss(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    if e.reduced_motion || s.account.is_empty() { s = new(); return }
+    // Only the card contents remain for the short inert exit. The shell has
+    // already stopped routing inputs here and canceled the remote request.
+    s.index = Index {}
+    s.recent = []
+    s.focused = false
+    s.pressed = ""
+    leaving(mut s.presence, e.now_ms)
+    if !transitioning(s.presence, e.now_ms) { s = new(); return }
+    happy.ui.frame()
+}
+
+pub fn finish(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    if !exiting(s) { return }
+    if !same_session(s, store) || e.reduced_motion || !transitioning(s.presence, e.now_ms) {
+        s = new()
+        return
+    }
+    happy.ui.frame()
+}
+
+// Map physical input through the inverse of the current visual transform.
+// Keep the pointer-intent threshold in window coordinates so a stationary
+// mouse can never steal a keyboard selection during the entrance.
+priv fn card_event(p: Presence, f: Frame, e: happy.ui.Event) -> happy.ui.Event {
+    let scale = happy.controls.sample(p.scale, e.now_ms)
+    let dy = happy.controls.sample(p.dy, e.now_ms)
+    let mid = f.x + f.width / 2.0
+    happy.ui.Event { x: mid + (e.x - mid) / scale, y: f.y + (e.y - f.y - dy) / scale, ..e.clone() }
+}
