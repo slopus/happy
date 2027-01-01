@@ -103,3 +103,32 @@ test "a saved link stays out of both queries while the channel survives a matchi
         }
     }
 }
+
+test "hash is searchable text in task titles with or without a matching named channel" {
+    for name in ["Pipelines", "Follow #Pipelines", "#Pipelines", "#Pipelines handoff"] {
+        for channel in [false, true] {
+            let store = mixed_titles()
+            store.rows[0].title = name.clone()
+            if !channel {
+                store.rows[2].title = "Unrelated"
+                store.directory[2] = row_hit(store.rows[2])
+            }
+            let s = new()
+            s.text = "#Pipelines"
+            rebuild(mut s, store, window(), true)
+            if channel { assert active_key(s) == "channel:ops" }
+            else if name == "Pipelines" { assert s.results.lines.is_empty() }
+            else { assert active_key(s) == "task:tokens" }
+            store.search = happy.workspace.Search {
+                query: "#Pipelines", phase: .Ready, revision: 1, results: [row_hit(store.rows[0])],
+            }
+            if channel { store.search.results.push(row_hit(store.rows[2])) }
+            rebuild(mut s, store, window(), false)
+            let target: u64 = if channel { 1 } else { 0 }
+            assert s.results.lines.len() == target + 1
+            assert s.results.lines[target].choice.action is .Open(hit) && hit.kind == .Task && hit.id == "tokens"
+            if channel { assert active_key(s) == "channel:ops" }
+            else { assert active_key(s) == "task:tokens" }
+        }
+    }
+}
