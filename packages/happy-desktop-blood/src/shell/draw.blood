@@ -4,7 +4,7 @@ priv fn draw_rail(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
     let top = rail_top(e)
     let n = store.servers.len()
     happy.ui.clip(0.0, top - 4.0, 56.0, std.num.max(0.0, e.height - top - 36.0))
-    let i = (s.rail_offset / 44.0).to_u64()
+    let i = rail_start(s, e)
     while i <= n {
         let y = top + i.to_f64() * 44.0 - s.rail_offset
         if y >= e.height - 40.0 { break }
