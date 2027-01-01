@@ -203,6 +203,8 @@ priv fn patch_row(mut row: Row, d: Delta) -> bool {
         }
     }
     let before = row.unread
+    let mentioned_before = mentioned(row)
+    if d.change == .ChannelRead { row.mentions = d.channel_mentions }
     if d.change == .Inbox || d.change == .Feed || d.change == .ChannelRead {
         row.unread = d.count
     } else if d.change == .Mentions || d.marker.is_some() {
@@ -212,7 +214,7 @@ priv fn patch_row(mut row: Row, d: Delta) -> bool {
         }
         row.unread = if row.unread_marker && row.mentions == 0 { 1 } else { row.mentions }
     }
-    changed || before != row.unread
+    changed || before != row.unread || mentioned_before != mentioned(row)
 }
 
 priv fn patch_positions(mut rows: Vec<Row>, mut dirty: Dirty, positions: Vec<u64>, d: Delta, now: u64) {

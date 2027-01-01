@@ -60,3 +60,15 @@ test "off-layout mentions and duplicate placements survive preference and read c
     project_delta(mut s, Delta { cursor: "c4", change: .Agent, id: "child", marker: .Some(false) }, 130)
     assert !server_unread(s) && s.unread_children == 0
 }
+
+
+test "a changed mention repaints even when the unread marker remains one" {
+    let s = Store { rows: [Row { id: "a", kind: .Agent, agent_id: "a", unread_marker: true, unread: 1 }] }
+    s.index.agents.insert("a", [0])
+    project_delta(mut s, Delta { cursor: "1", change: .Mentions, id: "a", count: 1 }, 1)
+    publish_rows(mut s, 17)
+    assert s.revision == 1 && s.rows[0].unread == 1 && mentioned(s.rows[0])
+    project_delta(mut s, Delta { cursor: "2", change: .Mentions, id: "a", count: 0 }, 18)
+    publish_rows(mut s, 34)
+    assert s.revision == 2 && s.rows[0].unread == 1 && !mentioned(s.rows[0])
+}

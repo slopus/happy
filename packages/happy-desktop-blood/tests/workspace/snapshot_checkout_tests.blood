@@ -1,0 +1,47 @@
+namespace happy.workspace
+
+priv fn sidebar_checkout_example() -> str {
+    return """
+    {"tasks":[{"taskId":"task-a","agentId":"root","repositories":[
+        {"repositoryId":"repo-a","checkouts":[
+            {"checkoutId":"first","agentId":"root","status":"ready","scoped":false,"changes":{"insertions":110000,"deletions":0}},
+            {"checkoutId":"second","agentId":"child","status":"ready","scoped":true,"changes":{"insertions":249,"deletions":88}}
+        ]},
+        {"repositoryId":"repo-b","checkouts":[
+            {"checkoutId":"third","agentId":"child","status":"failed","changes":{"insertions":11,"deletions":12}},
+            {"checkoutId":"last","agentId":"child","status":"pending","changes":null}
+        ]}
+    ]}]}
+    """
+}
+
+test "line counts retain checkout identity and skip failed or unmeasured changes" {
+    let .Some(values) = checkout_counts(sidebar_checkout_example()) else { assert false; return }
+    assert values.len() == 4
+    assert values[0].agent_id == "root" && values[0].insertions == 110000 && values[0].deletions == 0
+    assert values[1].agent_id == "child" && values[1].insertions == 249 && values[1].deletions == 88
+    assert values[2].checkout_id == "third" && values[2].insertions == 0 && values[2].deletions == 0
+    assert values[3].checkout_id == "last" && values[3].insertions == 0 && values[3].deletions == 0
+    for count in values { assert count.task_id == "task-a" && count.root_agent_id == "root" }
+    let .Some(empty) = checkout_counts("{\"tasks\":[]}") else { assert false; return }
+    assert empty.is_empty()
+}
+
+test "reject an ambiguous or malformed checkout listing before any counts apply" {
+    let text = sidebar_checkout_example()
+    assert checkout_counts(text.replace("last", "first")).is_none()
+    assert checkout_counts(text.replace("child", "")).is_none()
+    assert checkout_counts(text.replace("task-a", "")).is_none()
+    assert checkout_counts(text.replace("pending", "other")).is_none()
+    assert checkout_counts(text.replace("110000", "-1")).is_none()
+    assert checkout_counts(text.replace("110000", "184467440737096")).is_none()
+    assert checkout_counts("{}").is_none()
+}
+
+test "the bulk task repositories read requires the server capability" {
+    let input = sidebar_example()
+    let .Some(prior) = snapshot_decode(input, "avery") else { assert false; return }
+    assert !prior.task_repositories
+    let .Some(supported) = snapshot_decode(input.replace("taskDrafts", "taskRepositories"), "avery") else { assert false; return }
+    assert supported.task_repositories && !supported.task_drafts
+}

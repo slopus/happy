@@ -65,6 +65,13 @@ priv struct Summary {
     priv sidebarPending: bool,
     priv sidebarError: bool,
     priv sidebarRevision: u64,
+    priv titleShimmer: bool,
+    priv activityCurrent: bool,
+    priv profileName: str,
+    priv profileVersion: str,
+    priv profileSaving: bool,
+    priv profilePending: bool,
+    priv profileError: bool,
 }
 
 priv fn summary(s: happy.workspace.Store) -> str {
@@ -95,6 +102,9 @@ priv fn summary(s: happy.workspace.Store) -> str {
         sendReceipts: s.settings.send_receipts, pendingSync: s.settings.pending_sync,
         sidebarSaving: s.sidebar_edit.saving, sidebarPending: s.sidebar_edit.pending_sync,
         sidebarError: !s.sidebar_edit.error.is_empty(), sidebarRevision: s.sidebar_revision,
+        titleShimmer: s.settings.title_shimmer, activityCurrent: happy.workspace.activity_current(s),
+        profileName: s.profile.name.clone(), profileVersion: s.profile.version.clone(),
+        profileSaving: s.profile.saving, profilePending: s.profile.pending_sync, profileError: !s.profile.error.is_empty(),
     })
 }
 
@@ -117,6 +127,12 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
         },
         "projection" => { return happy.probe.encode(session.store) },
         "rows" => { return std.json.encode(session.store.rows) },
+        "row" => {
+            for row in session.store.rows {
+                if row.id == command.value { return std.json.encode(row) }
+            }
+            return "null"
+        },
         "spaces" => { return std.json.encode(session.store.spaces) },
         "preview" | "drop" => {
             let accepted = happy.probe.gesture(mut session.store, command.value, command.op == "preview")
@@ -161,6 +177,12 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
         "devices" => happy.workspace.devices_watch(mut session.store, command.value == "true"),
         "pin" => happy.workspace.sidebar_move(mut session.store, command.value, "pin", ""),
         "read" => happy.workspace.task_mark_read(mut session.store, command.value),
+        "shimmer" => happy.workspace.title_shimmer_update(mut session.store, command.value == "true"),
+        "profile" => {
+            let version = session.store.profile.version.clone()
+            let email = session.store.profile.email.clone()
+            happy.workspace.profile_update(mut session.store, command.value, email, version)
+        },
         "status" => happy.workspace.profile_status_update(mut session.store, "", command.value),
         _ => { return "null" },
     }

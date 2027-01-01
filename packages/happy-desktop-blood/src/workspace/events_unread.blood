@@ -1,5 +1,18 @@
 namespace happy.workspace
 
+/// A mention belongs to this conversation, independently of its unread marker.
+pub fn mentioned(row: Row) -> bool { row.mentions != 0 }
+
+/// Muting a bot also mutes descendants. A channel's setting is carried by the
+/// joined directory item, including channels with multiple sidebar placements.
+pub fn muted(s: Store, row: Row) -> bool {
+    if row.bot_tree { return !bot_notifying(s, row.group_id) }
+    if row.kind == .Channel && s.index.directory_channels.lookup(row.id) is .Some(at) {
+        return s.directory[at].notify == "none"
+    }
+    false
+}
+
 // Only transitions across zero can change the active server indicator. Keep
 // child conversations separate so changing the preference is constant cost.
 priv fn unread_adjust(mut s: Store, child: bool, added: bool) {

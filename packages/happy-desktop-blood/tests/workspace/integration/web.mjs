@@ -26,8 +26,12 @@ function receive(kind, id, status, text) {
   }
 }
 
+// The hosted adapter checks the logical origin for conditional profile edits.
+// Every physical URL below is still relative to the test server on loopback.
+const logical = document.documentElement.dataset.logical;
+if (location.hostname !== '127.0.0.1' || !['studio', 'orbit', 'harbor'].includes(logical)) throw Error('Invalid QA scope');
 const env = {
-  ...createIO({ memory: () => wasm.memory, receive }),
+  ...createIO({ memory: () => wasm.memory, receive }, `https://${logical}.happybases.com`),
   hb_slot(value) { if (value) slot = value; return slot; },
   hb_invalidate() {},
   hb_wake(delay) {

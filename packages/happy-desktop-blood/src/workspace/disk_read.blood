@@ -90,6 +90,8 @@ priv fn disk_install(mut s: Store, mut r: DiskRead, c: happy.session.Connection,
         !actions_restore(mut fresh, r.actions, e.native) { return false }
     fresh.engine.layout_cursor = h.layout.clone()
     fresh.engine.task_gaps = h.task_gaps.clone()
+    fresh.engine.repositories_unknown = h.task_repositories.is_none()
+    fresh.engine.task_repositories = h.task_repositories ?? false
     fresh.engine.sidebar_target = h.target
     if h.profile { optional_request(mut fresh.engine.profile, h.cursor, 1) }
     if h.cards { optional_request(mut fresh.engine.cards, h.cursor, 1) }

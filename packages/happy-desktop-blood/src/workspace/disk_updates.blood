@@ -28,6 +28,12 @@ priv struct DiskPicture {
     priv visibility: str = "",
 }
 
+@derive(Copy, std.Json)
+priv struct DiskTotals {
+    priv insertions: u64,
+    priv deletions: u64,
+}
+
 @derive(std.Json)
 priv struct DiskRowUpdate {
     priv position: u64,
@@ -45,6 +51,8 @@ priv struct DiskRowUpdate {
     priv emoji: str = "",
     @std.Json(omit_empty)
     priv icon: str = "",
+    @std.Json(omit_empty)
+    priv totals: Option<DiskTotals> = .None,
     priv time: u64,
     priv unread: u64,
     priv mentions: u64,
@@ -85,6 +93,9 @@ priv fn disk_updates(s: Store, batch: u64) -> str {
                 dark: row.avatar_dark_color.clone(), visibility: row.channel_visibility.clone(),
             }),
             avatar: row.avatar.clone(), emoji: row.emoji.clone(), icon: row.icon.clone(),
+            totals: if row.insertions == 0 && row.deletions == 0 { .None } else {
+                .Some(DiskTotals { insertions: row.insertions, deletions: row.deletions })
+            },
             time: row.updated_at, unread: row.unread, mentions: row.mentions,
             fence: row.mention_cursor.clone(), marker: row.unread_marker, running: row.running,
         })
@@ -128,6 +139,13 @@ priv fn disk_apply_row(mut row: Row, item: DiskRowUpdate) {
     }
     row.emoji = item.emoji.clone()
     row.icon = item.icon.clone()
+    if item.totals is .Some(counts) {
+        row.insertions = counts.insertions
+        row.deletions = counts.deletions
+    } else {
+        row.insertions = 0
+        row.deletions = 0
+    }
     row.updated_at = item.time
     row.unread = item.unread
     row.mentions = item.mentions
