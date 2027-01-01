@@ -1,0 +1,126 @@
+namespace happy.workspace
+
+// A recovered cursor proves event ordering only. The current grant must also
+// name the saved member and instance before sending any queued mutation.
+// A clean restart never enters this lane. A current bootstrap proves both.
+priv struct WriteProof {
+    priv verified: bool = false,
+    priv credential: u64 = 0,
+    priv member: u32 = 0,
+    priv health: u32 = 0,
+    priv profile: str = "",
+    priv expires: u64 = 0,
+    priv due: u64 = 0,
+    priv wake: u64 = 0,
+    priv failures: u64 = 0,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct ProofHealth { priv instance_id: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct ProofProfile { priv user_id: str }
+
+@derive(std.Json)
+priv struct ProofMember { priv profile: ProofProfile }
+
+priv fn proof_ready(s: Store) -> bool {
+    s.engine.proof.verified && s.engine.proof.credential == s.engine.credential &&
+        s.restored && !s.engine.paused && s.blocked == .Allowed
+}
+
+priv fn proof_current(s: Store, id: u32) -> bool {
+    id != 0 && s.engine.credential == s.engine.proof.credential &&
+        (id == s.engine.proof.member || id == s.engine.proof.health)
+}
+
+priv fn proof_pause(mut s: Store) needs { happy.Platform } {
+    if s.engine.proof.member != 0 { happy.io.cancel(s.engine.proof.member) }
+    if s.engine.proof.health != 0 { happy.io.cancel(s.engine.proof.health) }
+    s.engine.proof = WriteProof {}
+}
+
+priv fn proof_snapshot(mut s: Store) needs { happy.Platform } {
+    proof_pause(mut s)
+    s.engine.proof.credential = s.engine.credential
+    s.engine.proof.verified = !s.user_id.is_empty() && !s.instance_id.is_empty()
+}
+
+priv fn proof_later(mut p: WriteProof, now: u64, tick: bool) needs { happy.Platform } {
+    let when = if p.expires != 0 { p.expires } else { p.due }
+    if when <= now || (!tick && p.wake > now && p.wake <= when) { return }
+    p.wake = when
+    happy.ui.wake(std.num.min(30000, when - now).to_u32())
+}
+
+priv fn proof_retry(mut s: Store, now: u64) needs { happy.Platform } {
+    let failures = std.num.min(7, s.engine.proof.failures + 1)
+    proof_pause(mut s)
+    let delay: u64 = 500
+    for i in 1..failures { delay *= 2 }
+    s.engine.proof = WriteProof { credential: s.engine.credential, failures,
+        due: now + std.num.min(delay, 30000) }
+    proof_later(mut s.engine.proof, now, false)
+}
+
+priv fn proof_identity(text: str, member: bool) -> Option<str> {
+    if text.len() > 131072 { return .None }
+    if member {
+        let value = std.json.decode<ProofMember>(text) ?? return .None
+        if value.profile.user_id.is_empty() { return .None }
+        return .Some(value.profile.user_id.clone())
+    }
+    let value = std.json.decode<ProofHealth>(text) ?? return .None
+    if value.instance_id.is_empty() { return .None }
+    .Some(value.instance_id.clone())
+}
+
+priv fn proof_response(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
+    let member = s.engine.proof.member == e.id
+    if member { s.engine.proof.member = 0 } else { s.engine.proof.health = 0 }
+    if e.status == 401 {
+        proof_pause(mut s)
+        unauthorized(mut s)
+        return
+    }
+    if e.status != 200 { proof_retry(mut s, e.now_ms); return }
+    let .Some(value) = proof_identity(e.text, member) else { proof_retry(mut s, e.now_ms); return }
+    if (member && value != s.user_id) || (!member && value != s.instance_id) {
+        revoke(mut s)
+        return
+    }
+    if member { s.engine.proof.profile = e.text.clone() }
+    if s.engine.proof.member != 0 || s.engine.proof.health != 0 { return }
+    let profile = ""
+    std.mem.swap(mut profile, mut s.engine.proof.profile)
+    proof_snapshot(mut s)
+    // Consume the profile only after both independent identities match. A
+    // concurrent, newer profile change is still fenced by its own version.
+    let _ = profile_received(mut s, profile)
+}
+
+priv fn proof_step(mut s: Store, c: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if proof_ready(s) { return }
+    if s.engine.proof.credential != s.engine.credential {
+        proof_pause(mut s)
+        s.engine.proof.credential = s.engine.credential
+    }
+    if c.paused || s.engine.paused || s.blocked != .Allowed || !s.restored || s.phase != .Ready ||
+        c.credential_revision != s.engine.credential || !actions_need_proof(s) {
+        if s.engine.proof.expires != 0 { proof_pause(mut s) }
+        return
+    }
+    if s.engine.proof.expires != 0 {
+        if e.now_ms >= s.engine.proof.expires { proof_retry(mut s, e.now_ms); return }
+        if e.kind == .Http && proof_current(s, e.id) { proof_response(mut s, e) }
+    } else if e.now_ms >= s.engine.proof.due {
+        s.engine.proof.due = 0
+        s.engine.proof.expires = e.now_ms + 30000
+        s.engine.proof.member = happy.io.get_refs("${c.base_url}/v0/profile", c.token)
+        s.engine.proof.health = happy.io.http("GET", "${c.base_url}/v0/health", c.token, "")
+        if s.engine.proof.member == 0 || s.engine.proof.health == 0 { proof_retry(mut s, e.now_ms); return }
+    }
+    proof_later(mut s.engine.proof, e.now_ms, e.kind == .Tick)
+}

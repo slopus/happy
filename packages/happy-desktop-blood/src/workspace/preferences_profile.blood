@@ -129,6 +129,7 @@ priv fn profile_dispatch(mut s: Store, c: happy.session.Connection, e: happy.ui.
         }
         return
     }
+    if !proof_ready(s) { return }
     if e.now_ms < s.actions.profile.retry_at {
         if e.kind == .Tick { happy.ui.wake((s.actions.profile.retry_at - e.now_ms).to_u32()) }
         return

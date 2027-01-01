@@ -141,3 +141,26 @@ priv fn project_directory_conversation(mut s: Store, d: Delta, now: u64) {
     if before != after { unread_adjust(mut s, child, after) }
     disk_hit(mut s, at)
 }
+
+
+// A membership notification preference changes no placement. Only joining,
+// leaving, hiding or revealing a channel needs the authoritative layout.
+priv fn membership_layout(s: Store, d: Delta) -> bool {
+    if d.notify.is_empty() { return false }
+    let .Some(at) = s.index.directory_channels.lookup(d.id) else { return true }
+    s.directory[at].channel_hidden != d.channel_hidden
+}
+
+priv fn membership_apply(mut s: Store, d: Delta, now: u64) {
+    let .Some(at) = s.index.directory_channels.lookup(d.id) else { return }
+    if s.directory[at].notify == d.notify { return }
+    let before = notifying_hit(s, s.directory[at])
+    s.directory[at].notify = d.notify.clone()
+    s.directory_revision += 1
+    if s.restored {
+        let after = notifying_hit(s, s.directory[at])
+        if before != after { unread_adjust(mut s, false, after) }
+        disk_hit(mut s, at)
+    }
+    mark_global(mut s.dirty, now)
+}

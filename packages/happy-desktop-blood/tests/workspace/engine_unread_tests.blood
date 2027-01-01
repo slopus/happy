@@ -72,3 +72,21 @@ test "a changed mention repaints even when the unread marker remains one" {
     publish_rows(mut s, 34)
     assert s.revision == 2 && s.rows[0].unread == 1 && !mentioned(s.rows[0])
 }
+
+
+test "notification changes update a joined channel without a layout read" {
+    let s = Store { restored: true, directory: [Hit { kind: .Channel, id: "c", notify: "all", unread: 1 }] }
+    s.index.directory_channels.insert("c", 0)
+    unread_rebuild(mut s)
+    assert server_unread(s)
+    let wire = r#"{"userId":"member","channelId":"c","member":{"userId":"member"},"membership":{"hidden":false,"notify":"none"}}"#
+    let d = example_delta("messaging.member.updated", wire)?
+    assert d.change == .Channel && !membership_layout(s, d)
+    for _ in 0..5 { project_delta(mut s, d, 1) }
+    assert !server_unread(s) && s.directory_revision == 1
+    assert s.directory[0].unread == 1 && s.engine.layout_due == 0
+    let hidden = example_delta("messaging.member.updated", r#"{"userId":"member","channelId":"c","member":{},"membership":{"hidden":true,"notify":"none"}}"#)?
+    assert membership_layout(s, hidden)
+    let foreign = example_delta("messaging.member.updated", r#"{"userId":"other","channelId":"c","member":null}"#)?
+    assert foreign.change == .Ignore
+}

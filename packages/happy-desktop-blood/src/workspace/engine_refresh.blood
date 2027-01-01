@@ -93,6 +93,10 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     if snap.cursor >= s.engine.config.cursor {
         happy.io.cancel(s.engine.config.id)
         s.engine.config = OptionalRead {}
+        if s.links_offered != snap.links_offered {
+            s.links_offered = snap.links_offered
+            changed = true
+        }
         if s.node_emoji != snap.node_emoji {
             s.node_emoji = snap.node_emoji.clone()
             changed = true
@@ -140,6 +144,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
         s.engine.layout_due = 0
         s.engine.layout_cursor = ""
     } else { s.engine.layout_due = e.now_ms + 250 }
+    let verified = s.engine.read.credential == s.engine.credential && s.blocked == .Allowed && !s.engine.paused
     s.engine.read = Read {}
     s.engine.refresh = Refresh {}
     if changed {
@@ -155,6 +160,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     happy.io.cancel(s.engine.mentions.id)
     s.engine.mentions = MentionPages { after: snap.mentions_after.clone(), floor: snap.cursor.clone() }
     s.restored = true
+    if verified { proof_snapshot(mut s) }
     sibling_observed(mut s)
     unread_rebuild(mut s)
     sync_phase(mut s, .Ready)

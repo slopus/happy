@@ -66,7 +66,11 @@ priv fn profile_apply(mut s: Store, text: str, acknowledged: bool) -> bool needs
 }
 
 priv fn profile_received(mut s: Store, text: str) -> bool needs { happy.Platform } {
-    profile_apply(mut s, text, false)
+    if !profile_apply(mut s, text, false) { return false }
+    // A fresh profile from the membership check also verified a restored
+    // status. Leave newer stream hints for the engine to reconcile.
+    s.actions.status.verify = false
+    true
 }
 
 priv fn profile_response(mut s: Store, e: happy.ui.Event, credential: u64) needs { happy.Platform } {

@@ -24,6 +24,7 @@ priv struct Stream {
 }
 
 priv struct Engine {
+    priv proof: WriteProof = WriteProof {},
     priv base_url: str = "",
     priv instance_id: str = "",
     priv credential: u64 = 0,
@@ -98,6 +99,7 @@ priv fn pause_reads(mut engine: Engine) {
 pub fn reset(mut s: Store) needs { happy.Platform } {
     if s.phase == .Idle { return }
     disk_exit(mut s)
+    proof_pause(mut s)
     cancel_reads(s.engine)
     actions_reset(mut s)
     let revision = s.revision + 1
@@ -385,7 +387,7 @@ priv fn current_request(s: Store, id: u32) -> bool {
     if id == s.engine.sidebar.id { return s.engine.sidebar.credential == revision }
     if id == s.engine.cards.id { return s.engine.cards.credential == revision }
     if id == s.engine.repositories.id { return s.engine.repositories.credential == revision }
-    action_current(s, id)
+    proof_current(s, id) || action_current(s, id)
 }
 
 priv fn access_lost(s: Store, e: happy.ui.Event) -> bool {
@@ -402,6 +404,7 @@ priv fn access_lost(s: Store, e: happy.ui.Event) -> bool {
 priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     if connection.paused {
         if !s.engine.paused {
+            proof_pause(mut s)
             cancel_reads(s.engine)
             pause_reads(mut s.engine)
             if s.restored { actions_update(mut s, connection, e) }
@@ -444,6 +447,23 @@ priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happ
         stream_result(mut s, e)
     }
     if s.blocked == .Unavailable { return }
-    if s.restored { actions_update(mut s, connection, e) }
+    if s.restored {
+        if s.blocked != .Allowed {
+            proof_pause(mut s)
+            return
+        }
+        proof_step(mut s, connection, e)
+        if s.blocked != .Allowed || !s.restored { return }
+        actions_update(mut s, connection, e)
+        if s.blocked != .Allowed {
+            proof_pause(mut s)
+            return
+        }
+        // A completed action or journal acknowledgement can expose a queued
+        // write. Start its check now even when no other callback is scheduled.
+        if !proof_ready(s) && s.engine.proof.expires == 0 && actions_need_proof(s) {
+            proof_step(mut s, connection, e)
+        }
+    }
     pump(mut s, connection, e.now_ms, e.kind == .Tick)
 }

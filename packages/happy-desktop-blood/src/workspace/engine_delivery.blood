@@ -42,7 +42,7 @@ priv fn accept_delta(mut s: Store, d: Delta, now: u64) needs { happy.Platform } 
         if !status_echo(s, d.id) && !profile_echo(s, d.id) { profile_hint(mut s, now) }
         return
     }
-    if d.change == .Layout || d.change == .MemberRemoved {
+    if d.change == .Layout || d.change == .MemberRemoved || membership_layout(s, d) {
         s.engine.layout_cursor = d.cursor.clone()
         if s.engine.layout_due == 0 { s.engine.layout_due = now + 250 }
         return
