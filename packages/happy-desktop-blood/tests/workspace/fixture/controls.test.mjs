@@ -532,10 +532,57 @@ test('legacy navigation disappears independently of a same-name task, channel an
   assert.ok(old.sidebar.entries.some(entry => entry.item === 'nav:pipelines'));
 });
 
+test('the links feature changes only Studio config while the saved Pipelines link stays inert', async t => {
+  const options = { pipelines: true, now: Date.UTC(2027, 0, 1, 3, 38) };
+  const baseline = capture(t, options);
+  const { request, studio } = capture(t, { ...options, linksEnabled: true });
+  const expected = baseline.studio.snapshot();
+  assert.equal(expected.config.featureFlags, undefined);
+  expected.config.featureFlags = ['links'];
+  assert.deepEqual((await request('bootstrap/desktop?view=sidebar')).json(), expected);
+  assert.deepEqual((await request('config')).json().config.featureFlags, ['links']);
+  assert.equal((await request('config', scopes.Orbit)).json().config.featureFlags, undefined);
+  studio.pipelineNav(false);
+  const after = studio.snapshot();
+  assert.deepEqual(after.config, expected.config);
+  assert.deepEqual(after.sidebar.links, expected.sidebar.links);
+  assert.equal(after.sidebar.links[0].link.url, 'https://pipelines.example.invalid/');
+  assert.ok(!after.sidebar.entries.some(entry => entry.item === 'nav:pipelines'));
+});
+
+test('a published private document keeps its owner and single recipient isolated to Studio', async t => {
+  const options = { now: Date.UTC(2027, 0, 1, 3, 38), tall: true, avatars: true };
+  const baseline = capture(t, options);
+  const { request } = capture(t, { ...options, sharedDocument: true });
+  const path = 'bootstrap/desktop?view=sidebar';
+  const actual = (await request(path)).json();
+  const expected = baseline.studio.snapshot();
+  assert.deepEqual((await request('health')).json(), actual.health);
+  assert.deepEqual((await request('config')).json().config, actual.config);
+  assert.deepEqual((await request(path, scopes.Orbit)).json(), baseline.fixture.server('Orbit').snapshot());
+  const [owner, recipient] = actual.teammates;
+  const shared = actual.tasks[8];
+  assert.equal(owner.id, actual.profile.userId);
+  assert.equal(shared.ownerUserId, owner.id);
+  assert.ok(shared.private && !shared.draft && !shared.archivedAt);
+  assert.ok(recipient.canLogIn && recipient.id !== owner.id);
+  assert.deepEqual(shared.sharedWith, [recipient.id]);
+  assert.deepEqual(actual.tasks[10].sharedWith, []);
+  Object.assign(expected.health.capabilities, { privateTasks: true, privateDocumentShares: true, sharePeople: true });
+  expected.config.featureFlags.push('documents');
+  expected.config.taskContentKinds.unshift({ kind: 'document', format: 1 }, { kind: 'todo_list', format: 1 });
+  expected.tasks[8].about = expected.tasks[8].agent.about = { kind: 'document', id: shared.agent.id, format: 1 };
+  assert.deepEqual(actual, expected);
+});
+
 test('the tall quest separates agent activity, task reads and batch repository totals', async t => {
   const { studio, request } = capture(t, { tall: true, avatars: true });
   const { tasks, taskMemberships, userSettings } = studio.snapshot();
   assert.equal(tasks.length, 18);
+  assert.ok(tasks.every(task => task.visibility === 'server'));
+  assert.ok(tasks[8].private && tasks[10].private);
+  assert.deepEqual(tasks[8].sharedWith, [tasks[1].ownerUserId]);
+  assert.deepEqual(tasks[10].sharedWith, []);
   const quest = tasks[1].agent;
   assert.deepEqual(tasks[1].about, { kind: 'quest', id: quest.id, format: 1 });
   assert.equal(quest.subtasks[0].subtasks[0].status, 'working');

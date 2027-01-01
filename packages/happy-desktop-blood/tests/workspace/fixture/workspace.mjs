@@ -100,12 +100,17 @@ function createServer(name, options, pause) {
   let nodeAvatar = options.railEntry ? options.railEntry.nodeAvatar : image?.meta ?? null;
   let broken = false;
   let savedLayout;
+  const linksEnabled = name === 'Studio' && options.pipelines && options.linksEnabled;
   function config() {
-    return { ...(options.tallProfile ? { featureFlags: ['quests'], taskContentKinds: [{ kind: 'quest', format: 1 }] } : {}), node: { name: options.railEntry?.name ?? options.tenant?.name ?? (name === 'MinaStudio' ? 'Studio' : name), avatar: nodeAvatar } };
+    const nodeName = options.railEntry?.name ?? options.tenant?.name ?? (name === 'MinaStudio' ? 'Studio' : name);
+    const result = { ...options.tallProfile?.tallConfig(options.sharedDocument), node: { name: nodeName, avatar: nodeAvatar } };
+    if (linksEnabled) result.featureFlags = ['links'];
+    return result;
   }
   function snapshot() {
     const result = model().snapshot(latest());
     if (options.avatars || options.tallProfile) result.config = structuredClone(config());
+    if (linksEnabled) result.config.featureFlags = ['links'];
     if (savedLayout) result.sidebar = { ...structuredClone(savedLayout), cursor: latest() };
     return result;
   }
@@ -677,7 +682,7 @@ function createServer(name, options, pause) {
 
 export function createWorkspace(options = {}) {
   const pause = { current: null };
-  const tall = options.tall || options.readMatrix ? createRequire(import.meta.url)('./tall.mjs') : null;
+  const tall = options.tall || options.readMatrix || options.sharedDocument ? createRequire(import.meta.url)('./tall.mjs') : null;
   const readProfile = options.readMatrix ? createRequire(import.meta.url)('./read-matrix.mjs') : null;
   const scale = options.scale;
   const rail = options.rail;
