@@ -1,0 +1,170 @@
+namespace happy.workspace
+
+// Only the part of the sidebar bootstrap consumed by the workspace. Decoding
+// skips unrelated fields (including configuration and onboarding payloads).
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarBootstrap {
+    priv task_scope: str,
+    priv cursor: str,
+    priv profile: SidebarProfile,
+    priv config: Option<SidebarConfig> = .None,
+    priv teammates: Vec<SidebarPerson>,
+    priv messaging_channels: Vec<SidebarChannelJoin>,
+    priv tasks: Vec<SidebarRoot>,
+    priv task_memberships: Vec<SidebarMembership>,
+    priv bots: Vec<SidebarRoot>,
+    priv sidebar: SidebarLayout,
+    priv inbox_unread: u64,
+    priv feed_highlights_unread: u64,
+    priv conversation_mentions: Vec<SidebarMention>,
+    priv conversation_mentions_complete: bool,
+}
+
+@derive(std.Json)
+priv struct SidebarConfig { priv node: Option<SidebarNode> = .None }
+
+@derive(std.Json)
+priv struct SidebarNode { priv name: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarProfile {
+    priv user_id: str,
+    priv name: str,
+    priv email: Option<str> = .None,
+    priv photo: Option<SidebarPicture> = .None,
+}
+
+@derive(std.Json)
+priv struct SidebarPicture {
+    priv thumbhash: Option<str> = .None,
+    priv name: Option<str> = .None,
+    priv emoji: Option<str> = .None,
+}
+
+@derive(std.Json)
+priv struct SidebarPerson {
+    priv id: str,
+    priv name: str,
+    priv photo: Option<SidebarPicture> = .None,
+    priv role: Option<str> = .None,
+}
+
+@derive(std.Json)
+priv struct SidebarChannelJoin {
+    priv channel: SidebarChannel,
+    priv read: SidebarChannelRead,
+}
+
+@derive(std.Json, Copy)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarChannelRead {
+    priv unread: u64,
+    priv mentions: u64,
+    priv marked_unread: bool,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarChannel {
+    priv id: str,
+    priv kind: str,
+    priv name: Option<str> = .None,
+    priv visibility: str,
+    priv dm_user_ids: Option<Vec<str>> = .None,
+    priv avatar: Option<SidebarPicture> = .None,
+    priv updated_at: u64 = 0,
+    priv archived_at: Option<u64> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarMembership {
+    priv task_id: str,
+    priv user_id: str,
+    priv unread: Option<SidebarUnread> = .None,
+}
+
+@derive(std.Json)
+priv struct SidebarUnread { priv reason: str = "" }
+
+@derive(std.Json)
+priv struct SidebarAbout { priv kind: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarRoot {
+    priv id: str,
+    priv name: str,
+    priv status: str,
+    priv owner_user_id: Option<str> = .None,
+    priv about: Option<SidebarAbout> = .None,
+    priv avatar: Option<SidebarPicture> = .None,
+    priv agent: Option<SidebarAgent> = .None,
+    priv updated_at: u64 = 0,
+    priv archived_at: Option<u64> = .None,
+    priv archiving_at: Option<u64> = .None,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarAgent {
+    priv id: str,
+    priv title: Option<str> = .None,
+    priv status: str,
+    priv user_visible: bool = true,
+    priv unread: Option<SidebarUnread> = .None,
+    priv last_activity_at: u64 = 0,
+    priv archived_at: Option<u64> = .None,
+    priv archiving_at: Option<u64> = .None,
+    priv subtasks: Vec<SidebarAgent> = [],
+}
+
+@derive(std.Json)
+priv struct SidebarLayout {
+    priv cursor: str,
+    priv spaces: Vec<SidebarSpace>,
+    priv entries: Vec<SidebarEntry>,
+    priv hidden: Vec<SidebarHidden>,
+    priv folders: Vec<SidebarFolder>,
+    priv splits: Vec<SidebarSplit>,
+    priv links: Vec<SidebarLink>,
+}
+
+@derive(std.Json)
+priv struct SidebarSpace {
+    priv id: str,
+    priv name: str,
+    priv widgets: Vec<SidebarWidget>,
+}
+
+@derive(std.Json)
+priv struct SidebarWidget { priv id: str, priv kind: str }
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarEntry {
+    priv item: str,
+    priv space_id: str,
+    priv widget_id: Option<str>,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarHidden { priv space_id: str, priv item: str }
+
+@derive(std.Json)
+priv struct SidebarFolder {
+    priv id: str,
+    priv name: str,
+    priv avatar: Option<SidebarPicture> = .None,
+    priv items: Vec<str>,
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SidebarSplit { priv id: str, priv space_id: str, priv items: Vec<str> }
+
+@derive(std.Json)
+priv struct SidebarLink { priv id: str, priv title: str }

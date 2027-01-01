@@ -61,6 +61,12 @@ function createServer(name, options) {
     if (deliver && !filtered) replay(events);
   }
 
+  function insertActivity(title = 'New feedback') {
+    const { taskId, revision } = model.insertActivity(title);
+    publish([envelope(sequence + 1, 'sidebar.updated', { revision })]);
+    return taskId;
+  }
+
   function disconnect() {
     for (const stream of streams) stream.end();
     streams.clear();
@@ -215,7 +221,7 @@ function createServer(name, options) {
     gates.clear();
     disconnect();
   }
-  const controls = { snapshot, metrics, publish, replay, disconnect, gap, holdNext, failNext,
+  const controls = { snapshot, insertActivity, metrics, publish, replay, disconnect, gap, holdNext, failNext,
     orderedTasks: model.orderedTasks, seedTasks: model.seedTasks, sequence: () => sequence,
     heartbeat: () => { for (const res of streams) write(res, ': keepalive\n\n'); } };
   return { controls, respond, close };

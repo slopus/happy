@@ -1,0 +1,185 @@
+namespace happy.workspace
+
+/// An entire replacement. Only publish it after the scope, layout and initial
+/// mentions page all agree. Indexes refer to positions in these exact rows.
+priv struct Snapshot {
+    priv cursor: str = "",
+    priv rows: Vec<Row> = [],
+    priv spaces: Vec<Space> = [],
+    priv directory: Vec<Hit> = [],
+    priv space_id: str = "",
+    priv inbox_unread: u64 = 0,
+    priv feed_unread: u64 = 0,
+    priv avatar: str = "",
+    priv user_id: str = "",
+    priv account_name: str = "",
+    priv server_name: str = "",
+    priv email: str = "",
+    priv mentions_after: str = "",
+    priv tasks: Map<str, Vec<u64>> = Map.new(),
+    priv agents: Map<str, Vec<u64>> = Map.new(),
+    priv channels: Map<str, Vec<u64>> = Map.new(),
+    priv inbox_rows: Vec<u64> = [],
+    priv feed_rows: Vec<u64> = [],
+}
+
+// Temporary indices are discarded once the placement walk is complete. Keys
+// are the server's typed item names so a bot and a task can share an ID.
+priv struct SidebarItems {
+    priv rows: Map<str, Row> = Map.new(),
+    priv children: Map<str, Vec<str>> = Map.new(),
+    priv people: Map<str, u64> = Map.new(),
+}
+
+priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
+    if text.len() > 32 * 1024 * 1024 { return .None }
+    let wire: SidebarBootstrap = std.json.decode(text) catch { std.json.Bad { .. } => return .None }
+    if wire.task_scope != "sidebar" || wire.cursor.is_empty() || wire.sidebar.cursor != wire.cursor { return .None }
+    if wire.profile.user_id.is_empty() || (!user_id.is_empty() && wire.profile.user_id != user_id) { return .None }
+    if wire.sidebar.spaces.is_empty() || wire.sidebar.spaces.len() > 24 { return .None }
+    if wire.teammates.len() + wire.messaging_channels.len() > 32768 { return .None }
+    if wire.sidebar.entries.len() + wire.sidebar.hidden.len() > 100000 { return .None }
+    if wire.tasks.len() + wire.bots.len() + wire.task_memberships.len() > 100000 { return .None }
+    let result = Snapshot {
+        cursor: wire.cursor.clone(),
+        user_id: wire.profile.user_id.clone(),
+        account_name: wire.profile.name.clone(),
+        email: (wire.profile.email ?? "").clone(),
+        avatar: sidebar_thumbhash(wire.profile.photo),
+        space_id: wire.sidebar.spaces[0].id.clone(),
+        inbox_unread: wire.inbox_unread,
+        feed_unread: wire.feed_highlights_unread,
+    }
+    if wire.config is .Some(config) && config.node is .Some(node) { result.server_name = node.name.clone() }
+    let items = SidebarItems {}
+    if !sidebar_directory(mut result, mut items, wire) { return .None }
+    let unread: Set<str> = Set.new()
+    for member in wire.task_memberships {
+        if member.user_id != result.user_id { return .None }
+        if member.unread.is_some() { let _ = unread.insert(member.task_id.clone()) }
+    }
+    for task in wire.tasks {
+        if !sidebar_root(mut items, result.directory, task, false, unread.contains(task.id)) { return .None }
+    }
+    for bot in wire.bots {
+        if !sidebar_root(mut items, result.directory, bot, true, false) { return .None }
+    }
+    if !sidebar_layout(mut result, mut items, wire.sidebar) { return .None }
+    let .Some(after) = sidebar_mentions(mut result.rows, result.agents, wire.conversation_mentions, wire.conversation_mentions_complete, result.user_id, "") else { return .None }
+    result.mentions_after = move after
+    return .Some(move result)
+}
+
+priv fn sidebar_thumbhash(picture: Option<SidebarPicture>) -> str {
+    if picture is .Some(p) { return (p.thumbhash ?? "").clone() }
+    return ""
+}
+
+priv fn sidebar_picture(mut row: Row, picture: Option<SidebarPicture>) {
+    if picture is .Some(p) {
+        row.avatar = (p.thumbhash ?? "").clone()
+        row.icon = (p.name ?? "").clone()
+        row.emoji = (p.emoji ?? "").clone()
+    }
+}
+
+priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: SidebarBootstrap) -> bool {
+    for person in wire.teammates {
+        if person.id.is_empty() || items.people.contains(person.id) { return false }
+        items.people.insert(person.id.clone(), result.directory.len())
+        result.directory.push(Hit {
+            key: "user:${person.id}", id: person.id.clone(), kind: .User,
+            title: person.name.clone(), avatar: sidebar_thumbhash(person.photo), role: (person.role ?? "").clone(),
+        })
+    }
+    for joined in wire.messaging_channels {
+        let channel = joined.channel
+        if channel.id.is_empty() { return false }
+        if channel.archived_at.is_some() { continue }
+        let row = Row {
+            id: channel.id.clone(), kind: .Channel, title: (channel.name ?? "").clone(),
+            subtitle: if channel.visibility == "private" { "Private channel" } else { "Channel" },
+            updated_at: channel.updated_at,
+            unread: std.num.max(joined.read.unread, joined.read.mentions),
+            mentions: joined.read.mentions, unread_marker: joined.read.marked_unread,
+        }
+        if row.unread_marker && row.unread == 0 { row.unread = 1 }
+        sidebar_picture(mut row, channel.avatar)
+        if channel.kind == "dm" {
+            row.subtitle = "Direct message"
+            if channel.dm_user_ids is .Some(ids) {
+                for id in ids {
+                    if id != result.user_id && items.people.lookup(id) is .Some(index) {
+                        row.title = result.directory[index].title.clone()
+                        row.avatar = result.directory[index].avatar.clone()
+                        break
+                    }
+                }
+            }
+            if row.title.is_empty() { row.title = row.subtitle.clone() }
+        }
+        let key = "channel:${row.id}"
+        if items.rows.contains(key) { return false }
+        result.directory.push(Hit {
+            key: key.clone(), id: row.id.clone(), kind: .Channel, title: row.title.clone(),
+            snippet: row.subtitle.clone(), avatar: row.avatar.clone(), channel_id: row.id.clone(),
+        })
+        items.rows.insert(move key, move row)
+    }
+    return true
+}
+
+priv fn sidebar_task_kind(about: Option<SidebarAbout>) -> Kind {
+    if about is .Some(content) {
+        if content.kind == "document" { return .Document }
+        if content.kind == "quest" { return .Quest }
+        if content.kind == "artifact" { return .Artifact }
+    }
+    return .Task
+}
+
+priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: SidebarRoot, bot: bool, unread: bool) -> bool {
+    if root.status != "active" || root.archived_at.is_some() || root.archiving_at.is_some() { return true }
+    if root.id.is_empty() { return false }
+    let key = if bot { "bot:${root.id}" } else { "task:${root.id}" }
+    let row = Row {
+        id: root.id.clone(), title: root.name.clone(), updated_at: root.updated_at,
+        kind: if bot { .Bot } else { sidebar_task_kind(root.about) },
+        unread_marker: unread,
+    }
+    sidebar_picture(mut row, root.avatar)
+    if root.owner_user_id is .Some(owner) && items.people.lookup(owner) is .Some(index) {
+        row.owner_name = directory[index].title.clone()
+    }
+    if root.agent is .Some(agent) {
+        if agent.archived_at.is_some() || agent.archiving_at.is_some() { return true }
+        if agent.id.is_empty() { return false }
+        row.agent_id = agent.id.clone()
+        row.running = agent.status == "running"
+        if agent.last_activity_at > 0 { row.updated_at = agent.last_activity_at }
+        if bot { row.unread_marker = agent.unread.is_some() }
+        if !sidebar_subtasks(mut items, key, agent.subtasks, 1) { return false }
+    }
+    if row.unread_marker { row.unread = 1 }
+    if items.rows.contains(key) { return false }
+    items.rows.insert(move key, move row)
+    return true
+}
+
+priv fn sidebar_subtasks(mut items: SidebarItems, parent: str, children: Vec<SidebarAgent>, depth: u64) -> bool {
+    if depth > 32 { return children.is_empty() }
+    for child in children {
+        if !child.user_visible || child.archived_at.is_some() || child.archiving_at.is_some() { continue }
+        let key = "agent:${child.id}"
+        if child.id.is_empty() || items.rows.contains(key) || items.rows.len() >= 100000 { return false }
+        let row = Row {
+            id: child.id.clone(), agent_id: child.id.clone(), title: (child.title ?? "Subtask").clone(),
+            kind: .Agent, running: child.status == "running", updated_at: child.last_activity_at,
+            unread_marker: child.unread.is_some(), unread: if child.unread.is_some() { 1 } else { 0 },
+        }
+        items.rows.insert(key.clone(), move row)
+        items.children.push_entry(parent.clone(), key.clone())
+        if !sidebar_subtasks(mut items, key, child.subtasks, depth + 1) { return false }
+    }
+    return true
+}

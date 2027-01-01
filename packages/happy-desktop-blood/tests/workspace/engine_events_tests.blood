@@ -1,0 +1,31 @@
+namespace happy.workspace
+
+test "decode CRLF, optional spaces and multiline SSE data" {
+    let frame = stream_frame(": comment\r\nevent: hello\r\ndata:{\"gap\":false,\r\ndata: \"cursor\":\"c\",\"resumed\":true}\r\n")
+    assert frame.name == "hello"
+    assert resumed_hello(frame.data, "c")?
+    assert !resumed_hello(frame.data, "different")?
+}
+
+test "reject mismatched event identities and trailing JSON" {
+    let text = r#"{"type":"task.updated","cursor":"00000000-0001-7000-8000-000000000000","payload":{"taskId":"t","changes":{"name":"new","updatedAt":42}}}"#
+    let input = std.json.Cursor.new(text)
+    let doc = event_doc(mut input)?
+    let d = decode_delta(doc, "u", "00000000-0001-7000-8000-000000000000", "task.updated")?
+    assert d.change == .Task && d.id == "t" && d.title == .Some("new") && d.updated_at == .Some(42)
+    assert (try decode_delta(doc, "u", "wrong", "task.updated")).is_err()
+    assert (try decode_delta(doc, "u", "", "agent.updated")).is_err()
+    let both = std.json.Cursor.new("{}{}")
+    assert (try event_doc(mut both)).is_err()
+    assert !valid_cursor("00000000-0001-7000-8000-000000000&/0")
+}
+
+test "an empty filtered page advances toward a fixed inclusive bound" {
+    let text = r#"{"events":[],"cursor":"00000000-0002-7000-8000-000000000000","latestCursor":"00000000-0009-7000-8000-000000000000"}"#
+    let s = Store { user_id: "u", event_cursor: "00000000-0001-7000-8000-000000000000" }
+    let page = catchup_page(text, s, "00000000-0005-7000-8000-000000000000")?
+    assert page.deltas.is_empty() && page.cursor == "00000000-0002-7000-8000-000000000000"
+    assert page.until == "00000000-0005-7000-8000-000000000000"
+    s.event_cursor = page.cursor.clone()
+    assert (try catchup_page(text, s, page.until)).is_err()
+}

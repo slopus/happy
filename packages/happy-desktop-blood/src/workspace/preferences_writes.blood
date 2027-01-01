@@ -1,0 +1,110 @@
+namespace happy.workspace
+
+priv struct PreferenceWrite {
+    priv id: u32 = 0,
+    priv credential_revision: u64 = 0,
+    priv deadline: u64 = 0,
+    priv retries: u32 = 0,
+    priv mutation: str = "",
+    priv updated_at: u64 = 0,
+    priv value: std.json.Value = .Null,
+}
+
+priv fn preference_body(write: PreferenceWrite) -> str {
+    let body = std.json.object()
+    body.push("value", write.value)
+    body.push("updatedAt", std.json.Value.from_u64(write.updated_at))
+    body.push("mutationId", .Str(write.mutation.clone()))
+    body.finish().encode()
+}
+
+priv fn preference_finish(mut s: Store, failed: bool) {
+    let p = s.actions.preferences
+    if p.edits.is_empty() { return }
+    let target = p.edits[0].value
+    let acknowledged = preference_saved(p, p.edits[0].key) == target
+    let completed = p.write.value == target
+    if failed && !acknowledged && completed {
+        s.actions.preferences.error = "Could not save that setting. Try again."
+    }
+    if acknowledged || completed { let _ = s.actions.preferences.edits.try_remove(0) }
+    s.actions.preferences.write = PreferenceWrite {}
+    preferences_publish(mut s)
+}
+
+priv fn preference_failed(mut s: Store, transient: bool, now: u64) needs { happy.Platform } {
+    let p = s.actions.preferences
+    if p.edits.is_empty() { return }
+    let current = p.edits[0]
+    if transient && p.write.retries < 2 && current.value == p.write.value && preference_saved(p, current.key) != current.value {
+        let delay: u32 = if p.write.retries == 0 { 300 } else { 1200 }
+        s.actions.preferences.write.id = 0
+        s.actions.preferences.write.retries += 1
+        s.actions.preferences.write.deadline = now + delay.to_u64()
+        happy.ui.wake(delay)
+        return
+    }
+    preference_finish(mut s, true)
+}
+
+priv fn preference_response(mut s: Store, e: happy.ui.Event, credential_revision: u64) needs { happy.Platform } {
+    if e.id == 0 || e.id != s.actions.preferences.write.id || s.actions.preferences.edits.is_empty() { return }
+    s.actions.preferences.write.id = 0
+    if e.status == 401 {
+        s.actions.preferences.write.deadline = 0
+        if credential_revision == s.actions.preferences.write.credential_revision { unauthorized(mut s) }
+        return
+    }
+    if e.status == 200 && e.text.len() <= 131072 {
+        if (std.json.Cursor.new(e.text).opt_field("setting") ?? .None) is .Some(entry) {
+            if (preference_read(entry) ?? .None) is .Some(item) {
+                if item.key == s.actions.preferences.edits[0].key {
+                    let _ = preference_accept(mut s.actions.preferences, item)
+                    preference_finish(mut s, false)
+                    return
+                }
+            }
+        }
+    }
+    preference_failed(mut s, e.status == 0 || e.status == 408 || e.status == 429 || e.status >= 500, e.now_ms)
+}
+
+priv fn preference_dispatch(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if s.actions.preferences.edits.is_empty() { return }
+    let deadline = s.actions.preferences.write.deadline
+    if e.now_ms < deadline {
+        if e.kind == .Tick { happy.ui.wake((deadline - e.now_ms).to_u32()) }
+        return
+    }
+    let id = s.actions.preferences.write.id
+    if id != 0 {
+        happy.io.cancel(id)
+        preference_failed(mut s, true, e.now_ms)
+        if s.settings.saving && s.actions.preferences.write.mutation.is_empty() { happy.ui.wake(1) }
+        return
+    }
+    let key = s.actions.preferences.edits[0].key
+    if s.actions.preferences.write.mutation.is_empty() {
+        let value = s.actions.preferences.edits[0].value.clone()
+        s.actions.preferences.write = PreferenceWrite {
+            value: move value, mutation: happy.io.random_hex(16), updated_at: happy.io.wall_ms(),
+        }
+        if s.actions.preferences.write.mutation.is_empty() || preference_saved(s.actions.preferences, key) == s.actions.preferences.write.value {
+            preference_finish(mut s, true)
+            if s.settings.saving { happy.ui.wake(1) }
+            return
+        }
+    }
+    let body = preference_body(s.actions.preferences.write)
+    let url = "${connection.base_url}/v0/user-settings/${preference_name(key)}"
+    let request = happy.io.http("PUT", url, connection.token, body)
+    if request == 0 {
+        preference_failed(mut s, true, e.now_ms)
+        if s.settings.saving && s.actions.preferences.write.mutation.is_empty() { happy.ui.wake(1) }
+        return
+    }
+    s.actions.preferences.write.id = request
+    s.actions.preferences.write.credential_revision = connection.credential_revision
+    s.actions.preferences.write.deadline = e.now_ms + 15000
+    happy.ui.wake(15000)
+}

@@ -1,0 +1,154 @@
+namespace happy.workspace
+
+// The current query lives only in Search. An edit retires its request id before
+// a replacement is scheduled, including when typing returns to a previous query.
+@derive(Copy)
+priv struct SearchRequest {
+    priv id: u32 = 0,
+    priv deadline: u64 = 0,
+    priv limit: u64 = 50,
+    priv credential_revision: u64 = 0,
+}
+
+priv fn search_types(scope: SearchScope) -> Vec<str> {
+    match scope {
+        .Everything => [
+            "page", "vault_file", "vault_folder", "document", "message", "todo",
+            "calendar_event", "artifact", "space", "vault", "agent", "user",
+            "task", "bot", "automaton", "channel",
+        ],
+        .Channels => ["channel", "message"],
+        .People => ["user"],
+        .Agents => ["agent", "task", "bot", "automaton", "message"],
+        .Artifacts => ["artifact", "document", "todo", "calendar_event"],
+    }
+}
+
+@derive(std.Json)
+priv struct SearchBody {
+    priv q: str,
+    priv types: Vec<str>,
+    priv limit: u64,
+}
+
+priv fn search_body(search: Search, limit: u64) -> str {
+    std.json.encode(SearchBody { q: search.query.clone(), types: search_types(search.scope), limit: limit })
+}
+
+priv fn search_too_long(query: str) -> bool {
+    if query.len() <= 256 { return false }
+    if query.len() > 1024 { return true }
+    let count: u64 = 0
+    for _ in query.chars() {
+        count += 1
+        if count > 256 { return true }
+    }
+    false
+}
+
+priv fn search_edit(mut s: Store, query: str, scope: SearchScope) needs { happy.Platform } {
+    let long = search_too_long(query)
+    let next = if long { "" } else { query.clone() }
+    if s.search.scope == scope && s.search.query == next && s.search.phase != .Failed && !long { return }
+    happy.io.cancel(s.actions.search.id)
+    s.actions.search = SearchRequest {}
+    s.search = Search { scope: scope, query: next, revision: s.search.revision + 1 }
+    s.revision += 1
+    if long {
+        s.search.phase = .Failed
+        s.search.error = "Search can contain up to 256 characters."
+    } else if !query.is_empty() {
+        s.search.phase = .Loading
+        s.actions.search.deadline = s.actions.now_ms + 120
+        happy.ui.wake(120)
+    }
+}
+
+pub fn search_update(mut s: Store, query: str) needs { happy.Platform } {
+    let scope = s.search.scope
+    search_edit(mut s, query.trim(), scope)
+}
+
+pub fn search_scope_update(mut s: Store, scope: SearchScope) needs { happy.Platform } {
+    if s.search.scope == scope { return }
+    let query = s.search.query.clone()
+    search_edit(mut s, query, scope)
+}
+
+pub fn search_cancel(mut s: Store) needs { happy.Platform } {
+    search_edit(mut s, "", .Everything)
+}
+
+pub fn search_more(mut s: Store) needs { happy.Platform } {
+    if !s.search.can_load_more || s.search.phase == .Loading { return }
+    s.actions.search = SearchRequest { limit: 100, deadline: s.actions.now_ms }
+    s.search.phase = .Loading
+    s.search.can_load_more = false
+    s.search.error = ""
+    s.search.revision += 1
+    s.revision += 1
+    happy.ui.wake(1)
+}
+
+priv fn search_failure(mut s: Store, message: str) {
+    s.search.error = message.clone()
+    s.search.phase = .Failed
+    s.search.can_load_more = s.search.truncated && s.actions.search.limit == 100
+    s.actions.search = SearchRequest {}
+    s.search.revision += 1
+    s.revision += 1
+}
+
+priv fn search_response(mut s: Store, e: happy.ui.Event, credential_revision: u64) {
+    if e.kind != .Http || e.id == 0 || e.id != s.actions.search.id { return }
+    s.actions.search.id = 0
+    if e.status == 401 {
+        s.actions.search.deadline = 0
+        if credential_revision == s.actions.search.credential_revision { unauthorized(mut s) }
+        return
+    }
+    if e.status != 200 {
+        search_failure(mut s, "Search is unavailable. Try again.")
+        return
+    }
+    let limit = s.actions.search.limit
+    let .Some(page) = search_page(e.text, s.search.scope, limit) else {
+        search_failure(mut s, "Could not read search results. Try again.")
+        return
+    }
+    let results = page.results
+    for hit in mut results {
+        if hit.kind == .Task { hit.owner_name = task_owner_name(s, hit.id) }
+    }
+    s.search.results = move results
+    s.search.truncated = page.truncated
+    s.search.partial = page.partial
+    s.search.can_load_more = page.truncated && limit < 100
+    s.search.phase = .Ready
+    s.actions.search = SearchRequest {}
+    s.search.revision += 1
+    s.revision += 1
+}
+
+priv fn search_dispatch(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
+    if s.search.phase != .Loading || connection.paused || s.blocked != .Allowed { return }
+    if e.now_ms < s.actions.search.deadline {
+        if e.kind == .Tick { happy.ui.wake((s.actions.search.deadline - e.now_ms).to_u32()) }
+        return
+    }
+    if s.actions.search.id != 0 {
+        happy.io.cancel(s.actions.search.id)
+        search_failure(mut s, "Search timed out. Try again.")
+        return
+    }
+    let body = search_body(s.search, s.actions.search.limit)
+    let id = happy.io.http("POST", "${connection.base_url}/v0/search", connection.token, body)
+    if id == 0 {
+        search_failure(mut s, "Search is unavailable. Try again.")
+        return
+    }
+    s.actions.search.id = id
+    s.actions.search.credential_revision = connection.credential_revision
+    s.actions.search.deadline = e.now_ms + 15000
+    happy.ui.wake(15000)
+}

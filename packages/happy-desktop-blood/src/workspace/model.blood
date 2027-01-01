@@ -47,6 +47,8 @@ pub struct Row {
     pub agent_id: str = "",
     pub pinned: bool = false,
     pub unread: u64 = 0,
+    priv mentions: u64 = 0,
+    priv unread_marker: bool = false,
     pub running: bool = false,
     pub archived: bool = false,
     pub updated_at: u64 = 0,
@@ -116,6 +118,7 @@ pub struct Device {
 }
 
 pub struct DeviceDirectory {
+    pub revision: u64 = 0,
     pub available: bool = false,
     pub phase: Phase = .Idle,
     pub error: str = "",
@@ -124,6 +127,8 @@ pub struct DeviceDirectory {
 
 /// Account and server scoped view data. Requests use the active Connection directly.
 pub struct Store {
+    /// Settings and layout are ready for the first frame of this identity.
+    pub restored: bool = false,
     pub phase: Phase = .Idle,
     pub error: str = "",
     pub revision: u64 = 0,
@@ -151,6 +156,10 @@ pub struct Store {
     pub search: Search = Search {},
     pub settings: Settings = Settings {},
     pub devices: DeviceDirectory = DeviceDirectory {},
+    priv engine: Engine = Engine {},
+    priv actions: Actions = Actions {},
+    priv index: RowIndex = RowIndex {},
+    priv dirty: Dirty = Dirty {},
     priv event_cursor: str = "",
     priv blocked: Access = .Allowed,
     priv pending: Access = .Allowed,
