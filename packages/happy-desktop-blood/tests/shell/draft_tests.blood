@@ -1,5 +1,47 @@
 namespace happy.shell
 
+test "returning offline keeps an edited seventh draft separate from the confirmed empty sixth" {
+    // The service knows the composer of task seven contains text. Both rows
+    // carry the same title, owner and draft flag, and no composer contents.
+    let store = long_store(7)
+    store.restored = true
+    store.task_drafts = true
+    store.user_id = "member"
+    store.server_id = "server"
+    store.account_id = "account"
+    store.instance_id = "instance"
+    for i in 5..7 {
+        store.rows[i].title = "New Task"
+        store.rows[i].owner_id = "member"
+        store.rows[i].agent_id = "conversation-$i"
+        store.rows[i].draft = true
+    }
+    store.task_draft.operation = 83
+    store.task_draft.phase = .Confirmed
+    store.task_draft.task_id = store.rows[5].id.clone()
+    store.task_draft.agent_id = store.rows[5].agent_id.clone()
+    let s = new()
+    s.session = Session { loaded: true, scope: scope_key(store), space: "inbox", account: "account", server: "server", instance: "instance", member: "member" }
+    s.side.local_draft = true
+    s.side.draft_operation = 83
+    reindex(mut s.side, store)
+    assert s.side.draft_row == .Some(5) && !s.side.positions.contains(5) && s.side.positions.contains(6)
+    visit(mut s.tabs, Tab { id: "", title: "New Tab" }, 1)
+    visit(mut s.tabs, row_tab(store.rows[6]), 2)
+    let data = std.json.encode(save_view(s))
+    assert !data.contains("New Task") && !data.contains("conversation-6")
+    let cold = new()
+    cold.session = s.session.clone()
+    apply_view(mut cold, store, decode_view(data, scope_key(store), "inbox"), 712.0)
+    assert selected(cold.tabs, store.rows[6].id, .Task) && cold.tabs.items[cold.tabs.active].agent_id == "conversation-6"
+    assert cold.side.draft_task == store.rows[5].id && cold.side.draft_agent == "conversation-5"
+    assert !cold.side.positions.contains(5) && cold.side.positions.contains(6)
+    assert history_step(mut cold.tabs, false, 3) && draft_selected(cold.tabs)
+    assert history_step(mut cold.tabs, true, 4) && selected(cold.tabs, store.rows[6].id, .Task)
+    assert !may_start_draft(cold, store, happy.ui.Event { kind: .Resize })
+    assert !may_start_draft(cold, store, happy.ui.Event { kind: .Tick })
+}
+
 priv fn draft_store() -> happy.workspace.Store {
     let store = long_store(80)
     store.task_drafts = true
