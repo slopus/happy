@@ -2,8 +2,13 @@ namespace happy.shell
 
 priv fn reconcile(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     let structural = needs_index(s.side, store)
-    if structural {
+    if structural { refresh_index(mut s, store) }
+    if s.side.local_draft && (structural || s.revision != store.revision) && resolve_draft(mut s, store, e.now_ms) {
         refresh_index(mut s, store)
+        structural = true
+        change_pending(mut s, e)
+    }
+    if structural {
         let previous = s.tabs.route_revision
         prune_projected(mut s.tabs, s.side)
         if s.tabs.route_revision != previous { change_pending(mut s, e) }

@@ -54,6 +54,9 @@ priv fn append_band(mut side: Sidebar, store: happy.workspace.Store, view: happy
         let i = happy.workspace.sidebar_row(view, position)
         if i >= store.rows.len() { continue }
         let depth = happy.workspace.sidebar_depth(view, position, store.rows[i].depth)
+        if !side.draft_task.is_empty() && store.rows[i].kind == .Task && store.rows[i].id == side.draft_task {
+            side.draft_row = .Some(i)
+        }
         if !held_entry(store, store.rows[i]) { continue }
         // A matching Cloud echo is already represented by the draft slot.
         if store.rows[i].draft && draft_echo(side, store.rows[i], store.user_id) { continue }

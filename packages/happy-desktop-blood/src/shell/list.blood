@@ -30,6 +30,7 @@ priv struct Sidebar {
     priv draft_operation: u64 = 0
     priv draft_task: str = ""
     priv draft_agent: str = ""
+    priv draft_row: Option<u64> = .None
     priv revision: u64 = 0
     priv space: str = ""
     priv hide_subtasks: bool = false
@@ -132,6 +133,7 @@ priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
     side.space = store.space_id.clone()
     side.hide_subtasks = store.settings.hide_subtasks
     side.visited = 0
+    side.draft_row = .None
     side.slots.clear()
     side.positions = Map.new()
     side.identities = Map.new()
