@@ -84,6 +84,10 @@ pub fn links(index: u32) -> u32 needs { happy.Platform } {
         else if index == 3 { if happy.auth.adding_server(s).is_empty() { 0 } else { 1 } }
         else if index == 4 { if happy.auth.add_failure(s).is_empty() { 0 } else { 1 } }
         else if index == 5 { if s.active.warm_grant { 1 } else { 0 } }
+        else if index == 6 {
+            if s.active.server_id.is_empty() && s.active.base_url.is_empty() && s.active.token.is_empty() &&
+                s.active.epoch == 0 && s.active.servers.is_empty() { 0 } else { 1 }
+        }
         else if index >= 10 && (index - 10).to_u64() < s.active.servers.len() {
             let id = s.active.servers[(index - 10).to_u64()].id
             let position: u32 = 0
