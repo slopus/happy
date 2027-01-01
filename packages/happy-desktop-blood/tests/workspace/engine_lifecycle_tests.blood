@@ -1,0 +1,62 @@
+namespace happy.workspace
+
+test "member resolution preserves a matching connection and fences every account boundary" {
+    let s = Store { epoch: 7, account_id: "account", user_id: "member", server_id: "server" }
+    s.engine.base_url = "https://example.test"
+    let c = happy.session.Connection { epoch: 7, account_id: "account", server_id: "server", base_url: "https://example.test" }
+    assert same_session(s, c)
+    c.credential_revision = 2
+    assert same_session(s, c)
+    c.user_id = "other"
+    assert !same_session(s, c)
+    c.user_id = "member"
+    c.epoch = 8
+    assert !same_session(s, c)
+    c.epoch = 7
+    c.account_id = "another"
+    assert !same_session(s, c)
+    c.account_id = "account"
+    c.server_id = "other"
+    assert !same_session(s, c)
+    c.server_id = "server"
+    c.base_url = "https://another.test"
+    assert !same_session(s, c)
+}
+
+test "repeated disconnections back off without discarding visible rows or advancing the cursor" {
+    let s = indexed_store()
+    s.event_cursor = "00000000-0001-7000-8000-000000000000"
+    backoff(mut s, 1000)
+    assert s.phase == .Reconnecting && s.engine.retry_at == 1500
+    backoff(mut s, 2000)
+    assert s.engine.retry_at == 3000
+    for i in 0..40 { backoff(mut s, 4000 + i) }
+    assert s.engine.retry_at == 34039
+    assert s.rows[0].title == "Review" && cursor(s) == "00000000-0001-7000-8000-000000000000"
+    assert s.revision == 1
+    assert next_wake(s, false) == 34039 && next_wake(s, true) == 0
+}
+
+test "catchup captures its upper cursor and opens the stream after the last page" {
+    let s = new()
+    s.engine.base_url = "https://example.test"
+    s.event_cursor = "c1"
+    assert request_url(s) == "https://example.test/v0/bootstrap/desktop?view=sidebar"
+    s.engine.read = Read { kind: .Catchup, until: "c3" }
+    assert request_url(s) == "https://example.test/v0/events?after=c1&limit=100&toolData=summary&toolView=labels&until=c3"
+    s.engine.read = Read {}
+    s.event_cursor = "c3"
+    assert request_url(s) == "https://example.test/v0/events/stream?after=c3&toolData=summary&toolView=labels"
+}
+
+test "in-flight reconciliation has both a count and a byte bound" {
+    let r = Refresh {}
+    let d = Delta { cursor: "a", change: .Task, id: "t", title: .Some("New") }
+    for _ in 0..1024 { assert record_overlay(mut r, d) }
+    assert !record_overlay(mut r, d) && r.overlay.len() == 1024
+    r = Refresh {}
+    let title: str = "a"
+    for _ in 0..19 { title = "$title$title" }
+    assert !record_overlay(mut r, Delta { cursor: "a", change: .Task, id: "t", title: .Some(move title) })
+    assert r.overlay.is_empty()
+}

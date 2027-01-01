@@ -153,6 +153,8 @@ pub struct Store {
     pub search: Search = Search {},
     pub settings: Settings = Settings {},
     pub devices: DeviceDirectory = DeviceDirectory {},
+    priv engine: Engine = Engine {},
+    priv actions: Actions = Actions {},
     priv index: RowIndex = RowIndex {},
     priv dirty: Dirty = Dirty {},
     priv event_cursor: str = "",
