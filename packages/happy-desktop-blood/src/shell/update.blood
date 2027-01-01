@@ -47,7 +47,11 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         flush_pending(mut s, e)
         return
     }
-    if joining_event(mut s, store, e) || rail_event(mut s, store, e) || command_event(mut s, mut store, e) || gesture_event(mut s, mut store, e) {
+    let modal = happy.pane.sharing(s.quest.state) && s.surface == .Workspace && !s.searching && s.menu == .None
+    if modal {
+        // The first outside click dismisses the popover, even over the rail.
+        let _ = quest_event(mut s, store, e)
+    } else if joining_event(mut s, store, e) || rail_event(mut s, store, e) || command_event(mut s, mut store, e) || gesture_event(mut s, mut store, e) {
         // Captured pointer events do not also activate the row below.
     } else if quest_event(mut s, store, e) {
         // Captured pane controls own the release, including an outside drag.

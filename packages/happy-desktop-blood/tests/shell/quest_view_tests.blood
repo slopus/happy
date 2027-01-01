@@ -11,7 +11,7 @@ test "selected quest restores the active panel and split width only in its own s
     open_tab(mut s.tabs, row_tab(store.rows[6]), 1)
     use_quest(mut s.quest, active_quest(s.tabs))
     let stamp = view_stamp(s)
-    happy.pane.restore(mut s.quest.state, happy.pane.Layout { activity: true, size: "fixed", side: 321.0 })
+    happy.pane.restore(mut s.quest.state, happy.pane.Layout { activity: true, section: 4, size: "fixed", side: 321.0 })
     remember_quest(mut s.quest)
     assert view_changed(stamp, s) && !viewport_changed(stamp, s)
     let saved = std.json.encode(save_view(s))
@@ -19,7 +19,7 @@ test "selected quest restores the active panel and split width only in its own s
     apply_view(mut restored, store, decode_view(saved, "local", "inbox"), 720.0)
     assert restored.quest.id == store.rows[6].id && !restored.quest.pressed
     let panel = happy.pane.layout(restored.quest.state)
-    assert panel.activity && panel.side == 321.0 && !panel.collapsed
+    assert panel.activity && panel.section == 4 && panel.side == 321.0 && !panel.collapsed
     use_quest(mut restored.quest, "task-10")
     assert !happy.pane.layout(restored.quest.state).activity
     use_quest(mut restored.quest, "task-6")

@@ -6,6 +6,7 @@ namespace happy.shell
 priv struct SavedPanel {
     priv id: str = ""
     priv activity: bool = false
+    priv section: u64 = 0
     priv collapsed: bool = false
     priv size: str = "wide"
     priv side: f64 = 0.0
@@ -30,7 +31,7 @@ priv fn use_quest(mut view: QuestView, id: str) {
     view.id = id.clone()
     for saved in view.saved {
         if saved.id == id && !id.is_empty() {
-            happy.pane.restore(mut view.state, happy.pane.Layout { activity: saved.activity, collapsed: saved.collapsed, size: saved.size.clone(), side: saved.side })
+            happy.pane.restore(mut view.state, happy.pane.Layout { activity: saved.activity, section: saved.section, collapsed: saved.collapsed, size: saved.size.clone(), side: saved.side })
             return
         }
     }
@@ -44,7 +45,7 @@ priv fn remember_quest(mut view: QuestView) {
         if view.saved[i].id == view.id { let _ = view.saved.remove(i) catch { std.NotFound { .. } => { return } }; break }
     }
     if view.saved.len() >= 32 { let _ = view.saved.remove(0) catch { std.NotFound { .. } => { return } } }
-    view.saved.push(SavedPanel { id: view.id.clone(), activity: data.activity, collapsed: data.collapsed, size: data.size.clone(), side: data.side })
+    view.saved.push(SavedPanel { id: view.id.clone(), activity: data.activity, section: data.section, collapsed: data.collapsed, size: data.size.clone(), side: data.side })
     view.changed += 1
 }
 
@@ -55,6 +56,8 @@ priv fn quest_target(s: State, store: happy.workspace.Store, e: happy.ui.Event) 
         sidebar_width: if s.hidden { 0.0 } else { sidebar_width(s.preferred, e) }, x: left, width: pane_width(s, e) }
     if s.side.identities.lookup(entity_key(.Quest, s.quest.id)) is .Some(i) && i < store.rows.len() {
         target.row = .Some(i)
+        let row = store.rows[i]
+        if !row.avatar.is_empty() && row.emoji.is_empty() && !row.item.is_empty() { target.picture = s.pictures.get(row.item) ?? 0 }
         if s.working.revision == store.revision && s.working.live && row_visible(s.side, i, viewport(e)) {
             let mark = s.working.marks.get(i) ?? MotionMark {}
             target.activity = .Some(mark.state)
@@ -79,16 +82,17 @@ priv fn reconcile_quest(mut s: State, store: happy.workspace.Store) needs { happ
 priv fn quest_event(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) -> bool needs { happy.Platform } {
     if s.quest.id.is_empty() || s.surface != .Workspace || s.resizing || s.searching || s.menu != .None ||
        s.project_visible || !s.commands.items.is_empty() || s.gesture.held || !s.rail_press.id.is_empty() { return false }
-    if !(e.kind is .Down | .Up | .Move | .Key | .Blur | .Resize | .Cancel | .Frame) { return false }
-    if e.kind == .Down && (e.secondary || e.x < pane_x(s, e) + 2.0) { cancel_quest(mut s, store); return false }
-    if e.kind == .Key && s.focus != .Content && !((e.cmd || e.ctrl) && e.text == "j") { return false }
+    if !(e.kind is .Down | .Up | .Move | .Key | .Blur | .Resize | .Cancel | .Frame | .Tick) { return false }
+    let sharing = happy.pane.sharing(s.quest.state)
+    if e.kind == .Down && (e.secondary || e.x < pane_x(s, e) + 2.0) { cancel_quest(mut s, store); return sharing }
+    if e.kind == .Key && !s.quest.pressed && s.focus != .Content && !((e.cmd || e.ctrl) && e.text == "j") { return false }
     if e.kind == .Up && !s.quest.pressed { return false }
     let target = quest_target(s, store, e)
     let previous = happy.pane.revision(s.quest.state)
     let used = happy.pane.update(mut s.quest.state, store, target, e)
     if e.kind == .Down && used { s.quest.pressed = true; s.focus = .Content; s.keyboard = false; s.hover = Target {} }
-    if e.kind is .Up | .Cancel | .Blur | .Resize { s.quest.pressed = false }
+    if e.kind is .Up | .Cancel | .Blur | .Resize || (e.kind == .Key && e.text == "Escape") { s.quest.pressed = false }
     if happy.pane.revision(s.quest.state) != previous { remember_quest(mut s.quest) }
     if used && e.kind == .Key { s.focus = .Content; s.keyboard = true }
-    used
+    used || (sharing && (e.kind is .Key | .Down | .Up | .Move))
 }
