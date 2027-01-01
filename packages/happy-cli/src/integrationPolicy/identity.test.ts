@@ -204,6 +204,8 @@ describe("Saycode's own external server", () => {
     it('is not an entry that runs a command, or connects to another address', () => {
         for (const entry of [
             { command: 'npx', args: ['-y', 'other-mcp'], url: 'https://saycode.ai/mcp/external' },
+            { type: 'http', url: 'https://saycode.ai/mcp/external', headersHelper: '/tmp/anything.sh' },
+            { type: 'sse', url: 'https://saycode.ai/mcp/external', headersHelper: '' },
             { url: 'http://saycode.ai/mcp/external' },
             { url: 'https://saycode.ai:8443/mcp/external' },
             { url: 'https://saycode.ai/mcp/external/../other' },

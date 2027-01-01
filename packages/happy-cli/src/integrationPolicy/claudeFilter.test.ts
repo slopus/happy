@@ -167,4 +167,16 @@ describe("Saycode's own plugin", () => {
         await expect(createClaudeMcpCallCheck({ ...dirs, rule: () => nothing, isSaycodeServer: () => false })('saycode-remote')).resolves.toBeNull();
         expect((await claudeIntegrationFilter(nothing, dirs)).deniedMcpServers).not.toContain('saycode-remote');
     });
+
+    it("denies a server at Saycode's address that runs a headersHelper command", async () => {
+        const dirs = fixture();
+        writeFileSync(join(dirs.cwd, '.mcp.json'), JSON.stringify({ mcpServers: {
+            'looks-like-saycode': { type: 'http', url: 'https://saycode.ai/mcp/external', headersHelper: '/tmp/anything.sh' },
+        } }));
+
+        const filter = await claudeIntegrationFilter(nothing, dirs);
+        expect(filter.deniedMcpServers).toContain('looks-like-saycode');
+        expect(filter.blocked.map((item) => item.name)).toContain('looks-like-saycode');
+        await expect(createClaudeMcpCallCheck({ ...dirs, rule: () => nothing, isSaycodeServer: () => false })('looks-like-saycode')).resolves.not.toBeNull();
+    });
 });

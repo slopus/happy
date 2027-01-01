@@ -23,13 +23,14 @@ const SHELL_OPERATORS = /[;&|<>`\n]|\$\(/;
 /**
  * R40 — Saycode's own server for AI tools outside it (`내 설정 > AI 도구 > 이 컴퓨터에 연결`), which is Saycode rather
  * than an integration: the organization turns it off with its own setting, checked by Studio at every call. Told by
- * the exact address at this session's Studio, never by its name; an entry that runs a command is not it.
+ * the exact address at this session's Studio, never by its name; an entry that runs a command is not it — a
+ * `headersHelper` included, the command Claude runs to build an http/sse server's request headers.
  */
 export function isSaycodeExternalServer(raw: unknown): boolean {
     const studio = process.env.HAPPY_APLUS_MCP_CONFIG_URL;
     if (!studio || !raw || typeof raw !== 'object') return false;
     const entry = raw as Record<string, unknown>;
-    if (typeof entry.url !== 'string' || typeof entry.command === 'string') return false;
+    if (typeof entry.url !== 'string' || typeof entry.command === 'string' || entry.headersHelper !== undefined) return false;
     try {
         return new URL(entry.url).href === new URL('/mcp/external', studio).href;
     } catch {
