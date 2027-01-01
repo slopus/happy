@@ -63,7 +63,7 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
     s.search_revision = store.search.revision
     s.directory_revision = store.directory_revision
     s.devices = store.devices.available
-    s.ready = store.phase == .Ready
+    s.ready = happy.workspace.search_online(store)
     if reset || s.results.lines.is_empty() {
         s.selected = 0
         s.offset = 0.0
@@ -100,7 +100,8 @@ priv fn needs_results(mut s: State, store: happy.workspace.Store) -> bool {
     if s.scope == .Everything && s.text.is_empty() { return false }
     let changed = sync_index(mut s.index, store, s.scope, s.text)
     let current = s.scope == store.search.scope && store.search.query == s.text
-    let capabilities = s.scope == .Everything && (s.devices != store.devices.available || s.ready != (store.phase == .Ready))
+    let capabilities = (s.scope == .Everything && s.devices != store.devices.available) ||
+        s.ready != happy.workspace.search_online(store)
     changed || capabilities || (current && s.search_revision != store.search.revision) || s.directory_revision != store.directory_revision
 }
 
@@ -127,7 +128,7 @@ priv fn navigate(mut s: State, up: bool, viewport: f64) {
 priv fn commit(s: State, mut store: happy.workspace.Store, index: u64, e: happy.ui.Event) -> Action needs { happy.Platform } {
     if index >= s.results.lines.len() { return .None }
     if s.results.lines[index].choice.more {
-        if store.search.can_load_more { happy.workspace.search_more(mut store) }
+        if s.ready && store.search.can_load_more { happy.workspace.search_more(mut store) }
         return .None
     }
     let row = s.results.lines[index]
@@ -261,7 +262,8 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event)
         let start = s.index.more.cursor
         let changed = scan_step(mut s.index, store)
         happy.ui.work(s.index.more.cursor - start, 0, 0)
-        let finished_empty = !scanning(s.index) && s.results.lines.is_empty() && store.search.phase != .Loading
+        let finished_empty = !scanning(s.index) && s.results.lines.is_empty() &&
+            (!s.ready || store.search.phase != .Loading)
         if changed || finished_empty {
             rebuild(mut s, store, e, false)
             happy.ui.invalidate()
