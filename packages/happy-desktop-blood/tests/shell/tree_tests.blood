@@ -50,3 +50,8 @@ test "both split faces expose separate destinations without rendering any grandc
     assert target_at(s, store, pointer(99.0, y)) == Target { control: .Row, index: i }
     assert target_at(s, store, pointer(269.0, y)) == Target { control: .Row, index: i, trailing: true }
 }
+
+test "the one-point elbow starts at a device pixel at both native scales" {
+    assert branch_edge(78.0, 1.0) == 78.0 && branch_edge(94.0, 1.0) == 94.0
+    assert branch_edge(78.0, 2.0) == 77.5 && branch_edge(94.0, 2.0) == 93.5
+}
