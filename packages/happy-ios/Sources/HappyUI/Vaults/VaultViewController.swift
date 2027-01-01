@@ -352,7 +352,10 @@ final class VaultViewController: UIViewController {
         }
     }
 
-    @objc private func dayChanged() { updateInput() }
+    /// Midnight, said on whatever thread the system posts it from.
+    @objc nonisolated private func dayChanged() {
+        Task { @MainActor [weak self] in self?.updateInput() }
+    }
 
     nonisolated static func derive(_ input: VaultListInput, applied: Applied) -> (output: Output, state: Applied)? {
         let made = VaultListItems.items(input)
