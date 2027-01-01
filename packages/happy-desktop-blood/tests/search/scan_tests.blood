@@ -30,7 +30,7 @@ test "a delayed or offline server does not hide row 997 and changes stay visible
     store.search.revision += 1
     assert needs_results(mut s, store)
     rebuild(mut s, store, window(), false)
-    assert active_key(s) == "task:997" && s.results.failed
+    assert active_key(s) == "task:997" && !s.results.failed && s.results.notice.is_empty()
     store.rows[997].title = "Saltmarsh"
     store.changed_rows = [997]
     store.changed_rows_revision += 1

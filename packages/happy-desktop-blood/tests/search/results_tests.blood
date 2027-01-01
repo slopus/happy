@@ -9,6 +9,8 @@ namespace happy.search
 priv fn studio() -> happy.workspace.Store {
     let store = happy.workspace.new()
     store.restored = true
+    store.local_checked = true
+    store.phase = .Ready
     store.epoch = 1
     store.account_id = "avery"
     store.server_id = "studio"
@@ -74,7 +76,7 @@ test "scopes use the available directory without a query and failures keep local
     assert artifacts.lines.is_empty() && artifacts.notice == "Nothing recent yet"
     store.search = happy.workspace.Search { query: "design", phase: .Failed, error: "Offline" }
     let local = project(store, index_for(store), [], false, false, "design", .Everything)
-    assert local.lines.len() == 2 && local.failed && local.detail == "Offline"
+    assert local.lines.len() == 2 && !local.failed && local.notice.is_empty() && local.height == 124.0
     store.search = happy.workspace.Search { query: "xyzzy", phase: .Loading }
     let pending = project(store, index_for(store), [], false, false, "xyzzy", .Everything)
     assert pending.lines.is_empty() && pending.notice == "Searching…"

@@ -1,0 +1,78 @@
+namespace happy.search
+
+test "an offline first query can open the one thousandth restored session immediately" {
+    let store = studio()
+    store.phase = .Reconnecting
+    store.user_id = "avery-studio"
+    for i in 3..1000 {
+        store.rows.push(happy.workspace.search_test_task("task-$i", "Workspace item $i", "", ""))
+    }
+    let id = "t10000000000000000001000"
+    let title = "Workspace item 1000"
+    store.rows.push(happy.workspace.search_test_task(id, title, "a10000000000000000001000", ""))
+    store.search = happy.workspace.Search { query: title.clone(), phase: .Idle }
+    let active = Recent { kind: .Task, id: "review", title: "Design review", active: true }
+    let s = State {
+        field: happy.controls.field(title), text: title.clone(), recent: [active],
+        account: "avery", member: "avery-studio", server: "studio", epoch: 1,
+    }
+    let e = happy.ui.Event { kind: .Text, ..window() }
+    rebuild(mut s, store, e, true)
+    assert same_session(s, store) && !scanning(s.index)
+    assert s.results.lines.len() == 1 && s.results.notice.is_empty() && !s.results.failed
+    let .Open(hit) = s.results.lines[s.selected].choice.action else { assert false; return }
+    assert hit.id == id && hit.agent_id == "a10000000000000000001000"
+    store.server_id = "orbit"
+    assert !same_session(s, store)
+    let other = studio()
+    other.server_id = "orbit"
+    other.phase = .Reconnecting
+    let away = project(other, index_for(other), [], false, true, title, .Everything)
+    assert away.lines.is_empty() && !away.failed && away.notice == "No matches in saved items"
+    store.server_id = "studio"
+    store.epoch += 1
+    assert !same_session(s, store)
+    s = State { field: happy.controls.field(title), text: title }
+    rebuild(mut s, store, e, true)
+    assert active_key(s) == "task:$id" && !scanning(s.index)
+}
+
+test "connection changes retain the highlighted local row and suppress stale remote controls" {
+    let store = studio()
+    store.search = happy.workspace.Search {
+        query: "design", scope: .Agents, phase: .Ready, can_load_more: true,
+        results: [happy.workspace.Hit { id: "server", title: "Server only", kind: .Task }],
+    }
+    let s = State { field: happy.controls.field("design"), text: "design", scope: .Agents }
+    rebuild(mut s, store, window(), true)
+    assert s.results.lines.len() == 4
+    s.selected = 1
+    let selected = active_key(s)
+    store.phase = .Reconnecting
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert s.results.lines.len() == 3 && active_key(s) == selected
+    assert s.results.notice.is_empty() && !s.results.failed
+    store.search.phase = .Failed
+    store.search.error = "Search is unavailable. Try again."
+    store.search.revision += 1
+    rebuild(mut s, store, window(), false)
+    assert active_key(s) == selected && s.results.notice.is_empty()
+    store.phase = .Ready
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert active_key(s) == selected && s.results.notice.is_empty()
+}
+
+test "an empty offline query result cannot commit or repeat an error" {
+    let store = studio()
+    store.phase = .Reconnecting
+    store.search = happy.workspace.Search { query: "xyzzy", phase: .Failed, error: "Search is unavailable. Try again." }
+    let s = State { field: happy.controls.field("xyzzy"), text: "xyzzy" }
+    rebuild(mut s, store, window(), true)
+    assert s.results.lines.is_empty() && active_key(s).is_empty() && number_index(s, "1") == .None
+    assert s.results.notice == "No matches in saved items" && !s.results.failed && s.results.detail.is_empty()
+    store.phase = .Ready
+    rebuild(mut s, store, window(), false)
+    assert s.results.notice == store.search.error && s.results.detail.is_empty() && s.results.failed
+}
