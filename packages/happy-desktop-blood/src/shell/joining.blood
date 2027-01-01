@@ -8,6 +8,7 @@ priv struct Join {
     priv failure: str = ""
     priv cancel: bool = false
     priv retry: bool = false
+    priv chose_action: bool = false
 }
 
 pub fn add_status(mut s: State, pending_id: str, failure: str) -> bool {
@@ -17,6 +18,7 @@ pub fn add_status(mut s: State, pending_id: str, failure: str) -> bool {
     s.join.pending = pending_id.clone()
     s.join.failure = failure.clone()
     s.join.retry = false
+    s.join.chose_action = false
     true
 }
 
@@ -43,13 +45,27 @@ priv fn end_join(mut s: State, retry: bool, store: happy.workspace.Store) {
     s.hover = Target {}
 }
 
+/// An Enter repeat from the chooser must not immediately cancel its own
+/// request. Escape always cancels. Tab or the arrows explicitly focus actions.
+priv fn joining_key(mut s: State, store: happy.workspace.Store, key: str) -> bool {
+    if key == "Escape" { end_join(mut s, false, store); return true }
+    if key == "Tab" || key == "ArrowRight" || key == "ArrowLeft" {
+        s.join.chose_action = true
+        if join_eligible(s.join, store) { s.join.retry = !s.join.retry }
+        return true
+    }
+    if (key == "Enter" || key == " ") && s.join.chose_action {
+        let retry = s.join.retry
+        end_join(mut s, retry, store)
+        return true
+    }
+    false
+}
+
 priv fn joining_event(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) -> bool needs { happy.Platform } {
     if !e.native || !join_shown(s.join) { return false }
     if e.kind == .Key {
-        if e.text == "Escape" { end_join(mut s, false, store) }
-        else if (e.text == "Tab" || e.text == "ArrowRight" || e.text == "ArrowLeft") && join_eligible(s.join, store) { s.join.retry = !s.join.retry }
-        else if e.text == "Enter" || e.text == " " { let retry = s.join.retry; end_join(mut s, retry, store) }
-        happy.ui.invalidate()
+        if joining_key(mut s, store, e.text) { happy.ui.invalidate() }
     } else if e.kind == .Down && !e.secondary {
         if happy.controls.hit(e, 66.0, 92.0, 100.0, 28.0) { end_join(mut s, false, store) }
         else if happy.controls.hit(e, 176.0, 92.0, 100.0, 28.0) && join_eligible(s.join, store) { end_join(mut s, true, store) }
@@ -64,14 +80,14 @@ priv fn draw_join(s: State, store: happy.workspace.Store, p: happy.controls.Pale
     happy.ui.shadow(54.0, 48.0, 268.0, 84.0, 12.0, 0.0, 4.0, 12.0, p.shadow_elevated)
     happy.ui.rect(54.0, 48.0, 268.0, 84.0, 12.0, p.surface)
     happy.ui.stroke(54.0, 48.0, 268.0, 84.0, 12.0, 1.0, p.modal_border)
-    let caption = if failed { s.join.failure.clone() } else { "Connecting to server…" }
+    let caption = if failed { s.join.failure.clone() } else { happy.controls.tr(s.language.locale, "Connecting…") }
     happy.controls.label(caption, 66.0, 70.0, 244.0, 14.0, 500, p.text)
     for i in 0..2 {
         if i == 1 && !retry { break }
         let x = 66.0 + i.to_f64() * 110.0
-        let selected = s.join.retry == (i == 1)
+        let selected = s.join.chose_action && s.join.retry == (i == 1)
         happy.ui.rect(x, 92.0, 100.0, 28.0, 6.0, if selected { p.selected } else { p.inset })
-        let label = if i == 1 { "Retry" } else if failed { "Close" } else { "Cancel" }
+        let label = happy.controls.tr(s.language.locale, if i == 1 { "Retry" } else if failed { "Close" } else { "Cancel" })
         happy.ui.text(label, x + (100.0 - happy.ui.measure(label, 13.0, 500, 0)) * 0.5, 106.0, 13.0, 500, p.text, 0)
     }
 }
