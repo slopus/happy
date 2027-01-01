@@ -80,3 +80,13 @@ test "Devices never presents opaque IDs or failure as an empty list" {
     store.devices.phase = .Ready
     assert directory_message(.Devices, store) == "No devices"
 }
+
+
+test "Devices use the exact Desktop type glyph or the unknown device key" {
+    assert device_icon("phone") == "mobile"
+    assert device_icon("tablet") == "ion:tablet-portrait-outline"
+    assert device_icon("desktop") == "laptop"
+    assert device_icon("web") == "globe"
+    assert device_icon("") == "ion:key-outline"
+    assert device_icon("unknown") == "ion:key-outline"
+}

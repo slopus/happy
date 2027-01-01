@@ -106,10 +106,22 @@ priv fn draw_member(item: happy.workspace.Hit, store: happy.workspace.Store, cy:
     if !role.is_empty() { happy.controls.label(role, f.x + 60.0, cy + 10.0, f.w - 72.0, 12.0, 400, p.secondary) }
 }
 
+priv fn device_icon(kind: str) -> str {
+    match kind {
+        "phone" => "mobile",
+        "tablet" => "ion:tablet-portrait-outline",
+        "desktop" => "laptop",
+        "web" => "globe",
+        _ => "ion:key-outline",
+    }
+}
+
 priv fn draw_device(item: happy.workspace.Device, cy: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
     let detail = device_detail(item)
-    let glyph = if item.kind == "web" { "globe" } else { "laptop" }
-    happy.controls.icon(glyph, f.x + 30.0, cy, 20.0, p.secondary)
+    let green: u32 = if p.dark { 0x30d158ff } else { 0x34c759ff }
+    let color = if item.current { green } else { tone(.General, p.dark) }
+    happy.ui.rect(f.x + 16.0, cy - 14.0, 28.0, 28.0, 7.0, color)
+    happy.controls.icon(device_icon(item.kind), f.x + 30.0, cy, 18.0, 0xffffffff)
     happy.controls.label(device_name(item), f.x + 60.0, if detail.is_empty() { cy } else { cy - 9.0 }, f.w - 72.0, 13.0, 600, p.text)
     if !detail.is_empty() { happy.controls.label(detail, f.x + 60.0, cy + 10.0, f.w - 72.0, 13.0, 400, p.secondary) }
 }

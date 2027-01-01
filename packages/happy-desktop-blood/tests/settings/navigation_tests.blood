@@ -216,3 +216,16 @@ test "A local write is only marked saved while its committed edit is pending" {
     store.restored = false
     assert notice(store) != "Saved locally. Waiting to sync."
 }
+
+
+test "Origin-bound web settings begin at the left edge and Mac keeps the rail" {
+    let e = happy.ui.Event { width: 1280.0, height: 800.0 }
+    let web = frame(e, 0.0, 288.0)
+    assert web.back == 6.0 && web.left == 288.0
+    e.native = true
+    e.traffic_width = 84.0
+    let mac = frame(e, 56.0, 288.0)
+    assert mac.back == 84.0 && mac.left == 344.0
+    assert mac.x == 360.0 && mac.w == 888.0
+    assert web.h == mac.h
+}
