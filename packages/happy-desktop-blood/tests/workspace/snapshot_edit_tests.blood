@@ -1,0 +1,51 @@
+namespace happy.workspace
+
+priv fn sidebar_move_reply() -> str {
+    return """
+    {
+      "revision":7, "widgetId":"large",
+      "spaces":[{"id":"home","name":"Home","widgets":[
+          {"id":"large","kind":"avatars"}, {"id":"pinned","kind":"list"}
+      ]}],
+      "entries":[
+        {"spaceId":"home","item":"task:same","widgetId":"large"},
+        {"spaceId":"home","item":"nav:inbox","widgetId":"pinned"},
+        {"spaceId":"home","item":"nav:activity","widgetId":null},
+        {"spaceId":"home","item":"channel:room","widgetId":null},
+        {"spaceId":"home","item":"widget:today","widgetId":null},
+        {"spaceId":"home","item":"folder:docs","widgetId":null}
+      ],
+      "hidden":[],"links":[],"splits":[],
+      "folders":[{"id":"docs","name":"New name","items":["task:notes"]}]
+    }
+    """
+}
+
+test "a pin reply reuses live rows and atomically rebuilds all indexes" {
+    let .Some(previous) = snapshot_decode(sidebar_example(), "avery") else { assert false; return }
+    previous.rows[3].title = "New title"
+    previous.rows[3].unread = 29
+    previous.rows[5].running = false
+    let .Some(s) = sidebar_reproject(previous.rows, sidebar_move_reply(), 9, 11) else { assert false; return }
+    assert s.sidebar_revision == 7 && s.cursor.is_empty() && s.rows.len() == 9
+    assert s.rows[0].title == "New title" && s.rows[0].unread == 29 && s.rows[0].parent_id.is_empty()
+    assert s.rows[1].item == "agent:child" && s.rows[2].item == "agent:leaf" && !s.rows[2].running
+    assert s.spaces[0].widgets[0].row_end == 3 && s.spaces[0].recents_start == 4
+    assert s.tasks.get("same")?[0] == 0 && s.agents.get("root")?[0] == 0
+    assert s.agents.get("child")?[0] == 1 && s.agents.get("leaf")?[0] == 2
+    assert s.inbox_rows[0] == 3 && s.rows[3].unread == 9
+    assert s.feed_rows[0] == 4 && s.rows[4].unread == 11
+    assert s.channels.get("room")?[0] == 5 && s.widget_rows.get("today")?[0] == 6
+    assert s.rows[7].title == "New name" && s.rows[8].parent_id == "docs"
+    assert s.tasks.get("notes")?[0] == 8 && !s.agents.contains("botagent")
+    assert previous.rows[3].parent_id == "docs" && previous.sidebar_revision == 1
+}
+
+test "an edit cannot fabricate a missing entity or publish a partial section" {
+    let .Some(previous) = snapshot_decode(sidebar_example(), "avery") else { assert false; return }
+    let edit = sidebar_move_reply()
+    assert sidebar_reproject(previous.rows, edit.replace("task:notes", "task:unknown"), 0, 0).is_none()
+    assert sidebar_reproject(previous.rows, edit.replace("\"widgetId\":\"large\"", "\"widgetId\":\"lost\""), 0, 0).is_none()
+    assert sidebar_reproject(previous.rows, edit.replace("revision", "missing"), 0, 0).is_none()
+    assert sidebar_reproject(previous.rows, "[]", 0, 0).is_none()
+}

@@ -1,0 +1,25 @@
+namespace happy.workspace
+
+test "Task and agent search owners come from the authorized index alone" {
+    let s = Store { rows: [
+        Row { kind: .Task, id: "task", owner_id: "member", owner_name: "Casey" },
+        Row { kind: .Agent, id: "agent", group_id: "task" },
+    ] }
+    s.index.tasks.insert("task", [0])
+    s.index.agents.insert("agent", [1])
+    s.actions.search.id = 2
+    let body = """
+        {"partial":false,"truncated":false,"results":[
+            {"type":"agent","key":"a","agentId":"agent","title":"Known agent"},
+            {"type":"task","key":"t","taskId":"task","agentId":"agent","title":"Known task"},
+            {"type":"task","key":"u","taskId":"unindexed","agentId":"agent","title":"Other task","ownerId":"other"},
+            {"type":"agent","key":"b","agentId":"unindexed","title":"Other agent","ownerName":"Other"}
+        ]}
+        """
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 2, status: 200, text: body }, 0)
+    assert s.search.results.len() == 4
+    assert s.search.results[0].owner_id == "member" && s.search.results[0].owner_name == "Casey"
+    assert s.search.results[1].owner_id == "member" && s.search.results[1].owner_name == "Casey"
+    assert s.search.results[2].owner_id.is_empty() && s.search.results[2].owner_name.is_empty()
+    assert s.search.results[3].owner_id.is_empty() && s.search.results[3].owner_name.is_empty()
+}

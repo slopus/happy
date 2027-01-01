@@ -1,0 +1,104 @@
+namespace happy.workspace
+
+priv fn edit_fixture() -> Store {
+    Store {
+        restored: true, space_id: "space-1", sidebar_revision: 15,
+        spaces: [Space {
+            id: "space-1", row_start: 0, row_end: 7, recents_start: 4,
+            widgets: [
+                Widget { id: "large", kind: "avatars", row_start: 0, row_end: 3 },
+                Widget { id: "small", kind: "icons", row_start: 3, row_end: 4 },
+            ],
+        }],
+        rows: [
+            Row { item: "bot:one", section: "large" },
+            Row { item: "bot:two", section: "large" },
+            Row { item: "bot:three", section: "large" },
+            Row { item: "nav:files", section: "small" },
+            Row { item: "folder:f", kind: .Folder },
+            Row { item: "task:shared", depth: 1, parent_kind: .Folder },
+            Row { item: "task:recent", kind: .Task },
+            Row { item: "task:elsewhere", kind: .Task },
+        ],
+    }
+}
+
+test "Sidebar move validates the destination and predecessor inside the active space" {
+    let s = edit_fixture()
+    assert sidebar_plan(s, SidebarCommand { item: "task:recent", after: "folder:f" }) is .Unchanged
+    assert sidebar_plan(s, SidebarCommand { item: "task:shared", widget: "small" }) is .Refused(_)
+    assert sidebar_plan(s, SidebarCommand { item: "task:elsewhere", widget: "small" }) is .Refused(_)
+    assert sidebar_plan(s, SidebarCommand { item: "task:recent", widget: "unknown" }) is .Refused(_)
+    assert sidebar_plan(s, SidebarCommand { item: "task:recent", widget: "small", after: "bot:one" }) is .Refused(_)
+    assert sidebar_plan(s, SidebarCommand { item: "folder:f", widget: "small" }) is .Refused(_)
+    assert sidebar_plan(s, SidebarCommand { item: "bot:one", widget: "large" }) is .Unchanged
+    assert sidebar_plan(s, SidebarCommand { item: "bot:two", widget: "large", after: "bot:one" }) is .Unchanged
+    assert sidebar_plan(s, SidebarCommand { item: "bot:two", widget: "large", after: "bot:three" }) is .Send(_)
+    s.restored = false
+    assert sidebar_plan(s, SidebarCommand { item: "bot:one" }) is .Unchanged
+    s.restored = true
+    s.sidebar_edit.saving = true
+    assert sidebar_plan(s, SidebarCommand { item: "bot:one" }) is .Unchanged
+}
+
+test "Small pins append and missing sections precede the item move" {
+    let s = edit_fixture()
+    assert sidebar_plan(s, SidebarCommand { op: .Pin, item: "task:recent", style: .Avatars }) is .Refused(_)
+    let .Send(pin) = sidebar_plan(s, SidebarCommand { op: .Pin, item: "task:recent", style: .Icons }) else { assert false; return }
+    assert pin.space == "space-1" && pin.widget == "small" && pin.after == "nav:files" && pin.revision == 15
+    assert sidebar_path(pin) == "/v0/sidebar/entries/move"
+    let body = std.json.Cursor.new(sidebar_body(pin, "m"))
+    assert body.field("item")?.as_str()? == "task:recent" && body.field("mutationId")?.as_str()? == "m"
+    assert body.field("widgetId")?.as_str()? == "small" && body.field("afterItem")?.as_str()? == "nav:files"
+    let .Send(create) = sidebar_plan(s, SidebarCommand { op: .Pin, item: "task:recent" }) else { assert false; return }
+    assert create.op == .Create && sidebar_path(create) == "/v0/sidebar/spaces/space-1/widgets"
+    let request = std.json.Cursor.new(sidebar_body(create, "c"))
+    assert request.field("kind")?.as_str()? == "list" && request.opt_field("widgetId")?.is_none()
+    s.actions.layout.command = move create
+    assert !sidebar_follow_up(mut s, "unrelated") && !sidebar_follow_up(mut s, "large")
+    s.spaces[0].widgets.push(Widget { id: "section", kind: "list", row_start: 4, row_end: 4 })
+    s.sidebar_revision = 16
+    assert sidebar_follow_up(mut s, "section")
+    let cmd = s.actions.layout.command
+    assert cmd.op == .Move && cmd.widget == "section" && cmd.revision == 16 && cmd.item == "task:recent"
+}
+
+test "Unpin sends explicit nulls and removal sends no placement fields" {
+    let s = edit_fixture()
+    let .Send(cmd) = sidebar_plan(s, SidebarCommand { item: "nav:files" }) else { assert false; return }
+    let body = std.json.Cursor.new(sidebar_body(cmd, "m"))
+    assert body.field("widgetId")?.kind()? == .Null && body.field("afterItem")?.kind()? == .Null
+    assert body.field("spaceId")?.as_str()? == s.space_id
+    let .Send(hide) = sidebar_plan(s, SidebarCommand { op: .Hide, item: "nav:files" }) else { assert false; return }
+    assert sidebar_path(hide) == "/v0/sidebar/entries/remove"
+    let remove = std.json.Cursor.new(sidebar_body(hide, "n"))
+    assert remove.opt_field("widgetId")?.is_none() && remove.opt_field("afterItem")?.is_none()
+    assert remove.field("item")?.as_str()? == "nav:files"
+}
+
+test "Reordering a widget uses an explicit anchor and rejects stale IDs" {
+    let s = edit_fixture()
+    assert sidebar_plan(s, SidebarCommand { op: .Reorder, widget: "large" }) is .Unchanged
+    assert sidebar_plan(s, SidebarCommand { op: .Reorder, widget: "small", after: "large" }) is .Unchanged
+    assert sidebar_plan(s, SidebarCommand { op: .Reorder, widget: "small", after: "small" }) is .Refused(_)
+    assert sidebar_plan(s, SidebarCommand { op: .Reorder, widget: "small", after: "unknown" }) is .Refused(_)
+    let .Send(cmd) = sidebar_plan(s, SidebarCommand { op: .Reorder, widget: "small" }) else { assert false; return }
+    assert sidebar_path(cmd) == "/v0/sidebar/widgets/small"
+    let body = std.json.Cursor.new(sidebar_body(cmd, "r"))
+    assert body.field("afterWidgetId")?.kind()? == .Null && body.opt_field("spaceId")?.is_none()
+    assert !sidebar_segment("../invalid") && !sidebar_segment("s?x") && sidebar_segment("section_2")
+}
+
+test "Retiring a sidebar request preserves intent and partial failures preserve the section" {
+    let s = edit_fixture()
+    s.sidebar_edit.saving = true
+    s.actions.layout = SidebarWrite { id: 8, previous: "p", confirmed: "c", mutation: "m", created: true }
+    actions_retire(mut s.actions)
+    assert s.actions.layout.id == 0 && s.sidebar_edit.saving
+    assert layout_echo(s, "m") && layout_echo(s, "c") && layout_echo(s, "p")
+    assert !layout_echo(s, "") && !layout_echo(s, "foreign")
+    sidebar_finish(mut s, "Failed")
+    assert !s.sidebar_edit.saving && !layout_echo(s, "m") && layout_echo(s, "c")
+    assert s.sidebar_edit.error.starts_with("The section was created.")
+    assert s.rows[0].item == "bot:one" && s.sidebar_revision == 15
+}

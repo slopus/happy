@@ -1,0 +1,74 @@
+namespace happy.workspace
+
+// A sidebar revision is local to the member. It is independent from the event
+// cursor. A move response can install the layout without consuming any events.
+priv fn layout_changed(mut s: Store, now: u64) needs { happy.Platform } {
+    if !s.restored { return }
+    optional_request(mut s.engine.sidebar, s.event_cursor, now + 250)
+    happy.ui.wake(250)
+}
+
+priv fn sidebar_hint(mut s: Store, d: Delta, now: u64) {
+    if d.count <= s.sidebar_revision || d.count <= s.engine.sidebar_target { return }
+    if !d.id.is_empty() && layout_echo(s, d.id) { return }
+    s.engine.sidebar_target = d.count
+    optional_request(mut s.engine.sidebar, d.cursor, now + 250)
+}
+
+priv fn sidebar_covered(mut s: Store) needs { happy.Platform } {
+    if s.engine.sidebar_target > s.sidebar_revision { return }
+    happy.io.cancel(s.engine.sidebar.id)
+    s.engine.sidebar = OptionalRead {}
+    s.engine.sidebar_target = 0
+}
+
+priv fn install_layout(mut s: Store, move snap: Snapshot) {
+    let space = active_space(snap.spaces, s.space_id, snap.space_id)
+    let changed = s.rows != snap.rows || s.spaces != snap.spaces || s.space_id != space
+    if !same_layout(s, snap.rows, snap.spaces) { s.rows_revision += 1 }
+    std.mem.swap(mut s.rows, mut snap.rows)
+    std.mem.swap(mut s.spaces, mut snap.spaces)
+    std.mem.swap(mut s.index.tasks, mut snap.tasks)
+    std.mem.swap(mut s.index.agents, mut snap.agents)
+    std.mem.swap(mut s.index.channels, mut snap.channels)
+    std.mem.swap(mut s.index.feed_rows, mut snap.feed_rows)
+    std.mem.swap(mut s.index.inbox_rows, mut snap.inbox_rows)
+    s.space_id = move space
+    s.sidebar_revision = snap.sidebar_revision
+    if changed {
+        s.dirty = Dirty {}
+        s.revision += 1
+    }
+}
+
+priv fn layout_accept(mut s: Store, text: str, now: u64) -> bool needs { happy.Platform } {
+    if !s.restored || s.engine.paused { return false }
+    let .Ok(revision) = try { std.json.Cursor.new(text).field("revision")?.as_u64()? } else { return false }
+    if revision <= s.sidebar_revision { return true }
+    let .Some(snap) = sidebar_reproject(s.rows, text, s.inbox_unread, s.feed_unread) else { return false }
+    if snap.sidebar_revision != revision || snap.spaces.is_empty() { return false }
+    install_layout(mut s, move snap)
+    sidebar_covered(mut s)
+    true
+}
+
+// An unknown placement needs details missing from the abbreviated layout.
+// Coalesce those cases through the existing single bootstrap request.
+priv fn sidebar_fallback(mut s: Store, now: u64) {
+    s.engine.sidebar = OptionalRead {}
+    s.engine.sidebar_target = 0
+    s.engine.layout_cursor = s.event_cursor.clone()
+    if s.engine.layout_due == 0 { s.engine.layout_due = std.num.max(1, now) }
+}
+
+priv fn sidebar_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
+    if e.status == 401 && s.engine.sidebar.credential == s.engine.credential { unauthorized(mut s) }
+    if !optional_response(mut s.engine.sidebar, e) {
+        if s.engine.sidebar.due == 0 { sidebar_fallback(mut s, e.now_ms) }
+        return
+    }
+    let ok = layout_accept(mut s, e.text, e.now_ms)
+    if !ok || s.engine.sidebar_target > s.sidebar_revision {
+        sidebar_fallback(mut s, e.now_ms)
+    } else { sidebar_covered(mut s) }
+}

@@ -1,0 +1,51 @@
+namespace happy.workspace
+
+/// Explicit menu action only. This also marks the member's related feed
+/// entries seen. Never run it from selection, tab restoration or preview.
+pub fn task_mark_read(mut s: Store, task_id: str) needs { happy.Platform } {
+    if !s.restored || s.sidebar_edit.saving { return }
+    if s.phase != .Ready || s.blocked != .Allowed {
+        sidebar_finish(mut s, "Reconnect before marking this task as read.")
+        return
+    }
+    sidebar_submit(mut s, SidebarCommand { op: .MarkRead, item: task_id.clone() })
+}
+
+priv fn task_read_plan(rows: Vec<Row>, space: Space, move cmd: SidebarCommand) -> SidebarPlan {
+    if sidebar_segment(cmd.item) && space.row_end <= rows.len() {
+        for i in space.row_start..space.row_end {
+            if rows[i].kind != .Task || rows[i].id != cmd.item { continue }
+            if rows[i].unread == 0 { return .Unchanged }
+            return .Send(move cmd)
+        }
+    }
+    .Refused("That task is no longer in this space.")
+}
+
+// The endpoint has no read-through cursor. Replaying the request after a
+// pause could read new activity the user never selected.
+priv fn task_read_interrupt(mut s: Store) {
+    if s.sidebar_edit.saving && s.actions.layout.command.op == .MarkRead {
+        sidebar_finish(mut s, "Could not confirm the read mark. Try again.")
+    }
+}
+
+priv fn task_read_ack(text: str, id: str) -> bool fails { std.json.Bad } {
+    if text.len() > 1048576 { return false }
+    let docs = std.json.Cursor.new(text)
+    let .Some(root) = docs.next_doc()? else { return false }
+    if !docs.at_end() || root.field("task")?.field("id")?.as_str()? != id { return false }
+    let membership = root.field("membership")?.kind()?
+    membership == .Object || membership == .Null
+}
+
+// The HTTP response confirms the action but carries no event cursor. Only
+// ordered membership and conversation events can safely change the badge.
+priv fn task_read_response(mut s: Store, e: happy.ui.Event, credential_revision: u64) {
+    if e.status == 401 && credential_revision == s.actions.layout.credential_revision { unauthorized(mut s) }
+    if e.status == 200 && (task_read_ack(e.text, s.actions.layout.command.item) ?? false) {
+        sidebar_finish(mut s, "")
+    } else {
+        task_read_interrupt(mut s)
+    }
+}
