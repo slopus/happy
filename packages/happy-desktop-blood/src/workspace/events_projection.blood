@@ -4,6 +4,7 @@ namespace happy.workspace
 // complete lists of affected positions, so delivery never scans the sidebar.
 priv struct RowIndex {
     priv tasks: Map<str, Vec<u64>> = Map.new(),
+    priv bots: Map<str, Vec<u64>> = Map.new(),
     priv agents: Map<str, Vec<u64>> = Map.new(),
     priv channels: Map<str, Vec<u64>> = Map.new(),
     priv widget_rows: Map<str, Vec<u64>> = Map.new(),
@@ -29,6 +30,7 @@ pub fn search_row_index(s: Store, kind: Kind, id: str) -> Option<u64> {
     match kind {
         .Task | .Document | .Artifact | .Quest => matching_row(s.rows, s.index.tasks, kind, id),
         .Agent => matching_row(s.rows, s.index.agents, kind, id),
+        .Bot => matching_row(s.rows, s.index.bots, kind, id),
         .Channel => matching_row(s.rows, s.index.channels, kind, id),
         .Widget => matching_row(s.rows, s.index.widget_rows, kind, id),
         _ => .None,
@@ -243,8 +245,11 @@ priv fn activity_parents(rows: Vec<Row>, index: RowIndex, mut dirty: Dirty, star
     let at = start
     while rows[at].kind == .Agent && !dirty.all {
         let child = rows[at]
-        let positions = if child.parent_kind == .Agent { index.agents.get_view(child.parent_id) }
-            else { index.tasks.get_view(child.parent_id) }
+        let positions = match child.parent_kind {
+            .Agent => index.agents.get_view(child.parent_id),
+            .Bot => index.bots.get_view(child.parent_id),
+            _ => index.tasks.get_view(child.parent_id),
+        }
         let .Some(parents) = positions else { return }
         let next = at
         for parent in parents {

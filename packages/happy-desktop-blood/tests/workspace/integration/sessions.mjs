@@ -46,12 +46,15 @@ export async function settings({ studio, client }) {
   assert.equal((await client.projection()).rows[1].id, inserted);
   await client.command('theme', 'light');
   await client.until(s => s.theme === 'light' && !s.saving && !s.saveError, 'theme save');
-  const boot = studio.holdNext('bootstrap');
-  const loading = await client.relaunch();
-  assertEmpty(loading);
-  await entered(boot, 'restore');
-  assert.notEqual((await client.state()).phase, 'Ready');
-  boot.release();
+  await client.committed();
+  const held = studio.holdNext('events');
+  assertEmpty(await client.relaunch());
+  await entered(held, 'background catch-up');
+  const first = await client.command('first');
+  assert.equal(first.phase, 'Reconnecting');
+  assert.equal(first.theme, 'light');
+  assert.equal(first.rowCount, initial.rowCount + 1);
+  held.release();
   const restored = await client.until(s => s.phase === 'Ready', 'preference restore');
   assert.equal(restored.theme, 'light');
   assert.equal(restored.hideSubtasks, false);
@@ -86,9 +89,10 @@ export async function sessions({ studio, fixture, client }, target) {
   if (target === 'mac') verifyProjection(await client.projection(), fixture.server('Orbit'));
   else assertEmpty(after);
 
-  const read = studio.holdNext('bootstrap');
+  // Studio now has a checkpoint. Delay its catch-up, not a new bootstrap.
+  const read = studio.holdNext('events');
   await client.connect('Studio');
-  await entered(read, 'delayed snapshot');
+  await entered(read, 'delayed catch-up');
   assertEmpty(await client.reset());
   if (target === 'mac') {
     await client.connect('Harbor');
@@ -103,16 +107,8 @@ export async function sessions({ studio, fixture, client }, target) {
   assertEmpty(await client.reset());
 }
 
-export async function preload({ studio, client }) {
+export async function preload({ studio, client, initialMentions: next }) {
   const pages = () => studio.metrics().endpoints['GET /v0/conversation-reads']?.requests ?? 0;
-  await client.until(() => pages() === 2, 'initial optional mentions');
-  const boot = studio.holdNext('bootstrap');
-  const next = studio.holdNext('mentions');
-  const loading = await client.relaunch();
-  assertEmpty(loading);
-  await entered(boot, 'restore snapshot');
-  assert.deepEqual(await client.command('first'), {});
-  boot.release();
   await entered(next, 'optional mention page');
   const first = await client.command('first');
   assert.equal(first.restored, true);
@@ -137,7 +133,7 @@ export async function preload({ studio, client }) {
   await client.until(s => s.cursor === studio.metrics().cursor, 'newer mention count');
   assert.equal((await client.projection()).rows[2].unread, 7);
   next.release();
-  await client.until(() => pages() === 4, 'remaining optional mentions');
+  await client.until(() => pages() === 2, 'remaining optional mentions');
   // The listener can count a request before the store receives its response.
   const deadline = performance.now() + 5000;
   while ((await client.projection()).rows[4].unread !== 1 && performance.now() < deadline) await delay(15);

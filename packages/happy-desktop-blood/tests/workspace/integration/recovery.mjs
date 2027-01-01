@@ -86,15 +86,16 @@ export async function recovery({ client, studio }) {
   assert.equal(requests(studio, bootstrap), 2);
 
   // The next invalidation burst should queue one authoritative snapshot.
-  const refresh = studio.holdNext('bootstrap');
+  const refresh = studio.holdNext('sidebar');
   studio.publish(series(studio, 40, n => envelope(n, 'sidebar.updated', { revision: n })));
   await entered(refresh, 'layout refresh');
   studio.publish([feed(studio.sequence() + 1)]);
   await client.until(s => s.feedUnread === studio.sequence(), 'live change during refresh');
   refresh.release();
-  await client.until(() => requests(studio, mentions) === 6, 'reconciled mentions');
+  await client.until(s => s.sidebarRevision === studio.sequence() - 1, 'reconciled sidebar');
   await delay(350);
-  assert.equal(requests(studio, bootstrap), 3);
+  assert.equal(requests(studio, 'GET /v0/sidebar'), 1);
+  assert.equal(requests(studio, bootstrap), 2);
   verifyProjection(await client.projection(), studio);
   return { burstRevisions: changed.revision - first.revision, requests: studio.metrics().endpoints };
 }

@@ -25,12 +25,17 @@ priv struct Command {
     priv name: str = "",
     priv email: str = "",
     priv label: str = "",
+    priv paused: bool = false,
 }
 
 @derive(std.Json)
 priv struct Summary {
     priv phase: str,
     priv restored: bool,
+    priv checked: bool,
+    priv committed: bool,
+    priv generation: str,
+    priv localError: bool,
     priv revision: u64,
     priv rowsRevision: u64,
     priv rowCount: u64,
@@ -54,6 +59,12 @@ priv struct Summary {
     priv statusText: str,
     priv statusSaving: bool,
     priv statusError: bool,
+    priv sendReceipts: bool,
+    priv pendingSync: bool,
+    priv sidebarSaving: bool,
+    priv sidebarPending: bool,
+    priv sidebarError: bool,
+    priv sidebarRevision: u64,
 }
 
 priv fn summary(s: happy.workspace.Store) -> str {
@@ -71,6 +82,8 @@ priv fn summary(s: happy.workspace.Store) -> str {
     }
     std.json.encode(Summary {
         phase, restored: s.restored, revision: s.revision, rowsRevision: s.rows_revision, rowCount: s.rows.len(),
+        checked: s.local_checked, committed: happy.workspace.test_committed(s), generation: happy.workspace.test_generation(s),
+        localError: !s.local_error.is_empty(),
         cursor: happy.workspace.cursor(s), feedUnread: s.feed_unread,
         account: s.account_name.clone(), server: s.server_name.clone(), space: s.space_id.clone(),
         searchPhase: search_phase, query: s.search.query.clone(), hits, truncated: s.search.truncated,
@@ -79,6 +92,9 @@ priv fn summary(s: happy.workspace.Store) -> str {
         devicesFailed: s.devices.phase == .Failed, devicesAvailable: s.devices.available,
         avatarRevision: s.node_avatar_revision.clone(), statusText: s.status.text.clone(),
         statusSaving: s.status.saving, statusError: !s.status.error.is_empty(),
+        sendReceipts: s.settings.send_receipts, pendingSync: s.settings.pending_sync,
+        sidebarSaving: s.sidebar_edit.saving, sidebarPending: s.sidebar_edit.pending_sync,
+        sidebarError: !s.sidebar_edit.error.is_empty(), sidebarRevision: s.sidebar_revision,
     })
 }
 
@@ -100,6 +116,16 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
             return session.first_restore.clone()
         },
         "projection" => { return happy.probe.encode(session.store) },
+        "rows" => { return std.json.encode(session.store.rows) },
+        "spaces" => { return std.json.encode(session.store.spaces) },
+        "preview" | "drop" => {
+            let accepted = happy.probe.gesture(mut session.store, command.value, command.op == "preview")
+            if command.op == "drop" {
+                happy.workspace.update(mut session.store, session.connection, tick)
+                observe(mut session)
+            }
+            return if accepted { "true" } else { "false" }
+        },
         "access" => {
             if happy.workspace.take_unauthorized(mut session.store) { return "\"unauthorized\"" }
             if happy.workspace.take_unavailable(mut session.store) { return "\"unavailable\"" }
@@ -119,8 +145,13 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
                 account_id: command.account.clone(), server_id: command.server.clone(),
                 user_id: command.user.clone(), token: command.token.clone(), base_url: command.base.clone(),
                 epoch: command.epoch, account_name: command.name.clone(), email: command.email.clone(),
-                server_name: command.label.clone(),
+                server_name: command.label.clone(), paused: command.paused,
             }
+        },
+        "pause" => { session.connection.paused = true },
+        "resume" => {
+            session.connection.credential_revision += 1
+            session.connection.paused = false
         },
         "search" => happy.workspace.search_update(mut session.store, command.value),
         "more" => happy.workspace.search_more(mut session.store),
@@ -128,6 +159,8 @@ priv fn action(mut session: Session, command: Command, tick: happy.ui.Event) -> 
         "hide" => happy.workspace.hide_subtasks_update(mut session.store, command.value == "true"),
         "theme" => happy.workspace.theme_update(mut session.store, if command.value == "dark" { .Dark } else { .Light }),
         "devices" => happy.workspace.devices_watch(mut session.store, command.value == "true"),
+        "pin" => happy.workspace.sidebar_move(mut session.store, command.value, "pin", ""),
+        "read" => happy.workspace.task_mark_read(mut session.store, command.value),
         "status" => happy.workspace.profile_status_update(mut session.store, "", command.value),
         _ => { return "null" },
     }

@@ -30,6 +30,7 @@ priv struct Snapshot {
     priv email: str = "",
     priv mentions_after: str = "",
     priv tasks: Map<str, Vec<u64>> = Map.new(),
+    priv bots: Map<str, Vec<u64>> = Map.new(),
     priv agents: Map<str, Vec<u64>> = Map.new(),
     priv channels: Map<str, Vec<u64>> = Map.new(),
     priv widget_rows: Map<str, Vec<u64>> = Map.new(),
@@ -107,13 +108,8 @@ priv fn sidebar_unplaced(mut result: Snapshot, items: SidebarItems, wire: Sideba
         let key = "task:${task.id}"
         if !sidebar_summary(mut result, items, key, result.tasks.contains(task.id)) { return false }
     }
-    if wire.bots.is_empty() { return true }
-    let placed: Set<str> = Set.new()
-    for row in result.rows {
-        if row.kind == .Bot { let _ = placed.insert(row.id.clone()) }
-    }
     for bot in wire.bots {
-        if !sidebar_summary(mut result, items, "bot:${bot.id}", placed.contains(bot.id)) { return false }
+        if !sidebar_summary(mut result, items, "bot:${bot.id}", result.bots.contains(bot.id)) { return false }
     }
     return true
 }

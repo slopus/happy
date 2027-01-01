@@ -4,11 +4,23 @@ import { runStore } from './run.mjs';
 import { delayed } from './delayed.mjs';
 import { recovery, search, verifyProjection } from './recovery.mjs';
 import { continuity, devices, preload, profile, sessions, settings, sharedOrigin } from './sessions.mjs';
+import { portraits, revoked } from './access.mjs';
+import { interrupted, placements } from './placements.mjs';
+import { checkpoint, journal, remoteChanges, switches } from './offline.mjs';
 
 // Await each test. Native and browser fixtures must never overlap.
 await test('Wasm delayed delivery, early wake and catch-up bounds', delayed);
 for (const target of ['mac', 'web']) {
   const run = (label, options, scenario) => test(`${target} ${label}`, () => runStore({ target, ...options }, scenario));
+  const saved = { settings: { 'ui.theme': 'dark' } };
+  await run('local restore and suppression of remote search', { ...saved, rows: 1000 }, checkpoint);
+  await run('pending settings, status and pin', saved, journal);
+  await run('conflicting and unrelated edits', saved, remoteChanges);
+  if (target === 'mac') await run('saved server switching without network', saved, switches);
+  await run('sections, groups and restored order', { populated: true }, placements);
+  await run('refused drop and lost acknowledgment', { populated: true }, interrupted);
+  await run('revocation and delayed callback', saved, revoked);
+  await run('stored owner, task art and nested branch', { multiOwner: true }, portraits);
   const paged = { rows: 80, extraMentions: 5, mentionPageSize: 2 };
   await run('search, streaming and reconciliation', paged, async bundle => {
     await search(bundle);
@@ -16,7 +28,7 @@ for (const target of ['mac', 'web']) {
     console.log(JSON.stringify({ target, checks, host: await bundle.client.metrics() }));
   });
   await run('first restore, late mentions and devices', {
-    ...paged, multiSpace: true, settings: { 'ui.theme': 'dark', 'sidebar.hideSubtasks': true },
+    ...paged, multiSpace: true, holdInitialMentions: true, settings: { 'ui.theme': 'dark', 'sidebar.hideSubtasks': true },
   }, async bundle => {
     await preload(bundle);
     await devices(bundle);

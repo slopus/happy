@@ -18,6 +18,8 @@ function serve(req, res) {
     ['/', ['text/html', '<!doctype html><script type="module" src="/web.mjs"></script>']],
     ['/web.mjs', ['text/javascript', new URL('./web.mjs', import.meta.url)]],
     ['/io.mjs', ['text/javascript', new URL('../../../platform/web/io.mjs', import.meta.url)]],
+    ...['local.mjs', 'local-worker.mjs', 'avatar.mjs', 'avatar-worker.mjs'].map(file =>
+      [`/${file}`, ['text/javascript', new URL(`../../../platform/web/${file}`, import.meta.url)]]),
     ['/store.wasm', ['application/wasm', join(build, 'store.wasm')]],
   ]).get(req.url);
   if (!file) return res.writeHead(404).end();
@@ -129,7 +131,7 @@ async function browserHost(cloud) {
   }
 }
 
-export async function runStore({ target, initial = 'Studio', ...options }, run) {
+export async function runStore({ target, initial = 'Studio', holdInitialMentions = false, ...options }, run) {
   assert.ok(target === 'mac' || target === 'web');
   assert.ok(build, 'Use the integration build script');
   const profile = mkdtempSync(join(build, 'profile-'));
@@ -140,9 +142,11 @@ export async function runStore({ target, initial = 'Studio', ...options }, run) 
   try {
     assert.match(cloud.origin, /^http:\/\/127\.0\.0\.1:[1-9]\d*$/);
     host = target === 'mac' ? await nativeHost(cloud, profile) : await browserHost(cloud);
-    let epoch = 0;
+    let epoch = 0, active;
     const command = (op, value = '') => host.invoke({ op, value: String(value) });
     const state = () => command('state');
+    const restored = () => until(s => s.restored, 'first restored workspace');
+    const committed = () => until(s => s.committed, 'latest local checkpoint');
     async function until(predicate, label, timeout = 10000) {
       const deadline = performance.now() + timeout;
       let last;
@@ -151,7 +155,7 @@ export async function runStore({ target, initial = 'Studio', ...options }, run) 
         if (predicate(last)) return last;
         await delay(15);
       } while (performance.now() < deadline);
-      throw Error(`Timed out waiting for ${label} (phase ${last.phase}, rows ${last.rowCount}, rev ${last.revision})`);
+      throw Error(`Timed out waiting for ${label} (phase ${last.phase}, rows ${last.rowCount}, rev ${last.revision}, localError ${last.localError}, committed ${last.committed})`);
     }
     async function prepare(label) {
       const shared = target === 'web' && options.sharedStudio && label === 'MinaStudio';
@@ -159,31 +163,40 @@ export async function runStore({ target, initial = 'Studio', ...options }, run) 
       const { baseUrl, token } = await host.connect(shared ? 'harbor' : label.toLowerCase());
       // The Cloud roster and hosted cookie session do not carry the member ID.
       const { accountId, serverId, name, email } = scopes[label];
-      return async () => host.invoke({ op: 'connect', account: accountId, server: serverId, user: '',
-        label: shared ? 'Studio' : label, name, email, token, base: baseUrl, epoch: ++epoch });
+      // The profile never stores the synthetic grant. Only this driver retains
+      // the activation between restarts, exactly as a session owner would.
+      async function activate({ paused = false } = {}) {
+        active = activate;
+        return host.invoke({ op: 'connect', paused, account: accountId, server: serverId, user: '',
+          label: shared ? 'Studio' : label, name, email, token, base: baseUrl, epoch: ++epoch });
+      }
+      return activate;
     }
     async function connect(label) { return (await prepare(label))(); }
     async function reset() {
+      active = undefined;
       const empty = await command('reset');
       await host.logout?.();
       return empty;
     }
-    async function relaunch() {
+    async function relaunch(options) {
+      assert.ok(active, 'A saved scope is required for relaunch');
       if (target === 'web') await host.load();
       else {
         await host.close();
         host = await nativeHost(cloud, profile);
       }
-      return connect(initial);
+      return active(options);
     }
-    const client = { command, state, connect, reset, until, relaunch,
+    const client = { command, state, connect, reset, until, relaunch, restored, committed,
       prepare: target === 'mac' ? prepare : undefined, get pid() { return host.pid; },
       projection: () => command('projection'), metrics: () => host.invoke('metrics') };
     const server = fixture.server(initial);
+    const initialMentions = holdInitialMentions ? server.holdNext('mentions') : undefined;
     await connect(initial);
     await until(s => s.restored && s.phase === 'Ready' && s.cursor === server.metrics().cursor && server.metrics().activeStreams === 1,
       'initial workspace stream');
-    return await run({ studio, fixture, client });
+    return await run({ studio, fixture, client, initialMentions });
   } finally {
     try { await host?.close(); } finally {
       fixture.close();
