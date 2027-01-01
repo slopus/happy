@@ -43,7 +43,7 @@ priv fn failed(mut s: State, op: Operation, status: u32) needs { happy.Platform 
     }
     if op == .WebSession && status == 401 {
         let _ = consume_login()
-        signed_out(mut s)
+        lost_web_access(mut s)
         return
     }
     if op == .RefreshAccount || op == .WebRefresh || (status == 401 && s.recovery) {
@@ -65,6 +65,7 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         return
     }
     if op == .Authorize || op == .Digest { browser_received(mut s, op, e); return }
+    if op == .LocalProfile { local_received(mut s, e); return }
     if e.kind == .Secret {
         if op == .Load && e.status == 2 { signed_out(mut s); return }
         if e.status != 1 { show_error(mut s, STORAGE_FAILURE); return }
@@ -74,7 +75,7 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         if s.after_save == .Issue {
             choose(mut s)
         } else if s.after_save == .Directory {
-            if s.roster.is_empty() { read_directory(mut s) } else { choose(mut s) }
+            if s.roster.is_empty() || s.reconciling { read_directory(mut s) } else { choose(mut s) }
         } else {
             let expires = s.saved.server_expires
             ready(mut s, expires)
@@ -94,6 +95,7 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
             ready(mut s, expiry * 1000)
         }
         .WebLogout => {
+            let _ = happy.io.remove(LOGOUT_MARK)
             notify_peers()
             signed_out(mut s)
         }
@@ -133,7 +135,7 @@ pub fn update(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
         s.initialized = true
         s.started_ms = e.now_ms
         s.native = e.native
-        restore(mut s)
+        first_lookup(mut s)
     } else if signal_event(s, e) {
         begin_check(mut s)
     } else if e.kind == .Secret && s.choice_write != 0 && e.id == s.choice_write {

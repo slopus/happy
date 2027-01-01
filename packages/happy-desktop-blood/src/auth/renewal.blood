@@ -49,7 +49,7 @@ priv fn retry_delay(s: State, op: Operation) -> u32 {
     if s.attempts == 1 { return 4000 }
     // Rechecking an uncertain browser identity hides the workspace. Give the
     // user a recovery action after the same two retries as initial restore.
-    if s.phase != .Ready || op == .WebSession { return 0 }
+    if s.phase != .Ready || (op == .WebSession && !s.reconciling) { return 0 }
     if s.attempts == 2 { return 15000 }
     if s.attempts == 3 { return 30000 }
     60000

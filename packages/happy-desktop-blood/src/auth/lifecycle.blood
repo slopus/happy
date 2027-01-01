@@ -114,11 +114,15 @@ pub fn sign_out(mut s: State) needs { happy.Platform } {
     if s.operation == .Erase || s.operation == .WebLogout { return }
     happy.io.cancel(s.request)
     if !can_sign_out(s) { signed_out(mut s); return }
+    clear_account(s)
     if s.native {
         happy.io.cancel(s.choice_write)
         for entry in s.recent { revoke(entry.grant.refresh_token) }
         revoke(s.saved.server.refresh_token)
         revoke(s.saved.account.refresh_token)
+    } else {
+        let _ = happy.io.set(LOGOUT_MARK, "pending")
+        clear_web_profile()
     }
     forget(mut s)
     s.phase = .Boot
@@ -198,7 +202,10 @@ priv fn discard_server(mut s: State) {
 }
 
 priv fn remove_target(mut s: State) needs { happy.Platform } {
-    if !s.native { no_server(mut s); return }
+    if selected(s.roster, s.target) is .Some(server) && server.id == s.target {
+        clear_member(s, server.id, server.name)
+    }
+    if !s.native { clear_web_profile(); no_server(mut s); return }
     let revoked = s.target == s.saved.server_id && !s.saved.server_id.is_empty()
     s.roster = s.roster.filter { server => server.id != s.target }
     prune_recent(mut s, happy.io.wall_ms())
@@ -253,7 +260,7 @@ pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
 }
 
 pub fn unauthorized(mut s: State, epoch: u64) needs { happy.Platform } {
-    if s.phase != .Ready || s.epoch != epoch || checking(s) { return }
+    if s.phase != .Ready || s.epoch != epoch || checking(s) || s.local_wait || s.reconciling { return }
     s.active.paused = true
     if s.operation != .Idle { return }
     if s.last_refresh != 0 && s.now_ms < s.last_refresh + 30000 {

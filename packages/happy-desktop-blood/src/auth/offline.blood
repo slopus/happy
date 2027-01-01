@@ -1,0 +1,84 @@
+namespace happy.auth
+
+priv const LOGOUT_MARK: str = "cloud.logout"
+
+// A local descriptor selects a formerly authorized scope. It never supplies
+// a credential to the workspace. Sync also verifies the member and instance.
+priv fn open_local(mut s: State, profile: LocalProfile) -> bool needs { happy.Platform } {
+    if !install_profile(mut s, profile) { return false }
+    s.saved.account_id = s.profile.id.clone()
+    s.local_wait = true
+    ready(mut s, 0)
+    s.phase == .Ready
+}
+
+priv fn first_lookup(mut s: State) needs { happy.Platform } {
+    if s.native { restore(mut s); return }
+    s.origin = happy.io.origin()
+    if s.origin != PICKER && workspace_host(s.origin).is_none() { signed_out(mut s); return }
+    if !happy.io.get(LOGOUT_MARK).is_empty() {
+        s.previous = .WebLogout
+        sign_out(mut s)
+        return
+    }
+    let id = read_web_profile(s.origin)
+    if id == 0 { restore(mut s); return }
+    wait_for(mut s, .LocalProfile, id)
+}
+
+priv fn local_received(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    if e.status == 1 && decode_web_profile(s.origin, e.text) is .Some(profile) {
+        if open_local(mut s, profile) { return }
+    }
+    restore(mut s)
+}
+
+priv fn can_reconcile(s: State, epoch: u64) -> bool {
+    s.phase == .Ready && s.active.epoch == epoch && s.local_wait && s.operation == .Idle
+}
+
+/// Called by the entry after presenting the first local frame, or as soon as
+/// the local lookup determines there is no saved workspace for this server.
+pub fn reconcile(mut s: State, epoch: u64) needs { happy.Platform } {
+    if !can_reconcile(s, epoch) { return }
+    s.local_wait = false
+    s.reconciling = true
+    if !s.native { restore(mut s); return }
+    if s.local_switch {
+        s.local_switch = false
+        if s.reuse && s.saved.server_expires > happy.io.wall_ms() + 15000 {
+            let expires = s.saved.server_expires
+            ready(mut s, expires)
+        } else {
+            choose(mut s)
+        }
+        return
+    }
+    read_directory(mut s)
+}
+
+priv fn clear_account(s: State) needs { happy.Platform } {
+    if !s.saved.account_id.is_empty() { let _ = happy.io.cache_clear_account(s.saved.account_id) }
+}
+
+priv fn lost_web_access(mut s: State) needs { happy.Platform } {
+    clear_account(s)
+    clear_web_profile()
+    signed_out(mut s)
+}
+
+priv fn clear_member(s: State, id: str, name: str) needs { happy.Platform } {
+    if id.is_empty() || s.saved.account_id.is_empty() { return }
+    let origin = if s.native { server_origin(name) } else { s.origin.clone() }
+    let _ = happy.io.cache_clear(s.saved.account_id, happy.io.cache_scope(id, origin))
+}
+
+priv fn reconcile_directory(s: State, roster: Vec<Membership>) needs { happy.Platform } {
+    for known in s.roster {
+        let .Some(current) = selected(roster, known.id) else {
+            clear_member(s, known.id, known.name)
+            continue
+        }
+        if current.id != known.id || current.name != known.name { clear_member(s, known.id, known.name) }
+    }
+}
