@@ -5,6 +5,7 @@ import { createHash, randomFillSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test, { before, after } from 'node:test';
 import { createSessions } from './fixtures/sessions.mjs';
+import { checkProfiles } from './integration-profiles.mjs';
 import { checkPicker } from './integration-picker.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(process.argv[2]));
@@ -77,6 +78,8 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             revoked.add(body.token);
             revocations.push(issued.get(body.token) ?? 'other');
         }
+        // An offline logout must also be safe when the server never saw it.
+        if (name === 'logout' && saved.offlineLogout) return enqueue(name, 9, 0);
         const reply = sessions.respond(name, url, headers, body);
         if (grant && reply.body?.refresh_token) {
             const server = url.pathname.split('/')[3];
@@ -152,6 +155,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
                 assert.equal(key, 'signal.session');
                 assert.ok(/^[\da-f]{32}$/.test(text(vp, vn)));
                 saved.signal = text(vp, vn);
+                saved.logoutAtSignal = !!saved.logout;
                 saved.signals++;
             }
             return 1;
@@ -857,3 +861,4 @@ test('offline pictures stay local until account revalidation finishes', () => {
 });
 
 checkPicker({ controller, profile, avery, mina, pickerOrigin, studioOrigin });
+checkProfiles({ controller, profile, avery, mina, studio, orbit, signedIn, select });

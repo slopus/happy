@@ -1,0 +1,261 @@
+// The same synthetic session can have several windows. Each owns its own
+// controller and tab storage. Browser cookies and descriptors are shared.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+export function checkProfiles({ controller, profile, avery, mina, studio, orbit, signedIn, select }) {
+    const open = (saved, tab) => controller({ native: false, saved, tab });
+    const change = { kind: 16, body: 'signal.session' };
+    function initial() {
+        const saved = profile(true);
+        const login = open(saved);
+        login.settle();
+        login.action('begin');
+        const page = open(saved, login.tab);
+        page.deliver('webSession');
+        page.ready();
+        assert.equal(page.queue[0].name, 'localWrite');
+        return page;
+    }
+    function replace(page) {
+        const { saved } = page;
+        page.action('signOut');
+        assert.equal(page.settle(), 'signedOut');
+        assert.ok(saved.purges.some(p => p.account === avery.accountId && !p.scope));
+        saved.sessions.select('harbor');
+        page.action('begin');
+        const replacement = open(saved, page.tab);
+        replacement.settle();
+        replacement.ready(mina);
+        assert.equal(JSON.parse(saved.descriptor).account.id, mina.accountId);
+        return replacement;
+    }
+    for (const notify of [true, false]) {
+        test(`a delayed browser profile read cannot reopen Avery after Mina signs in (signal ${notify})`, () => {
+            const page = initial();
+            page.settle();
+            const reader = open(page.saved);
+            assert.deepEqual(reader.calls, ['localRead']);
+            replace(page);
+            if (notify) reader.event(change);
+            reader.deliver('localRead');
+            assert.equal(reader.observe(8), 0n);
+            assert.ok(!reader.history.includes('ready'));
+            reader.settle();
+            reader.ready(mina);
+        });
+    }
+    test('a late write from another tab cannot displace a newer verified identity', () => {
+        const writer = initial();
+        const { saved } = writer;
+        const stale = writer.queue[0].commit;
+        const peer = open(saved);
+        peer.settle();
+        peer.action('reconcile');
+        peer.settle();
+        peer.ready();
+        replace(peer);
+        writer.event(change);
+        saved.descriptor = stale;
+        writer.deliver('localWrite');
+        assert.equal(writer.observe(8), 0n);
+        const reopened = open(saved);
+        reopened.deliver('localRead');
+        assert.ok(!reopened.history.includes('ready'));
+        reopened.settle();
+        reopened.ready(mina);
+        writer.settle();
+        writer.ready(mina);
+    });
+    test('a pending browser logout prevents a stale profile from opening on restart', () => {
+        const page = initial();
+        const { saved } = page;
+        const stale = saved.descriptor;
+        page.action('signOut');
+        assert.equal(page.observe(8), 0n);
+        assert.ok(saved.logout);
+        saved.descriptor = stale;
+        const restarted = open(saved);
+        assert.ok(!restarted.calls.includes('localRead'));
+        assert.equal(restarted.settle(), 'signedOut');
+        page.settle();
+        const again = open(saved);
+        assert.equal(again.settle(), 'signedOut');
+        assert.ok(!again.history.includes('ready'));
+    });
+    test('a confirmed expired login clears the local identity even after a late descriptor write', () => {
+        const writer = initial();
+        const { saved } = writer;
+        const stale = writer.queue[0].commit;
+        const peer = open(saved);
+        peer.deliver('localRead');
+        saved.sessions.expire();
+        peer.action('reconcile');
+        assert.equal(peer.settle(), 'signedOut');
+        assert.ok(saved.purges.some(p => p.account === avery.accountId && !p.scope));
+        assert.equal(saved.descriptor, '');
+        assert.equal(saved.signal, '');
+        assert.equal(saved.removals, 1);
+        saved.descriptor = stale;
+        writer.deliver('localWrite');
+        const restarted = open(saved);
+        if (restarted.queue[0]?.name === 'localRead') restarted.deliver('localRead');
+        assert.equal(restarted.observe(8), 0n, 'Expired account returned on a stale local write');
+        assert.ok(!restarted.history.includes('ready'));
+        assert.equal(restarted.settle(), 'signedOut');
+    });
+    for (const status of [200, 401]) {
+        test(`a saved ${status} expired session waits for one renewal and a verified account`, () => {
+            const writer = initial();
+            const { saved } = writer;
+            const stale = writer.queue[0].commit;
+            const page = open(saved);
+            page.deliver('localRead');
+            const epoch = page.observe(1);
+            saved.sessions.expire('access');
+            page.action('reconcile');
+            function paused() {
+                assert.equal(page.observe(1), epoch);
+                assert.equal(page.observe(3), 1n);
+                assert.equal(page.observe(4, avery.accountId), 1n);
+                assert.equal(page.observe(6), 1n);
+                assert.equal(page.snapshot(), 'ready');
+            }
+            paused();
+            page.deliver('webSession', status === 401 ? 401 : undefined);
+            paused();
+            page.advance(500);
+            paused();
+            page.deliver('webRefresh');
+            paused();
+            assert.deepEqual(page.calls, ['localRead', 'webSession', 'webRefresh', 'webSession']);
+            page.advance(500);
+            paused();
+            page.deliver('webSession');
+            page.ready();
+            page.settle();
+            assert.equal(page.observe(1), epoch);
+            assert.equal(saved.removals, 0);
+            assert.equal(saved.signals, 1);
+            assert.equal(saved.purges.length, 0);
+            saved.descriptor = stale;
+            writer.deliver('localWrite');
+            const reopened = open(saved);
+            reopened.deliver('localRead');
+            assert.equal(reopened.observe(3), 1n);
+            assert.equal(reopened.observe(4, avery.accountId), 1n);
+            assert.deepEqual(reopened.calls, ['localRead']);
+        });
+    }
+    for (const offline of [false, true]) {
+        test(`peer immediately drops an active account and an in-flight read before logout replies (offline ${offline})`, () => {
+            const page = initial();
+            const { saved } = page;
+            page.settle();
+            const peer = open(saved);
+            peer.deliver('localRead');
+            peer.action('reconcile');
+            peer.settle();
+            peer.ready();
+            peer.event({ kind: 17 });
+            const held = peer.queue.find(item => item.name === 'webSession');
+            assert.ok(JSON.parse(held.body).signedIn);
+            const count = peer.calls.length;
+            saved.offlineLogout = offline;
+            page.action('signOut');
+            assert.ok(page.queue.some(item => item.name === 'logout'));
+            assert.ok(saved.logout && saved.logoutAtSignal);
+            assert.equal(saved.signals, 2);
+            assert.equal(peer.event(change), 'signedOut');
+            assert.ok(held.canceled);
+            assert.equal(peer.observe(8), 0n);
+            assert.equal(peer.deliver('webSession'), 'signedOut');
+            peer.advance(offline ? 3600000 : 1500);
+            assert.equal(peer.calls.length, count);
+            assert.equal(saved.signals, 2);
+            page.settle();
+            if (offline) {
+                assert.ok(saved.logout);
+                const restarted = open(saved);
+                assert.ok(!restarted.calls.includes('localRead'));
+                assert.ok(!restarted.calls.includes('webSession'));
+                assert.equal(restarted.observe(8), 0n);
+                restarted.settle();
+                assert.equal(saved.signals, 2);
+                return;
+            }
+            assert.equal(saved.logout, '');
+            assert.equal(saved.signals, 2);
+            saved.sessions.select('harbor');
+            page.action('begin');
+            const minaPage = open(saved, page.tab);
+            minaPage.settle();
+            minaPage.ready(mina);
+            peer.event(change);
+            peer.settle();
+            peer.ready(mina);
+            // A delayed event only contains the key. Its old value is stale.
+            peer.event(change);
+            peer.settle();
+            peer.ready(mina);
+            assert.equal(saved.signals, 3);
+        });
+    }
+    test('a saved browser descriptor from another host or schema cannot select an offline scope', () => {
+        const page = initial();
+        const { saved } = page;
+        page.settle();
+        const descriptor = JSON.parse(saved.descriptor);
+        for (const patch of [{ version: 99 }, { origin: 'https://orbit.happybases.com' }, { signal: '0'.repeat(32) }, { target: '' }]) {
+            saved.descriptor = JSON.stringify({ ...descriptor, ...patch });
+            const reopened = open(saved);
+            reopened.deliver('localRead');
+            assert.equal(reopened.observe(8), 0n);
+            assert.deepEqual(reopened.calls, ['localRead', 'webSession']);
+            reopened.settle();
+            reopened.ready();
+        }
+    });
+    test('a valid cookie cannot reopen a revoked membership using a late local profile', () => {
+        const page = initial();
+        const { saved } = page;
+        const stale = page.queue[0].commit;
+        const peer = open(saved);
+        peer.deliver('localRead');
+        peer.action('reconcile');
+        peer.settle();
+        peer.ready();
+        assert.equal(peer.action('unavailable'), 'noServer');
+        assert.equal(peer.observe(8), 0n);
+        assert.equal(saved.signal, '');
+        assert.equal(saved.removals, 1);
+        assert.equal(saved.purges.length, 1);
+        assert.equal(saved.purges[0].account, avery.accountId);
+        assert.ok(saved.purges[0].scope.includes('https://studio.happybases.com'));
+        assert.equal(page.event(change), 'signedOut');
+        saved.descriptor = stale;
+        page.deliver('localWrite');
+        assert.equal(page.observe(8), 0n);
+        const reopened = open(saved);
+        assert.deepEqual(reopened.calls, ['webSession']);
+        assert.equal(reopened.observe(8), 0n);
+        assert.equal(saved.removals, 1);
+    });
+    test('a removed native membership is purged on reconciliation and cannot be selected', () => {
+        const app = signedIn();
+        const { saved } = app;
+        saved.sessions.servers('studioOnly');
+        const restarted = controller({ saved });
+        restarted.deliver('load');
+        assert.equal(restarted.observe(9), 2n);
+        restarted.action('reconcile');
+        restarted.settle();
+        restarted.ready();
+        assert.equal(restarted.observe(9), 1n);
+        assert.ok(saved.purges.some(p => p.account === avery.accountId && p.scope.includes(orbit.serverId)));
+        const count = restarted.calls.length;
+        restarted.action('switch', orbit.serverId);
+        assert.equal(restarted.calls.length, count);
+        restarted.ready();
+    });
+}
