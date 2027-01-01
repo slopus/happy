@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { startCloud } from './fixtures/cloud.mjs';
+import { authorize, request, signIn, signInAccount } from './fixtures/sign-in.mjs';
+
+const [avery, mina] = JSON.parse(readFileSync(new URL('./fixtures/accounts.json', import.meta.url)));
+
+async function local(t, options = {}) {
+    const cloud = await startCloud({
+        workspace(req, res, scope) {
+            assert.equal(req.headers.cookie, undefined);
+            assert.equal(req.headers.authorization, undefined);
+            assert.equal(req.url, '/v0/bootstrap/desktop');
+            res.end(JSON.stringify(scope));
+        },
+        ...options,
+    });
+    t.after(() => cloud.close());
+    return cloud;
+}
+
+function member(account, index = 0) {
+    const { serverId, userId } = account.servers[index];
+    return { accountId: account.accountId, serverId, userId };
+}
+
+const read = (cloud, slug, token) => request(cloud, `/s/${slug}/v0/bootstrap/desktop`, { token });
+
+test('only this run, selected server and issued workspace bearer reach the responder', async (t) => {
+    const cloud = await local(t);
+    const other = await local(t);
+    const studio = await signIn(cloud);
+    assert.deepEqual(await (await read(cloud, 'studio', studio.token)).json(), member(avery));
+    assert.equal((await read(cloud, 'orbit', studio.token)).status, 401);
+    assert.equal((await read(other, 'studio', studio.token)).status, 401);
+    assert.equal((await read(cloud, 'studio')).status, 401);
+    const stats = cloud.stats();
+    assert.deepEqual(Object.keys(stats), ['authorize', 'identity', 'session', 'servers', 'grant']);
+    assert.ok(Object.values(stats).every((entry) => entry.calls === 1 && entry.responseBytes > 0));
+    assert.equal(JSON.stringify(stats).includes(studio.token), false);
+    assert.equal((await request(cloud, '/v1/servers', { token: studio.token })).status, 401);
+    const orbit = await signIn(cloud, 'orbit');
+    const harbor = await signIn(cloud, 'harbor');
+    assert.deepEqual(await (await read(cloud, 'orbit', orbit.token)).json(), member(avery, 1));
+    assert.deepEqual(await (await read(cloud, 'harbor', harbor.token)).json(), member(mina));
+    assert.equal((await read(cloud, 'harbor', studio.token)).status, 401);
+    assert.equal((await read(cloud, 'studio', harbor.token)).status, 401);
+});
+
+test('code, verifier and identity exchange are single-use', async (t) => {
+    const cloud = await local(t);
+    const wrong = await authorize(cloud);
+    const exchange = (form) => request(cloud, '/idp/token', { form });
+    assert.equal((await exchange({ ...wrong, code_verifier: 'x'.repeat(64) })).status, 400);
+    assert.equal((await exchange(wrong)).status, 400);
+    const valid = await authorize(cloud);
+    const { id_token } = await (await exchange(valid)).json();
+    assert.equal((await exchange(valid)).status, 400);
+    const create = () => request(cloud, '/v1/session', { json: { id_token } });
+    assert.equal((await create()).status, 200);
+    assert.equal((await create()).status, 401);
+    cloud.authorize('expired');
+    assert.equal((await exchange(await authorize(cloud))).status, 400);
+});
+
+test('cancellation, denial and malformed callbacks stop before exchange', async (t) => {
+    const cloud = await local(t);
+    for (const mode of ['cancel', 'deny', 'mismatch', 'duplicate', 'duplicateCode', 'wrongHost', 'wrongPath', 'fragment']) {
+        cloud.authorize(mode);
+        await assert.rejects(signInAccount(cloud), /Authorization status 204|Invalid callback/);
+    }
+    assert.equal(cloud.stats().identity, undefined);
+    cloud.authorize('allow');
+    await signIn(cloud);
+    assert.equal(cloud.stats().grant.calls, 1);
+});
+
+test('a delayed reply retains its original scope even when another account signs in', async (t) => {
+    const cloud = await local(t);
+    const hold = cloud.hold('grant');
+    const first = signIn(cloud);
+    await hold.reached;
+    const second = await signIn(cloud, 'harbor');
+    hold.release();
+    const earlier = await first;
+    assert.equal(earlier.accountId, avery.accountId);
+    assert.equal(second.accountId, mina.accountId);
+    assert.equal((await read(cloud, 'harbor', earlier.token)).status, 401);
+});
+
+test('empty, ineligible and mixed rosters do not mint an unavailable grant', async (t) => {
+    const cloud = await local(t);
+    const { access_token: token } = await signInAccount(cloud);
+    const list = () => request(cloud, '/v1/servers', { token });
+    const mint = (id) => request(cloud, `/v1/servers/${id}/token`, { token, method: 'POST' });
+    assert.equal((await read(cloud, 'studio', token)).status, 401);
+    cloud.failNext('servers');
+    assert.equal((await list()).status, 503);
+    for (const [mode, eligible] of [['empty', []], ['ineligible', []], ['mixed', ['orbit']]]) {
+        cloud.servers(mode);
+        const { servers } = await (await list()).json();
+        assert.deepEqual(servers.filter((s) => !s.onboarding_chat_open).map((s) => s.name), eligible);
+        assert.equal((await mint(avery.servers[0].serverId)).status, 404);
+    }
+    assert.equal((await mint(avery.servers[1].serverId)).status, 200);
+    assert.equal((await mint(mina.servers[0].serverId)).status, 404);
+});
+
+test('refresh rotates in the correct family and revocation stops future restore', async (t) => {
+    const cloud = await local(t);
+    const account = await signInAccount(cloud);
+    const mintPath = `/v1/servers/${avery.servers[0].serverId}/token`;
+    const server = await (await request(cloud, mintPath, { token: account.access_token, method: 'POST' })).json();
+    const refresh = (grant, resource) => request(cloud, '/token', {
+        form: { grant_type: 'refresh_token', client_id: 'happy', refresh_token: grant.refresh_token, resource },
+    });
+    const api = 'https://api.happy-clusters.com/';
+    const studio = 'https://studio.happy-clusters.com/';
+    cloud.expire('server');
+    assert.equal((await read(cloud, 'studio', server.access_token)).status, 401);
+    assert.equal((await refresh(server, api)).status, 400);
+    assert.equal((await refresh(account, studio)).status, 400);
+    const responses = await Promise.all([refresh(server, studio), refresh(server, studio)]);
+    assert.deepEqual(responses.map((r) => r.status).sort(), [200, 400]);
+    const rotated = await responses.find((r) => r.ok).json();
+    assert.equal((await read(cloud, 'studio', rotated.access_token)).status, 200);
+    const form = { client_id: 'happy', token: rotated.refresh_token };
+    assert.equal((await request(cloud, '/revoke', { form })).status, 200);
+    assert.equal((await refresh(rotated, studio)).status, 400);
+    assert.equal((await read(cloud, 'studio', rotated.access_token)).status, 401);
+    assert.equal((await refresh(account, api)).status, 200);
+});
+
+function browser(cloud, cookie = '') {
+    return (path, method = 'GET') => request(cloud, path, {
+        method, headers: { cookie, origin: cloud.origin },
+    });
+}
+
+const firstCookie = (reply) => reply.headers.getSetCookie()[0].split(';')[0];
+
+async function hostedLogin(cloud) {
+    const login = await browser(cloud)('/auth/login?provider=github&return=%2F&prompt=login');
+    assert.equal(login.status, 302);
+    const handoff = login.headers.get('location');
+    assert.ok(handoff.startsWith('/auth/handoff?'));
+    const complete = browser(cloud, firstCookie(login));
+    const session = await complete(handoff);
+    assert.equal(session.headers.get('location'), '/');
+    assert.ok(session.headers.getSetCookie()[0].includes('HttpOnly; SameSite=Strict'));
+    assert.equal((await complete(handoff)).status, 401);
+    return browser(cloud, firstCookie(session));
+}
+
+test('hosted web requires a browser-bound handoff and rotates cookies on refresh', async (t) => {
+    const cloud = await local(t);
+    const anonymous = browser(cloud);
+    const login = await anonymous('/auth/login');
+    assert.equal((await anonymous(login.headers.get('location'))).status, 401);
+    assert.deepEqual(await (await anonymous('/auth/session')).json(), { signedIn: false });
+    const web = await hostedLogin(cloud);
+    const session = await (await web('/auth/session')).json();
+    assert.equal(session.account.name, avery.name);
+    assert.ok(session.expiresAt > Date.now() / 1000);
+    assert.equal((await web('/v1/servers')).status, 401);
+    assert.deepEqual(await (await web('/v0/bootstrap/desktop')).json(), member(avery));
+    for (const op of ['authorize', 'identity', 'session', 'grant']) assert.equal(cloud.stats()[op], undefined);
+    cloud.expire('access');
+    assert.equal((await web('/v0/bootstrap/desktop')).status, 401);
+    const rotated = await web('/auth/refresh', 'POST');
+    assert.equal(rotated.status, 200);
+    const restored = browser(cloud, firstCookie(rotated));
+    assert.equal((await web('/auth/refresh', 'POST')).status, 401);
+    assert.equal((await restored('/v0/bootstrap/desktop')).status, 200);
+    const logout = await restored('/auth/logout', 'POST');
+    assert.deepEqual(await logout.json(), { next: '/' });
+    assert.ok(logout.headers.get('set-cookie').includes('Max-Age=0'));
+    assert.equal((await restored('/v0/bootstrap/desktop')).status, 401);
+    cloud.select('harbor');
+    const second = await hostedLogin(cloud);
+    assert.deepEqual(await (await second('/v0/bootstrap/desktop')).json(), member(mina));
+    cloud.expire();
+    assert.equal((await second('/auth/refresh', 'POST')).status, 401);
+});
+
+test('the web picker lists servers without gaining workspace access', async (t) => {
+    const cloud = await local(t, { picker: true });
+    const web = await hostedLogin(cloud);
+    assert.equal((await web('/v1/servers')).status, 200);
+    assert.equal((await web('/auth/refresh', 'POST')).status, 401);
+    assert.equal((await web('/v0/bootstrap/desktop')).status, 401);
+});
+
+test('unknown destinations, foreign origins and writes without Origin fail closed', async (t) => {
+    const cloud = await local(t);
+    assert.throws(() => request(cloud, 'https://example.invalid'), /loopback/);
+    assert.throws(() => request(cloud, '//127.0.0.1:1'), /loopback/);
+    const headers = { Origin: 'https://example.invalid' };
+    assert.equal((await request(cloud, '/auth/session', { headers })).status, 403);
+    assert.equal((await request(cloud, '/auth/logout', { method: 'POST' })).status, 403);
+    assert.equal((await request(cloud, '/auth/missing')).status, 404);
+    assert.equal((await request(cloud, '/v1/servers', { method: 'POST' })).status, 404);
+});
