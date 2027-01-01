@@ -43,8 +43,8 @@ priv fn sidebar_target(s: State, store: happy.workspace.Store, e: happy.ui.Event
     let i = first_visible(s.side)
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
-        if y < slot.top { break }
-        if y < slot.top + slot.height {
+        if y < slot_top(s.side, slot) { break }
+        if y < slot_top(s.side, slot) + slot.height {
             if slot.tile != .None {
                 let width = edge - 68.0
                 let x = 62.0 + tile_start(slot, width)

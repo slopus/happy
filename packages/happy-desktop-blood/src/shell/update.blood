@@ -7,7 +7,7 @@ priv fn reconcile(mut s: State, store: happy.workspace.Store, e: happy.ui.Event)
         restore_anchor(mut s.side, viewport(e))
         capture_anchor(mut s.side, store, viewport(e))
     }
-    if structural || e.kind == .Resize || (s.revision != store.revision && (!exact_rows(store, s.revision) || tab_changed(s.tabs, store))) {
+    if structural || e.kind == .Resize || (s.revision != store.revision && (!exact_rows(store, s.revision) || tab_changed(s.tabs, store) || caption_changed(s.side, store))) {
         geometry_changed(mut s, store, e)
     }
     s.revision = store.revision

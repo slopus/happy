@@ -129,8 +129,8 @@ priv fn draw_list(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
     happy.ui.clip(56.0, 48.0, w, height)
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
-        if slot.top - s.side.offset >= height { break }
-        slot_draw(s, store, i, 62.0, 48.0 + slot.top - s.side.offset, w - 12.0, now, p)
+        if slot_top(s.side, slot) - s.side.offset >= height { break }
+        slot_draw(s, store, i, 62.0, 48.0 + slot_top(s.side, slot) - s.side.offset, w - 12.0, now, p)
         if slot.kind == .Row { drawn += 1 }
         i += 1
     }

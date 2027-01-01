@@ -64,7 +64,7 @@ test "the tallest pin caption places all later bands at measured Desktop positio
     assert s.side.bands[1].top + 48.0 == 222.0
     assert s.side.bands[2].top + 48.0 == 310.0
     assert s.side.bands[4].top + 48.0 == 454.0
-    assert s.side.slots[s.side.bands[4].end].top + 48.0 == 555.0
+    assert slot_top(s.side, s.side.slots[s.side.bands[4].end]) + 48.0 == 555.0
     assert target_at(s, store, pointer(298.0, 200.0)) == Target { control: .Row, index: 3 }
 }
 
@@ -84,4 +84,27 @@ test "explicit search reaches task 5000 and refresh retains a different scroll p
     restore_anchor(mut s.side, viewport(e))
     assert s.side.offset == y && !row_visible(s.side, 4999, viewport(e))
     assert selected_title(s) == "Task 4999"
+}
+
+test "caption reflow repositions a 5000 row band without touching its slots" {
+    let store = long_store(5000)
+    store.spaces[0].widgets[0].kind = "avatars"
+    let s = new()
+    reindex(mut s.side, store)
+    let tail = s.side.slots.len() - 1
+    let old = s.side.slots[tail].top
+    reveal_slot(mut s.side, tail, 710.0)
+    capture_anchor(mut s.side, store, 710.0)
+    let offset = s.side.offset
+    assert set_pin_height(mut s.side, 0, 3)
+    restore_anchor(mut s.side, 710.0)
+    assert s.side.slots[tail].top == old && slot_top(s.side, s.side.slots[tail]) == old + 32.0
+    assert s.side.offset == offset + 32.0 && row_visible(s.side, 4999, 710.0)
+    s.side.captions.insert(1, Caption { title: "Task 0", width: 88.0 })
+    store.changed_rows = [0]
+    assert !caption_changed(s.side, store)
+    store.rows[0].title = "Rename changes the lines"
+    assert caption_changed(s.side, store)
+    store.changed_rows = [1, 4900]
+    assert !caption_changed(s.side, store)
 }

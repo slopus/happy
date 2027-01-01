@@ -53,7 +53,7 @@ priv fn first_visible(side: Sidebar) -> u64 {
     let hi = side.slots.len()
     while lo < hi {
         let mid = lo + (hi - lo) / 2
-        if side.slots[mid].top + side.slots[mid].height <= side.offset { lo = mid + 1 } else { hi = mid }
+        if slot_top(side, side.slots[mid]) + side.slots[mid].height <= side.offset { lo = mid + 1 } else { hi = mid }
     }
     lo
 }
@@ -61,7 +61,7 @@ priv fn first_visible(side: Sidebar) -> u64 {
 priv fn row_visible(side: Sidebar, index: u64, height: f64) -> bool {
     let .Some(position) = side.positions.lookup(index) else { return false }
     let slot = side.slots[position]
-    slot.top + slot.height > side.offset && slot.top < side.offset + height
+    slot_top(side, slot) + slot.height > side.offset && slot_top(side, slot) < side.offset + height
 }
 
 pub fn visible_revision(s: State) -> u64 { s.visible_version }
@@ -73,7 +73,7 @@ pub fn visible_rows(s: State, e: happy.ui.Event) -> Vec<u64> {
     let end = s.side.offset + viewport(e)
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
-        if slot.top >= end { break }
+        if slot_top(s.side, slot) >= end { break }
         if slot.kind == .Row { rows.push(slot.row) }
         i += 1
     }
@@ -90,7 +90,7 @@ priv fn focus_row(mut side: Sidebar, store: happy.workspace.Store, index: u64) {
 priv fn reveal_slot(mut side: Sidebar, index: u64, height: f64) {
     if index >= side.slots.len() { return }
     let slot = side.slots[index]
-    side.offset = happy.controls.reveal(side.offset, slot.top - 4.0, slot.top + slot.height + 4.0, height)
+    side.offset = happy.controls.reveal(side.offset, slot_top(side, slot) - 4.0, slot_top(side, slot) + slot.height + 4.0, height)
 }
 
 priv fn scroll_list(mut side: Sidebar, delta: f64, height: f64) {
@@ -135,16 +135,16 @@ priv fn capture_anchor(mut side: Sidebar, store: happy.workspace.Store, height: 
     let i = first_visible(side)
     while i < side.slots.len() {
         let slot = side.slots[i]
-        if slot.top >= side.offset + height { break }
+        if slot_top(side, slot) >= side.offset + height { break }
         if slot.kind == .Row && slot.row < store.rows.len() {
             side.anchor = row_key(store.rows[slot.row])
-            side.anchor_delta = slot.top - side.offset
+            side.anchor_delta = slot_top(side, slot) - side.offset
             for j in i+1..side.slots.len() {
                 let following = side.slots[j]
-                if following.top >= side.offset + height { break }
+                if slot_top(side, following) >= side.offset + height { break }
                 if following.kind == .Row && following.row < store.rows.len() {
                     side.alternate = row_key(store.rows[following.row])
-                    side.alternate_delta = following.top - side.offset
+                    side.alternate_delta = slot_top(side, following) - side.offset
                     break
                 }
             }
@@ -160,13 +160,13 @@ priv fn restore_anchor(mut side: Sidebar, height: f64) {
     if side.anchor.is_empty() || side.anchor_delta >= height { return }
     if side.identities.lookup(side.anchor) is .Some(index) {
         if side.positions.lookup(index) is .Some(position) {
-            side.offset = std.num.max(0.0, side.slots[position].top - side.anchor_delta)
+            side.offset = std.num.max(0.0, slot_top(side, side.slots[position]) - side.anchor_delta)
             return
         }
     }
     if side.identities.lookup(side.alternate) is .Some(index) {
         if side.positions.lookup(index) is .Some(position) {
-            side.offset = std.num.max(0.0, side.slots[position].top - side.alternate_delta)
+            side.offset = std.num.max(0.0, slot_top(side, side.slots[position]) - side.alternate_delta)
             return
         }
     }
