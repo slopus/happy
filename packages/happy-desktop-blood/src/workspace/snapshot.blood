@@ -43,6 +43,7 @@ priv struct SidebarItems {
     priv rows: Map<str, Row> = Map.new(),
     priv children: Map<str, Vec<str>> = Map.new(),
     priv people: Map<str, u64> = Map.new(),
+    priv offscreen_mentions: Map<str, u64> = Map.new(),
     priv editing: bool = false,
 }
 
@@ -77,21 +78,24 @@ priv fn snapshot_decode(text: str, user_id: str) -> Option<Snapshot> {
     }
     let items = SidebarItems {}
     if !sidebar_directory(mut result, mut items, wire) { return .None }
-    let unread: Set<str> = Set.new()
+    let memberships: Map<str, bool> = Map.new()
     for member in wire.task_memberships {
         if member.user_id != result.user_id { return .None }
-        if member.unread.is_some() { let _ = unread.insert(member.task_id.clone()) }
+        memberships.insert(member.task_id.clone(), member.unread.is_some())
     }
     for task in wire.tasks {
-        if !sidebar_root(mut items, result.directory, task, false, unread.contains(task.id)) { return .None }
+        if !sidebar_root(mut items, result.directory, task, false, memberships.lookup(task.id)) { return .None }
     }
     for bot in wire.bots {
-        if !sidebar_root(mut items, result.directory, bot, true, false) { return .None }
+        if !sidebar_root(mut items, result.directory, bot, true, .None) { return .None }
     }
     if !sidebar_layout(mut result, mut items, wire.sidebar) { return .None }
-    if !sidebar_unplaced(mut result, items, wire) { return .None }
     let .Some(after) = sidebar_initial_mentions(mut result.rows, result.agents, wire.conversation_mentions, wire.conversation_mentions_complete, result.user_id) else { return .None }
     result.mentions_after = move after
+    for read in wire.conversation_mentions {
+        if !result.agents.contains(read.agent_id) { items.offscreen_mentions.insert(read.agent_id.clone(), read.mentions) }
+    }
+    if !sidebar_unplaced(mut result, items, wire) { return .None }
     return .Some(move result)
 }
 
@@ -117,11 +121,11 @@ priv fn sidebar_unplaced(mut result: Snapshot, items: SidebarItems, wire: Sideba
 priv fn sidebar_summary(mut result: Snapshot, items: SidebarItems, key: str, placed: bool) -> bool {
     if !placed && items.rows.get_view(key) is .Some(row) {
         if result.directory.len() >= 100000 { return false }
-        result.directory.push(Hit {
-            key: key.clone(), id: row.id.clone(), kind: row.kind, title: row.title.clone(),
-            agent_id: row.agent_id.clone(), owner_id: row.owner_id.clone(), owner_name: row.owner_name.clone(),
-            avatar: row.avatar.clone(),
-        })
+        let hit = sidebar_hit(row)
+        hit.key = key.clone()
+        hit.mentions = items.offscreen_mentions.lookup(row.agent_id) ?? 0
+        hit.unread = std.num.max(hit.unread, hit.mentions)
+        result.directory.push(move hit)
     }
     if items.children.get_view(key) is .Some(children) {
         for child in children {
@@ -144,6 +148,7 @@ priv fn sidebar_picture(mut row: Row, picture: Option<SidebarPicture>) {
         row.avatar_kind = p.kind.clone()
         row.avatar_source = (p.source ?? "").clone()
         row.avatar_color = (p.color ?? "").clone()
+        row.avatar_dark_color = (p.dark_color ?? "").clone()
         row.avatar = (p.thumbhash ?? "").clone()
         row.icon = (p.name ?? "").clone()
         row.emoji = (p.emoji ?? "").clone()
@@ -165,6 +170,7 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
         if channel.archived_at.is_some() { continue }
         let row = Row {
             id: channel.id.clone(), kind: .Channel, title: (channel.name ?? "").clone(),
+            channel_kind: channel.kind.clone(), channel_visibility: channel.visibility.clone(),
             subtitle: if channel.visibility == "private" { "Private channel" } else { "Channel" },
             updated_at: channel.updated_at,
             unread: std.num.max(joined.read.unread, joined.read.mentions),
@@ -174,7 +180,7 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
         sidebar_picture(mut row, channel.avatar)
         if channel.kind == "dm" {
             row.subtitle = "Direct message"
-            if channel.dm_user_ids is .Some(ids) {
+            if channel.dm_user_ids is .Some(ids) && ids.len() == 2 {
                 for id in ids {
                     if id != result.user_id && items.people.lookup(id) is .Some(index) {
                         row.title = result.directory[index].title.clone()
@@ -183,6 +189,7 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
                         row.avatar_kind = ""
                         row.avatar_source = ""
                         row.avatar_color = ""
+                        row.avatar_dark_color = ""
                         row.icon = ""
                         row.emoji = ""
                         break
@@ -193,11 +200,12 @@ priv fn sidebar_directory(mut result: Snapshot, mut items: SidebarItems, wire: S
         }
         let key = "channel:${row.id}"
         if items.rows.contains(key) { return false }
-        result.directory.push(Hit {
-            key: key.clone(), id: row.id.clone(), kind: .Channel, title: row.title.clone(),
-            snippet: row.subtitle.clone(), avatar: row.avatar.clone(), channel_id: row.id.clone(),
-            owner_id: row.avatar_user_id.clone(),
-        })
+        let hit = sidebar_hit(row)
+        hit.key = key.clone()
+        hit.notify = joined.membership.notify.clone()
+        hit.channel_hidden = joined.membership.hidden
+        hit.unread = joined.read.unread
+        result.directory.push(move hit)
         items.rows.insert(move key, move row)
     }
     return true
@@ -212,7 +220,7 @@ priv fn sidebar_task_kind(about: Option<SidebarAbout>) -> Kind {
     return .Task
 }
 
-priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: SidebarRoot, bot: bool, unread: bool) -> bool {
+priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: SidebarRoot, bot: bool, membership: Option<bool>) -> bool {
     if root.status != "active" || root.archived_at.is_some() || root.archiving_at.is_some() { return true }
     if root.id.is_empty() { return false }
     let key = if bot { "bot:${root.id}" } else { "task:${root.id}" }
@@ -221,7 +229,8 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
         group_id: root.id.clone(), draft: !bot && root.draft,
         owner_id: (root.owner_user_id ?? "").clone(),
         kind: if bot { .Bot } else { sidebar_task_kind(root.about) },
-        unread_marker: unread,
+        owner_left: root.owner_left_at.is_some(), system_key: (root.system_key ?? "").clone(),
+        joined: bot || membership.is_some(), bot_tree: bot, unread_marker: membership ?? false,
     }
     sidebar_picture(mut row, root.avatar)
     if root.owner_user_id is .Some(owner) && items.people.lookup(owner) is .Some(index) {
@@ -234,7 +243,7 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
         row.running = agent.status == "running"
         if agent.last_activity_at > 0 { row.updated_at = agent.last_activity_at }
         if bot { row.unread_marker = agent.unread.is_some() }
-        if !sidebar_subtasks(mut items, key, root.id, agent.subtasks, 1) { return false }
+        if !sidebar_subtasks(mut items, key, row, agent.subtasks, 1) { return false }
     }
     if row.unread_marker { row.unread = 1 }
     if items.rows.contains(key) { return false }
@@ -244,7 +253,7 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
 
 // The owning task or bot stays the tab group at every depth. A folder or
 // split changes only placement, never the conversation's identity.
-priv fn sidebar_subtasks(mut items: SidebarItems, parent: str, group_id: str, children: Vec<SidebarAgent>, depth: u64) -> bool {
+priv fn sidebar_subtasks(mut items: SidebarItems, parent: str, root: Row, children: Vec<SidebarAgent>, depth: u64) -> bool {
     if depth > 32 { return children.is_empty() }
     for child in children {
         if !child.user_visible || child.archived_at.is_some() || child.archiving_at.is_some() { continue }
@@ -252,13 +261,13 @@ priv fn sidebar_subtasks(mut items: SidebarItems, parent: str, group_id: str, ch
         if child.id.is_empty() || items.rows.contains(key) || items.rows.len() >= 100000 { return false }
         let row = Row {
             id: child.id.clone(), agent_id: child.id.clone(), title: (child.title ?? "Subtask").clone(),
-            group_id: group_id.clone(),
+            group_id: root.id.clone(), joined: root.joined, bot_tree: root.bot_tree,
             kind: .Agent, running: child.status == "running", updated_at: child.last_activity_at,
             unread_marker: child.unread.is_some(), unread: if child.unread.is_some() { 1 } else { 0 },
         }
         items.rows.insert(key.clone(), move row)
         items.children.push_entry(parent.clone(), key.clone())
-        if !sidebar_subtasks(mut items, key, group_id, child.subtasks, depth + 1) { return false }
+        if !sidebar_subtasks(mut items, key, root, child.subtasks, depth + 1) { return false }
     }
     return true
 }

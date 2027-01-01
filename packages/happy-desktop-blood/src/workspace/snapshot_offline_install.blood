@@ -103,14 +103,18 @@ priv fn offline_position(mut scan: OfflineProgress, mut index: RowIndex, rows: V
     if !row.agent_id.is_empty() { index.agents.push_entry(row.agent_id.clone(), i) }
     // A mention response may be ahead of the resumed event stream.
     // Rebuild the newest watermark even for repeated placements.
-    if !row.mention_cursor.is_empty() {
-        if row.agent_id.is_empty() || !valid_cursor(row.mention_cursor) { return false }
-        if (index.mention_cursors.lookup(row.agent_id) ?? "") < row.mention_cursor {
-            index.mention_cursors.insert(row.agent_id.clone(), row.mention_cursor.clone())
-        }
-    }
+    if !offline_mention_cursor(mut index, row.agent_id, row.mention_cursor) { return false }
     if row.item == "nav:inbox" { index.inbox_rows.push(i) }
     if row.item == "nav:activity" { index.feed_rows.push(i) }
+    return true
+}
+
+priv fn offline_mention_cursor(mut index: RowIndex, agent_id: str, cursor: str) -> bool {
+    if cursor.is_empty() { return true }
+    if agent_id.is_empty() || !valid_cursor(cursor) { return false }
+    if (index.mention_cursors.lookup(agent_id) ?? "") < cursor {
+        index.mention_cursors.insert(agent_id.clone(), cursor.clone())
+    }
     return true
 }
 
@@ -152,6 +156,12 @@ priv fn offline_directory_hit(mut scan: OfflineProgress, mut index: RowIndex, i:
             _ => false,
         }
         if !valid { return false }
+        if hit.key.starts_with("task:") { index.directory_tasks.insert(hit.id.clone(), i) }
+        if !hit.agent_id.is_empty() {
+            if index.directory_agents.contains(hit.agent_id) { return false }
+            index.directory_agents.insert(hit.agent_id.clone(), i)
+        }
+        if !offline_mention_cursor(mut index, hit.agent_id, hit.mention_cursor) { return false }
     }
     return true
 }

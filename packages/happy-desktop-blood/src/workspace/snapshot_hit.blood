@@ -1,0 +1,24 @@
+namespace happy.workspace
+
+/// Keep explicit artwork separate from fallbacks. A folder can borrow the
+/// first member's own image, while its owner and generated face stay local.
+pub fn sidebar_hit(row: Row) -> Hit {
+    let hit = Hit {
+        key: row.item.clone(), id: row.id.clone(), kind: row.kind, title: row.title.clone(), snippet: row.subtitle.clone(),
+        agent_id: row.agent_id.clone(), group_id: row.group_id.clone(), archived: row.archived,
+        owner_id: row.owner_id.clone(), owner_name: row.owner_name.clone(), owner_left: row.owner_left,
+        avatar: row.avatar.clone(), avatar_kind: row.avatar_kind.clone(), avatar_source: row.avatar_source.clone(),
+        avatar_color: row.avatar_color.clone(), avatar_dark_color: row.avatar_dark_color.clone(),
+        avatar_user_id: row.avatar_user_id.clone(), icon: row.icon.clone(), emoji: row.emoji.clone(),
+        channel_kind: row.channel_kind.clone(), channel_visibility: row.channel_visibility.clone(), system_key: row.system_key.clone(),
+        joined: row.joined, bot_tree: row.bot_tree, unread: row.unread, mentions: row.mentions,
+        mention_cursor: row.mention_cursor.clone(), unread_marker: row.unread_marker,
+    }
+    if row.kind == .Channel {
+        hit.channel_id = row.id.clone()
+        hit.owner_id = row.avatar_user_id.clone()
+        hit.marked_unread = row.unread_marker
+    }
+    if row.item.starts_with("artifact:") { hit.artifact_id = row.id.clone() }
+    return move hit
+}
