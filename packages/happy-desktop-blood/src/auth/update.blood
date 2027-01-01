@@ -64,6 +64,7 @@ priv fn response(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     s.deadline = 0
     s.request = 0
     s.previous = op
+    if stale_web_reply(mut s, op) { return }
     if op == .WebSession && s.check_again {
         s.check_again = false
         restore(mut s)
@@ -117,6 +118,7 @@ priv fn on_deadline(mut s: State) needs { happy.Platform } {
     s.operation = .Idle
     s.request = 0
     s.deadline = 0
+    if stale_web_reply(mut s, op) { return }
     if op == .Backoff {
         match s.previous {
             .Issue => choose(mut s)
