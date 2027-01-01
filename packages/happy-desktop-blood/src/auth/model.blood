@@ -57,6 +57,8 @@ pub struct State {
     priv roster: Vec<Membership> = []
     priv next_directory_check: u64 = 0
     priv directory_check: u32 = 0
+    priv directory_refresh: u32 = 0
+    priv directory_epoch: u64 = 0
     priv opened: Vec<str> = []
     priv placed: u64 = 0
     priv adding: str = ""
@@ -172,6 +174,8 @@ priv fn forget(mut s: State) {
     s.profile = Account {}
     s.next_directory_check = 0
     s.directory_check = 0
+    s.directory_refresh = 0
+    s.directory_epoch = 0
     s.roster.clear()
     s.opened.clear()
     s.placed = 0

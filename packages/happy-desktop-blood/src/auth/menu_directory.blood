@@ -20,11 +20,43 @@ priv fn cancel_directory_check(mut s: State) needs { happy.Platform } {
 /// Call on the transition into the native + menu. No timer, grant or
 /// per-workspace read is needed. A switch or renewal always takes priority.
 pub fn directory_opened(mut s: State) needs { happy.Platform } {
-    if s.now_ms < s.next_directory_check || !can_check_directory(s) { return }
-    if s.saved.account_expires <= happy.io.wall_ms() + 15000 { return }
+    if s.now_ms < s.next_directory_check || s.directory_refresh != 0 || !can_check_directory(s) { return }
     cancel_directory_check(mut s)
     s.next_directory_check = s.now_ms + DIRECTORY_INTERVAL
+    if s.saved.account_expires <= happy.io.wall_ms() + 15000 {
+        // The workspace grant renews independently. Renew directory access
+        // only on demand and leave local switches free to proceed immediately.
+        s.directory_refresh = native_refresh(s, true)
+        s.directory_epoch = s.epoch
+        return
+    }
+    request_directory_check(mut s)
+}
+
+priv fn request_directory_check(mut s: State) needs { happy.Platform } {
     s.directory_check = happy.io.http("GET", "$ACCOUNTS/v1/servers", s.saved.account.access_token, "")
+}
+
+priv fn renewed_directory(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    let epoch = s.directory_epoch
+    s.directory_refresh = 0
+    s.directory_epoch = 0
+    if !s.native || s.phase != .Ready || s.saved.account_id.is_empty() || s.saved.account_id != s.active.account_id { return }
+    if e.status == 400 || e.status == 401 || e.status == 403 {
+        let denied = if epoch == s.epoch && s.active.epoch == epoch { epoch } else { 0 }
+        sign_out(mut s)
+        if s.operation == .Erase { s.denied_epoch = denied }
+        return
+    }
+    if e.status != 200 { return }
+    let grant = std.json.decode<Grant>(e.text) catch { std.json.Bad { .. } => return }
+    if !valid_grant(grant, "$ACCOUNTS/", s.saved.account_id) { return }
+    s.saved.account_expires = happy.io.wall_ms() + grant.expires_in * 1000
+    s.saved.account = move grant
+    s.stored_grant = 0
+    s.writing_grant = 0
+    save_choice(mut s)
+    if epoch == s.epoch && can_check_directory(s) { request_directory_check(mut s) }
 }
 
 priv fn checked_directory(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
