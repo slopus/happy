@@ -160,7 +160,6 @@ priv fn dispatch(mut s: Store, c: happy.session.Connection, now: u64) needs { ha
     if s.engine.read.kind == .None {
         if s.engine.layout_due != 0 && s.engine.layout_due <= now {
             s.engine.read = Read { kind: .Bootstrap }
-            s.engine.refresh = Refresh { floor: s.engine.layout_cursor.clone() }
         } else {
             if s.engine.stream.id != 0 { return }
             let id = happy.io.stream(request_url(s), c.token)
@@ -168,6 +167,9 @@ priv fn dispatch(mut s: Store, c: happy.session.Connection, now: u64) needs { ha
             else { s.engine.stream = Stream { id, credential: c.credential_revision, expires: now + 45000 } }
             return
         }
+    }
+    if s.engine.read.kind == .Bootstrap && !s.engine.layout_cursor.is_empty() {
+        begin_refresh(mut s.engine.refresh, s.event_cursor)
     }
     let url = request_url(s)
     let id = happy.io.get_refs(url, c.token)

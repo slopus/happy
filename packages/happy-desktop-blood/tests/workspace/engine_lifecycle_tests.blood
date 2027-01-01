@@ -109,6 +109,19 @@ test "the directory exposes the member prefix independently from channel edits" 
     assert s.directory[0].kind == .User && s.directory[1].kind == .User
 }
 
+test "a retried layout fences events received during backoff and drops the previous overlay" {
+    let r = Refresh {}
+    begin_refresh(mut r, "c1")
+    let d = Delta { cursor: "c2", change: .Task, id: "t", title: .Some("New") }
+    assert record_overlay(mut r, d) && r.bytes > 0
+    begin_refresh(mut r, "c3")
+    assert r.floor == "c3" && r.overlay.is_empty() && r.bytes == 0
+    assert record_overlay(mut r, Delta { cursor: "c4", change: .Feed, count: 85 })
+    let s = new()
+    replay_overlay(mut s, r, "c3", 100)
+    assert s.feed_unread == 85
+}
+
 test "in-flight reconciliation has both a count and a byte bound" {
     let r = Refresh {}
     let d = Delta { cursor: "a", change: .Task, id: "t", title: .Some("New") }

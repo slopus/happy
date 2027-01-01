@@ -9,6 +9,12 @@ priv struct Refresh {
     priv bytes: u64 = 0,
 }
 
+// A later attempt must cover traffic that arrived during coalescing or retry.
+// Each request needs only the changes delivered after its own starting point.
+priv fn begin_refresh(mut r: Refresh, cursor: str) {
+    r = Refresh { floor: cursor.clone() }
+}
+
 priv fn record_overlay(mut r: Refresh, d: Delta) -> bool {
     if r.overlay.len() >= 1024 { return false }
     r.bytes += d.id.len()
@@ -108,9 +114,13 @@ priv fn bootstrap_result(mut s: Store, c: happy.session.Connection, e: happy.ui.
         recover(mut s, .Bootstrap, e.now_ms)
         return
     }
-    if !valid_cursor(snap.cursor) || snap.cursor < s.engine.refresh.floor || snap.user_id.is_empty() ||
+    if !valid_cursor(snap.cursor) || snap.user_id.is_empty() ||
         (!s.user_id.is_empty() && snap.user_id != s.user_id) {
         recover(mut s, .Bootstrap, e.now_ms)
+        return
+    }
+    if snap.cursor < s.engine.refresh.floor {
+        backoff(mut s, e.now_ms)
         return
     }
     let .Some(items) = preference_decode(snap.user_settings) else {
