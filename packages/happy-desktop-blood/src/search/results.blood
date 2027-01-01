@@ -25,6 +25,7 @@ priv struct Choice {
     shortcut: str = "",
     visited_at: u64 = 0,
     more: bool = false,
+    preference: Option<happy.settings.Preference> = .None,
 }
 
 priv struct Line {
@@ -185,6 +186,19 @@ priv fn action_rows(q: Query, hidden: bool) -> Vec<Ranked> {
 
 priv fn setting_rows(store: happy.workspace.Store, native: bool, q: Query) -> Vec<Ranked> {
     let rows: Vec<Ranked> = []
+    for pref in happy.settings.preferences() {
+        // These two inline rows are shared by Desktop and this host. Additional
+        // supported preferences are reachable through their settings pages.
+        if !(pref is .Theme | .Scrollbars) || !happy.settings.available(store, pref) { continue }
+        let title = happy.settings.preference_label(pref)
+        let words = if pref == .Theme { "appearance theme system dark light midnight" }
+            else { "appearance automatic always visible scrolling" }
+        offer(mut rows, q, Choice {
+            key: "preference:$title", title: title.clone(),
+            icon: if pref == .Theme { "sun" } else { "settings" },
+            preference: .Some(pref), action: .None,
+        }, words)
+    }
     for page in happy.settings.pages(store, native) {
         let title = happy.settings.title(page)
         offer(mut rows, q, Choice {

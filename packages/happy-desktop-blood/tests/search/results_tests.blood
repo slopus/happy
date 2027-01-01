@@ -91,3 +91,25 @@ test "recent message revisits retain the channel and exact message target" {
     assert message.channel_id == "quiet" && message.message_id == "reply"
     assert message.title == "Updated title" && out.lines[0].choice.shortcut == "⌘1"
 }
+
+test "only restored and authorized preferences and page shortcuts appear" {
+    let store = studio()
+    store.phase = .Ready
+    store.restored = false
+    assert project(store, index_for(store), [], false, true, "theme", .Everything).lines.is_empty()
+    store.restored = true
+    let result = project(store, index_for(store), [], false, true, "theme", .Everything)
+    assert result.lines[0].choice.preference == .Some(.Theme)
+    assert result.numbered.is_empty() && result.lines[0].choice.shortcut.is_empty()
+    let s = State { field: happy.controls.field("devices"), text: "devices" }
+    rebuild(mut s, store, window(), true)
+    assert s.results.lines.is_empty()
+    store.devices.available = true
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert s.results.lines[0].choice.action is .Settings(.Devices)
+    store.devices.available = false
+    assert needs_results(mut s, store)
+    rebuild(mut s, store, window(), false)
+    assert s.results.lines.is_empty()
+}
