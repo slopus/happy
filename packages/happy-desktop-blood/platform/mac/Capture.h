@@ -57,6 +57,8 @@ static void capture(void) {
             @"timerFrames":@(timerFrames), @"inputCount":@(inputCount)
         } mutableCopy];
 #if HB_QA
+        report[@"frames"] = frameMarkers();
+        report[@"framesDropped"] = @(framesDropped);
         report[@"scriptCount"] = @(script.count);
         report[@"scriptPlayed"] = @(scriptIndex);
         report[@"work"] = workSnapshot();
