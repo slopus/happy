@@ -12,7 +12,9 @@ esac
 mkdir -p "$TMPDIR/source" "$TMPDIR/profile"
 cp -R src/{auth,io,session,ui,platform.blood} "$TMPDIR/source/"
 cp src/shell/motion.blood "$TMPDIR/source/"
-if [[ -f src/shell/placeholders.blood ]]; then cp src/shell/placeholders.blood "$TMPDIR/source/"; fi
+for file in placeholders locale locale_catalog; do
+    if [[ -f src/shell/$file.blood ]]; then cp "src/shell/$file.blood" "$TMPDIR/source/"; fi
+done
 cp "$here/driver.blood" "$TMPDIR/source/"
 if [[ ${1:-all} == offline || ${1:-all} == native ]]; then
     # A Mac-only pass has no browser, Wasm linker or browser dependencies.
