@@ -1,0 +1,40 @@
+namespace happy.controls
+
+test "field moves, selects and deletes across variable-width UTF-8 scalars" {
+    let f = field("A💡中")
+    assert !key_edit(mut f, happy.ui.Event { kind: .Key, text: "ArrowLeft" }, 10)
+    assert f.caret == 5 && f.anchor == 5
+    assert !key_edit(mut f, happy.ui.Event { kind: .Key, text: "ArrowLeft", shift: true }, 10)
+    assert f.caret == 1 && f.anchor == 5
+    assert key_edit(mut f, happy.ui.Event { kind: .Text, text: "ß" }, 10)
+    assert f.value == "Aß中" && f.caret == 3
+    assert key_edit(mut f, happy.ui.Event { kind: .Key, text: "Backspace" }, 10)
+    assert f.value == "A中" && f.anchor == 1
+    assert key_edit(mut f, happy.ui.Event { kind: .Key, text: "Delete" }, 10)
+    assert f.value == "A"
+    assert !key_edit(mut f, happy.ui.Event { kind: .Key, text: "Delete" }, 10)
+}
+
+test "field caps committed paste and leaves selection intact on rejected input" {
+    let f = field("abc")
+    assert !key_edit(mut f, happy.ui.Event { kind: .Key, text: "a", cmd: true }, 3)
+    assert !key_edit(mut f, happy.ui.Event { kind: .Text, text: "\n" }, 3)
+    assert f.anchor == 0 && f.caret == 3
+    assert key_edit(mut f, happy.ui.Event { kind: .Text, text: "ä\n中🏡a" }, 3)
+    assert f.value == "ä中🏡"
+    assert f.caret == f.value.len() && f.anchor == f.caret
+    assert !key_edit(mut f, happy.ui.Event { kind: .Text, text: "!" }, 3)
+}
+
+test "scroll geometry, fixed modifier cells and system theme" {
+    assert scroll(30.0, 100.0, 140.0, 100.0) == 40.0
+    assert scroll(20.0, -30.0, 140.0, 100.0) == 0.0
+    assert reveal(20.0, 96.0, 138.0, 100.0) == 38.0
+    assert reveal(20.0, 0.0, 35.0, 100.0) == 0.0
+    assert keycap_width("⌘N") == 24.5
+    assert initials("avery chen") == "AC"
+    assert palette(.System, true).surface == 0x212121ff
+    assert palette(.Midnight, false).ground == 0x050505ff
+    assert !palette(.Light, true).dark
+    assert glyph("settings").font == 1 && glyph("hash").font == 2
+}
