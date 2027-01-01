@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { get as getLocal } from 'node:http';
 import test from 'node:test';
 import { startCloud } from './fixtures/cloud.mjs';
 import { authorize, request, signIn, signInAccount } from './fixtures/sign-in.mjs';
@@ -30,11 +31,9 @@ const read = (cloud, slug, token) => request(cloud, `/s/${slug}/v0/bootstrap/des
 
 test('only this run, selected server and issued workspace bearer reach the responder', async (t) => {
     const cloud = await local(t);
-    const other = await local(t);
     const studio = await signIn(cloud);
     assert.deepEqual(await (await read(cloud, 'studio', studio.token)).json(), member(avery));
     assert.equal((await read(cloud, 'orbit', studio.token)).status, 401);
-    assert.equal((await read(other, 'studio', studio.token)).status, 401);
     assert.equal((await read(cloud, 'studio')).status, 401);
     const stats = cloud.stats();
     assert.deepEqual(Object.keys(stats), ['authorize', 'identity', 'session', 'servers', 'grant']);
@@ -47,6 +46,9 @@ test('only this run, selected server and issued workspace bearer reach the respo
     assert.deepEqual(await (await read(cloud, 'harbor', harbor.token)).json(), member(mina));
     assert.equal((await read(cloud, 'harbor', studio.token)).status, 401);
     assert.equal((await read(cloud, 'studio', harbor.token)).status, 401);
+    await cloud.close();
+    const other = await local(t);
+    assert.equal((await read(other, 'studio', studio.token)).status, 401);
 });
 
 test('code, verifier and identity exchange are single-use', async (t) => {
@@ -178,6 +180,7 @@ test('hosted web requires a browser-bound handoff and rotates cookies on refresh
     assert.deepEqual(await logout.json(), { next: '/' });
     assert.ok(logout.headers.get('set-cookie').includes('Max-Age=0'));
     assert.equal((await restored('/v0/bootstrap/desktop')).status, 401);
+    await cloud.close();
     const harbor = await local(t, { webServer: 'harbor' });
     const second = await hostedLogin(harbor);
     assert.deepEqual(await (await second('/v0/bootstrap/desktop')).json(), member(mina));
@@ -198,6 +201,7 @@ test('a hosted login cannot choose a different workspace or admit a nonmember', 
     const refused = browser(studio, firstCookie(refusal));
     assert.equal((await refused('/v0/bootstrap/desktop')).status, 401);
     assert.equal((await refused('/auth/refresh', 'POST')).status, 401);
+    await studio.close();
     const orbit = await local(t, { webServer: 'orbit' });
     const other = await hostedLogin(orbit);
     assert.deepEqual(await (await other('/v0/bootstrap/desktop')).json(), member(avery, 1));
@@ -314,5 +318,51 @@ test('global Cloud delay and response hold keep workspace requests observable', 
         assert.ok(row.dispatchedMs - row.startedMs >= 12);
         assert.equal(row.status, 200);
         assert.ok(row.doneMs >= row.dispatchedMs);
+    }
+});
+
+test('one populated Studio keeps its original green picture and denies the absent Orbit server', async (t) => {
+    const cloud = await local(t, { avatars: true });
+    cloud.servers('studioOnly');
+    const { access_token: token } = await signInAccount(cloud);
+    const { servers } = await (await request(cloud, '/v1/servers', { token })).json();
+    assert.deepEqual(servers.map(server => server.displayName), ['Studio']);
+    const image = new URL(servers[0].image.url);
+    const result = await request(cloud, image.pathname + image.search, { token });
+    assert.deepEqual(Buffer.from(await result.arrayBuffer()), readFileSync(new URL('./fixtures/avatars/studio.png', import.meta.url)));
+    const path = `/v1/servers/${avery.servers[1].serverId}/token`;
+    assert.equal((await request(cloud, path, { method: 'POST', token })).status, 404);
+});
+
+test('only the chosen local picker may send a cross-site root document navigation', async (t) => {
+    const serve = (_, res) => res.end('fixture page');
+    const picker = await local(t, { serve, picker: true, localhostPicker: true });
+    const endpoint = new URL(picker.origin);
+    assert.equal(endpoint.hostname, 'localhost');
+    const checkHost = host => new Promise((resolve, reject) => {
+        getLocal({ host: '127.0.0.1', port: endpoint.port, path: '/', headers: { Host: host } }, res => {
+            res.resume();
+            resolve(res.statusCode);
+        }).on('error', reject);
+    });
+    assert.equal(await checkHost(endpoint.host), 200);
+    assert.equal(await checkHost(`127.0.0.1:${endpoint.port}`), 403);
+    await picker.close();
+    const workspace = await local(t, { serve, pickerOrigin: picker.origin });
+    const headers = {
+        'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document',
+        referer: picker.origin + '/',
+    };
+    const load = (path, extra = {}) => new Promise((resolve, reject) => {
+        getLocal(new URL(path, workspace.origin), { headers: { ...headers, ...extra } }, res => {
+            res.resume();
+            resolve(res.statusCode);
+        }).on('error', reject);
+    });
+    assert.equal(await load('/'), 200);
+    assert.equal(await load('/', { referer: 'https://example.invalid/' }), 403);
+    assert.equal(await load('/', { 'sec-fetch-mode': 'cors' }), 403);
+    for (const path of ['/auth/session', '/auth/login', '/v0/bootstrap/desktop', '/v1/servers', '/?token=x']) {
+        assert.equal(await load(path), 403);
     }
 });
