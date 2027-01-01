@@ -1,0 +1,83 @@
+namespace happy.shell
+
+/// Release keeps an identity and a rectangle, never a copy of the old row.
+/// Both an optimistic view and the committed view resolve to this same key.
+priv struct Settle {
+    priv key: str = ""
+    priv widget: str = ""
+    priv started: u64 = 0
+    priv duration: u64 = 0
+    priv from: CarryRect = CarryRect {}
+    priv section: bool = false
+    priv epoch: u64 = 0
+    priv space: str = ""
+}
+
+priv fn begin_settle(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
+    if e.reduced_motion || !s.gesture.moving { return }
+    let source = s.gesture.source
+    let tile = !source.section && (s.side.slots[source.slot].tile != .None || s.gesture.destination.mark == .Cell)
+    s.settle = Settle { key: source.key.clone(), widget: source.widget.clone(), started: e.now_ms,
+        duration: if tile { 280 } else { 160 }, from: carry_rect(s, e), section: source.section,
+        epoch: source.epoch, space: source.space.clone() }
+    happy.ui.frame()
+}
+
+priv fn settle_tick(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    if s.settle.duration == 0 { return }
+    let stop = s.hidden || s.searching || s.surface != .Workspace || s.settle.epoch != store.epoch || s.settle.space != store.space_id ||
+        e.reduced_motion || e.kind == .Down || e.kind == .Scroll || e.kind == .Resize || e.kind == .Cancel || e.kind == .Blur ||
+        e.now_ms >= s.settle.started + s.settle.duration
+    if stop { s.settle = Settle {}; happy.ui.invalidate(); return }
+    if e.kind == .Frame { happy.ui.invalidate(); happy.ui.frame() }
+}
+
+priv fn settle_position(s: State, store: happy.workspace.Store) -> Option<u64> {
+    if s.settle.duration == 0 { return .None }
+    if s.settle.section {
+        for band in s.side.bands {
+            if band.id == s.settle.widget && band.first < band.end { return .Some(band.first) }
+        }
+        return .None
+    }
+    let .Some(index) = s.side.identities.lookup(s.settle.key) else { return .None }
+    if index >= store.rows.len() || row_key(store.rows[index]) != s.settle.key { return .None }
+    s.side.positions.lookup(index)
+}
+
+priv fn settled_box(from: CarryRect, to: CarryRect, start: u64, duration: u64, e: happy.ui.Event) -> CarryRect {
+    let t = carry_curve(start, duration, e)
+    CarryRect { x: happy.controls.lerp(from.x, to.x, t), y: happy.controls.lerp(from.y, to.y, t),
+        w: happy.controls.lerp(from.w, to.w, t), h: happy.controls.lerp(from.h, to.h, t) }
+}
+
+priv fn settle_paint(s: State, store: happy.workspace.Store, index: u64, e: happy.ui.Event, p: happy.controls.Palette, now: u64) needs { happy.Platform } {
+    let slot = s.side.slots[index]
+    let width = sidebar_width(s.preferred, e) - 12.0
+    let left = rail_width(e) + 6.0
+    let top = body_top(e) + slot_top(s.side, slot) - s.side.offset
+    let band = s.side.bands[slot.band]
+    let tile = slot.tile != .None && !s.settle.section
+    let x = if tile { left + tile_start(slot, width) } else { left }
+    let w = if tile { tile_width(width, slot.columns) } else { width }
+    let h = if s.settle.section { band.bottom - band.top } else { slot.height }
+    let target = CarryRect { x: x, y: top, w: w, h: h }
+    let box = settled_box(s.settle.from, target, s.settle.started, s.settle.duration, e)
+    let t = carry_curve(s.settle.started, s.settle.duration, e)
+    if box.y >= e.height - 40.0 || box.y + box.h < body_top(e) { return }
+    let cx = box.x + box.w * 0.5
+    let cy = box.y + box.h * 0.5
+    happy.ui.layer(cx, cy, 1.0 + 0.015 * (1.0 - t), 1.0)
+    happy.ui.shadow(box.x, box.y, box.w, box.h, 10.0, 0.0, 2.0, 8.0, ((1.0 - t) * 38.0).to_u32())
+    happy.ui.rect(box.x, box.y, box.w, box.h, 10.0, p.ground)
+    if s.settle.section {
+        for i in band.first..band.end {
+            let other = s.side.slots[i]
+            let y = box.y + other.top - band.top
+            if y > e.height { break }
+            if y + other.height >= 0.0 { slot_draw(s, store, i, box.x, y, box.w, now, p) }
+        }
+    } else if tile { tile_draw(s, store, index, slot, box.x, box.y, box.w, false, p) }
+    else { row_draw(s, store, slot, box.x, cy, box.w, false, now, p) }
+    happy.ui.restore()
+}

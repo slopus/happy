@@ -115,11 +115,16 @@ priv fn draw_list(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
     let w = sidebar_width(s.preferred, e)
     let i = first_visible(s.side)
     let drawn: u64 = 0
+    let landing = settle_position(s, store) ?? s.side.slots.len()
     let now = happy.io.wall_ms()
     happy.ui.clip(rail_width(e), body_top(e), w, height)
     while i < s.side.slots.len() {
         let slot = s.side.slots[i]
         if slot_top(s.side, slot) - s.side.offset >= height { break }
+        if i == landing || (s.settle.section && landing < s.side.slots.len() && slot.kind == .Row && slot.band == s.side.slots[landing].band) {
+            i += 1
+            continue
+        }
         let dy = body_top(e) + slot_top(s.side, slot) - s.side.offset
         let held = s.gesture.moving && (if s.gesture.source.section { slot.kind == .Row && slot.band == s.gesture.source.slot } else { i == s.gesture.source.slot })
         let shift = shifted_slot(s, i, w - 12.0, e)
@@ -129,6 +134,7 @@ priv fn draw_list(s: State, store: happy.workspace.Store, e: happy.ui.Event, p: 
         if slot.kind == .Row { drawn += 1 }
         i += 1
     }
+    if landing < s.side.slots.len() { settle_paint(s, store, landing, e, p, now) }
     paint_section_handle(s, rail_width(e) + 6.0, body_top(e) - s.side.offset, w - 12.0, p)
     if s.gesture.moving { paint_drop(s, e, p) }
     let projects = s.side.projects_y - s.side.offset

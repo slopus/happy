@@ -97,3 +97,33 @@ test "section positions exclude the source and autoscroll stops outside the view
     g.x = 344.0
     assert !inside_drop(g, 56.0, 288.0, 48.0, 712.0)
 }
+
+test "drop glides stop exactly at the projected rectangle and reduced motion finishes immediately" {
+    let from = CarryRect { x: 90.0, y: 100.0, w: 200.0, h: 40.0 }
+    let to = CarryRect { x: 120.0, y: 176.0, w: 66.0, h: 40.0 }
+    let e = pointer(0.0, 0.0)
+    e.now_ms = 130
+    let mid = settled_box(from, to, 100, 280, e)
+    assert mid.x > from.x && mid.x < to.x && mid.w < from.w && mid.w > to.w
+    e.reduced_motion = true
+    assert settled_box(from, to, 100, 280, e).x == to.x
+    e.reduced_motion = false
+    e.now_ms = 380
+    assert settled_box(from, to, 100, 280, e).y == to.y
+}
+
+test "drop landing resolves a stable item after reorder and forgets a removed destination" {
+    let store = drag_store()
+    let s = new()
+    reindex(mut s.side, store)
+    s.settle = Settle { duration: 160, key: row_key(store.rows[3]) }
+    let first = s.side.positions.get(3)?
+    assert (settle_position(s, store) ?? 999) == first
+    let id = store.rows[3].id.clone()
+    store.rows[3].id = store.rows[4].id.clone()
+    store.rows[4].id = id.clone()
+    reindex(mut s.side, store)
+    assert (settle_position(s, store) ?? 999) == first + 1
+    store.rows[4].id = "replaced"
+    assert settle_position(s, store).is_none()
+}
