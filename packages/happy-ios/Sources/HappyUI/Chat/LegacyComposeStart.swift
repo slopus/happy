@@ -254,6 +254,7 @@ final class LegacyComposeStart: NSObject {
         let composer = composer
         let text = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
         drafts.setInput(text)
+        await composer.waitForIdle()
         let started = drafts.draft
         let bot = drafts.bot
         let createsTask = drafts.createsTask

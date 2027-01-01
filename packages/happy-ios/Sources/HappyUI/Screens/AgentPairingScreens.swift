@@ -23,8 +23,8 @@ enum PairingStage: Equatable {
 /// screen's Grain Gradient, read as the screen before it (Open Happy on
 /// your computer): its still TV in the same square, Link your computer
 /// where that one's title is and in its type, the computer's name right
-/// under it, then the question over the emoji, the two answers as equal
-/// pills, and one quiet status line under them.
+/// under it, then the question over the emoji, one quiet status line, and the
+/// two answers as equal pills on the bottom line.
 final class AgentPairingView: UIView {
     static var title: String { L.native_pairing_title }
     static var question: String { L.native_pairing_question }
@@ -77,7 +77,11 @@ final class AgentPairingView: UIView {
         emojiRoom.string = "🙂"
         statusRoom.string = L.native_pairing_waitingShort
         for room in [questionRoom, emojiRoom, statusRoom] as [UIView] { room.isHidden = true; addSubview(room) }
-        for button in [decline, accept] { button.glass = .regular }
+        for button in [decline, accept] {
+            button.glass = .regular
+            // One width for Back too, which takes their place.
+            button.titles = [L.native_pairing_dontMatch, L.native_agents_back]
+        }
         anchor.install(in: self)
         titleLabel.decoration = StartGalleryView.noOrphan
         for child in [art, titleLabel, heading, question, emoji, decline, accept] as [UIView] { scrollView.addSubview(child) }
@@ -152,9 +156,9 @@ final class AgentPairingView: UIView {
     func layout() -> AgentPairingLayout {
         AgentPairingLayout(.init(
             size: bounds.size, safeArea: LayoutInsets(safeAreaInsets),
-            title: heading.measurable, question: question.measurable, questionRoom: questionRoom.measurable,
+            name: heading.measurable, question: question.measurable, questionRoom: questionRoom.measurable,
             emoji: emoji.measurable, emojiRoom: emojiRoom.measurable,
-            decline: decline.label.measurable, accept: accept.label.measurable,
+            decline: .fixed(CGSize(width: decline.wordsWidth, height: decline.label.lineHeight)), accept: .fixed(CGSize(width: accept.wordsWidth, height: accept.label.lineHeight)),
             status: statusLabels.prefix(shownStatus.count).map(\.measurable), statusRoom: statusRoom.measurable,
             statusMarked: shownStatus.contains { $0.done != nil }, asks: !accept.isHidden || ended,
             hero: { () -> AgentPairingLayout.Hero in
@@ -173,8 +177,8 @@ final class AgentPairingView: UIView {
         // The gradient runs clear under the bar, as on the first screen's
         // steps; only content that scrolls under it gets the bar's edge.
         if #available(iOS 26.0, *) { scrollView.topEdgeEffect.isHidden = layout.contentSize.height <= bounds.height }
-        art.setLayoutFrame(layout.art); titleLabel.setLayoutFrame(layout.heroTitle)
-        heading.setLayoutFrame(layout.title); question.setLayoutFrame(layout.question); emoji.setLayoutFrame(layout.emoji)
+        art.setLayoutFrame(layout.art); titleLabel.setLayoutFrame(layout.title)
+        heading.setLayoutFrame(layout.name); question.setLayoutFrame(layout.question); emoji.setLayoutFrame(layout.emoji)
         accept.setLayoutFrame(layout.accept)
         decline.setLayoutFrame(ended ? layout.single : layout.decline)
         for (index, line) in layout.status.enumerated() {

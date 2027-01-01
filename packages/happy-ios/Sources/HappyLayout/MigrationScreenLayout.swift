@@ -11,12 +11,12 @@ import CoreGraphics
 /// Learn more under it, at the foot of the window while everything fits;
 /// and a site's 40 tall target.
 ///
-///     picture                        centred
-///     16
+///     picture                        centred, on the hero line, or over it as far as it must rise
+///     24
 ///     title                          centred
-///     8
+///     12
 ///     line                           centred
-///     20
+///     24
 ///     ① step                         the number's dot, then the words
 ///        Make sure Happy Desktop…    (a step's detail, under it)
 ///        4
@@ -27,20 +27,18 @@ import CoreGraphics
 ///     ③ step
 ///        Select it in Happy Desktop…   (a step's detail, where a link's
 ///                                    words would be)
-///     20 at least
+///     16 at least
 ///     Scan QR code                   centred
 ///     4
-///     Learn more                     centred, its foot on the safe area's
+///     Learn more                     centred, on every step's bottom line
 ///
 /// Taller than the window, it scrolls, the button after the words.
 public struct MigrationScreenLayout: Equatable, Sendable {
     public enum Metrics {
         public static let sidePadding: CGFloat = StartLayout.Metrics.sidePadding
         public static let columnMaxWidth: CGFloat = StartLayout.Metrics.columnMaxWidth
-        public static let art: CGFloat = 72
-        public static let artGap: CGFloat = 16
         public static let titleGap: CGFloat = StartLayout.Metrics.titleGap
-        public static let sectionGap: CGFloat = 20
+        public static let sectionGap: CGFloat = CloudStageLayout.Metrics.raisedContentGap
         public static let number: CGFloat = 22
         public static let numberRadius: CGFloat = 11
         /// Down from the step's top, so the dot sits level with its first
@@ -50,7 +48,7 @@ public struct MigrationScreenLayout: Equatable, Sendable {
         /// From what a step shows (its words, its link's words or its
         /// detail) to the next step.
         public static let stepGap: CGFloat = 22
-        public static let buttonGap: CGFloat = 20
+        public static let buttonGap: CGFloat = StartLayout.Metrics.galleryMargin
         public static let learnMoreGap: CGFloat = 4
         public static let buttonMinWidth: CGFloat = StartLayout.Metrics.buttonMinWidth
         /// A link's target, as a text action's (`TextActionLayout`).
@@ -103,10 +101,11 @@ public struct MigrationScreenLayout: Equatable, Sendable {
     public var contentHeight: CGFloat
 
     /// `safeArea` includes the bar. `button` is Scan QR code's own size.
-    public init(size: CGSize, safeArea: LayoutInsets, title: Measurable, body: Measurable, steps: [Step], button buttonSize: CGSize, learnMore: Measurable) {
+    /// `hero`: the slides' art and title top (`StartLayout.hero`), the hero line.
+    public init(size: CGSize, safeArea: LayoutInsets, hero: (art: CGRect, title: CGFloat), title: Measurable, body: Measurable, steps: [Step], button buttonSize: CGSize, learnMore: Measurable) {
         typealias M = Metrics
         let width = max(0, size.width - safeArea.horizontal)
-        let viewport = max(0, size.height - safeArea.vertical)
+        let bottomLine = CloudStageLayout.bottomLine(safeBottom: safeArea.bottom)
         let column = min(M.columnMaxWidth, max(0, width - M.sidePadding * 2))
         let x = safeArea.left + (width - column) / 2
         func centred(_ size: CGSize, _ y: CGFloat) -> CGRect {
@@ -119,8 +118,8 @@ public struct MigrationScreenLayout: Equatable, Sendable {
             return Link(target: target, label: CGRect(x: M.linkPadding, y: (target.height - size.height) / 2, width: size.width, height: size.height))
         }
 
-        self.art = centred(CGSize(width: M.art, height: M.art), safeArea.top)
-        var y = self.art.maxY + M.artGap
+        self.art = hero.art
+        var y = hero.title
         self.title = centred(title.size(fitting: column), y)
         y = self.title.maxY + M.titleGap
         self.body = centred(body.size(fitting: column), y)
@@ -152,11 +151,22 @@ public struct MigrationScreenLayout: Equatable, Sendable {
         let buttonWidth = min(column, max(M.buttonMinWidth, buttonSize.width))
         let learnSize = learnMore.size(fitting: max(0, column - M.linkPadding * 2))
         let learnHeight = max(M.linkMinHeight, learnSize.height)
-        let lowest = safeArea.top + viewport - learnHeight - M.learnMoreGap - buttonSize.height
+        let lowest = size.height - bottomLine - learnHeight - M.learnMoreGap - buttonSize.height
+        let rise = StartLayout.rise(art: art, wordsBottom: y, buttonsTop: lowest, barBottom: safeArea.top)
+        art.origin.y -= rise
+        self.title.origin.y -= rise
+        self.body.origin.y -= rise
+        for index in self.steps.indices {
+            self.steps[index].number.origin.y -= rise
+            self.steps[index].text.origin.y -= rise
+            self.steps[index].link?.target.origin.y -= rise
+            self.steps[index].detail?.origin.y -= rise
+        }
+        y -= rise
         self.button = centred(CGSize(width: buttonWidth, height: buttonSize.height), max(y + M.buttonGap, lowest))
         var learn = makeLink(learnMore, x: 0, y: self.button.maxY + M.learnMoreGap, width: column - M.linkPadding * 2)
         learn.target.origin.x = x + (column - learn.target.width) / 2
         self.learnMore = learn
-        contentHeight = max(size.height, learn.target.maxY + safeArea.bottom)
+        contentHeight = max(size.height, learn.target.maxY + bottomLine)
     }
 }

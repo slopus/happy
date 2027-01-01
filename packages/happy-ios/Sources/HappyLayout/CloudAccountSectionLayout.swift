@@ -18,7 +18,7 @@ import CoreGraphics
 /// or action take the rows' place.
 public struct CloudAccountSectionLayout: Equatable, Sendable {
     public enum Metrics {
-        public static let radius: CGFloat = 22
+        public static let radius: CGFloat = SetupStepCardLayout.Metrics.radius
         /// The words' inset, a server row's own.
         public static let padding: CGFloat = CloudServerRowLayout.Metrics.padding
         public static let action: CGFloat = 44

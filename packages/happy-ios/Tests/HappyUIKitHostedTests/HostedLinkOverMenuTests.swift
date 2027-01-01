@@ -46,16 +46,6 @@ private final class Cover: UIViewController {
 /// dismissing, UIKit stopped the app.
 @MainActor
 final class HostedLinkOverMenuTests: XCTestCase {
-    private func stack(in window: UIWindow) -> UINavigationController? {
-        var queue = [window.rootViewController].compactMap { $0 }
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
-            if let navigation = next as? UINavigationController { return navigation }
-            queue += next.children
-        }
-        return nil
-    }
-
     private func until(_ seconds: Double = 5, _ condition: () -> Bool) async throws -> Bool {
         let deadline = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
@@ -89,27 +79,27 @@ final class HostedLinkOverMenuTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        let navigation = try XCTUnwrap(stack(in: window))
-        let home = try await until { navigation.viewControllers.first is LegacyHomeViewController }
-        XCTAssertTrue(home, "\(navigation.viewControllers)")
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        let home = try await until { shell.stack.first is LegacyHomeViewController }
+        XCTAssertTrue(home, "\(shell.stack)")
         try await Task.sleep(for: .milliseconds(500))
 
         let connect = ConnectViewController(context: context)
-        navigation.pushViewController(connect, animated: false)
+        shell.topViewController?.navigationController?.pushViewController(connect, animated: false)
         let cover = Cover()
         connect.present(cover, animated: false)
         XCTAssertTrue(cover.presentingViewController != nil)
 
         XCTAssertTrue(coordinator.open(try XCTUnwrap(URL(string: try directLink()))))
         // Nothing is pushed while it is still over the screen.
-        XCTAssertTrue(navigation.topViewController === connect)
+        XCTAssertTrue(shell.topViewController === connect)
         var pushedUnderIt = false
         let paired = try await until {
-            let pushed = navigation.topViewController is AgentPairingViewController
+            let pushed = shell.topViewController is AgentPairingViewController
             if pushed, cover.presentingViewController != nil { pushedUnderIt = true }
             return pushed
         }
-        XCTAssertTrue(paired, "\(navigation.viewControllers)")
+        XCTAssertTrue(paired, "\(shell.stack)")
         XCTAssertFalse(pushedUnderIt, "the pairing screen came in under what was over the screen")
         XCTAssertNil(cover.presentingViewController)
         XCTAssertEqual(cover.leftAnimated, true, "put away without its animation")

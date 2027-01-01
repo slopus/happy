@@ -177,7 +177,7 @@ final class GenUIActionsUITests: XCTestCase {
             reach(add)
             add.tap()
             saveSecret()
-            app.navigationBars.buttons.firstMatch.tap()
+            app.barButton.tap()
             XCTAssertTrue(app.otherElements["artifact"].waitForNonExistence(timeout: 5))
             app.openGenUIArtifact("actions")
             reach(add)

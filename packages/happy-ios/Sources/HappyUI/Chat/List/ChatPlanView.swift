@@ -168,6 +168,16 @@ final class ChatPlanView: UIView {
         return passesTouches && hit === self ? nil : hit
     }
 
+    /// VoiceOver's finger on a picture, a recording or a card finds it, not
+    /// the message whose words stand around it.
+    override func accessibilityHitTest(_ point: CGPoint, event: UIEvent?) -> Any? {
+        for view in mediaViews.reversed() where view.superview != nil {
+            let inside = convert(point, to: view)
+            if view.bounds.contains(inside), let hit = view.accessibilityHitTest(inside, event: event) { return hit }
+        }
+        return super.accessibilityHitTest(point, event: event)
+    }
+
     /// Shows `items`, the views for them taken from the pools in order.
     private func draw(_ items: [ChatDrawItem], id: String) {
         // Views are taken in draw order; keeping them in one subview order

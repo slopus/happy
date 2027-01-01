@@ -10,8 +10,8 @@ final class OnboardingChatAttachmentsLayoutTests: XCTestCase {
     func testAPictureAndALinkUnderTheWords() {
         let placed = L.attachments(visuals: [MediaFlow.Image(width: 1024, height: 1024)], links: 1, width: 300)
         XCTAssertEqual(placed.media, [CGRect(x: 0, y: 0, width: 300, height: 300)])
-        XCTAssertEqual(placed.links, [CGRect(x: 0, y: 308, width: 300, height: 56)])
-        XCTAssertEqual(placed.size, CGSize(width: 300, height: 364))
+        XCTAssertEqual(placed.links, [CGRect(x: 0, y: 304, width: 300, height: 56)])
+        XCTAssertEqual(placed.size, CGSize(width: 300, height: 360))
     }
 
     func testARecordingIsWideUntilItSaysOtherwise() {
@@ -32,13 +32,13 @@ final class OnboardingChatAttachmentsLayoutTests: XCTestCase {
     func testAYouTubeVideoThatCantPlayIsALinkRowInstead() {
         // A YouTube video and the terms: the player, then the row.
         let playing = L.attachments(visuals: [L.Attachment.youTube], links: 1, width: 340)
-        XCTAssertEqual(playing.links, [CGRect(x: 0, y: 200, width: 340, height: 56)])
-        XCTAssertEqual(playing.size, CGSize(width: 340, height: 256))
+        XCTAssertEqual(playing.links, [CGRect(x: 0, y: 196, width: 340, height: 56)])
+        XCTAssertEqual(playing.size, CGSize(width: 340, height: 252))
         // Its player errs: two rows, the block shorter.
         let fallen = L.attachments(visuals: [], links: 2, width: 340)
         XCTAssertEqual(fallen.media, [])
-        XCTAssertEqual(fallen.links, [CGRect(x: 0, y: 0, width: 340, height: 56), CGRect(x: 0, y: 62, width: 340, height: 56)])
-        XCTAssertEqual(fallen.size, CGSize(width: 340, height: 118))
+        XCTAssertEqual(fallen.links, [CGRect(x: 0, y: 0, width: 340, height: 56), CGRect(x: 0, y: 60, width: 340, height: 56)])
+        XCTAssertEqual(fallen.size, CGSize(width: 340, height: 116))
     }
 
     func testAYouTubeVideoIsNeverWiderThanAMessagesMedia() {
@@ -49,8 +49,8 @@ final class OnboardingChatAttachmentsLayoutTests: XCTestCase {
     func testLinksAloneAreRowsOneUnderAnother() {
         let placed = L.attachments(visuals: [], links: 2, width: 300)
         XCTAssertEqual(placed.media, [])
-        XCTAssertEqual(placed.links, [CGRect(x: 0, y: 0, width: 300, height: 56), CGRect(x: 0, y: 62, width: 300, height: 56)])
-        XCTAssertEqual(placed.size, CGSize(width: 300, height: 118))
+        XCTAssertEqual(placed.links, [CGRect(x: 0, y: 0, width: 300, height: 56), CGRect(x: 0, y: 60, width: 300, height: 56)])
+        XCTAssertEqual(placed.size, CGSize(width: 300, height: 116))
         XCTAssertEqual(L.attachments(visuals: [], links: 0, width: 300).size, CGSize(width: 300, height: 0))
     }
 
@@ -63,50 +63,51 @@ final class OnboardingChatAttachmentsLayoutTests: XCTestCase {
     func testALinksRowHasItsChipThenItsTitleOverItsHost() {
         let row = L.linkRow(CGSize(width: 300, height: 56))
         XCTAssertEqual(row.chip, CGRect(x: 12, y: 12, width: 32, height: 32))
-        XCTAssertEqual(row.title, CGRect(x: 54, y: 10, width: 234, height: 20))
-        XCTAssertEqual(row.host, CGRect(x: 54, y: 30, width: 234, height: 16))
+        XCTAssertEqual(row.title, CGRect(x: 56, y: 9, width: 200, height: 20))
+        XCTAssertEqual(row.host, CGRect(x: 56, y: 29, width: 200, height: 18))
+        XCTAssertEqual(row.chevron, CGRect(x: 256, y: 0, width: 44, height: 56))
     }
 
     func testThreePictureTilesAPillAndContinue() {
         let pill = CGSize(width: 60, height: 20)
-        let placed = L.choices(tiles: 3, pills: [pill], multiple: true, width: 300)
-        XCTAssertEqual(placed.ground, CGRect(x: 0, y: 0, width: 300, height: 136))
-        XCTAssertEqual(placed.cells, [CGRect(x: 14, y: 14, width: 84, height: 108), CGRect(x: 108, y: 14, width: 84, height: 108), CGRect(x: 202, y: 14, width: 84, height: 108)])
-        XCTAssertEqual(placed.pictures, [CGRect(x: 14, y: 14, width: 84, height: 84), CGRect(x: 108, y: 14, width: 84, height: 84), CGRect(x: 202, y: 14, width: 84, height: 84)])
-        XCTAssertEqual(placed.names[0], CGRect(x: 14, y: 104, width: 84, height: 18))
+        let placed = L.choices(tiles: 3, pills: [pill], confirm: 60, width: 300)
+        XCTAssertEqual(placed.ground, CGRect(x: 0, y: 0, width: 300, height: 139))
+        XCTAssertEqual(placed.cells, [CGRect(x: 16, y: 16, width: 81, height: 107), CGRect(x: 109, y: 16, width: 81, height: 107), CGRect(x: 202, y: 16, width: 81, height: 107)])
+        XCTAssertEqual(placed.pictures, [CGRect(x: 16, y: 16, width: 81, height: 81), CGRect(x: 109, y: 16, width: 81, height: 81), CGRect(x: 202, y: 16, width: 81, height: 81)])
+        XCTAssertEqual(placed.names[0], CGRect(x: 16, y: 103, width: 81, height: 20))
         // The pills as the plain options are, 8 under the glass.
-        let pills = L.inlineOptions([pill], width: 300).frames.map { $0.offsetBy(dx: 0, dy: 144) }
+        let pills = L.inlineOptions([pill], width: 300).frames.map { $0.offsetBy(dx: 0, dy: 147) }
         XCTAssertEqual(placed.pills, pills)
-        XCTAssertEqual(placed.pills.first?.maxY, 188)
-        XCTAssertEqual(placed.confirm, CGRect(x: 0, y: 200, width: 300, height: 44))
-        XCTAssertEqual(placed.size, CGSize(width: 300, height: 244))
+        XCTAssertEqual(placed.pills.first?.maxY, 191)
+        XCTAssertEqual(placed.confirm, CGRect(x: 0, y: 203, width: 100, height: 44))
+        XCTAssertEqual(placed.size, CGSize(width: 300, height: 247))
     }
 
     func testFourTilesGoTwoByTwoAndNoneIsWiderThanATile() {
-        let placed = L.choices(tiles: 4, pills: [], multiple: false, width: 300)
-        XCTAssertEqual(placed.cells, [CGRect(x: 14, y: 14, width: 131, height: 120), CGRect(x: 155, y: 14, width: 131, height: 120),
-                                      CGRect(x: 14, y: 144, width: 131, height: 120), CGRect(x: 155, y: 144, width: 131, height: 120)])
-        XCTAssertEqual(placed.pictures[0], CGRect(x: 32, y: 14, width: 96, height: 96))
-        XCTAssertEqual(placed.ground, CGRect(x: 0, y: 0, width: 300, height: 278))
+        let placed = L.choices(tiles: 4, pills: [], confirm: nil, width: 300)
+        XCTAssertEqual(placed.cells, [CGRect(x: 16, y: 16, width: 128, height: 122), CGRect(x: 156, y: 16, width: 128, height: 122),
+                                      CGRect(x: 16, y: 150, width: 128, height: 122), CGRect(x: 156, y: 150, width: 128, height: 122)])
+        XCTAssertEqual(placed.pictures[0], CGRect(x: 32, y: 16, width: 96, height: 96))
+        XCTAssertEqual(placed.ground, CGRect(x: 0, y: 0, width: 300, height: 288))
         XCTAssertNil(placed.confirm)
-        XCTAssertEqual(placed.size, CGSize(width: 300, height: 278))
+        XCTAssertEqual(placed.size, CGSize(width: 300, height: 288))
     }
 
     func testAShortLastRowOfTilesIsCentred() {
-        let placed = L.choices(tiles: 5, pills: [], multiple: false, width: 300)
-        XCTAssertEqual(placed.cells[3], CGRect(x: 61, y: 132, width: 84, height: 108))
-        XCTAssertEqual(placed.cells[4], CGRect(x: 155, y: 132, width: 84, height: 108))
+        let placed = L.choices(tiles: 5, pills: [], confirm: nil, width: 300)
+        XCTAssertEqual(placed.cells[3], CGRect(x: 63, y: 135, width: 81, height: 107))
+        XCTAssertEqual(placed.cells[4], CGRect(x: 156, y: 135, width: 81, height: 107))
     }
 
     func testPlainOptionsTickedSeveralAtATimeHaveContinueUnderThem() {
         let labels = [CGSize(width: 70, height: 20), CGSize(width: 80, height: 20)]
-        let placed = L.choices(tiles: 0, pills: labels, multiple: true, width: 300)
+        let placed = L.choices(tiles: 0, pills: labels, confirm: 60, width: 300)
         XCTAssertNil(placed.ground)
         XCTAssertEqual(placed.pills, L.inlineOptions(labels, width: 300).frames)
-        XCTAssertEqual(placed.confirm, CGRect(x: 0, y: 56, width: 300, height: 44))
+        XCTAssertEqual(placed.confirm, CGRect(x: 0, y: 56, width: 100, height: 44))
         XCTAssertEqual(placed.size.height, 100)
         // One pick each: the pills as they always were.
-        let single = L.choices(tiles: 0, pills: labels, multiple: false, width: 300)
+        let single = L.choices(tiles: 0, pills: labels, confirm: nil, width: 300)
         XCTAssertEqual(single.size, L.inlineOptions(labels, width: 300).size)
     }
 

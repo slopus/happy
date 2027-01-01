@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.gates
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -110,6 +111,15 @@ class CloudOnboardingFlowTest {
         rule.assertNoOnboardingExit()
     }
 
+    /** A step slides in with its scene: the walk reads its steps' ahead, not each only once its page is there. */
+    @Test
+    fun theWalkReadsItsStepsScenesAhead() {
+        com.slopus.happy.ui.components.StateCompositions.forget()
+        val profile = OnboardingGate("profile", Scope.Member, Requirement.Required, Status.Open, kind = Kind.Profile)
+        show(CloudOnboarding(false, gates = listOf(profile)))
+        rule.waitUntil(10_000) { STEP_SCENES.all { com.slopus.happy.ui.components.StateCompositions.peek(it) != null } }
+    }
+
     private fun aiHost(
         allowed: List<com.slopus.happy.agent.CloudDestination> = listOf(com.slopus.happy.agent.CloudDestination.Private, com.slopus.happy.agent.CloudDestination.Team),
         connections: List<com.slopus.happy.agent.CloudConnection> = emptyList(),
@@ -165,7 +175,7 @@ class CloudOnboardingFlowTest {
         rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
         rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
         rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsNotEnabled()
-        assertDp("Continue's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        assertDp("Continue's foot", rule.onRoot().bounds.bottom - CloudSpec.bottomLine, rule.node(CloudTags.PRIMARY).bounds.bottom)
         rule.barSkip().assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip inference"), asked)
@@ -248,14 +258,14 @@ class CloudOnboardingFlowTest {
         assertEquals(emptyList<String?>(), invited)
     }
 
-    /** Skip is the bar's while nothing is sent (Kirill, 2026-12-16): Send invite is the step's one action, where every step's last one is. */
+    /** Skip is the bar's while nothing is sent (Kirill, 2026-12-16): Send invite is the step's one action, right under the field as every form's. */
     @Test
     fun skipIsInTheBarAndSendInviteIsTheOneAction() {
         show(teammatesGate, build = teammates({ error("not sent") }, mutableListOf()))
         rule.onAllNodesWithTag(CloudTags.SECONDARY).assertCountEquals(0)
         rule.onAllNodesWithText("Skip for now").assertCountEquals(0)
         rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Invite")
-        assertDp("Send invite's foot", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        assertDp("Send invite on the bottom line", rule.onRoot().bounds.bottom - 16.dp, rule.node(CloudTags.PRIMARY).bounds.bottom)
         rule.barSkip().assertIsDisplayed().performClick()
         rule.waitForIdle()
         assertEquals(listOf("skip teammates"), asked)

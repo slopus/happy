@@ -177,10 +177,12 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
     if (features.readReceipts) LaunchedEffect(receiptBoard) { receiptBoard.askPolicy() }
     val receiptPolicy by receiptBoard.policy.collectAsStateWithLifecycle()
     val receiptScope = rememberCoroutineScope()
-    // A private task: only its owner ever reads it, so its card is theirs.
+    // A private task: its card is its owner's, not one's a document was shared with.
     LaunchedEffect(session, route.agentId, catalog.sidebarOnly) { session.meetOwner(route.agentId) }
     val task = remember(catalog, route.agentId) { catalog.taskOf(route.agentId) }
-    val privateTaskId = task?.takeIf { catalog.isPrivate(it) }?.string("id")
+    val privateTaskId = task?.takeIf { catalog.isPrivate(it) && it.string("ownerUserId").let { owner -> owner == null || catalog.userId == null || owner == catalog.userId } }?.string("id")
+    // A private document is shared with people alone: its bar offers no link.
+    val linked = remember(catalog, route.agentId) { catalog.privateDocument(route.agentId) == null }
     // An automation's conversation, which home lists no row for: named and pictured by the automation itself.
     val shares by session.shares.state.collectAsStateWithLifecycle()
     val automaton = shares.automatonOf(route.agentId)
@@ -252,7 +254,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
             automaton != null -> com.slopus.happy.ui.automations.editAutomaton(session, edits, automaton)
         }
     })
-    val actions = remember(nav, model, session, route, kept, held, connection, kind, editableBot, privateTaskId) {
+    val actions = remember(nav, model, session, route, kept, held, connection, kind, editableBot, privateTaskId, linked) {
         AgentPageActions(
             onBack = { nav.popBackStack() },
             onOpenConversation = { id -> if (id == route.agentId) nav.popBackStack() else nav.openConversation(route.connectionId, id) },
@@ -273,7 +275,7 @@ internal fun AgentPageEntry(graph: AppGraph, nav: NavHostController, route: Conv
             },
             kept = kept,
             onModeChange = { mode -> held?.setMode(mode) },
-            link = com.slopus.happy.ui.connection.shareLink(connection, HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), kind?.shareRole()),
+            link = if (linked) com.slopus.happy.ui.connection.shareLink(connection, HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), kind?.shareRole()) else null,
             share = com.slopus.happy.ui.shares.Shareable(HappyLink.Reference(HappyReferenceKind.Agent, route.agentId), "", kind?.shareRole()),
             onEdit = { edit() },
             onOpenBotSettings = { editableBot?.let { nav.navigate(com.slopus.happy.ui.bots.BotSettingsRoute(route.connectionId, it)) } },

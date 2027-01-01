@@ -1312,7 +1312,7 @@ final class HomeViewController: UIViewController {
     /// A folder's menu, in every row's order: where it stands (pin or unpin
     /// it, only ever among a list's rows, never as an icon; ungroup it for
     /// everyone; take it out of this space), then sharing it with people
-    /// where the server shares folders and copying its link, then Edit (its
+    /// where the server shares folders, then Edit (its
     /// name and picture where the server keeps folders' pictures, else its
     /// name alone).
     private func folderMenu(_ row: Row, folderId: String, store: SidebarArrangementStore) -> [[MenuItem]] {
@@ -1332,9 +1332,6 @@ final class HomeViewController: UIViewController {
                 guard let self, let session, let host = parent ?? navigationController?.topViewController else { return }
                 ShareActions.present(.folder(folderId), title: row.label, session: session, from: host)
             })
-        }
-        if let session, let link = CopyLinkItem.link(.reference(.init(kind: .folder, id: folderId)), in: session) {
-            share.append(MenuItem(title: Strings.InstanceLinks.copyLink, icon: "link-outline") { CopyLinkItem.copy(link) })
         }
         let edit = iconMenu(row).first
             ?? [MenuItem(title: S.renameFolder, icon: "pencil-outline") { [weak self] in self?.renameFolder(folderId, name: row.label) }]
@@ -1559,6 +1556,8 @@ final class HomeViewController: UIViewController {
     /// and its link.
     private func sharedMenu(_ row: Row) -> [[MenuItem]]? {
         guard let session, let host = parent ?? navigationController?.topViewController else { return nil }
+        // A private document is shared with people, never sent as a link.
+        if ShareActions.isPrivateDocument(row) { return ShareActions.documentItem(row, session: session, from: host).map { [[$0]] } }
         if let share = row.share {
             let items = ShareActions.menuItems(share.item, title: row.label, canShare: share.canShare, agentId: share.agentId, session: session, from: host)
             return items.isEmpty ? nil : [items]

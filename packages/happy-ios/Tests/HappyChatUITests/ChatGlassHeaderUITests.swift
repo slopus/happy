@@ -2,10 +2,10 @@ import XCTest
 
 /// A conversation's header as Telegram's on iOS 26 (`-screen chatHeader`):
 /// a glass circle for Back, the name and its status on one capsule, and a
-/// glass circle for Compose, nothing else, in light and dark, at the top and
+/// glass circle for Share, nothing else, in light and dark, at the top and
 /// with the transcript under it. A short name sits on the screen's middle
-/// on a capsule of Telegram's minimum width, a medium one on a wider one;
-/// a long one moves aside only as far as Compose makes it. A tap on the
+/// on a capsule as wide as the widest status, a medium one on a wider one;
+/// a long one moves aside only as far as Share makes it. A tap on the
 /// name opens the detail, where the permission mode the header's More menu
 /// once had is a row of its own. With `HAPPY_PREVIEW_DIR` set
 /// (`TEST_RUNNER_HAPPY_PREVIEW_DIR` through xcodebuild), it writes what it
@@ -39,24 +39,29 @@ final class ChatGlassHeaderUITests: XCTestCase {
         defer { app.terminate() }
         let title = app.descendants(matching: .any)["chat-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 15), "no title in \(label)")
-        let bar = app.navigationBars.firstMatch
-        let back = bar.buttons.element(boundBy: 0)
+        let bar = app.navigationBars.containing(.any, identifier: "chat-title").firstMatch
+        // An open Duo keeps the bar's buttons at the window's side.
+        let side = app.toolbars.buttons["BackButton"].firstMatch.exists
+        let back = side ? app.barButton : bar.buttons.element(boundBy: 0)
         XCTAssertTrue(back.waitForExistence(timeout: 5))
-        // Back and the name: no Compose (home's alone), no More, no debug button.
+        // Back, the name and Share: no Compose (home's alone), no More, no debug button.
         XCTAssertFalse(app.buttons["compose"].exists, "a conversation has Compose in \(label)")
-        let others = bar.buttons.allElementsBoundByIndex.filter { ![back.identifier, "chat-title"].contains($0.identifier) && $0.frame != back.frame }
-        XCTAssertEqual(others.map(\.identifier), [], "more than Back and the name in \(label)")
+        XCTAssertEqual(app.barExtras(bar: bar, back: back), ["chat-share"], "not Back, the name and Share in \(label)")
+        let share = app.buttons["chat-share"].firstMatch
         XCTAssertFalse(app.buttons["chat-more"].exists)
         // Messages are in and placed.
         Thread.sleep(forTimeInterval: 2)
         keep("chat-header-\(label)")
         // The capsule shares Back's line; the name is the upper of its two lines.
-        XCTAssertEqual(title.frame.midY, back.frame.midY - 8, accuracy: 1, "the name is off the bar's line in \(label)")
         XCTAssertFalse(title.frame.intersects(back.frame), "the name runs under Back in \(label)")
-        // The capsule's ends are 12 past the name; Back's glass is past its
-        // frame, and the screen's edge as far past on the right.
-        XCTAssertLessThan(back.frame.maxX, title.frame.minX - 12)
-        XCTAssertLessThan(title.frame.maxX + 12, app.frame.maxX - back.frame.minX)
+        // The capsule's ends are 12 past the name, clear of both buttons.
+        if side {
+            XCTAssertLessThan(title.frame.maxX + 12, min(back.frame.minX, share.frame.minX), "the name runs under the side's buttons in \(label)")
+        } else {
+            XCTAssertEqual(title.frame.midY, back.frame.midY - 8, accuracy: 1, "the name is off the bar's line in \(label)")
+            XCTAssertLessThan(back.frame.maxX, title.frame.minX - 12)
+            XCTAssertLessThan(title.frame.maxX + 12, share.frame.minX)
+        }
         let capsule = app.descendants(matching: .any)["chat-capsule"]
         XCTAssertTrue(capsule.exists, "no capsule in \(label)")
         if kind != "long" {
@@ -64,10 +69,12 @@ final class ChatGlassHeaderUITests: XCTestCase {
             XCTAssertEqual(capsule.frame.midX, app.frame.midX, accuracy: 1, "a \(kind) capsule is off the screen's middle in \(label)")
         }
         if kind == "short" {
-            // Telegram's minimum: 150 inside and 14 at each end.
-            XCTAssertEqual(capsule.frame.width, 178, accuracy: 1, "a short name's capsule isn't the minimum in \(label)")
+            // Room for the widest status, "waiting for network…" and its
+            // spinner, and 14 at each end (`ChatHeaderLayout`): over
+            // Telegram's 178, so no status changes the capsule.
+            XCTAssertEqual(capsule.frame.width, 188, accuracy: 1, "a short name's capsule isn't the widest status's in \(label)")
         } else if kind == "medium" {
-            XCTAssertGreaterThan(capsule.frame.width, 179, "a medium name's capsule didn't grow in \(label)")
+            XCTAssertGreaterThan(capsule.frame.width, 189, "a medium name's capsule didn't grow in \(label)")
             XCTAssertEqual(capsule.frame.width, title.frame.width + 28, accuracy: 1, "a medium capsule isn't its name and 14 each side in \(label)")
         } else {
             // A long name stays clear of Back, never past the middle's right.

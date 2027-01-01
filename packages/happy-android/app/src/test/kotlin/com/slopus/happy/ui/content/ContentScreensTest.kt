@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
@@ -62,6 +63,8 @@ import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.FakeAgent
 import com.slopus.happy.agent.Wire
 import com.slopus.happy.auth.ExpoSecureStore
+import com.slopus.happy.chat.arr
+import com.slopus.happy.chat.str
 import com.slopus.happy.connection.AccessToken
 import com.slopus.happy.connection.AgentConnections
 import com.slopus.happy.connection.AgentOrigin
@@ -139,17 +142,25 @@ class ContentScreensTest {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val agent = FakeAgent(
+    private val sharesDocuments = listOf("sharePeople", "privateDocumentShares")
+    private fun agent(shares: List<String> = emptyList()) = FakeAgent(
         JsonObject(Wire.bootstrap() + buildJsonObject {
             put("health", buildJsonObject {
                 put("ready", true)
                 put("version", buildJsonObject { put("protocol", 30); put("daemon", "1.0") })
-                put("capabilities", buildJsonObject { for (one in listOf("entityAvatars", "entityIcons", "entityCanEdit", "privateTasks", "taskDrafts")) put(one, true) })
+                put("capabilities", buildJsonObject { for (one in listOf("entityAvatars", "entityIcons", "entityCanEdit", "privateTasks", "taskDrafts") + shares) put(one, true) })
             })
             put("teammates", kotlinx.serialization.json.JsonArray(PEOPLE.map { (id, name) -> buildJsonObject { put("id", id); put("name", name) } }))
         }),
     )
-    private val server = FakeContentServer(rest = agent)
+    private var agent = agent()
+    private var server = FakeContentServer(rest = agent)
+
+    /** The server also shares private documents with people. */
+    private fun sharing() {
+        agent = agent(sharesDocuments)
+        server = FakeContentServer(rest = agent)
+    }
     private val files = File(context.cacheDir, "content-${System.nanoTime()}")
     private val staging = File(files, "staged")
     private lateinit var session: AgentSession
@@ -215,7 +226,9 @@ class ContentScreensTest {
         val graph = if (shell) AppGraph(context, clientId = "android/test", defaultServerUrl = "http://127.0.0.1:1", secureStoreKeys = SoftwareKeys(), databaseName = null) else null
         val stack: @Composable () -> Unit = {
             nav = rememberNavController()
-            Window(graph) {
+            val sheet = remember { com.slopus.happy.ui.shares.ShareSheet(null, null, null, fixedLink = { "https://acme.happybases.com/agents/a" }, fixedSession = session) }
+            Window(graph) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.shares.LocalShareSheet provides sheet) {
+                com.slopus.happy.ui.shares.ShareSheetHost(sheet)
                 NavHost(nav, startDestination = if (shell) HomeRoute else ContentTestHome) {
                     composable<HomeRoute> { MainPanelPlaceholder() }
                     composable<ContentTestHome> { Text("home") }
@@ -229,7 +242,7 @@ class ContentScreensTest {
                     composable<com.slopus.happy.ui.conversation.ConversationDetailsRoute> { Text("details") }
                 }
                 ContentEffects(nav, session)
-            }
+            } }
         }
         if (custom != null) rule.setContent { HappyTheme(custom = custom, content = stack) } else rule.setHappyContent(dark, content = stack)
         rule.waitForIdle()
@@ -397,6 +410,69 @@ class ContentScreensTest {
         host(open("a"))
         until("the lock") { shows(ContentTags.LOCK) }
         assertFalse(shows(ContentTags.PRIVACY))
+    }
+
+    private val shareTags = com.slopus.happy.ui.shares.SharePeopleTags
+
+    private fun offers(vararg offered: String) {
+        rule.node(ContentTags.MORE).performClick()
+        until("the menu") { shows(ContentTags.DETAILS) }
+        assertEquals(offered.toList(), listOf(ContentTags.SHARE, ContentTags.LINK).filter(::shows))
+    }
+
+    /** Share on a private document gives people the document: its header then says they have it, and nothing is written or sent. */
+    @Test fun aPrivateDocumentIsSharedWithPeopleFromItsMenu() {
+        sharing()
+        server.put(doc, "a", "Launch plan", private = true)
+        connect()
+        host(open("a"))
+        until("the lock") { shows(ContentTags.LOCK) && session.privateDocumentSharesAvailable.value }
+        offers(ContentTags.SHARE)
+        shot("share-document-menu")
+        rule.node(ContentTags.SHARE).performClick()
+        until("who has it") { shows(shareTags.has(Wire.USER)) }
+        rule.node(com.slopus.happy.ui.shares.ShareSheetTags.COPY).assertDoesNotExist()
+        rule.node(shareTags.pick("u2")).performClick()
+        rule.node(shareTags.SHARE).performClick()
+        until("shared") { shows(ContentTags.SHARED) && !shows(shareTags.SHARE) }
+        assertFalse(shows(ContentTags.LOCK))
+        assertEquals(listOf("task:task-a", "u2"), server.bodies.last { "userIds" in it }.let { listOf(it["item"].str, it["userIds"].arr!!.single().str) })
+        assertTrue("${server.calls}", server.calls.none { "/messages" in it || "/dm" in it })
+        shot("document-shared")
+        // Taken out again, it is theirs alone.
+        offers(ContentTags.SHARE)
+        rule.node(ContentTags.SHARE).performClick()
+        until("who has it") { shows(shareTags.remove("u2")) }
+        rule.node(shareTags.remove("u2")).performClick()
+        until("alone") { shows(ContentTags.LOCK) && !shows(shareTags.has("u2")) }
+    }
+
+    /** Without the server's share a private document has neither Share nor a link; an open one keeps its link. */
+    @Test fun aPrivateDocumentTheServerCantShareOffersNone() {
+        server.put(doc, "a", "Launch plan", private = true)
+        connect()
+        host(open("a"))
+        until("the lock") { shows(ContentTags.LOCK) }
+        offers()
+    }
+
+    /** Someone it was shared with reads it as shared, and shares it no further. */
+    @Test fun someoneItWasSharedWithCantShareIt() {
+        sharing()
+        server.put(doc, "a", "Launch plan", owner = "u2", private = true, sharedWith = listOf(Wire.USER))
+        connect()
+        host(open("a"))
+        until("the document") { shows(ContentTags.SHARED) && session.privateDocumentSharesAvailable.value }
+        offers()
+    }
+
+    @Test fun aSharedDocumentKeepsItsLink() {
+        sharing()
+        server.put(doc, "a", "Launch plan")
+        connect()
+        host(open("a"))
+        until("the document") { shows(DocumentScreenTags.TEXT) && session.privateDocumentSharesAvailable.value }
+        offers(ContentTags.LINK)
     }
 
     /** Its first empty line is this phone's own until something is typed in it: any write would publish a draft to the team. */

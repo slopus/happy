@@ -15,7 +15,9 @@ final class ComposerEditorViewController: UIViewController, UITextViewDelegate {
     /// the card, and whether the keyboard was up.
     var onClose: ((String, NSRange, Bool) -> Void)?
 
-    let textView = UITextView(usingTextLayoutManager: true)
+    let textView = AgentInputTextView(usingTextLayoutManager: true)
+    /// What its chips stand for, those pasted here among them.
+    var mentionLinks: [String: String] { textView.mentionLinks }
     private let collapseButton = ComposerIconButton(
         icon: .ionicons("contract-outline"),
         size: ComposerEditorLayout.Metrics.collapseIconSize
@@ -26,12 +28,15 @@ final class ComposerEditorViewController: UIViewController, UITextViewDelegate {
 
     /// `keyboardTop` is where the keyboard already is, in the screen's
     /// bounds: no notification says so while it stays up.
-    init(text: String, selection: NSRange, keyboardTop: CGFloat?) {
+    init(text: String, selection: NSRange, mentionLinks: [String: String] = [:], mentionHome: Mentions.Home? = nil, keyboardTop: CGFloat?) {
         initialSelection = selection
         self.keyboardTop = keyboardTop
         super.init(nibName: nil, bundle: nil)
         modalPresentationStyle = .overFullScreen
         modalTransitionStyle = .crossDissolve
+        textView.showsChips()
+        textView.mentionLinks = mentionLinks
+        textView.mentionHome = mentionHome
         textView.text = text
     }
 
@@ -61,6 +66,8 @@ final class ComposerEditorViewController: UIViewController, UITextViewDelegate {
         let length = (text as NSString).length
         let location = min(max(0, initialSelection.location), length)
         textView.selectedRange = NSRange(location: location, length: min(initialSelection.length, length - location))
+        textView.styleChips()
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (editor: Self, _) in editor.textView.styleChips(anew: true) }
         view.addSubview(textView)
 
         collapseButton.tint = Palette.textSecondary
@@ -101,13 +108,15 @@ final class ComposerEditorViewController: UIViewController, UITextViewDelegate {
 
     /// A draft from elsewhere, while this is up: the text is replaced, the
     /// caret kept where it can be. Never heard as an edit.
-    func show(_ text: String) {
+    func show(_ text: String, mentionLinks: [String: String]) {
+        textView.mentionLinks = mentionLinks
         guard textView.text != text, textView.markedTextRange == nil else { return }
         let selection = textView.selectedRange
         textView.attributedText = inputStyle.attributedString(text, color: UIColor(Palette.inputText))
         textView.typingAttributes = inputStyle.attributes(color: UIColor(Palette.inputText))
         let length = (text as NSString).length
         textView.selectedRange = NSRange(location: min(selection.location, length), length: 0)
+        textView.styleChips()
     }
 
     @objc private func keyboardWillChange(_ note: Notification) {
@@ -123,7 +132,14 @@ final class ComposerEditorViewController: UIViewController, UITextViewDelegate {
         }
     }
 
+    func textViewDidChangeSelection(_ textView: UITextView) { self.textView.keepsSelectionOutOfChips() }
+
+    func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        self.textView.admitsEdit(of: range, to: text)
+    }
+
     func textViewDidChange(_ textView: UITextView) {
+        self.textView.styleChips()
         onChange?(textView.text ?? "")
     }
 

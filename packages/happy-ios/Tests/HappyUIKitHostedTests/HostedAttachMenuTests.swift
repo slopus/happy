@@ -117,7 +117,9 @@ final class HostedAttachMenuTests: XCTestCase {
         try await super.tearDown()
     }
 
-    private func open(_ library: FixtureAttachLibrary, started: Bool = false) async throws {
+    /// `wide`: a window with an iPad's size classes, on any device: the menu
+    /// is a card there. `narrow`: an iPhone's width on an iPad too.
+    private func open(_ library: FixtureAttachLibrary, started: Bool = false, wide: Bool = false, narrow: Bool = false) async throws {
         AttachMenuEnvironment.library = { library }
         AttachMenuEnvironment.camera = { true }
         let computer = AttachComputer()
@@ -143,8 +145,12 @@ final class HostedAttachMenuTests: XCTestCase {
             XCTAssertTrue(allowed, "the outbox never opened")
         }
         chat = ChatViewController(session: session, agentId: "attach-test", title: "Attach menu", spaceId: nil, intro: nil)
-        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: chat)
+        let window = hostedKeyWindow(in: try await hostedActiveScene(), root: chat, narrow: narrow)
         self.window = window
+        if wide {
+            window.traitOverrides.horizontalSizeClass = .regular
+            window.traitOverrides.verticalSizeClass = .regular
+        }
         window.layoutIfNeeded()
         card = try XCTUnwrap(views(chat.view).compactMap { $0 as? AgentInputCardView }.first)
     }
@@ -277,7 +283,9 @@ final class HostedAttachMenuTests: XCTestCase {
         let close = try XCTUnwrap(view("attach-close", in: sheet.view)).convert(CGRect(x: 0, y: 0, width: 44, height: 44), to: sheet.view)
         let title = try XCTUnwrap(view("attach-title", in: sheet.view))
         XCTAssertEqual(frame.midY, close.midY, accuracy: 0.5, "the count isn't in the header")
-        XCTAssertEqual(sheet.view.bounds.width - frame.maxX, close.minX, accuracy: 6, "the count isn't at the far right")
+        // Across the whole screen, or the card's width on an iPad.
+        let across = sheet.sheet?.card ?? sheet.view.bounds
+        XCTAssertEqual(across.maxX - frame.maxX, close.minX - across.minX, accuracy: 6, "the count isn't at the far right")
         XCTAssertGreaterThan(frame.minX, title.convert(title.bounds, to: sheet.view).maxX, "the count is over the title")
         try await keep("attach-count-top-right")
 
@@ -504,7 +512,7 @@ final class HostedAttachMenuTests: XCTestCase {
     /// closed: the draft and the attachments waiting are as they were, and
     /// the keyboard comes back.
     func testOpenExpandCloseKeepsTheDraftAndGivesTheKeyboardBack() async throws {
-        try await open(FixtureAttachLibrary(access: .authorized, count: 30))
+        try await open(FixtureAttachLibrary(access: .authorized, count: 30), narrow: true)
         card.setText("A draft that stays", selection: NSRange(location: 2, length: 5))
         card.focus()
         try await wait { self.card.textView.isFirstResponder }
@@ -626,7 +634,7 @@ final class HostedAttachMenuTests: XCTestCase {
     /// the morph and back without a frame where it is missing or doubled,
     /// nor ever showing over the sheet in between.
     func testTheMenuGrowsOutOfThePlusAndBackIntoIt() async throws {
-        try await open(FixtureAttachLibrary(access: .authorized, count: 30))
+        try await open(FixtureAttachLibrary(access: .authorized, count: 30), narrow: true)
         let plus = try plus()
         let button = plus.convert(plus.bounds, to: nil)
         // Before the press, for the hand-over's first frame.
@@ -669,9 +677,48 @@ final class HostedAttachMenuTests: XCTestCase {
         XCTAssertEqual(plus.alpha, 1)
     }
 
+    /// In a wide window, an iPad's, the menu is a card over the "+": it
+    /// slides up from below whole, never out of the "+", which stays; no
+    /// finger drags it and it has no taller size; and it fades away.
+    func testInAWideWindowTheMenuIsACardThatStaysPut() async throws {
+        try await open(FixtureAttachLibrary(access: .authorized, count: 30), wide: true)
+        let plus = try plus()
+        let button = plus.convert(plus.bounds, to: nil)
+        let opening = try await film({ self.chat.presentedViewController as? AttachSheetViewController }, plus: plus, for: 0.8) {
+            press(plus)
+        }
+        let sheet = try XCTUnwrap(chat.presentedViewController as? AttachSheetViewController)
+        let layout = try XCTUnwrap(sheet.sheet)
+        let card = try XCTUnwrap(layout.card)
+        let rest = try XCTUnwrap(opening.last).clip
+        XCTAssertEqual(rest.midX, card.midX, accuracy: 0.5)
+        XCTAssertEqual(rest.midY, card.midY, accuracy: 0.5)
+        XCTAssertTrue(rest.minX < button.midX && button.midX < rest.maxX
+                        // Whole above it, unless the window is too short for that (an iPhone Duo open): then from its top.
+                        && (rest.maxY <= button.minY || rest.minY == sheet.view.safeAreaInsets.top + AttachMenuMetrics.cardMargin), "the card (\(rest)) isn't over the + (\(button))")
+        let shown = opening.filter { $0.clip.width > 0 }
+        XCTAssertTrue(shown.allSatisfy { abs($0.clip.width - rest.width) < 0.5 }, "it grew: \(shown.prefix(12).map { Int($0.clip.width) })")
+        XCTAssertGreaterThanOrEqual(Set(shown.map { Int($0.clip.minY) }).count, 5, "it didn't slide in")
+        XCTAssertLessThan(try XCTUnwrap(opening.last).dim, 0.15, "a card's dim is a tenth as dark")
+        XCTAssertTrue(opening.allSatisfy { $0.plus > 0.5 && $0.glyph < 0.02 }, "the + went")
+
+        let pans = views(sheet.view).flatMap { $0.gestureRecognizers ?? [] }.filter { $0.delegate === sheet && $0 is UIPanGestureRecognizer && !($0.view is UIScrollView) }
+        XCTAssertFalse(pans.isEmpty)
+        XCTAssertTrue(pans.allSatisfy { !sheet.gestureRecognizerShouldBegin($0) }, "a finger would drag the card")
+        sheet.setExpanded(true)
+        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(frame(sheet, plus: plus).clip, rest, "the card has a taller size")
+
+        let closing = try await film({ sheet }, plus: plus, for: 0.6) { sheet.close() }
+        try await wait { self.chat.presentedViewController == nil }
+        let going = closing.filter { $0.clip.width > 0 }
+        XCTAssertTrue(going.allSatisfy { abs($0.clip.minY - rest.minY) < 0.5 && abs($0.clip.width - rest.width) < 0.5 }, "it moved as it went")
+        XCTAssertTrue(closing.allSatisfy { $0.plus > 0.5 }, "the + went")
+    }
+
     /// Closed by tapping the dim and by Escape, the same hand-back.
     func testTheDimAndEscapeHandTheButtonBackInOneFrame() async throws {
-        try await open(FixtureAttachLibrary(access: .authorized, count: 30))
+        try await open(FixtureAttachLibrary(access: .authorized, count: 30), narrow: true)
         let plus = try plus()
         for how in ["dim", "escape"] {
             press(plus)

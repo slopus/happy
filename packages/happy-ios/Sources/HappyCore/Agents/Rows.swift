@@ -223,6 +223,11 @@ public struct Row: Equatable, Sendable, Identifiable {
     public var about: ServerDocument.Ref?
     /// A private task, its owner's alone for good (`private`).
     public var isPrivate = false
+    /// A private document's: whom its owner shared it with, by user ID.
+    public var sharedWith: [String] = []
+    /// A folder or a private document that other people have too: its row
+    /// says so with a small glyph of people.
+    public var isShared = false
     /// A private task's self-destruct time (ms); nil for no timer.
     public var selfDestructAt: Double?
     /// A channel's or DM's unread messages (`MessagingRules.badge`): a count

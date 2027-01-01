@@ -61,8 +61,8 @@ import org.robolectric.annotation.GraphicsMode
 
 private const val PHONE_HEIGHT = 891
 
-/** Over the second button (50), 12 between them, 24 above the bottom. */
-private const val SCAN_BOTTOM = PHONE_HEIGHT - 24 - 50 - 12
+/** Over the second button (50), 12 between them, 16 above the bottom. */
+private const val SCAN_BOTTOM = PHONE_HEIGHT - 16 - 50 - 12
 
 /** The first step as it is laid out: "on your computer" and "from happy.engineering" each stay whole. */
 private const val STEP_ONE = "Download Happy on\u00A0your\u00A0computer from\u00A0happy.engineering"
@@ -101,7 +101,7 @@ class InstallDesktopScreenTest {
         assertDp("12 under scan", scan.bottom + 12.dp, second.top)
         assertEquals("as wide as scan", scan.left to scan.right, second.left to second.right)
         assertDp("as tall", scan.height, second.height)
-        assertDp("24 above the bottom", PHONE_HEIGHT.dp - 24.dp, second.bottom)
+        assertDp("16 above the bottom", PHONE_HEIGHT.dp - 16.dp, second.bottom)
         rule.onNodeWithText("Sign in").performClick()
         assertEquals(listOf("second"), taps)
     }
@@ -155,7 +155,7 @@ class InstallDesktopScreenTest {
         rule.onNodeWithText("Mobile\u00A0access", substring = true).assertDoesNotExist()
         rule.node(InstallDesktopTags.BACKGROUND).assertExists()
 
-        // The TV 96, the title 24 under it, the steps 14 under that; Scan where Continue is, over the second button.
+        // The TV, 96, the title 24 under it, the steps 12 under that; Scan where Continue is, over the second button.
         val art = rule.node(InstallDesktopTags.ART).bounds
         val title = rule.node(InstallDesktopTags.TITLE).bounds
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
@@ -180,7 +180,7 @@ class InstallDesktopScreenTest {
         val numbers = listOf("1.", "2.").map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
         val words = listOf(STEP_ONE, STEP_TWO)
             .map { rule.onNodeWithText(it, useUnmergedTree = true).getUnclippedBoundsInRoot() }
-        assertDp("the steps 14 under the title", title.bottom + 14.dp, numbers[0].top)
+        assertDp("the steps 12 under the title", title.bottom + 12.dp, numbers[0].top)
         assertDp("the numbers in one column", numbers[0].left, numbers[1].left)
         assertDp("the numbers as wide as each other", numbers[0].width, numbers[1].width)
         assertDp("the words start on one line", words[0].left, words[1].left)
@@ -239,7 +239,7 @@ class InstallDesktopScreenTest {
         rule.waitForIdle()
         val menu = rule.node(InstallDesktopTags.MORE).bounds
         assertDp("⋮ at the window's end, as the first screen's", help.right, menu.right)
-        assertTrue("back at the window's start, not the column's", rule.node(HeaderTags.LEFT).bounds.left < 16.dp)
+        assertDp("back at the window's start, not the column's", 16.dp, rule.node(HeaderTags.LEFT).bounds.left)
     }
 
     @Test
@@ -290,8 +290,8 @@ class InstallDesktopScreenTest {
     private fun assertNear(message: String, expected: androidx.compose.ui.unit.Dp, actual: androidx.compose.ui.unit.Dp) =
         assertEquals(message, expected.value, actual.value, 1f)
 
-    /** The bar's room over the column: the first screen's top row. */
-    private val bar = 52.dp
+    /** The bar's room over the column. */
+    private val bar = 64.dp
 
     /**
      * On a phone the robot stands between the bar and the TV, towards the
@@ -319,9 +319,20 @@ class InstallDesktopScreenTest {
         assertTrue("the sparkles over Scan QR code", sparkles.bottom <= scan.top - 12.dp + 1.dp)
     }
 
-    /** On a small phone there is no room over the TV: the robot stands beside it, a little higher, and both are the tightest window's 34. */
+    /** Shorter still, the 16 kept over the buttons leaves the robot less than its 34 beside the TV: it is left out, and the sparkles stay. */
     @Test
     @Config(qualifiers = "w360dp-h540dp-xhdpi")
+    fun withNoRoomBesideTheTvTheRobotIsLeftOut() {
+        show()
+        val art = rule.node(InstallDesktopTags.ART).bounds
+        assertTrue("less than the robot's room", art.bottom - bar < tilted(34, InstallFillerSpec.ROBOT_TILT) + 12.dp)
+        assertEquals(null, filler(InstallDesktopTags.ROBOT))
+        assertTrue("the sparkles stay", filler(InstallDesktopTags.SPARKLES) != null)
+    }
+
+    /** On a small phone there is no room over the TV: the robot stands beside it, a little higher, and both are a short window's 34. */
+    @Test
+    @Config(qualifiers = "w360dp-h552dp-xhdpi")
     fun onASmallPhoneTheRobotIsBesideTheTv() {
         show()
         val art = rule.node(InstallDesktopTags.ART).bounds
@@ -330,7 +341,7 @@ class InstallDesktopScreenTest {
         val scan = rule.node(InstallDesktopTags.SCAN).bounds
         val robot = filler(InstallDesktopTags.ROBOT)!!
         val sparkles = filler(InstallDesktopTags.SPARKLES)!!
-        assertDp("the TV is the tightest window's", 40, art.width)
+        assertDp("the TV is a short window's", 56, art.width)
         assertNear("the robot's tilted box", tilted(34, InstallFillerSpec.ROBOT_TILT), robot.width)
         assertNear("the sparkles' tilted box", tilted(34, InstallFillerSpec.SPARKLES_TILT), sparkles.width)
         assertTrue("no room over the TV", art.top - bar < robot.height + 24.dp)
@@ -349,7 +360,7 @@ class InstallDesktopScreenTest {
     /**
      * Whatever the text size, a filler that is shown is clear of the TV,
      * the title, the steps and Scan QR code, inside the window, and no
-     * smaller than 44 (34 in the tightest window); one whose room is too short is left out
+     * smaller than 44 (34 in a short one); one whose room is too short is left out
      * ([InstallFillerSpecTest]).
      */
     private fun assertFillersKeepClear(width: Int, least: Int = 44) {

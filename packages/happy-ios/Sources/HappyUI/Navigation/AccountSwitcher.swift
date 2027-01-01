@@ -122,6 +122,14 @@ final class AccountSwitcher: NSObject {
         set { button.maximumWidth = newValue }
     }
 
+    /// The title of a screen whose content stands in the safe area's middle
+    /// (onboarding's steps and their cover): over `screen`'s.
+    func centre(overSafeAreaOf screen: UIView) {
+        button.safeScreen = screen
+        button.centreOnContent()
+        button.centreSoon()
+    }
+
     private func name(_ account: AccountSummary) -> String {
         if account.isAgentConnection, let connection = context.account.agentConnections.accounts.first(where: { $0.id == account.id }) {
             return connection.name
@@ -153,13 +161,14 @@ final class AccountSwitcher: NSObject {
         if context.account.showsAgentConnections { context.account.agentConnections.waitlisted.map(Self.waitlistSummary).forEach(loadImage) }
         loadMembers()
         guard let active = current(in: accounts) else { return }
-        button.title = name(active)
         button.picture = images[active.id] ?? Self.fallback(active)
         madeIcon?.image = button.picture
         button.liveSeed = ProfilePictures.liveSeed(active, context: context)
         describe()
-        button.frame.size = button.sizeThatFits(.zero)
-        if !isTitle { item.customView = button }
+        // An unnamed account shows its kind's name until its own is known,
+        // which may be once it is on screen: the one morphs into the other.
+        button.setTitle(name(active), animated: true, bar: controller?.navigationController?.navigationBar)
+        if !isTitle, item.customView !== button { item.customView = button }
         layout()
     }
 
@@ -387,6 +396,9 @@ final class AccountSwitcher: NSObject {
 final class AccountSwitcherButton: UIButton {
     private let pictureView = UIImageView()
     private let titleLane = UIView()
+    /// The name's own lane in the title's, so one name can give way to the
+    /// next whether or not a status is taking the title's place.
+    private let nameLane = UIView()
     private let titleText = StyledLabel(style: TextStyles.headerTitle, color: Palette.headerTint, lines: 1)
     private let statusLane = UIView()
     /// The words' own lane in the status's, so one status's words can
@@ -396,9 +408,8 @@ final class AccountSwitcherButton: UIButton {
     private let statusText = StyledLabel(style: TextStyles.headerTitle, color: Palette.headerTint, lines: 1)
     private let chevron = UIImageView(image: UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold)))
 
-    var title = "" {
-        didSet { titleText.string = title; invalidateIntrinsicContentSize(); setNeedsLayout() }
-    }
+    /// The account's name. Set it through `setTitle(_:animated:)`.
+    private(set) var title = ""
 
     /// The link's status in the name's place ("Connecting…"); nil while
     /// the name shows. Set it through `setStatus(_:animated:)`.
@@ -449,7 +460,7 @@ final class AccountSwitcherButton: UIButton {
         didSet {
             guard maximumWidth != oldValue else { return }
             invalidateIntrinsicContentSize()
-            frame.size = sizeThatFits(.zero)
+            setSize(sizeThatFits(.zero))
             setNeedsLayout()
         }
     }
@@ -478,7 +489,8 @@ final class AccountSwitcherButton: UIButton {
         statusText.accessibilityIdentifier = "home-link-status"
         statusLane.alpha = 0
         setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        titleLane.addSubview(titleText)
+        nameLane.addSubview(titleText)
+        titleLane.addSubview(nameLane)
         statusLane.addSubview(spinner)
         wordsLane.addSubview(statusText)
         statusLane.addSubview(wordsLane)
@@ -518,14 +530,36 @@ final class AccountSwitcherButton: UIButton {
         didSet { if screen !== oldValue { centreOnContent() } }
     }
 
+    /// Set, the title stands over the middle of its safe area, not over the
+    /// rows of `screen` (`AccountSwitcher.centre(overSafeAreaOf:)`).
+    fileprivate weak var safeScreen: UIView?
+
     override var center: CGPoint {
         didSet { if center != oldValue { moved() } }
     }
 
     /// The bar sets the title's frame, which UIKit reads through the
-    /// transform: the shift is worked out again from where that left it.
+    /// transform: at every layout the title moved back by the shift and the
+    /// shift grew by as much, and as the width changed the two animated
+    /// apart and the title jumped. The title is put where the bar says
+    /// before its shift, which then stays the same whatever the width.
     override var frame: CGRect {
-        didSet { moved() }
+        get { super.frame }
+        set {
+            if centresOnContent {
+                bounds.size = newValue.size
+                center = CGPoint(x: newValue.midX, y: newValue.midY)
+            } else {
+                super.frame = newValue
+            }
+            moved()
+        }
+    }
+
+    /// The width follows what shows: a title's about its middle, an item's
+    /// from its leading edge.
+    private func setSize(_ size: CGSize) {
+        if centresOnContent { bounds.size = size } else { frame.size = size }
     }
 
     private func moved() {
@@ -553,11 +587,12 @@ final class AccountSwitcherButton: UIButton {
     }
 
     fileprivate func centreOnContent() {
-        guard centresOnContent, let screen, let superview, isDescendant(of: screen) else {
+        guard centresOnContent, let screen = safeScreen ?? screen, let superview, isDescendant(of: screen) else {
             if transform != .identity { transform = .identity }
             return
         }
-        let content = ChatScreenLayout.sides(size: screen.bounds.size, safeArea: LayoutInsets(screen.safeAreaInsets)).sides(of: screen.bounds.size)
+        let safeArea = LayoutInsets(screen.safeAreaInsets)
+        let content = (safeScreen == nil ? ChatScreenLayout.sides(size: screen.bounds.size, safeArea: safeArea) : safeArea).sides(of: screen.bounds.size)
         let placed = superview.convert(center, to: screen).x
         let shift = (content.midX - placed).rounded()
         let moved = CGAffineTransform(translationX: shift, y: 0)
@@ -573,7 +608,7 @@ final class AccountSwitcherButton: UIButton {
         pictureView.setLayoutFrame(layout.picture)
         // The lanes are the button's bounds, placed by bounds and centre so
         // a slide's transform leaves their frames alone.
-        for lane in [titleLane, statusLane, wordsLane] {
+        for lane in [titleLane, nameLane, statusLane, wordsLane] {
             lane.bounds = CGRect(origin: .zero, size: bounds.size)
             lane.center = CGPoint(x: bounds.midX, y: bounds.midY)
         }
@@ -587,6 +622,32 @@ final class AccountSwitcherButton: UIButton {
         titleText.setLayoutFrame(layout.title)
         spinner.setLayoutFrame(layout.spinner)
         statusText.setLayoutFrame(layout.status)
+    }
+
+    /// The account's name, as it is learned or changed. Animated, the old
+    /// name slides up and fades as the new one rises into its place, the
+    /// way a status takes the name's place (`setStatus`), and the width
+    /// follows; while a status shows, its place is kept.
+    func setTitle(_ text: String, animated: Bool, bar: UIView? = nil) {
+        guard text != title else {
+            // The same name may measure another size by now (the text size).
+            setSize(sizeThatFits(.zero))
+            return
+        }
+        let old = titleText.string
+        let oldFrame = titleText.frame
+        title = text
+        titleText.string = text
+        invalidateIntrinsicContentSize()
+        let size = sizeThatFits(.zero)
+        guard animated, !old.isEmpty, window != nil, UIView.areAnimationsEnabled else {
+            setSize(size)
+            setNeedsLayout()
+            bar?.setNeedsLayout()
+            return
+        }
+        UIView.performWithoutAnimation { place(measured()) }
+        exchange(in: nameLane, copy: Self.copy(of: titleText, saying: old, at: oldFrame), size: size, bar: bar)
     }
 
     /// What the title says: the name (nil) or the link's status. Animated,
@@ -613,49 +674,80 @@ final class AccountSwitcherButton: UIButton {
         // What comes is in its place before it fades in; only the width,
         // the glass and the chevron move.
         UIView.performWithoutAnimation { place(measured()) }
+        change += 1
         guard animated, window != nil, UIView.areAnimationsEnabled else {
             wordsLane.alpha = 1; wordsLane.transform = .identity
             incoming.alpha = 1; incoming.transform = .identity
             outgoing.alpha = 0; outgoing.transform = .identity
-            frame.size = size
+            setSize(size)
             setNeedsLayout()
             bar?.setNeedsLayout()
             spinner.spins = isStatus
             return
         }
-        let slide = UIAccessibility.isReduceMotionEnabled ? 0 : AccountSwitcherLayout.Metrics.slide
         if wasStatus == isStatus {
             // One status for another: the spinner stays and turns on; only
-            // the words change, the old ones lifted away from a copy.
-            let copy = Self.copy(of: statusText, saying: words, at: wordsFrame)
-            copy.map(statusLane.addSubview)
-            wordsLane.alpha = 0
-            wordsLane.transform = CGAffineTransform(translationX: 0, y: slide)
-            Self.animate {
-                copy?.alpha = 0
-                copy?.transform = CGAffineTransform(translationX: 0, y: -slide)
-                self.wordsLane.alpha = 1
-                self.wordsLane.transform = .identity
-                self.resize(to: size, bar: bar)
-            } completion: { _ in copy?.removeFromSuperview() }
+            // the words change.
+            exchange(in: wordsLane, copy: Self.copy(of: statusText, saying: words, at: wordsFrame), size: size, bar: bar)
             return
         }
-        incoming.transform = CGAffineTransform(translationX: 0, y: slide)
+        // One that is still on its way out turns round where it is.
+        if !Self.isSeen(incoming) { incoming.transform = CGAffineTransform(translationX: 0, y: slide) }
+        let mine = change
         Self.animate {
             incoming.alpha = 1
             incoming.transform = .identity
             outgoing.alpha = 0
-            outgoing.transform = CGAffineTransform(translationX: 0, y: -slide)
+            outgoing.transform = CGAffineTransform(translationX: 0, y: -self.slide)
             self.resize(to: size, bar: bar)
         } completion: { [weak self] _ in
-            guard let self, (status != nil) == isStatus else { return }
+            guard let self, change == mine else { return }
             outgoing.transform = .identity
             spinner.spins = isStatus
         }
     }
 
+    /// Counts the changes between the name and a status, so only the last
+    /// one tidies up after itself.
+    private var change = 0
+
+    private var slide: CGFloat { UIAccessibility.isReduceMotionEnabled ? 0 : AccountSwitcherLayout.Metrics.slide }
+
+    /// Whether any of `lane` shows as it is drawn now, part way through a
+    /// change or not.
+    private static func isSeen(_ lane: UIView) -> Bool {
+        (lane.layer.presentation()?.opacity ?? lane.layer.opacity) > 0.01
+    }
+
+    /// Exchanges the words in `lane` for its new ones, in the same place:
+    /// the old are lifted away from `copy`, starting as they are drawn now,
+    /// while the lane rises with the new; the width follows.
+    private func exchange(in lane: UIView, copy: UIView?, size: CGSize, bar: UIView?) {
+        let slide = slide
+        if let copy {
+            let drawn = lane.layer.presentation() ?? lane.layer
+            copy.alpha = CGFloat(drawn.opacity)
+            copy.transform = drawn.affineTransform()
+            lane.superview?.addSubview(copy)
+        }
+        lane.layer.removeAllAnimations()
+        lane.alpha = 0
+        lane.transform = CGAffineTransform(translationX: 0, y: slide)
+        // From what is set here: from what is drawn, the old words' full
+        // opacity, the new would stand there at once.
+        Self.animate(fromDrawn: false) {
+            lane.alpha = 1
+            lane.transform = .identity
+        }
+        Self.animate {
+            copy?.alpha = 0
+            copy?.transform = CGAffineTransform(translationX: 0, y: -slide)
+            self.resize(to: size, bar: bar)
+        } completion: { _ in copy?.removeFromSuperview() }
+    }
+
     private func resize(to size: CGSize, bar: UIView?) {
-        frame.size = size
+        setSize(size)
         layoutIfNeeded()
         bar?.setNeedsLayout()
         bar?.layoutIfNeeded()
@@ -663,10 +755,10 @@ final class AccountSwitcherButton: UIButton {
 
     static let transitionDuration: TimeInterval = 0.25
 
-    private static func animate(_ animations: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {
+    private static func animate(fromDrawn: Bool = true, _ animations: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {
         UIView.animate(
             withDuration: transitionDuration, delay: 0,
-            options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut],
+            options: fromDrawn ? [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut] : [.allowUserInteraction, .curveEaseInOut],
             animations: animations, completion: completion
         )
     }
@@ -687,6 +779,7 @@ final class AccountSwitcherButton: UIButton {
     var statusLaneView: UIView { statusLane }
     var statusLabel: StyledLabel { statusText }
     var nameLabel: StyledLabel { titleText }
+    var nameLaneView: UIView { nameLane }
 }
 #endif
 

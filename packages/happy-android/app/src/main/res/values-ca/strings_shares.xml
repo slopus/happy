@@ -2,9 +2,7 @@
 <resources>
     <string name="shares_share">Comparteix</string>
     <string name="shares_share_link">Comparteix l’enllaç</string>
-    <string name="shares_title">Comparteix «%1$s»</string>
     <string name="shares_search_people">Cerca persones</string>
-    <string name="shares_message_hint">Afegeix un missatge (opcional)</string>
     <string name="shares_send">Comparteix</string>
     <string name="shares_no_people">Encara no hi ha ningú més en aquest servidor.</string>
     <string name="shares_done">Compartit</string>
@@ -15,4 +13,10 @@
     <string name="shares_error_failed">Happy no s’ha pogut connectar per compartir-ho. Torna-ho a provar.</string>
     <string name="shares_new">Nou</string>
     <string name="shares_shared_by">Compartit per %1$s</string>
+    <string name="share_people_folder">Comparteix la carpeta</string>
+    <string name="share_people_document">Comparteix el document</string>
+    <string name="share_people_conversation">Les persones que hi afegeixis podran llegir i editar aquest document i tota la seva conversa, i demanar al seu agent que faci coses en nom teu.</string>
+    <string name="share_people_has">Qui hi té accés</string>
+    <string name="share_people_unread">No s’ha pogut carregar qui hi té accés.</string>
+    <string name="share_people_everyone">Aquí tothom ja hi té accés.</string>
 </resources>

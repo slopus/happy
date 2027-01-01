@@ -695,11 +695,11 @@ internal fun ComputerSignInScreen(
     @Composable
     fun ColumnScope.Request(request: ComputerRequest) {
         HeroTitle(stringResource(R.string.computer_sign_in_title))
-        Line(request.name, FontWeight.SemiBold, secondary = false, modifier = Modifier.padding(top = PairingSpec.nameGap).testTag(ComputerSignInTags.NAME))
+        Line(request.name, FontWeight.SemiBold, secondary = false, modifier = Modifier.testTag(ComputerSignInTags.NAME))
         Line(request.platform.title)
-        Spacer(Modifier.height(PairingSpec.gap))
+        Spacer(Modifier.height(CloudSpec.contentGap))
         Line(stringResource(R.string.computer_sign_in_compare))
-        Spacer(Modifier.height(PairingSpec.gap))
+        Spacer(Modifier.height(CloudSpec.contentGap))
         Row(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.testTag(ComputerSignInTags.EMOJI).semantics { contentDescription = request.emoji.joinToString(" ") },
@@ -707,10 +707,10 @@ internal fun ComputerSignInScreen(
             request.emoji.forEach { Text(it, style = happyTextStyle(fontSize = 40, lineHeight = 52)) }
         }
         if (servers.size > 1 || unclear.isNotEmpty() || server == null && servers.isNotEmpty()) {
-            Spacer(Modifier.height(PairingSpec.gap))
+            Spacer(Modifier.height(CloudSpec.contentGap))
             ServerChoice(enabled = step is ComputerStep.Compare)
         } else if (server != null) {
-            Spacer(Modifier.height(PairingSpec.gap))
+            Spacer(Modifier.height(CloudSpec.contentGap))
             Line(stringResource(R.string.computer_sign_in_server, server))
         }
     }
@@ -720,22 +720,23 @@ internal fun ComputerSignInScreen(
     when (step) {
         ComputerStep.Claiming -> words = {
             HeroTitle(stringResource(R.string.computer_sign_in_title))
-            Spacer(Modifier.height(PairingSpec.gap))
+            Spacer(Modifier.height(CloudSpec.contentGap))
             Spinner()
         }
         is ComputerStep.Compare -> {
             words = { Request(step.request) }
             actions = {
                 // Neither is the default: the emoji decide, not the button.
-                NeutralAction(stringResource(R.string.pairing_match), onConfirm, ink, Modifier.testTag(ComputerSignInTags.MATCH), enabled = server != null || servers.isEmpty())
-                Spacer(Modifier.height(PairingSpec.actionGap))
-                NeutralAction(stringResource(R.string.pairing_mismatch), onReject, ink, Modifier.testTag(ComputerSignInTags.MISMATCH))
+                NeutralPair(
+                    { NeutralAction(stringResource(R.string.pairing_mismatch), onReject, Modifier.testTag(ComputerSignInTags.MISMATCH), paddingHorizontal = PAIR_PADDING) },
+                    { NeutralAction(stringResource(R.string.pairing_match), onConfirm, Modifier.testTag(ComputerSignInTags.MATCH), enabled = server != null || servers.isEmpty(), paddingHorizontal = PAIR_PADDING) },
+                )
             }
         }
         is ComputerStep.Granting -> {
             // The words and emoji stay, so nothing moves from Compare.
             words = { Request(step.request) }
-            actions = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Spinner() } }
+            actions = { NeutralWait { Spinner() } }
         }
         ComputerStep.Finished -> {
             words = {
@@ -752,8 +753,8 @@ internal fun ComputerSignInScreen(
             actions = if (step.retry) {
                 {
                     RoundButton(stringResource(R.string.team_server_try_again), onRetry, Modifier.testTag(ComputerSignInTags.RETRY))
-                    Spacer(Modifier.height(PairingSpec.actionGap))
-                    NeutralAction(stringResource(R.string.common_cancel), { Analytics.control(Control.Cancel); onClose() }, ink)
+                    Spacer(Modifier.height(CloudSpec.pillGap))
+                    NeutralAction(stringResource(R.string.common_cancel), { Analytics.control(Control.Cancel); onClose() })
                 }
             } else {
                 { RoundButton(stringResource(R.string.common_ok), { Analytics.control(Control.Close); onClose() }, Modifier.testTag(ComputerSignInTags.DONE)) }
@@ -762,7 +763,7 @@ internal fun ComputerSignInScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        HeroStep(words = words, actions = actions)
+        HeroStep(words = words, actions = actions, oneRow = step is ComputerStep.Compare || step is ComputerStep.Granting)
         if (!onboarding && step !is ComputerStep.Finished) {
             val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
             Box(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {

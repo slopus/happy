@@ -104,6 +104,9 @@ public enum SidebarRows {
                 row.customIconColor = owner?.avatar?.isCustomIcon == true ? owner?.avatar?.iconColor : nil
                 row.avatarPick = owner?.avatar?.pick
                 row.isPrivate = owner?.isPrivate == true
+                // The person among them, for one shared with them.
+                row.sharedWith = row.isPrivate ? owner?.sharedWith ?? [] : []
+                row.isShared = !row.sharedWith.isEmpty
                 row.selfDestructAt = row.isPrivate ? owner?.selfDestructAt : nil
             }
             rows.append(row)
@@ -257,6 +260,10 @@ public enum SidebarRows {
             row = Row(id: id, nodeId: id, kind: .space, label: share.title.isEmpty ? SidebarArrangement.folderName : share.title, mark: .glyph("folder-outline"),
                       targetKind: SidebarArrangementRows.folderKind)
             row.targetId = folderId
+        case .document(let taskId):
+            // Never listed here either: it comes home as its task.
+            row = Row(id: id, nodeId: id, kind: .space, label: share.title, mark: .glyph(ServerDocument.Kind.document.glyph), agentId: share.agentId, targetKind: "task")
+            row.targetId = taskId
         }
         row.isNew = share.new
         row.share = share

@@ -15,6 +15,8 @@ final class Session {
     /// Happy names (`happy://<instanceId>/…`). Nil for an older daemon,
     /// which gets no such link.
     private(set) var instanceId: String?
+    /// The server a draft here is written on: its links are chips.
+    var mentionHome: Mentions.Home { .init(instanceId: instanceId, server: HappyCloud.serverName(server)) }
     /// A Happy Cloud server's: its Chief of Staff can be renamed but never
     /// archived, and it reads onboarding, the person's permissions and
     /// what each vault lets them do (`followCloud`).

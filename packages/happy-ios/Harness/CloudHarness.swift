@@ -18,13 +18,34 @@ final class CloudHarness {
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/cloud-harness",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
             // A launch's own accounts: nothing of an earlier one's.
-            cloudDirectory: CloudDirectory(backend: NamespacedKeychainBackend(base: SecurityKeychainBackend(), namespace: "cloud-harness-" + UUID().uuidString)),
+            cloudDirectory: CloudDirectory(backend: HarnessKeychain()),
             rnServerImport: { .confirmed(ServerConfig.defaultServerURL) })
         let context = AppContext(account: account, variant: .development, version: "cloud-harness")
         let http: any HTTPTransport = value("-cloudAccounts").map { MockAccountsTransport(origin: $0) } ?? NoRedirectURLSessionTransport()
-        window.rootViewController = CloudScreensPreview.make(context: context, token: value("-cloudToken") ?? "", screen: value("-cloudScreen") ?? "welcome",
+        window.rootViewController = CloudScreensPreview.make(context: context, token: value("-cloudToken") ?? "preview", screen: value("-cloudScreen") ?? "welcome",
                                                              name: value("-cloudName"), http: http, send: arguments.contains("-cloudSend"), code: value("-cloudCode"))
     }
+}
+
+/// Accounts kept in memory: an unsigned build has no Keychain.
+private final class HarnessKeychain: AccountKeychainBackend, @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [KeychainItemQuery: Data] = [:]
+
+    func accounts(service: String) throws -> [String] {
+        lock.withLock { items.keys.filter { $0.service == service }.map { String(decoding: $0.account, as: UTF8.self) } }
+    }
+    func copyData(_ query: KeychainItemQuery) throws -> Data? { lock.withLock { items[query] } }
+    func add(_ query: KeychainItemQuery, data: Data, accessibility: KeychainAccessibility) throws -> KeychainAddResult {
+        lock.withLock {
+            guard items[query] == nil else { return .duplicate }
+            items[query] = data
+            return .added
+        }
+    }
+    func update(_ query: KeychainItemQuery, data: Data) throws { lock.withLock { items[query] = data } }
+    func delete(_ query: KeychainItemQuery) { lock.withLock { items[query] = nil } }
+    func removeAccount(_ query: KeychainItemQuery) throws { delete(query) }
 }
 
 /// The accounts service's and the API's requests, both sent to `origin`

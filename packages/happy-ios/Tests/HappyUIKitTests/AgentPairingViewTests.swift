@@ -15,7 +15,7 @@ final class AgentPairingViewTests: XCTestCase {
             screen.show(.pairing(emoji: ["🌀", "👗", "⏳", "👟"]), name: "A computer with a long name that wraps")
             screen.layoutIfNeeded()
             let layout = screen.layout()
-            for (actual, expected) in [(screen.heading.frame, layout.title), (screen.question.frame, layout.question), (screen.emoji.frame, layout.emoji),
+            for (actual, expected) in [(screen.titleLabel.frame, layout.title), (screen.heading.frame, layout.name), (screen.question.frame, layout.question), (screen.emoji.frame, layout.emoji),
                                        (screen.decline.frame, layout.decline), (screen.accept.frame, layout.accept)] {
                 XCTAssertEqual(actual.minX, expected.minX, accuracy: 0.5)
                 XCTAssertEqual(actual.minY, expected.minY, accuracy: 0.5)
@@ -24,7 +24,9 @@ final class AgentPairingViewTests: XCTestCase {
             }
             XCTAssertLessThan(screen.question.frame.maxY, screen.emoji.frame.minY)
             XCTAssertEqual(layout.status.count, 1)
-            XCTAssertGreaterThanOrEqual(layout.status[0].mark.minY, max(layout.accept.maxY, layout.decline.maxY) + 24 - 0.001)
+            // What it waits on is a step's status line: under the emoji, over the answers.
+            XCTAssertGreaterThan(layout.status[0].mark.minY, layout.emoji.maxY)
+            XCTAssertGreaterThanOrEqual(min(layout.accept.minY, layout.decline.minY), layout.status[0].label.maxY + 24 - 0.001)
         }
     }
 

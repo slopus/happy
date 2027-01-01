@@ -158,6 +158,10 @@ final class KeyboardMotionSampler: NSObject {
         var composerStep: CGFloat
         var newestStep: CGFloat
         var readerStep: CGFloat
+        /// How far the newest and the reader's rows went in all: further
+        /// than the keyboard where the composer grew with it.
+        var newestTravel: CGFloat = 0
+        var readerTravel: CGFloat = 0
         var description: String {
             "frames=\(frames) travel=\(keyboardTravel) composerOff=\(composerOffKeyboard) newestOff=\(newestOffComposer.map { "\($0)" } ?? "-") readerOff=\(readerOffComposer.map { "\($0)" } ?? "-") steps keyboard=\(keyboardStep) composer=\(composerStep) newest=\(newestStep) reader=\(readerStep)"
         }
@@ -168,6 +172,8 @@ final class KeyboardMotionSampler: NSObject {
         var report = Report(frames: frames.count, keyboardTravel: 0, composerOffKeyboard: 0, keyboardStep: 0, composerStep: 0, newestStep: 0, readerStep: 0)
         guard let first = frames.first, let last = frames.last else { return report }
         report.keyboardTravel = abs(last.keyboardTop - first.keyboardTop)
+        if let a = first.newest, let b = last.newest { report.newestTravel = abs(b.maxY - a.maxY) }
+        if let a = first.reader, let b = last.reader { report.readerTravel = abs(b.minY - a.minY) }
         let newestGap = last.newest.map { last.composer.minY - $0.maxY }
         let readerGap = last.reader.map { $0.minY - last.composer.minY }
         let keyboardWay = last.keyboardTop - first.keyboardTop, composerWay = last.composer.maxY - first.composer.maxY

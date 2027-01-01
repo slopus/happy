@@ -93,7 +93,8 @@ public struct StickerPanelLayout: Equatable, Sendable {
                 keys = size.width > size.height ? 408 : 320
             }
         } else if size.width > size.height {
-            keys = safeBottom == 0 ? 206 : squat ? 196 : 204
+            // An open foldable, 951 by 669, has taller keys than a closed one.
+            keys = safeBottom == 0 ? 206 : squat ? (size.height >= 600 ? 230 : 196) : 204
         } else if safeBottom == 0 {
             keys = 260
         } else {

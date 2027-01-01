@@ -6,9 +6,7 @@
 <resources>
     <string name="shares_share">Share</string>
     <string name="shares_share_link">Share link</string>
-    <string name="shares_title">Share “%1$s”</string>
     <string name="shares_search_people">Search people</string>
-    <string name="shares_message_hint">Add a message (optional)</string>
     <string name="shares_send">Share</string>
     <string name="shares_no_people">No one else is on this server yet.</string>
     <string name="shares_done">Shared</string>
@@ -19,4 +17,11 @@
     <string name="shares_error_failed">Happy couldn’t connect to share this. Try again.</string>
     <string name="shares_new">New</string>
     <string name="shares_shared_by">Shared by %1$s</string>
+    <!-- Share folder and Share document: people are given it, nothing is sent. -->
+    <string name="share_people_folder">Share folder</string>
+    <string name="share_people_document">Share document</string>
+    <string name="share_people_conversation">People you add can read and edit this document and its whole conversation, and ask its agent to do things on your behalf.</string>
+    <string name="share_people_has">Who has it</string>
+    <string name="share_people_unread">Couldn’t load who has it.</string>
+    <string name="share_people_everyone">Everyone here already has it.</string>
 </resources>

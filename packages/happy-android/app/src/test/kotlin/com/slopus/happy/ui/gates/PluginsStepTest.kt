@@ -163,8 +163,8 @@ class PluginsStepTest {
         rule.onAllNodesWithText("Start with GitHub", substring = true).assertCountEquals(0)
         rule.onAllNodesWithText("Chief of Staff", substring = true).assertCountEquals(0)
         val card = box(OnboardingStepTags.GITHUB_CARD)
-        // No line under the title: the card is the column's one gap under it.
-        assertDp("card top", box(CloudTags.TITLE).bottom + CloudSpec.gap, card.top)
+        // No line under the title: the card is the list's 24 under it.
+        assertDp("card top", box(CloudTags.TITLE).bottom + CloudSpec.contentGap, card.top)
         // And the first group's name the same gap under the card, nothing between.
         assertDp("groups top", card.bottom + CloudSpec.gap, box(OnboardingStepTags.MORE).top)
         assertDp("first tools card top", box(OnboardingStepTags.MORE).top, box(OnboardingStepTags.tools(ToolJob.Ship)).top)
@@ -203,14 +203,14 @@ class PluginsStepTest {
         // No names under the logos; a screen reader still hears them.
         rule.onAllNodesWithText("Vercel").assertCountEquals(0)
         rule.onNodeWithContentDescription("Vercel").assertExists()
-        // The next card 16 under, and the last one with its line about making one's own.
+        // The next card 12 under, and the last one with its line about making one's own.
         val apps = box(OnboardingStepTags.tools(ToolJob.Apps))
-        assertDp("second card top", ship.bottom + 16.dp, apps.top)
+        assertDp("second card top", ship.bottom + 12.dp, apps.top)
         rule.onNodeWithText("Send apps for review\nand view analytics").assertExists()
         assertDp("second pitch height", 58, box(OnboardingStepTags.pitch(ToolJob.Apps)).height)
         for (id in listOf("app_store", "google_play", "revenuecat", "stripe", "search_console")) rule.onNodeWithTag(OnboardingStepTags.plugin(id)).assertExists()
         val more = box(OnboardingStepTags.tools(ToolJob.More))
-        assertDp("third card top", apps.bottom + 16.dp, more.top)
+        assertDp("third card top", apps.bottom + 12.dp, more.top)
         // Seventeen in the catalog: "10+".
         rule.onNodeWithText("And more with our\nlibrary of 10+ plugins").assertExists()
         rule.onNodeWithText("You can also create your own with just a prompt").assertExists()
@@ -346,7 +346,7 @@ class PluginsStepTest {
         val card = box(OnboardingStepTags.GITHUB_CARD)
         // Its picture, 56, and 12 over and under it, as before.
         val row = box(OnboardingStepTags.plugin("linear"))
-        assertBox("Linear's row", row, CloudSpec.sidePadding, card.bottom + CloudSpec.rowGap, column, 80.dp)
+        assertBox("Linear's row", row, CloudSpec.sidePadding, card.bottom + CloudSpec.gap, column, 80.dp)
         rule.onNodeWithText("Required").assertIsDisplayed()
         rule.onNodeWithText("Set up").assertIsDisplayed()
         // Something needed is missing: Continue stays greyed out; the optional gate can still be skipped from the bar.
@@ -363,19 +363,24 @@ class PluginsStepTest {
         fun drawn(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
         val screen = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val action = drawn(CloudTags.PRIMARY)
-        // At rest the first tools card runs on under the action, whole: not cut where the action begins.
+        // At rest a tools card runs on under the action, whole: not cut where the action begins.
         val ship = OnboardingStepTags.tools(ToolJob.Ship)
-        assertTrue("the card starts over the action", drawn(ship).top < action.top)
-        assertTrue("the card goes on under the action", drawn(ship).bottom > action.top)
-        val whole = with(rule.density) { box(ship).bottom.toPx() }
-        assertEquals("the card is drawn to its end, or the screen's", minOf(whole, screen.bottom), drawn(ship).bottom, 1f)
+        val under = listOf(ship, OnboardingStepTags.tools(ToolJob.Apps)).first { drawn(it).bottom > action.top }
+        assertTrue("the card is under the action", drawn(under).top < action.bottom)
+        val whole = with(rule.density) { box(under).bottom.toPx() }
+        assertEquals("the card is drawn to its end, or the screen's", minOf(whole, screen.bottom), drawn(under).bottom, 1f)
 
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
         rule.waitForIdle()
-        // At its end the last card rests the margin over the action, which did not move.
+        // At its end the last card rests 16 over the action, which did not move.
         assertEquals(action, drawn(CloudTags.PRIMARY))
-        assertDp("last card bottom", box(CloudTags.PRIMARY).top - StartGallerySpec.margin, box(OnboardingStepTags.tools(ToolJob.More)).bottom)
+        assertDp("last card bottom", box(CloudTags.PRIMARY).top - 16.dp, box(OnboardingStepTags.tools(ToolJob.More)).bottom)
         // What scrolled past the top goes to the screen's edge, under the bar: not cut where the bar ends.
+        // Back by half a card where the gap between two is just at the edge.
+        if (listOf(OnboardingStepTags.GITHUB_CARD, ship, OnboardingStepTags.tools(ToolJob.Apps)).none { box(it).top < 0.dp && box(it).bottom > 0.dp }) {
+            rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -with(rule.density) { 40.dp.toPx() }) }
+            rule.waitForIdle()
+        }
         val cards = listOf(OnboardingStepTags.GITHUB_CARD, ship, OnboardingStepTags.tools(ToolJob.Apps))
         val passing = cards.single { box(it).top < 0.dp && box(it).bottom > 0.dp }
         assertEquals("the passing card is drawn from the screen's top", 0f, drawn(passing).top, 1f)
@@ -393,11 +398,13 @@ class PluginsStepTest {
         rule.onNodeWithTag(CloudOnboardingTags.ACCOUNT_BAR, useUnmergedTree = true).assertDoesNotExist()
         fun drawn(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
         val bar = drawn(com.slopus.happy.ui.components.HeaderTags.BAR)
-        assertEquals("the scene a raised step's lead under the bar", bar.bottom + with(rule.density) { CloudSpec.raisedLead.toPx() }, drawn(CloudTags.ART).top, 1f)
-        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
+        assertEquals("the scene a list's lead under the bar", bar.bottom + with(rule.density) { CloudSpec.listLead.toPx() }, drawn(CloudTags.ART).top, 1f)
+        // On until the first card is halfway past the screen's top.
+        val passing = OnboardingStepTags.GITHUB_CARD
+        val half = with(rule.density) { ((box(passing).top + box(passing).bottom) / 2).toPx() }
+        rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, half) }
         rule.waitForIdle()
-        val cards = listOf(OnboardingStepTags.GITHUB_CARD, OnboardingStepTags.tools(ToolJob.Ship), OnboardingStepTags.tools(ToolJob.Apps))
-        val passing = cards.single { box(it).top < 0.dp && box(it).bottom > 0.dp }
+        assertTrue("it is passing", box(passing).top < 0.dp && box(passing).bottom > 0.dp)
         assertEquals("the passing card is drawn from the screen's top, under the bar", 0f, drawn(passing).top, 1f)
     }
 
@@ -413,7 +420,7 @@ class PluginsStepTest {
         }
         rule.onNodeWithTag(CloudTags.PRIMARY).assertTextEquals("Continue").assertIsDisplayed()
         // At rest a dark card runs under it; at the end, the gradient.
-        assertTrue(box(OnboardingStepTags.tools(ToolJob.Ship)).bottom > box(CloudTags.PRIMARY).top)
+        assertTrue(box(OnboardingStepTags.tools(ToolJob.Apps)).let { it.top < box(CloudTags.PRIMARY).bottom && it.bottom > box(CloudTags.PRIMARY).top })
         val overCard = ground()
         rule.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 100_000f) }
         rule.waitForIdle()
@@ -441,7 +448,7 @@ class PluginsStepTest {
         }
         rule.waitForIdle()
         val here = box(CloudTags.PRIMARY)
-        assertDp("action bottom", rule.onRoot().bounds.bottom - StartSpec.bottomPadding, here.bottom)
+        assertDp("action bottom", rule.onRoot().bounds.bottom - CloudSpec.bottomLine, here.bottom)
         assertDp("action height", RoundButtonSize.Large.height, here.height)
         for (other in 1..2) {
             rule.runOnIdle { which.value = other }

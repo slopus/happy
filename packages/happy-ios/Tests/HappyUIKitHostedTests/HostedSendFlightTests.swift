@@ -25,7 +25,8 @@ private actor FlightComputer: AgentTransport {
         MessageSchema.withUserFields(.object(["id": .string(id), "role": .string(role), "createdAt": .number(1), "metadata": .object([:]), "content": .array(content)]))
     }
 
-    static let runs: [JSONValue] = (0..<12).map { index in
+    /// Taller than an iPad's screen, with history to be up in.
+    static let runs: [JSONValue] = (0..<30).map { index in
         .object([
             "id": .string("r\(index)"), "status": .string("completed"), "startedAt": .number(1_000), "endedAt": .number(2_000), "reason": .string("completed"),
             "messages": .array([
@@ -234,6 +235,15 @@ final class HostedSendFlightTests: XCTestCase {
         list.items.firstIndex { $0.identity == identity }.flatMap(list.loadedItemView(at:))
     }
 
+    /// The row and the composer are drawn where they are going.
+    private func atRest(_ identity: String, in screen: Screen) -> Bool {
+        guard let row = row(identity, in: screen.list) else { return false }
+        return [row, screen.card].allSatisfy { view in
+            let drawn = presented(view.bounds, in: view.layer, window: screen.window), rest = view.convert(view.bounds, to: screen.window)
+            return abs(drawn.minY - rest.minY) < 0.1 && abs(drawn.height - rest.height) < 0.1
+        }
+    }
+
     /// Sends what the composer holds and samples the flight to its end.
     private func flySend(_ screen: Screen, _ label: String) async throws {
         let window = screen.window
@@ -241,8 +251,12 @@ final class HostedSendFlightTests: XCTestCase {
         let words = "Fly this into its bubble \(label)"
         screen.card.setText(words, selection: NSRange(location: (words as NSString).length, length: 0))
         try await Task.sleep(for: .milliseconds(300))
+        // Typed into, a one-row card opens: the send starts from rest.
+        let opened = try await until(seconds: 3) { atRest(previousIdentity, in: screen) }
+        XCTAssertTrue(opened, "\(label): the composer never came to rest")
         screen.view.layoutIfNeeded()
         let composer = ChatSendFlight.source(from: screen.card, in: window)
+        let cardTop = screen.card.convert(screen.card.bounds, to: window).minY
         // Keep the test window at the beginning of the animation until its
         // first committed presentation can be read. A display link may first
         // fire several frames into the flight when the software keyboard is up.
@@ -284,6 +298,10 @@ final class HostedSendFlightTests: XCTestCase {
         let done = try await until(seconds: 3 * Double(slow)) { flight.finished }
         XCTAssertTrue(done, "\(label): the flight never ended")
         try await Task.sleep(for: .milliseconds(Int(150 * slow)))
+        // The composer's fold may outlast the flight: the rows at rest.
+        let rested = try await until(seconds: 3 * Double(slow)) { atRest(previousIdentity, in: screen) }
+        XCTAssertTrue(rested, "\(label): the rows never came to rest")
+        try await Task.sleep(for: .milliseconds(50))
 
         let rowView = try XCTUnwrap(flight.row, "\(label): no row")
         let plan = try XCTUnwrap((rowView as? AgentChatRowView)?.row.plan ?? (rowView as? ChatUltraRowView)?.row.plan)
@@ -343,11 +361,14 @@ final class HostedSendFlightTests: XCTestCase {
         XCTAssertEqual(canvas?.alpha, 1, "\(label): the row stayed veiled")
         XCTAssertNil(flight.container?.window, "\(label): the copy stayed")
 
-        // The rows above made room by the new row's height, no frame
-        // further than the curve's steepest stretch moves them.
+        // The rows above made room by the new row's height, over a composer
+        // that folds back to one row where the send leaves it empty and
+        // without the keyboard; no frame further than the curve's steepest
+        // stretch moves them.
         let moved = sampler.samples.compactMap(\.previous)
         let before = try XCTUnwrap(moved.first), after = try XCTUnwrap(moved.last)
-        XCTAssertEqual(before.minY - after.minY, plan.size.height, accuracy: 1, "\(label): the rows above made room for the new row\n\(log(sampler.samples))")
+        let folded = screen.card.convert(screen.card.bounds, to: window).minY - cardTop
+        XCTAssertEqual(before.minY - after.minY, plan.size.height - folded, accuracy: 1, "\(label): the rows above made room for the new row\n\(log(sampler.samples))")
         let slopes: [CGFloat] = (0..<300).map { (index: Int) -> CGFloat in
             let rise: Double = vertical.value(at: Double(index + 1) / 300) - vertical.value(at: Double(index) / 300)
             return CGFloat(rise) * 300

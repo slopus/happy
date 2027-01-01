@@ -62,6 +62,62 @@ final class SharesTests: XCTestCase {
         XCTAssertEqual(Shares.Failure(URLError(.timedOut)), .other)
     }
 
+    // MARK: Folders and private documents
+
+    func testADocumentIsSharedByItsTaskAndNeverListed() throws {
+        XCTAssertEqual(Shares.request(.document("t1"), userIds: ["u1"], message: nil, mutationId: "m1"),
+                       .object(["item": .string("task:t1"), "userIds": .array([.string("u1")]), "mutationId": .string("m1")]))
+        let answer = try JSONValue.decode(Data(#"{"shares":[{"item":"task:t1","title":"Plan","byUserId":"anna","at":1000,"new":true}]}"#.utf8))
+        XCTAssertEqual(Shares.entries(answer), [], "it comes home as the task it is")
+        XCTAssertEqual(Shares.Failure(AgentClientError.status(409, code: "not_private_document", message: nil)), .notAllowed)
+    }
+
+    func testWhoHasItIsReadEachOnce() throws {
+        let answer = try JSONValue.decode(Data(#"""
+        {"item":"folder:f1","ownerUserId":"me","canShare":true,"canRemove":false,"people":[
+          {"userId":"anna","sharedAt":1000,"byUserId":"me"},{"userId":"me","sharedAt":null,"byUserId":null},{"userId":"anna","sharedAt":null,"byUserId":null},{"name":"?"}]}
+        """#.utf8))
+        let people = try XCTUnwrap(Shares.People(answer))
+        XCTAssertEqual(people, Shares.People(ownerUserId: "me", people: [.init(userId: "anna", sharedAt: 1000, byUserId: "me"), .init(userId: "me")], canShare: true))
+        XCTAssertEqual(people.holders(of: .folder("f1")), ["anna", "me"])
+        XCTAssertEqual(Shares.People(ownerUserId: "me", people: [.init(userId: "anna")]).holders(of: .document("t1")), ["me", "anna"])
+        XCTAssertNil(Shares.People(.object([:])))
+    }
+
+    private static let document = #"""
+    {"cursor":"c","profile":{"userId":"me"},"userSettings":[],"projects":[],"bots":[],
+     "tasks":[{"id":"t1","name":"Plan","ownerUserId":"OWNER","private":true,"about":{"kind":"document","id":"a1","format":1},"agent":{"id":"a1","status":"idle"}}],
+     "taskMemberships":[{"taskId":"t1","orderKey":"a"}]}
+    """#
+
+    private func desktop(owner: String) throws -> DesktopSnapshot {
+        try JSONDecoder().decode(DesktopSnapshot.self, from: Data(Self.document.replacingOccurrences(of: "OWNER", with: owner).utf8))
+    }
+
+    func testAPrivateDocumentReadsAsSharedOnceSomeoneElseHasIt() throws {
+        var desktop = try desktop(owner: "me")
+        func row() throws -> Row { try XCTUnwrap(SidebarRows.make(desktop, settings: [:], users: [:]).first { $0.id == "task:t1" }) }
+        XCTAssertFalse(try row().isShared)
+        func share(_ people: String) throws -> JSONValue {
+            try JSONValue.decode(Data(#"{"type":"task.updated","payload":{"taskId":"t1","changes":{"sharedWith":\#(people)}}}"#.utf8))
+        }
+        XCTAssertEqual(HomeEvent.apply(try share(#"["anna"]"#), to: &desktop), .applied)
+        XCTAssertEqual(try row().sharedWith, ["anna"])
+        XCTAssertTrue(try row().isShared)
+        XCTAssertTrue(try row().isPrivate)
+        XCTAssertEqual(HomeEvent.apply(try share("[]"), to: &desktop), .applied)
+        XCTAssertFalse(try row().isShared)
+    }
+
+    func testAPrivateDocumentNoLongerSharedLeavesHome() throws {
+        let left = try JSONValue.decode(Data(#"{"type":"task.left","payload":{"membership":{"taskId":"t1"}}}"#.utf8))
+        var theirs = try desktop(owner: "anna"), mine = try desktop(owner: "me")
+        XCTAssertEqual(HomeEvent.apply(left, to: &theirs), .applied)
+        XCTAssertEqual(theirs.tasks?.count, 0)
+        XCTAssertEqual(HomeEvent.apply(left, to: &mine), .applied)
+        XCTAssertEqual(mine.tasks?.count, 1)
+    }
+
     func testAutomataAreKeptByTheirConversation() throws {
         let listed = try JSONValue.decode(Data(#"""
         {"automata":[

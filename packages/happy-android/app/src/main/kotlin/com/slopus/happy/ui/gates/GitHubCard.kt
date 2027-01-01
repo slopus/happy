@@ -51,7 +51,7 @@ import com.slopus.happy.ui.theme.happyTextStyle
 
 /** The GitHub card's measures and colours, shared with iOS's. */
 internal object GitHubCardSpec {
-    val radius = 28.dp
+    val radius = com.slopus.happy.ui.connection.CloudSpec.rowRadius
     /** The card's ground, dark on either theme: [top] down to [bottom]. */
     val top = Color(0xFF1B2230)
     val bottom = Color(0xFF0D1117)

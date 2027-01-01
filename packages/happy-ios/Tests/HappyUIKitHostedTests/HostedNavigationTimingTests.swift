@@ -152,7 +152,10 @@ final class HostedNavigationTimingTests: XCTestCase {
                 let ready = (destination as? LegacyChatViewController)?.openingReport
                 if fromHome {
                     XCTAssertTrue(destination is LegacyChatViewController)
-                    XCTAssertEqual(ready?.missing, [])
+                    // Whole in time to be shown whole; and whole in the end.
+                    let late = try XCTUnwrap(ready?.missing, "\(name): no opening report")
+                    SpeedLimit.atMost(late.count, 0, "\(name): \(late) came in after the chat was shown")
+                    try await until { (destination as? LegacyChatViewController)?.openingMissing() == [] }
                 }
                 print(String(format: "NAVTIME %@ try %d first %.1f end %.1f longest %.1f ready %.1f missing %@",
                     name, attempt, ((first ?? tapped) - tapped) * 1000, ((end ?? tapped) - tapped) * 1000,

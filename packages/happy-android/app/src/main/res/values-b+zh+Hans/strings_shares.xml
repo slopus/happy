@@ -2,9 +2,7 @@
 <resources>
     <string name="shares_share">共享</string>
     <string name="shares_share_link">共享链接</string>
-    <string name="shares_title">共享“%1$s”</string>
     <string name="shares_search_people">搜索成员</string>
-    <string name="shares_message_hint">添加消息（可选）</string>
     <string name="shares_send">共享</string>
     <string name="shares_no_people">此服务器上暂无其他成员。</string>
     <string name="shares_done">已共享</string>
@@ -15,4 +13,10 @@
     <string name="shares_error_failed">Happy 无法连接以共享此内容，请重试。</string>
     <string name="shares_new">新</string>
     <string name="shares_shared_by">%1$s 共享</string>
+    <string name="share_people_folder">共享文件夹</string>
+    <string name="share_people_document">共享文档</string>
+    <string name="share_people_conversation">你添加的人可以阅读和编辑此文档及其完整对话，并可让其智能体代表你执行操作。</string>
+    <string name="share_people_has">已有访问权限的人</string>
+    <string name="share_people_unread">无法加载谁有访问权限。</string>
+    <string name="share_people_everyone">这里的每个人都已有访问权限。</string>
 </resources>

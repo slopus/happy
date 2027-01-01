@@ -47,6 +47,7 @@ final class WidgetScriptsUITests: XCTestCase {
         app.swipeUp()
         let start = app.buttons["Start"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 5), "code only runs once it is seen")
+        start.waitToSettle()
         start.tap()
         XCTAssertTrue(app.buttons["Pause"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(text("24:5", in: app).waitForExistence(timeout: 5))

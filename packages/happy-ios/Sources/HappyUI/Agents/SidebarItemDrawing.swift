@@ -37,7 +37,7 @@ struct SidebarItemDrawing: Drawing, Equatable {
             && a.row.hasHiddenSessions == b.row.hasHiddenSessions && a.row.lineChanges == b.row.lineChanges
             && a.row.targetKind == b.row.targetKind && a.row.count == b.row.count && a.row.detail == b.row.detail
             && a.row.isDraft == b.row.isDraft && a.row.isPlaceholder == b.row.isPlaceholder
-            && a.row.badge == b.row.badge && a.row.formAlert == b.row.formAlert
+            && a.row.isShared == b.row.isShared && a.row.badge == b.row.badge && a.row.formAlert == b.row.formAlert
             && (a.row.kind != .split || a.halfTitles == b.halfTitles)
     }
 
@@ -119,6 +119,7 @@ struct SidebarItemDrawing: Drawing, Equatable {
             else if row.isDraft { SidebarLineChanges.drawDraft(in: box, scale: displayScale) }
             else if row.badge.isCapsule { MessagingBadge.draw(row.badge, in: box, scale: displayScale) }
             else if let count = row.count { SidebarLineChanges.draw(count: count, in: box, scale: displayScale) }
+            else if SidebarLineChanges.showsShared(row) { Self.drawGlyph(glyph("people-outline", size: SidebarLineChanges.sharedGlyph), color: UIColor(Palette.settingsSecondary), in: box) }
             else { SidebarLineChanges.draw(row.lineChanges, in: box, scale: displayScale) }
         }
         if (row.kind == .space || row.kind == .session) && row.collapsed != nil, let glyph = frame.chevronGlyph {

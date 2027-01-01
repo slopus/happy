@@ -5,10 +5,10 @@ import CoreGraphics
 
 /// The first screen: the gradient fills the window; ⋯ (the other ways in
 /// and Get help) is at the top right; its button is centred across, as wide
-/// as its label (at least 280), 48 above the bottom inset, with a second action under it
+/// as its label (at least 280), over a second action
 /// (Connect's Sign in or Create a server, whose room the slides keep; the
-/// sign-in's GitHub and email: the button rises when they don't fit in its
-/// 48); the slides and their dots are centred in the space between.
+/// sign-in's GitHub and email), the last of them on every step's bottom
+/// line (`CloudStageLayout.bottomLine`); the slides and their dots are centred in the space between.
 ///
 /// The slides are happy-desktop's welcome deck (WelcomeDeck.tsx): the art
 /// in a fixed square, then the title and its line. Every slide's title gets
@@ -19,13 +19,9 @@ import CoreGraphics
 public struct StartLayout: Equatable, Sendable {
     public enum Metrics {
         public static let buttonMinWidth: CGFloat = 280
-        public static let bottomPadding: CGFloat = 48
         public static let controlsPadding: CGFloat = 4
         /// Between Start and the second action under it.
         public static let buttonGap: CGFloat = 12
-        /// Kept under the second action, above the bottom inset; Start
-        /// rises only when the two don't fit in its own 48.
-        public static let cloudBottomPadding: CGFloat = 24
         public static let control: CGFloat = 48
 
         /// The art's square: a phone's, a tablet's, and a short window's.
@@ -41,7 +37,7 @@ public struct StartLayout: Equatable, Sendable {
         public static let cloudScale: CGFloat = 1.3
         public static let artGap: CGFloat = 24
         public static let artGapCompact: CGFloat = 16
-        public static let titleGap: CGFloat = 8
+        public static let titleGap: CGFloat = 12
         public static let dotsGap: CGFloat = 24
         public static let dotsGapCompact: CGFloat = 12
         /// Kept clear above and below the slides when it scrolls.
@@ -74,8 +70,8 @@ public struct StartLayout: Equatable, Sendable {
     /// ⋯, the other ways in and Get help: a control at the top right of
     /// the safe area.
     public var more: CGRect
-    /// From Start's bottom to the bottom inset: 48, or more to fit the
-    /// second action under it. The next screen's button sits as high.
+    /// From Start's bottom to the bottom inset: the bottom line, and the
+    /// second action over it. The next screen's button sits as high.
     public var bottomPadding: CGFloat
     /// The slides and their dots, in the scrolled content.
     public var gallery: CGRect
@@ -129,8 +125,7 @@ public struct StartLayout: Equatable, Sendable {
         let top = M.controlsPadding + M.control
         // Both buttons as wide as the wider, so neither reads as the lesser.
         let buttonWidth = min(width, max(M.buttonMinWidth, buttonSize.width, cloudSize.width))
-        // Start keeps its 48 unless the second action and its own 24 need more.
-        let bottom = cloudSize.height > 0 ? max(M.bottomPadding, M.buttonGap + cloudSize.height + M.cloudBottomPadding) : M.bottomPadding
+        let bottom = CloudStageLayout.bottomLine(safeBottom: safeArea.bottom) - safeArea.bottom + (cloudSize.height > 0 ? M.buttonGap + cloudSize.height : 0)
         let fixed = top + M.galleryMargin * 2 + galleryHeight + buttonSize.height + bottom
         let height = max(viewport, fixed)
         let buttonY = safeArea.top + height - bottom - buttonSize.height
@@ -172,6 +167,14 @@ public struct StartLayout: Equatable, Sendable {
     public var hero: (art: CGRect, title: CGFloat) {
         let art = art.offsetBy(dx: gallery.minX, dy: gallery.minY)
         return (art, art.maxY + artGap)
+    }
+
+    /// How far a Hero rises from the hero line so its words, which end at
+    /// `wordsBottom` there, keep `galleryMargin` over its buttons: nothing
+    /// where they fit, never so far that its art goes past the bar. What
+    /// doesn't fit even then scrolls.
+    public static func rise(art: CGRect, wordsBottom: CGFloat, buttonsTop: CGFloat, barBottom: CGFloat) -> CGFloat {
+        min(max(0, wordsBottom + Metrics.galleryMargin - buttonsTop), max(0, art.minY - barBottom))
     }
 
     /// Both buttons pinned in the window for the screens after the slides,

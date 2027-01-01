@@ -30,6 +30,13 @@ extension Strings {
         static var title: String { L.native_shares_title }
         /// The picker's button that shares.
         static var send: String { L.native_shares_send }
+        /// A folder's and a private document's sheets.
+        static var shareFolder: String { L.native_shares_shareFolder }
+        static var shareDocument: String { L.native_shares_shareDocument }
+        static var peopleWithAccess: String { L.native_shares_peopleWithAccess }
+        static var everyoneHasIt: String { L.native_shares_everyoneHasIt }
+        /// Under the people a private document may be shared with.
+        static var documentNote: String { L.native_shares_documentNote }
         static var people: String { L.native_shares_people }
         static var search: String { L.native_shares_search }
         static var message: String { L.native_shares_message }

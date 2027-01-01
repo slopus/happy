@@ -7,26 +7,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,8 +42,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -88,19 +75,13 @@ import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.PortraitOnPhone
 import com.slopus.happy.ui.components.RoundButton
-import com.slopus.happy.ui.components.Toast
-import com.slopus.happy.ui.components.ToastTone
 import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.connect.LocalAddFlow
-import com.slopus.happy.ui.onboarding.OnboardingContentSpec
-import com.slopus.happy.ui.onboarding.cappedScale
 import com.slopus.happy.ui.start.ComputerRoute
-import com.slopus.happy.ui.start.GrainGradient
 import com.slopus.happy.ui.start.NobodySignedIn
 import com.slopus.happy.ui.start.SPIN_MILLIS
 import com.slopus.happy.ui.start.SecondaryWay
 import com.slopus.happy.ui.start.StartBar
-import com.slopus.happy.ui.start.StartGallerySpec
 import com.slopus.happy.ui.start.StartGroup
 import com.slopus.happy.ui.start.StartMenuItems
 import com.slopus.happy.ui.start.StartSpec
@@ -219,6 +200,7 @@ internal fun Servers(graph: AppGraph, nav: NavHostController, entry: NavBackStac
     val close = remember(entry.id) { if (nav.under(entry) != null) ({ nav.popBackStack(); Unit }) else null }
     val locked by account.locked.collectAsStateWithLifecycle()
     if (locked) return CloudFrame(
+        template = StepTemplate.Status,
         title = stringResource(R.string.account_unlock_failed_title),
         onBack = close,
         body = stringResource(R.string.account_unlock_failed_body),
@@ -336,69 +318,47 @@ internal fun ServersScreen(
     notice: CloudNotice? = null,
 ) {
     val ink = cloudInk()
-    val scroll = rememberScrollState()
-    Box(Modifier.fillMaxSize()) {
-        GrainGradient(
-            palette = if (HappyTheme.colors.dark) StartSpec.darkPalette else StartSpec.lightPalette, modifier = Modifier.fillMaxSize(),
-            held = { scroll.isScrollInProgress },
-        )
-        Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(StartSpec.controlsPadding + StartSpec.control))
-            Column(
-                Modifier.weight(1f).fillMaxWidth().fadedEdges(scroll).verticalScroll(scroll).padding(horizontal = CloudSpec.sidePadding).widthIn(max = CloudSpec.columnMaxWidth)
-                    .padding(top = CloudServersSpec.titleTop, bottom = CloudServersSpec.listEnd),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    stringResource(R.string.cloud_servers_title), color = ink, textAlign = TextAlign.Center,
-                    style = cappedScale(StartGallerySpec.title.copy(lineBreak = LineBreak.Heading), OnboardingContentSpec.TITLE_MAX_SCALE),
-                    modifier = Modifier.fillMaxWidth().semantics { heading() }.testTag(CloudTags.TITLE),
-                )
-                if (profiles.isEmpty() || profiles.any { home(it)?.servers?.isEmpty() != true }) Text(
-                    stringResource(R.string.cloud_servers_detail), color = heroText(secondary = true), textAlign = TextAlign.Center,
-                    style = StartGallerySpec.body.copy(lineBreak = LineBreak.Heading),
-                    modifier = Modifier.padding(top = CloudServersSpec.titleGap).fillMaxWidth(),
-                )
-                Column(Modifier.padding(top = CloudServersSpec.listTop).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ServerDirectorySpec.sectionGap)) {
-                    profiles.forEach { profile -> key(profile.deployment, profile.me.id) {
-                        val title = accountLabel(profile, profiles)
-                        val servers = home(profile)
-                        val problem = failed(profile)
-                        Column(Modifier.fillMaxWidth().testTag("cloud.section.${profile.me.id}").serverCard()) {
-                            AccountHeading(profile, title, enabled = !busy, onChoose = null) { onSignOut(profile) }
-                            RowDivider(ServerDirectorySpec.inset)
-                            when {
-                                !profile.signedIn -> SectionRow(
-                                    stringResource(R.string.team_server_sign_in_again), Ionicon.ChevronForward, CloudServersSpec.rowChevron, enabled = !busy,
-                                    modifier = Modifier.testTag("cloud.signIn.${profile.me.id}"), onClick = onSignIn,
-                                )
-                                servers == null && problem == null -> Box(Modifier.fillMaxWidth().heightIn(min = ServerDirectorySpec.statusHeight), contentAlignment = Alignment.Center) { Spinner() }
-                                servers == null -> SectionRow(
-                                    stringResource(R.string.cloud_try_again), Ionicon.Refresh, CloudServersSpec.rowSpinner, message = cloudFailureMessage(problem!!), enabled = !busy,
-                                    modifier = Modifier.testTag("cloud.retry.${profile.me.id}"),
-                                ) { onRetry(profile) }
-                                servers.servers.isEmpty() -> Text(
-                                    stringResource(R.string.cloud_no_servers_yet), color = heroText(secondary = true), style = CloudServersSpec.handle,
-                                    modifier = Modifier.fillMaxWidth().testTag("cloud.empty.${profile.me.id}").padding(horizontal = ServerDirectorySpec.inset, vertical = 18.dp),
-                                )
-                                else -> ServerRows(profile, title, servers, here, image, enabled = !busy) { onOpen(profile, servers, it) }
-                            }
-                        }
-                    } }
-                }
-            }
-            StartGroup(Modifier.padding(bottom = StartSpec.cloudBottomPadding)) {
+    CloudFrame(
+        template = StepTemplate.List,
+        title = stringResource(R.string.cloud_servers_title),
+        body = if (profiles.isEmpty() || profiles.any { home(it)?.servers?.isEmpty() != true }) stringResource(R.string.cloud_servers_detail) else null,
+        onBack = null,
+        bar = { StartBar(it, menu, enabled = !busy, onClose = onClose, moreTag = CloudTags.MENU) },
+        actions = {
+            StartGroup {
                 RoundButton(stringResource(R.string.cloud_create_from_computer), onDesktop, Modifier.testTag(CloudTags.PRIMARY), enabled = !busy)
                 SecondaryWay(createHere, ink, enabled = !busy, Modifier.testTag(CloudTags.SECONDARY))
             }
+        },
+        notice = notice,
+    ) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(CloudSpec.gap)) {
+            profiles.forEach { profile -> key(profile.deployment, profile.me.id) {
+                val title = accountLabel(profile, profiles)
+                val servers = home(profile)
+                val problem = failed(profile)
+                Column(Modifier.fillMaxWidth().testTag("cloud.section.${profile.me.id}").serverCard()) {
+                    AccountHeading(profile, title, enabled = !busy, onChoose = null) { onSignOut(profile) }
+                    RowDivider(ServerDirectorySpec.inset)
+                    when {
+                        !profile.signedIn -> SectionRow(
+                            stringResource(R.string.team_server_sign_in_again), Ionicon.ChevronForward, CloudServersSpec.rowChevron, enabled = !busy,
+                            modifier = Modifier.testTag("cloud.signIn.${profile.me.id}"), onClick = onSignIn,
+                        )
+                        servers == null && problem == null -> Box(Modifier.fillMaxWidth().heightIn(min = ServerDirectorySpec.statusHeight), contentAlignment = Alignment.Center) { Spinner() }
+                        servers == null -> SectionRow(
+                            stringResource(R.string.cloud_try_again), Ionicon.Refresh, CloudServersSpec.rowSpinner, message = cloudFailureMessage(problem!!), enabled = !busy,
+                            modifier = Modifier.testTag("cloud.retry.${profile.me.id}"),
+                        ) { onRetry(profile) }
+                        servers.servers.isEmpty() -> Text(
+                            stringResource(R.string.cloud_no_servers_yet), color = heroText(secondary = true), style = CloudServersSpec.handle,
+                            modifier = Modifier.fillMaxWidth().testTag("cloud.empty.${profile.me.id}").padding(horizontal = ServerDirectorySpec.inset, vertical = 18.dp),
+                        )
+                        else -> ServerRows(profile, title, servers, here, image, enabled = !busy) { onOpen(profile, servers, it) }
+                    }
+                }
+            } }
         }
-        Box(Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
-            StartBar(ink, menu, enabled = !busy, onClose = onClose, moreTag = CloudTags.MENU)
-        }
-        Toast(notice?.text, notice?.onClose ?: {}, tone = notice?.tone ?: ToastTone.Warning)
     }
 }
 
@@ -479,18 +439,15 @@ internal fun CloudAccounts(
 ) {
     var error by remember(failed) { mutableStateOf(failed) }
     CloudFrame(
+        template = StepTemplate.List,
         title = stringResource(R.string.cloud_accounts),
-        bodyMinLines = 1,
         onBack = onBack,
         primary = CloudAction(stringResource(R.string.account_unlock_failed_add), onAdd, enabled = !busy, loading = busy),
-        pinActions = true,
-        raised = true,
-        yieldsHeader = true,
         notice = if (error) CloudNotice(stringResource(R.string.errors_try_again), { error = false }) else null,
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(top = ServerDirectorySpec.sectionGap - CloudSpec.gap),
-            verticalArrangement = Arrangement.spacedBy(ServerDirectorySpec.headingsGap),
+            Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(CloudSpec.gap),
         ) {
             profiles.forEach { profile -> key(profile.deployment, profile.me.id) {
                 Column(Modifier.fillMaxWidth().testTag("cloud.section.${profile.me.id}").serverCard()) {
@@ -503,14 +460,11 @@ internal fun CloudAccounts(
 
 /**
  * Your servers' measures. An account and its rows are one card, iOS's (CloudAccountSectionLayout): its
- * heading, then its rows, a hairline between each two, [sectionGap] before the next account's. All of it
+ * heading, then its rows, a hairline between each two, [CloudSpec.gap] before the next account's. All of it
  * is [inset] in, so the heading's words start on the rows' pictures' edge and the middle of its ⋮'s
  * [control], which ends at the card's edge, is over their chevrons'.
  */
 internal object ServerDirectorySpec {
-    val sectionGap = 20.dp
-    /** Between accounts' cards with nothing but a heading in them. */
-    val headingsGap = 8.dp
     val inset = 16.dp
     val headingHeight = 64.dp
     val headingPadding = 10.dp

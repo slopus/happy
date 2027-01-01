@@ -81,7 +81,7 @@ final class FeedUITests: XCTestCase {
         todo.tap()
         XCTAssertTrue(app.staticTexts["Groceries"].waitForExistence(timeout: 10))
         keep("feed-opened")
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.barButton.tap()
         XCTAssertTrue(list.waitForExistence(timeout: 10))
         XCTAssertTrue(all.isSelected)
         for _ in 0..<5 {

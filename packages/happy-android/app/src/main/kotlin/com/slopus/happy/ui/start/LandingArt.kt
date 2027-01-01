@@ -48,8 +48,8 @@ internal object LandingArt {
         }
     }
 
-    /** The computer screen's TV, robot and sparkles, on this thread. */
+    /** The computer screen's TV, robot and sparkles, then the email's lock and the code's ticket, on this thread. */
     fun scenes(context: Context) {
-        for (raw in listOf(R.raw.state_tv, R.raw.state_robot, R.raw.state_sparkles)) StateCompositions.get(context, raw)
+        for (raw in listOf(R.raw.state_tv, R.raw.state_robot, R.raw.state_sparkles, R.raw.state_closed_lock, R.raw.state_tickets)) StateCompositions.get(context, raw)
     }
 }

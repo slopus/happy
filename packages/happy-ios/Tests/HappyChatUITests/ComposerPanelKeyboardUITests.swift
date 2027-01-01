@@ -264,7 +264,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         keep("detail permission checked")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
+        app.barButton.tap()
         let back = try waitForState { $0["ready"] as? Bool == true }
         XCTAssertEqual(back["draft"] as? String, baseline["draft"] as? String, "the detail keeps the draft")
         app.buttons["Back"].tap()

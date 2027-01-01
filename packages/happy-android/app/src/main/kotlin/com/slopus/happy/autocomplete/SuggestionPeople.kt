@@ -2,6 +2,7 @@ package com.slopus.happy.autocomplete
 
 import com.slopus.happy.agent.HappyLink
 import com.slopus.happy.agent.HappyReferenceKind
+import com.slopus.happy.agent.HappyUrl
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.references.HappyMarkdownLinks
@@ -37,38 +38,66 @@ fun mentionMarkdown(user: TeamUser): String? {
     return if (label.isEmpty()) null else "[$label]($url)"
 }
 
-/** A person's (or, in the composer, an agent's, a vault's or a channel's) mention in a draft: [start] to [end] of its Markdown, shown as [shown] ("@Name", "#name"). */
+/** A person's mention in a draft (or, in the composer, any Happy link's chip): [start] to [end] of its Markdown, shown as [shown] ("@Name", "#name"). */
 data class DraftMention(val start: Int, val end: Int, val shown: String)
 
 /**
- * The people [draft] mentions, as the composer shows them (desktop's
- * composerDraftParse for a person): each labelled `happy://users/…` link is
- * "@" and its label, everything else stays as written. A link with no words
- * is left as its Markdown.
+ * The people [draft] mentions: each labelled `happy://users/…` link is "@"
+ * and its label, everything else stays as written. A link with no words is
+ * left as its Markdown.
  */
-fun draftMentions(draft: String): List<DraftMention> = draftMentions(draft) { url -> if (HappyReferences.mention(url)) '@' else null }
-
-/**
- * What the composer shows as one token in [draft]: [draftMentions]' people,
- * and the agents (`happy://agents/…`, a bot named in a Chief of Staff ask)
- * and vaults it links as "@Name", as desktop's composer does, and the
- * channels it links as "#name". Display only: what is sent stays the Markdown.
- */
-fun composerMentions(draft: String): List<DraftMention> = draftMentions(draft, HappyReferences::composerMention)
-
-private fun draftMentions(draft: String, prefix: (String) -> Char?): List<DraftMention> {
+fun draftMentions(draft: String): List<DraftMention> {
     if (!draft.contains("happy:", ignoreCase = true)) return emptyList()
     return HappyMarkdownLinks.matches(draft).mapNotNull { match ->
-        if (match.image) return@mapNotNull null
-        val mark = prefix(match.url) ?: return@mapNotNull null
-        val name = HappyReferences.label(match.label).removePrefix(mark.toString())
-        if (name.isEmpty()) null else DraftMention(match.start, match.end, "$mark$name")
+        if (match.image || !HappyReferences.mention(match.url)) return@mapNotNull null
+        val name = HappyReferences.label(match.label).removePrefix("@")
+        if (name.isEmpty()) null else DraftMention(match.start, match.end, "@$name")
     }
 }
 
-/** [draft] with each person it mentions as their "@Name" ([draftMentions]); [agents] too, as the composer shows it ([composerMentions]). */
-fun shownDraft(draft: String, agents: Boolean = false): String {
-    val mentions = if (agents) composerMentions(draft) else draftMentions(draft)
+/**
+ * What the composer shows as one chip in [draft] (desktop's
+ * composerDraftParse): every labelled Happy link, however it is addressed: a
+ * `happy://` one, a link.happy.page share link, or a Happy Cloud server's web
+ * link, which is what Share writes. A channel reads "#name", everything else
+ * "@Name". Read from the Markdown alone, so an old draft, one synced from
+ * another app and a pasted link are chips too. [here] says whether a link
+ * locked to a server names this one: another server's stays as written, as do
+ * an ordinary web link, a link with no words, a picture and anything in code.
+ * Display only: what is saved and sent stays the Markdown.
+ */
+fun composerMentions(draft: String, here: (HappyUrl) -> Boolean = HERE_UNLOCKED): List<DraftMention> =
+    HappyMarkdownLinks.matches(draft).mapNotNull { match ->
+        if (match.image) return@mapNotNull null
+        val mark = HappyReferences.composerMention(match.url, here) ?: return@mapNotNull null
+        val label = chipLabel(match.label)
+        // A channel shared by its page is titled "#general": its own mark is enough.
+        val shown = if (label.length > 1 && label.startsWith("#")) label else label.removePrefix(mark.toString()).let { if (it.isEmpty()) "" else "$mark$it" }
+        if (shown.isEmpty()) null else DraftMention(match.start, match.end, shown)
+    }
+
+/** Where nobody says which server this is: a link locked to one is never taken for this one's. */
+val HERE_UNLOCKED: (HappyUrl) -> Boolean = { !it.locked }
+
+/** A link's label as the words it reads as, on one line: Markdown's escapes undone (`Q3 \\[draft\\]` is "Q3 [draft]"), its strong and code marks gone. */
+private fun chipLabel(label: String): String {
+    val words = StringBuilder(label.length)
+    var index = 0
+    while (index < label.length) {
+        val c = label[index++]
+        when {
+            c == '\\' && index < label.length && label[index].code in 0x21..0x7e && !label[index].isLetterOrDigit() -> words.append(label[index++])
+            c == '*' || c == '`' -> Unit
+            else -> words.append(c)
+        }
+    }
+    return words.replace(SPACES, " ").trim()
+}
+
+private val SPACES = Regex("\\s+")
+
+/** [draft] with each of [mentions] as it is shown. */
+fun shownDraft(draft: String, mentions: List<DraftMention> = draftMentions(draft)): String {
     if (mentions.isEmpty()) return draft
     return buildString(draft.length) {
         var at = 0

@@ -138,6 +138,10 @@ final class HostedContextLimitsTests: XCTestCase {
         }
         let context = AppContext(account: account, variant: .preview, version: "test")
         session = try XCTUnwrap(Session.session(for: paired.id, context: context))
+        // Until home is read, an agent that may be an
+        // automation's has no model to show: the computer says it has none.
+        await session.engine.start()
+        try await wait { self.session.home.automataSettled }
         chat = ChatViewController(session: session, agentId: "limits", title: "Context and limits", spaceId: nil, intro: nil)
         let window = hostedKeyWindow(in: try await hostedActiveScene(), root: UINavigationController(rootViewController: chat))
         self.window = window
@@ -180,6 +184,10 @@ final class HostedContextLimitsTests: XCTestCase {
         XCTAssertEqual(card.configuration.model?.ring, .init(left: 8, tone: .critical))
         let label = try XCTUnwrap(card.configuration.model?.accessibilityLabel)
         XCTAssertTrue(label.hasPrefix("Model: Opus 5 1M. Weekly limit · 8% left · resets "), label)
+        // A phone's one-row card has no room for its chips: focused, it opens.
+        card.focus()
+        try await wait { !self.card.configuration.compact }
+        window?.layoutIfNeeded()
         let chip = try XCTUnwrap(chip(.model))
         let ring = try XCTUnwrap(views(chip).first { $0 is UsageRingView })
         XCTAssertFalse(ring.isHidden)

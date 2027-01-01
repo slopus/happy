@@ -42,4 +42,15 @@
         <item quantity="many">приостановлено: %1$d</item>
         <item quantity="other">приостановлено: %1$d</item>
     </plurals>
+    <string name="cloud_key_ready">Готов к работе</string>
+    <string name="cloud_key_invalid">Недействительный ключ</string>
+    <string name="cloud_key_disabled">Отключён</string>
+    <string name="cloud_key_rate_limited">Лимит частоты запросов</string>
+    <string name="cloud_key_usage_limit">Лимит использования</string>
+    <string name="cloud_key_cooling">Временно недоступен</string>
+    <string name="cloud_key_until">До %1$s</string>
+    <string name="cloud_key_error_network">Ошибка сети</string>
+    <string name="cloud_key_error_transient">Временная ошибка провайдера</string>
+    <string name="cloud_key_error_invalid_response">Некорректный ответ</string>
+    <string name="cloud_key_error">Ошибка провайдера</string>
 </resources>

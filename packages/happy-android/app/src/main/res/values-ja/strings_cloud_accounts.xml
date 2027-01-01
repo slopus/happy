@@ -30,4 +30,15 @@
     <plurals name="cloud_accounts_paused_count">
         <item quantity="other">一時停止中 %1$d 件</item>
     </plurals>
+    <string name="cloud_key_ready">利用可能</string>
+    <string name="cloud_key_invalid">無効なキー</string>
+    <string name="cloud_key_disabled">無効化済み</string>
+    <string name="cloud_key_rate_limited">レート制限</string>
+    <string name="cloud_key_usage_limit">使用上限</string>
+    <string name="cloud_key_cooling">待機中</string>
+    <string name="cloud_key_until">%1$s まで</string>
+    <string name="cloud_key_error_network">ネットワークエラー</string>
+    <string name="cloud_key_error_transient">プロバイダーの一時的なエラー</string>
+    <string name="cloud_key_error_invalid_response">無効な応答</string>
+    <string name="cloud_key_error">プロバイダーエラー</string>
 </resources>

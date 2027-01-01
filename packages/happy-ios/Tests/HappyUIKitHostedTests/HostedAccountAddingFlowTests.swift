@@ -36,17 +36,19 @@ final class HostedAccountAddingFlowTests: XCTestCase {
     private final class Roots {
         var installed: [Installed] = []
         nonisolated(unsafe) private var token: NSObjectProtocol?
+        private weak var shell: ShellViewController?
 
-        init(window: UIWindow, navigation: UINavigationController) {
-            token = NotificationCenter.default.addObserver(forName: AppCoordinator.rootDidChange, object: window, queue: nil) { [weak self, weak navigation, weak window] _ in
+        init(window: UIWindow, shell: ShellViewController) {
+            self.shell = shell
+            token = NotificationCenter.default.addObserver(forName: AppCoordinator.rootDidChange, object: window, queue: nil) { [weak self, weak window] _ in
                 MainActor.assumeIsolated {
-                    guard let self, let navigation else { return }
-                    let layer = navigation.view.layer
+                    guard let self, let shell = self.shell else { return }
+                    let layer = shell.crossfadeView.layer
                     let fades = (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CATransition }.filter { $0.type == .fade }.count
                     let presented = window?.rootViewController?.presentedViewController
-                    let coordinator = navigation.transitionCoordinator
+                    let coordinator = shell.stackTransition
                     let leaving = coordinator.map { $0.viewController(forKey: .from) === presented && presented != nil } ?? true
-                    self.installed.append(Installed(stack: navigation.viewControllers, presented: presented, presentedLeaving: presented?.isBeingDismissed ?? false,
+                    self.installed.append(Installed(stack: shell.stack, presented: presented, presentedLeaving: presented?.isBeingDismissed ?? false,
                                                     transitioning: coordinator != nil, onlyFlowLeaving: leaving, fades: fades))
                 }
             }
@@ -57,16 +59,6 @@ final class HostedAccountAddingFlowTests: XCTestCase {
 
     private var roots: Roots?
 
-    private func stack(in window: UIWindow) -> UINavigationController? {
-        var queue = [window.rootViewController].compactMap { $0 }
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
-            if let navigation = next as? UINavigationController { return navigation }
-            queue += next.children
-        }
-        return nil
-    }
-
     private func until(_ seconds: Double = 5, _ condition: () -> Bool) async throws -> Bool {
         let deadline = ContinuousClock.now + .milliseconds(Int(seconds * 1000))
         while !condition(), ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(20)) }
@@ -74,7 +66,7 @@ final class HostedAccountAddingFlowTests: XCTestCase {
     }
 
     /// Two Happy accounts, the second open, in a window the coordinator owns.
-    private func app() async throws -> (AccountController, UINavigationController, UIWindow, first: AccountSummary.ID, AppContext, AppCoordinator) {
+    private func app() async throws -> (AccountController, ShellViewController, UIWindow, first: AccountSummary.ID, AppContext, AppCoordinator) {
         let account = AccountController(
             serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "ios/test",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
@@ -96,25 +88,25 @@ final class HostedAccountAddingFlowTests: XCTestCase {
             window.isHidden = true
             hostWindow?.makeKey()
         }
-        let navigation = try XCTUnwrap(stack(in: window))
-        let home = try await until { navigation.viewControllers.first is LegacyHomeViewController }
-        XCTAssertTrue(home, "the window never showed home: \(navigation.viewControllers)")
+        let shell = try XCTUnwrap(window.rootViewController as? ShellViewController)
+        let home = try await until { shell.stack.first is LegacyHomeViewController }
+        XCTAssertTrue(home, "the window never showed home: \(shell.stack)")
         try await Task.sleep(for: .milliseconds(600))
-        roots = Roots(window: window, navigation: navigation)
-        return (account, navigation, window, first, context, coordinator)
+        roots = Roots(window: window, shell: shell)
+        return (account, shell, window, first, context, coordinator)
     }
 
     func testAPresentedFlowLeavesOverTheNewHome() async throws {
-        let (account, navigation, window, first, context, coordinator) = try await app()
-        let old = try XCTUnwrap(navigation.viewControllers.first)
+        let (account, shell, window, first, context, coordinator) = try await app()
+        let old = try XCTUnwrap(shell.stack.first)
         let flow = CloudNavigationController(rootViewController: CloudWelcomeViewController(context: context))
         flow.modalPresentationStyle = .fullScreen
         old.present(flow, animated: false)
         XCTAssertTrue(window.rootViewController?.presentedViewController === flow)
 
         try await account.switchAccount(to: first)
-        let replaced = try await until { navigation.viewControllers.first !== old }
-        XCTAssertTrue(replaced, "home was never replaced: \(navigation.viewControllers)")
+        let replaced = try await until { shell.stack.first !== old }
+        XCTAssertTrue(replaced, "home was never replaced: \(shell.stack)")
         XCTAssertEqual(account.session?.keys.anonID, first, "the account the flow added is the one open")
 
         let shown = try XCTUnwrap(roots?.installed.last, "the root never went in")
@@ -127,19 +119,19 @@ final class HostedAccountAddingFlowTests: XCTestCase {
         XCTAssertEqual(shown.fades, 0, "the old home dissolved into the new one in view")
         let gone = try await until { window.rootViewController?.presentedViewController == nil }
         XCTAssertTrue(gone, "the flow stayed")
-        XCTAssertEqual(navigation.viewControllers.count, 1)
+        XCTAssertEqual(shell.stack.count, 1)
         withExtendedLifetime(coordinator) {}
     }
 
     func testAPushedFlowDissolvesIntoTheNewHome() async throws {
-        let (account, navigation, _, first, context, coordinator) = try await app()
-        let old = try XCTUnwrap(navigation.viewControllers.first)
-        navigation.pushViewController(CloudWelcomeViewController(context: context), animated: false)
-        XCTAssertEqual(navigation.viewControllers.count, 2)
+        let (account, shell, _, first, context, coordinator) = try await app()
+        let old = try XCTUnwrap(shell.stack.first)
+        old.navigationController?.pushViewController(CloudWelcomeViewController(context: context), animated: false)
+        XCTAssertEqual(shell.stack.count, 2)
 
         try await account.switchAccount(to: first)
-        let replaced = try await until { navigation.viewControllers.first !== old && navigation.viewControllers.count == 1 }
-        XCTAssertTrue(replaced, "the stack never became the new home: \(navigation.viewControllers)")
+        let replaced = try await until { shell.stack.first !== old && shell.stack.count == 1 }
+        XCTAssertTrue(replaced, "the stack never became the new home: \(shell.stack)")
         XCTAssertEqual(account.session?.keys.anonID, first)
         let shown = try XCTUnwrap(roots?.installed.last)
         XCTAssertEqual(shown.stack.count, 1, "\(shown.stack)")

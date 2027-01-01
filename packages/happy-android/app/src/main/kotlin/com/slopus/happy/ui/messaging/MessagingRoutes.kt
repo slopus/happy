@@ -484,7 +484,7 @@ private fun ChannelPage(session: AgentSession, source: MessagingSource, route: C
     val linkStatus by session.status.collectAsStateWithLifecycle()
     val draining by session.draining.collectAsStateWithLifecycle()
     val link = com.slopus.happy.ui.chat.rememberShownLinkState(linkStatus.linkState(syncing = false, network = com.slopus.happy.ui.connection.rememberNetworkPath(), draining = draining))
-    com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalConversationFeatures provides features, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces) {
+    com.slopus.happy.ui.browser.ProvideLinks(links) { com.slopus.happy.ui.references.ProvideBusyLinks(opener, reader) { androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.conversation.LocalConversationFeatures provides features, com.slopus.happy.ui.stickers.LocalStickers provides stickers, com.slopus.happy.ui.stickers.LocalStickerArt provides session.stickerArt, com.slopus.happy.ui.autocomplete.LocalMentionPlaces provides session.mentionPlaces, com.slopus.happy.ui.autocomplete.LocalLinksHere provides com.slopus.happy.ui.autocomplete.rememberLinksHere(session)) {
     ChannelScreen(
         view, me(session), people(session), actions, notice = work.notice, composeAsks = composeAsks, channelNames = channelNames, bubbleColor = bubbleColor, references = references,
         draftFiles = draftFiles, media = media,

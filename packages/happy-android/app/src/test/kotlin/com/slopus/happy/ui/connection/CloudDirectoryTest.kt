@@ -98,11 +98,11 @@ class CloudDirectoryTest {
 
     /** The title under the bar and both buttons, on every phone and in every state alike. */
     private fun assertFixed() {
-        assertDp("title top", StartSpec.controlsPadding + StartSpec.control + CloudServersSpec.titleTop, rule.node(CloudTags.TITLE).bounds.top)
+        assertDp("title top", CloudSpec.barHeight + CloudSpec.listLead, rule.node(CloudTags.TITLE).bounds.top)
         rule.onNodeWithText("Create from computer").assertIsDisplayed()
         rule.onNodeWithText("Create from this phone").assertIsDisplayed()
-        assertDp("the second 24 over the bottom", 891 - 24, rule.node(CloudTags.SECONDARY).bounds.bottom)
-        assertDp("the first 12 over it", 891 - 24 - 50 - 12, rule.node(CloudTags.PRIMARY).bounds.bottom)
+        assertDp("the second 16 over the bottom", 891 - 16, rule.node(CloudTags.SECONDARY).bounds.bottom)
+        assertDp("the first 12 over it", 891 - 16 - 50 - 12, rule.node(CloudTags.PRIMARY).bounds.bottom)
         rule.onNodeWithText("Scan QR code").assertDoesNotExist()
         assertTrue("no + anywhere", rule.onAllNodes(hasContentDescription("Create server", substring = true)).fetchSemanticsNodes().isEmpty())
     }
@@ -123,7 +123,7 @@ class CloudDirectoryTest {
         assertDp("the card ends with its last row", second.bottom, card.bottom)
         assertDp("row height", CloudServersSpec.rowHeight, first.height)
         assertDp("row to row", hairline, second.top - first.bottom)
-        assertDp("account to account", ServerDirectorySpec.sectionGap, next.top - card.bottom)
+        assertDp("account to account", CloudSpec.gap, next.top - card.bottom)
         assertDp("words on the pictures' edge", first.left + ServerDirectorySpec.inset, rule.onNodeWithText("ada@example.org", useUnmergedTree = true).bounds.left)
         val menu = rule.node("cloud.account.menu.ada").bounds
         assertDp("menu target", 48, menu.height)

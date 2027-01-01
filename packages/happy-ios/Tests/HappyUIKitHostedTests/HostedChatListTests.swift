@@ -112,7 +112,7 @@ final class HostedChatListTests: XCTestCase {
         list.layoutIfNeeded()
         list.setEdgeInsets(newest: layout.newestEdgeInset, oldest: layout.oldestEdgeInset)
         let all = messages(600)
-        let derived = try XCTUnwrap(ChatRows.derive(input(all, width: layout.list.width, grows: 0), applied: ChatRowsApplied(), planner: planner))
+        let derived = try XCTUnwrap(ChatRows.derive(input(all, width: list.contentWidth, grows: 0), applied: ChatRowsApplied(), planner: planner))
         list.apply(try XCTUnwrap(derived.output.list), animated: false)
         list.layoutIfNeeded()
         let drawn = try await until { list.isDisplayReady }
@@ -179,7 +179,7 @@ final class HostedChatListTests: XCTestCase {
         try await scroll(list, toDistance: maxDistance(list) - list.bounds.height / 2)
         let place = list.visibleMinY
         let before = list.contentHeight
-        let grown = try XCTUnwrap(ChatRows.derive(input(test.messages, width: list.bounds.width, grows: 1), applied: test.applied, planner: planner))
+        let grown = try XCTUnwrap(ChatRows.derive(input(test.messages, width: list.contentWidth, grows: 1), applied: test.applied, planner: planner))
         list.apply(try XCTUnwrap(grown.output.list), animated: false)
         let paged = try await until { list.isDisplayReady && list.contentHeight > before }
         XCTAssertTrue(paged, "a page joined")
@@ -192,7 +192,9 @@ final class HostedChatListTests: XCTestCase {
         let test = try await listInWindow()
         let list = test.list
         XCTAssertNil(list.subviews.first { $0 is UICollectionView })
-        list.setVisibleMinY(list.maximumVisibleMinY / 3)
+        // Over a screen back, whatever the screen's height.
+        XCTAssertGreaterThan(list.maximumVisibleMinY, list.bounds.height * 1.2)
+        list.setVisibleMinY(list.bounds.height + (list.maximumVisibleMinY - list.bounds.height) / 3)
         let scrolled = try await until { list.visibleMinY > list.bounds.height }
         XCTAssertTrue(scrolled)
         let place = list.visibleMinY
@@ -202,7 +204,7 @@ final class HostedChatListTests: XCTestCase {
         let resting = screen(test.root)
         list.setEdgeInsets(newest: resting.newestEdgeInset, oldest: resting.oldestEdgeInset)
         XCTAssertEqual(list.visibleMinY, place, accuracy: 0.5)
-        let grown = try XCTUnwrap(ChatRows.derive(input(test.messages, width: list.bounds.width, grows: 1), applied: test.applied, planner: planner))
+        let grown = try XCTUnwrap(ChatRows.derive(input(test.messages, width: list.contentWidth, grows: 1), applied: test.applied, planner: planner))
         list.apply(try XCTUnwrap(grown.output.list), animated: false)
         let paged = try await until { list.isDisplayReady && list.contentHeight > test.applied.model.contentHeight }
         XCTAssertTrue(paged)
@@ -221,7 +223,7 @@ final class HostedChatListTests: XCTestCase {
         guard case .agentText(var last) = messages.removeLast() else { return XCTFail("expected an agent reply") }
         last.text += "\n\nThe next streamed paragraph grows the newest reply."
         messages.append(.agentText(last))
-        let streamed = try XCTUnwrap(ChatRows.derive(input(messages, width: list.bounds.width, grows: 0), applied: test.applied, planner: planner))
+        let streamed = try XCTUnwrap(ChatRows.derive(input(messages, width: list.contentWidth, grows: 0), applied: test.applied, planner: planner))
         let update = try XCTUnwrap(streamed.output.list)
         XCTAssertEqual(update.changeset.reconfigures.count, 1)
         let grown = update.model.contentHeight - list.contentHeight

@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.slopus.happy.AppGraph
 import com.slopus.happy.R
@@ -53,6 +54,8 @@ import com.slopus.happy.agent.HappyShareRole
 import com.slopus.happy.agent.HappyUrls
 import com.slopus.happy.messaging.MessagingSource
 import com.slopus.happy.messaging.PendingForward
+import com.slopus.happy.shares.PeopleItem
+import com.slopus.happy.shares.ShareWay
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.Toast
@@ -66,6 +69,9 @@ import com.slopus.happy.ui.picker.ChatPickerContent
 import com.slopus.happy.ui.theme.happyTextStyle
 import kotlinx.coroutines.delay
 import com.slopus.happy.ui.theme.HappyTheme
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 
 /** What choosing a chat in the share sheet does there; nothing is sent from the sheet. */
 @Immutable
@@ -101,6 +107,10 @@ data class Shareable(val link: HappyLink?, val title: String, val role: HappySha
  * server its web app link, elsewhere link.happy.page; a settings page is its own
  * `happy://settings/<page>`. Forward opens the same sheet, titled "Forward message": what it does
  * differently is its [ShareChoice] alone.
+ *
+ * A tab folder and a private document are not sent anywhere: Share on one,
+ * wherever it is pressed, gives people the thing itself ([ShareWay],
+ * [SharePeopleSheet]).
  */
 @Stable
 class ShareSheet internal constructor(
@@ -113,10 +123,33 @@ class ShareSheet internal constructor(
     private val fixedPick: ((Shareable, ChatDestination) -> Unit)? = null,
     /** In the saved state while a forward is up, where the message waits on disk ([MessagingSource.PICKING]): it comes back once the process does. */
     private val forwarding: MutableState<String?> = mutableStateOf(null),
+    /** A test's own session, where no graph holds one. */
+    private val fixedSession: AgentSession? = null,
 ) {
     internal var shown by mutableStateOf<Shareable?>(null)
 
+    /** What Share does with [shareable] here ([ShareWay]), as it changes: a document made private, a server that shares folders. */
+    internal fun ways(shareable: Shareable): kotlinx.coroutines.flow.Flow<ShareWay> {
+        val session = session ?: return flowOf(ShareWay.SendTo)
+        return combine(session.catalog, session.sidebarFolderSharesAvailable, session.sharesAvailable, session.privateDocumentSharesAvailable) { catalog, folders, shares, documents ->
+            way(shareable, catalog, folders && shares, documents)
+        }.distinctUntilChanged()
+    }
+
+    /** What Share does with [shareable] now. */
+    internal fun way(shareable: Shareable): ShareWay {
+        val session = session ?: return ShareWay.SendTo
+        return way(shareable, session.catalog.value, session.sidebarFolderSharesAvailable.value && session.sharesAvailable.value, session.privateDocumentSharesAvailable.value)
+    }
+
+    private fun way(shareable: Shareable, catalog: com.slopus.happy.agent.AgentCatalog, folders: Boolean, documents: Boolean): ShareWay {
+        if (shareable.forward != null) return ShareWay.SendTo
+        val agentId = (shareable.link as? HappyLink.Reference)?.takeIf { it.kind == com.slopus.happy.agent.HappyReferenceKind.Agent }?.id
+        return ShareWay.of(shareable.link, agentId?.let(catalog::privateDocument), catalog.userId, folders, documents)
+    }
+
     fun open(shareable: Shareable) {
+        if (way(shareable) == ShareWay.Nowhere) return
         shareable.forward?.let { forward ->
             session?.messaging?.drafts?.forward(MessagingSource.PICKING, forward)
             forwarding.value = saved(linked = shareable.link != null)
@@ -147,7 +180,7 @@ class ShareSheet internal constructor(
     /** What leaves the app for [shareable]: its share link, or a settings page's own Happy link; null where there is none. */
     fun linkOf(shareable: Shareable): String? = fixedLink?.let { return it(shareable) } ?: graph?.let { Companion.linkOf(it, connectionId, shareable) }
 
-    internal val session: AgentSession? get() = connectionId?.let { graph?.agentSessions?.session(it) }
+    internal val session: AgentSession? get() = fixedSession ?: connectionId?.let { graph?.agentSessions?.session(it) }
 
     /** Whether the sheet lists chats for [shareable]: it has a [link], or is a message to forward, and there are a stack and a chat to put it in. */
     internal fun sends(shareable: Shareable, link: String?, session: AgentSession?): Boolean = when {
@@ -223,11 +256,36 @@ object ShareSheetTags {
     const val SYSTEM = "shareSheet.system"
 }
 
-/** [sheet] while it is up. */
+/** What Share does with [shareable] on this stack ([ShareSheet.ways]); Nowhere outside one, where no Share is drawn. */
+@Composable
+internal fun rememberShareWay(shareable: Shareable?): ShareWay {
+    val sheet = LocalShareSheet.current
+    if (sheet == null || shareable == null) return ShareWay.Nowhere
+    return remember(sheet, shareable.link, shareable.choice) { sheet.ways(shareable) }.collectAsStateWithLifecycle(remember(sheet, shareable.link, shareable.choice) { sheet.way(shareable) }).value
+}
+
+/** [sheet] while it is up: for a folder or a private document the people sheet, for anything else Send to…. */
 @Composable
 fun ShareSheetHost(sheet: ShareSheet) {
     val shown = sheet.shown ?: return
-    ShareSheetModal(sheet, shown, sheet::close)
+    val way = remember(sheet, shown) { sheet.way(shown) }
+    val session = sheet.session
+    if (way is ShareWay.People && session != null) SessionPeopleSheet(session, way.item, shown.title, sheet::close)
+    else ShareSheetModal(sheet, shown, sheet::close)
+}
+
+/** [SharePeopleSheet] on [session]'s server. */
+@Composable
+private fun SessionPeopleSheet(session: AgentSession, item: PeopleItem, name: String, close: () -> Unit) {
+    val people by session.people.collectAsStateWithLifecycle()
+    val lists by session.sharePeopleAvailable.collectAsStateWithLifecycle()
+    SharePeopleSheet(
+        item, name, remember(people) { people.values.toList() }, session.catalog.collectAsStateWithLifecycle().value.userId,
+        read = if (lists) ({ session.shares.people(item) }) else null,
+        onShare = { userIds -> session.shares.share(item, userIds) },
+        onRemove = { userId -> if (item is PeopleItem.Document) session.shares.remove(item, userId) },
+        onDismiss = close,
+    )
 }
 
 /**
@@ -338,10 +396,11 @@ object ShareButtonTags {
     const val BUTTON = "share.button"
 }
 
-/** The bar's Share (the share glyph): opens the stack's share sheet on [shareable]; nothing outside an account's stack. */
+/** The bar's Share (the share glyph): opens the stack's share sheet on [shareable]; nothing outside an account's stack, or where it isn't shared ([ShareWay.Nowhere]). */
 @Composable
 fun ShareButton(shareable: Shareable, modifier: Modifier = Modifier) {
     val sheet = LocalShareSheet.current ?: return
+    if (rememberShareWay(shareable) == ShareWay.Nowhere) return
     androidx.compose.material3.IconButton(onClick = { sheet.open(shareable) }, modifier = modifier.testTag(ShareButtonTags.BUTTON)) {
         Icon(Ionicon.Share, 24.dp, androidx.compose.material3.LocalContentColor.current, contentDescription = stringResource(R.string.share_sheet_share))
     }

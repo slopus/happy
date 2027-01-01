@@ -2561,8 +2561,6 @@ extension SimplifiedChineseText {
     public var native_chatGPTSignIn_notMatched: String { "ChatGPT 的响应与此次登录不匹配。请重试。" }
     public var native_chatPages_setting: String { "聊天页面（预览）" }
     public var native_chatPages_settingFooter: String { "从聊天界面滑动即可查看其动态、更改和浏览器，消息栏下方有小标签页。适用于你接下来打开的聊天。" }
-    public var native_chatPages_contextRing: String { "上下文环" }
-    public var native_chatPages_contextRingFooter: String { "启用聊天页面后，上下文的占用情况会显示为模型名称后的小圆环，或消息栏下方的一条线。" }
     public var native_chatPages_subtleSend: String { "柔和发送按钮" }
     public var native_chatPages_subtleSendFooter: String { "启用聊天页面后，发送和麦克风按钮的颜色会与消息栏略有差异，或显示为白色。" }
     public var native_chatPages_chat: String { "聊天" }
@@ -6721,6 +6719,11 @@ extension SimplifiedChineseText {
     public func native_shares_shareNamed(name: String) -> String {
         "共享 \(name)"
     }
+    public var native_shares_shareFolder: String { "共享文件夹" }
+    public var native_shares_shareDocument: String { "共享文档" }
+    public var native_shares_peopleWithAccess: String { "有访问权限的人" }
+    public var native_shares_everyoneHasIt: String { "这里的所有人都已有访问权限。" }
+    public var native_shares_documentNote: String { "你添加的人可以阅读和编辑此文档及其全部对话，并可让其智能体代表你执行操作。" }
     public var native_shares_shareFile: String { "共享文件" }
     public var native_happyCards_noAccess: String { "无访问权限" }
     public var native_happyCards_noAccessDetail: String { "你无权访问此内容。" }

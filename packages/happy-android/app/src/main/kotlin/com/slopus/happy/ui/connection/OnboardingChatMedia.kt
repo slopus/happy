@@ -3,7 +3,6 @@ package com.slopus.happy.ui.connection
 import android.media.MediaDataSource
 import android.util.LruCache
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -69,7 +68,6 @@ import com.slopus.happy.ui.browser.openCustomTab
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.PageDialog
-import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.StackHeader
 import com.slopus.happy.ui.conversation.MediaFlowLayout
@@ -79,7 +77,6 @@ import com.slopus.happy.ui.conversation.VideoPoster
 import com.slopus.happy.ui.conversation.ViewerSource
 import com.slopus.happy.ui.start.StartSpec
 import com.slopus.happy.ui.theme.HappyTheme
-import com.slopus.happy.ui.theme.happyTextStyle
 import com.slopus.happy.ui.vaults.VaultPdfView
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -91,21 +88,14 @@ import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** What the chat shows besides words: an agent item's attachments, and option tiles with a picture. */
+/** What the chat shows besides words, on the cards' numbers ([SetupStepCardSpec]): option tiles with a picture, and ticks. */
 internal object ChatMediaSpec {
-    /** A link or file row: the cards' ground at the options' radius, its glyph on a tile. */
-    val rowGlyphTile = 36.dp
-    val rowGlyph = 20.dp
-    val rowGap = 12.dp
-    val rowTitle = happyTextStyle(fontSize = 15, lineHeight = 20, weight = FontWeight.SemiBold)
-    val rowHost = happyTextStyle(fontSize = 13, lineHeight = 18)
-    /** Picture options: up to this many tiles a row, square, their label under each. */
+    /** Up to this many tiles a row, square, their label under each. */
     const val TILES_PER_ROW = 3
-    val tileRadius = 14.dp
-    val tileGap = 10.dp
+    val tileGap = 8.dp
     /** The theme picker's ring, on the picked tile. */
     val ring = SetupStepCardSpec.ring
-    val tick = 22.dp
+    val tick = 20.dp
 }
 
 object ChatMediaTags {
@@ -331,10 +321,11 @@ internal fun ChatImageView(image: ChatImage, cacheKey: String, label: String?, m
 /**
  * An agent item's attachments, under its words on its side, at most [max] wide: its pictures and recordings flowing
  * together as a conversation's message's do ([MediaFlowLayout], [MediaTile]; a tap opens the viewer), then each link
- * or file as a row ([ChatLinkRow]) that opens in the app.
+ * or file as a row ([ChatLinkRow]) that opens in the app, as wide as the cards. A run's gap
+ * apart, and joined to it ([join]).
  */
 @Composable
-internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, max: Dp, ink: Color) {
+internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, max: Dp, ink: Color, join: ChatJoin = ChatJoin()) {
     val media = LocalChatMedia.current
     // A YouTube video whose player failed is its link, with the others.
     fun failed(index: Int) = media != null && attachmentKey(item, index) in media.youtubeFailed
@@ -348,7 +339,7 @@ internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, ma
     }
     val pictureLabel = stringResource(R.string.conversation_picture)
     val videoLabel = stringResource(R.string.artifact_video)
-    Column(Modifier.widthIn(max = max).fillMaxWidth().testTag(ChatMediaTags.ATTACHMENTS), verticalArrangement = Arrangement.spacedBy(MediaFlow.GAP.dp)) {
+    Column(Modifier.fillMaxWidth().testTag(ChatMediaTags.ATTACHMENTS), verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.gapRun)) {
         if (visual.isNotEmpty()) {
             val pictures = visual.map { (index, attachment) -> key(index) { (attachment as? ChatAttachment.Image)?.let { rememberChatPicture(it.image) } } }
             val posters = visual.map { (index, attachment) ->
@@ -371,7 +362,7 @@ internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, ma
                     is ChatAttachment.Link -> MediaFlow.Item(false, MediaFlow.Image())
                 }
             }
-            MediaFlowLayout(items = items, limits = MediaFlow.message) { at ->
+            Box(Modifier.widthIn(max = max).clip(chatShape(ChatJoin(join.above, join.below || links.isNotEmpty())))) { MediaFlowLayout(items = items, limits = MediaFlow.message) { at ->
                 val (index, attachment) = visual[at]
                 val key = attachmentKey(item, index)
                 when (attachment) {
@@ -395,9 +386,11 @@ internal fun ChatAttachments(item: String, attachments: List<ChatAttachment>, ma
                     }
                     is ChatAttachment.Link -> Unit
                 }
-            }
+            } }
         }
-        links.forEach { link -> ChatLinkRow(link, ink) }
+        links.forEachIndexed { at, link ->
+            ChatLinkRow(link, ink, ChatJoin(above = join.above || at > 0 || visual.isNotEmpty(), below = join.below || at < links.lastIndex))
+        }
     }
 }
 
@@ -412,24 +405,24 @@ internal fun hostOf(url: String): String = runCatching { java.net.URI(url).host 
 internal fun isPdf(url: String): Boolean = runCatching { java.net.URI(url).path }.getOrNull().orEmpty().endsWith(".pdf", ignoreCase = true)
 
 /**
- * A link or a file, compact: on the cards' ground at the options' radius, its glyph (a link's, a document's) on a tile,
- * the title (else the host) over the host. A tap opens it in the app, never another app: a page in a Custom Tab, a
+ * A link or a file: a card of one row, its mark (a link's, a document's), the title (else the host) over the host, and
+ * a chevron, in whose box the row spins. A tap opens it in the app, never another app: a page in a Custom Tab, a
  * PDF in the app's own preview ([ChatDocumentHost]), the row spinning while it is read.
  */
 @Composable
-internal fun ChatLinkRow(link: ChatAttachment.Link, ink: Color) {
-    val spec = ChatMediaSpec
+internal fun ChatLinkRow(link: ChatAttachment.Link, ink: Color, join: ChatJoin = ChatJoin()) {
+    val spec = SetupStepCardSpec
     val context = LocalContext.current
     val media = LocalChatMedia.current
     val dark = HappyTheme.colors.dark
     val scope = rememberCoroutineScope()
     val host = hostOf(link.url)
     val reading = media?.reading == link.url
-    val shape = RoundedCornerShape(CloudSpec.rowRadius)
     Row(
         Modifier
-            .fillMaxWidth()
-            .agentBubble(shape, ink)
+            .cardWidth()
+            .height(tallEnough(spec.row, spec.rowTitle, spec.secondary))
+            .agentBubble(chatShape(join), ink)
             .clickable(role = Role.Button, enabled = !reading) {
                 chatControl(Control.ChatOpenLink)
                 if (link.file && isPdf(link.url) && media != null) {
@@ -443,20 +436,20 @@ internal fun ChatLinkRow(link: ChatAttachment.Link, ink: Color) {
                     openCustomTab(context, link.url, dark)
                 }
             }
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = spec.padding)
             .testTag(ChatMediaTags.LINK),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spec.rowGap),
+        horizontalArrangement = Arrangement.spacedBy(spec.tileGap),
     ) {
         Box(
-            Modifier.size(spec.rowGlyphTile).clip(RoundedCornerShape(SetupStepCardSpec.tileRadius)).background(ink.copy(alpha = if (dark) 0.14f else 0.07f)),
+            Modifier.size(spec.rowMark).clip(RoundedCornerShape(spec.rowMarkRadius)).background(ink.copy(alpha = if (dark) 0.14f else 0.07f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(if (link.file) Ionicon.DocumentTextOutline else Ionicon.LinkOutline, spec.rowGlyph, ink)
         }
         Column(Modifier.weight(1f)) {
             Text(link.title ?: host, style = spec.rowTitle, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(host, style = spec.rowHost, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(host, style = spec.secondary, color = ink.copy(alpha = StartSpec.SECONDARY_ALPHA), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (reading) {
             CircularProgressIndicator(color = ink, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
@@ -467,9 +460,9 @@ internal fun ChatLinkRow(link: ChatAttachment.Link, ink: Color) {
 }
 
 /**
- * What an options input offers: options with a picture as square tiles in a row on the cards' ground, the label under
- * each, styled as the theme picker's looks ([ChatImageTiles]); the rest as rows ([OptionRow]). One pick: a tap sends
- * it. [ChatInput.Options.multiple]: a tap ticks or unticks (a tile ringed in the ink, as the look on now is, a row's
+ * What an options input offers: options with a picture as square tiles on a card, the label under each, styled as the
+ * theme picker's looks ([ChatImageTiles]); the rest as pills that wrap ([OptionPill]). One pick: a tap sends it.
+ * [ChatInput.Options.multiple]: a tap ticks or unticks (a tile ringed in the ink, as the look on now is, a pill's
  * circle filled), and Continue under them, on once one is ticked, sends them together. [live]: false while it fades.
  */
 @Composable
@@ -479,34 +472,41 @@ internal fun ChatOptions(input: ChatInput.Options, replyTo: String?, ink: Color,
         ticked = if (option.id in ticked) ticked - option.id else ticked + option.id
     }
     val tiles = input.options.filter { it.image != null }
-    val rows = input.options.filter { it.image == null }
-    Column(Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS), verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap)) {
+    val pills = input.options.filter { it.image == null }
+    Column(Modifier.fillMaxWidth().testTag(OnboardingChatTags.OPTIONS), verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.gapOffer)) {
         if (tiles.isNotEmpty()) {
             ChatImageTiles(tiles, ink, ticked = if (input.multiple) ticked else null, enabled = live) { option ->
                 if (input.multiple) toggle(option) else onPick(option)
             }
         }
-        rows.forEach { option ->
-            OptionRow(
-                option.label, ink, enabled = live, ticked = if (input.multiple) option.id in ticked else null,
-                modifier = Modifier.testTag(ChatMediaTags.option(option.id)),
-            ) { if (input.multiple) toggle(option) else onPick(option) }
+        if (pills.isNotEmpty()) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap),
+                verticalArrangement = Arrangement.spacedBy(OnboardingChatSpec.optionGap),
+            ) {
+                pills.forEach { option ->
+                    OptionPill(
+                        option.label, ink, enabled = live, ticked = if (input.multiple) option.id in ticked else null,
+                        modifier = Modifier.testTag(ChatMediaTags.option(option.id)),
+                    ) { if (input.multiple) toggle(option) else onPick(option) }
+                }
+            }
         }
         if (input.multiple) {
-            RoundButton(
+            ChatAction(
                 title = stringResource(R.string.common_continue),
+                ink = ink,
                 onClick = { onPickAll(input.options.map { it.id }.filter { it in ticked }) },
                 enabled = live && ticked.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().testTag(ChatMediaTags.CONTINUE),
+                modifier = Modifier.testTag(ChatMediaTags.CONTINUE),
             )
         }
     }
 }
 
 /**
- * Options with a picture: on the cards' ground ([agentBubble]) at the options' radius, [ChatMediaSpec.TILES_PER_ROW]
- * equal cells a row, each a square picture ([ChatImageView], cropped, radius 14) with its label under it in the theme
- * picker's 14/19, the ticked ones ([ticked], with several to pick) ringed in the ink 3 thick and 3 off and their label
+ * Options with a picture: a card, [ChatMediaSpec.TILES_PER_ROW] equal cells a row, each a square picture
+ * ([ChatImageView], cropped, the tiles' radius) with its label under it as the theme picker's names, the ticked ones ([ticked], with several to pick) ringed in the ink 3 thick and 3 off and their label
  * semibold, as the theme picker's look on now.
  */
 @Composable
@@ -514,17 +514,17 @@ private fun ChatImageTiles(options: List<ChatOption>, ink: Color, ticked: List<S
     val spec = ChatMediaSpec
     Column(
         Modifier
-            .fillMaxWidth()
-            .agentBubble(RoundedCornerShape(CloudSpec.rowRadius), ink)
-            .padding(SetupStepCardSpec.lookPadding)
+            .cardWidth()
+            .agentBubble(chatShape(), ink)
+            .padding(SetupStepCardSpec.padding)
             .testTag(ChatMediaTags.TILES),
-        verticalArrangement = Arrangement.spacedBy(spec.tileGap),
+        verticalArrangement = Arrangement.spacedBy(SetupStepCardSpec.band),
     ) {
         options.chunked(spec.TILES_PER_ROW).forEach { line ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spec.tileGap)) {
                 line.forEach { option ->
                     val on = ticked != null && option.id in ticked
-                    val ring by animateDpAsState(if (on) spec.ring else 0.dp, tween(180), label = "ring")
+                    val ring by animateDpAsState(if (on) spec.ring else 0.dp, OnboardingMotion.swapping(), label = "ring")
                     val tap = if (ticked != null) {
                         Modifier.toggleable(value = on, enabled = enabled, role = Role.Checkbox) { onTap(option) }
                     } else {
@@ -532,22 +532,19 @@ private fun ChatImageTiles(options: List<ChatOption>, ink: Color, ticked: List<S
                     }
                     Column(Modifier.weight(1f).then(tap).testTag(ChatMediaTags.tile(option.id)), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                            if (ring > 0.dp) Box(Modifier.fillMaxSize().border(ring, ink, RoundedCornerShape(spec.tileRadius + spec.ring * 2)))
+                            if (ring > 0.dp) Box(Modifier.fillMaxSize().border(ring, ink, RoundedCornerShape(SetupStepCardSpec.tileRadius + spec.ring * 2)))
                             val image = option.image ?: return@Box
                             ChatImageView(
                                 image, "onboarding-chat/option/${option.id}/${image.key}", option.label,
-                                Modifier.padding(spec.ring * 2).fillMaxSize().clip(RoundedCornerShape(spec.tileRadius)), crop = true,
+                                Modifier.padding(spec.ring * 2).fillMaxSize().clip(RoundedCornerShape(SetupStepCardSpec.tileRadius)), crop = true,
                             )
                             if (on) {
-                                Box(
-                                    Modifier.align(Alignment.TopEnd).padding(spec.ring * 2 + 6.dp).size(spec.tick).clip(CircleShape).background(ink),
-                                    contentAlignment = Alignment.Center,
-                                ) { Icon(Ionicon.Checkmark, 14.dp, inverseInk(ink)) }
+                                ChatTick(true, ink, Modifier.align(Alignment.TopEnd).padding(spec.ring * 2 + 6.dp))
                             }
                         }
                         Spacer(Modifier.height(SetupStepCardSpec.nameGap))
                         Text(
-                            option.label, style = SetupStepCardSpec.name.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal),
+                            option.label, style = SetupStepCardSpec.secondary.copy(fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal),
                             color = ink.copy(alpha = if (on || ticked == null) 1f else StartSpec.SECONDARY_ALPHA), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
                         )

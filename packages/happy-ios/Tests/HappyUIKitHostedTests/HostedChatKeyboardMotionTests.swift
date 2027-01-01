@@ -97,6 +97,8 @@ final class HostedChatKeyboardMotionTests: XCTestCase {
         var input: UITextView
         /// The prefix of a conversation row's identity.
         var rowPrefix: String
+        /// How far over the keyboard the composer stands.
+        var gap: CGFloat = 0
     }
 
     private func sampler(_ screen: Screen) -> KeyboardMotionSampler {
@@ -180,7 +182,7 @@ final class HostedChatKeyboardMotionTests: XCTestCase {
         XCTAssertTrue(loaded, "the conversation never landed: \(chat.plans.count) rows")
         try await Task.sleep(for: .milliseconds(300))
         chat.view.layoutIfNeeded()
-        return Screen(window: window, view: chat.view, list: transcript.list, composer: chat.card, input: chat.card.textView, rowPrefix: "chat:row:")
+        return Screen(window: window, view: chat.view, list: transcript.list, composer: chat.card, input: chat.card.textView, rowPrefix: "chat:row:", gap: ChatScreenLayout.CardPlacement.glass.gap)
     }
 
     // MARK: The keyboard
@@ -205,10 +207,10 @@ final class HostedChatKeyboardMotionTests: XCTestCase {
         sampler.stop()
         XCTAssertTrue(shown && sampler.sawKeyboardHost, "no software keyboard came up: turn off the simulator's hardware keyboard (I/O › Keyboard › Connect Hardware Keyboard)")
         let up = try XCTUnwrap(sampler.frames.last)
-        // Up, the composer stands on the keyboard: the card a few points
-        // over it, the dock right on it.
+        // Up, the composer stands on the keyboard: the agents' card its gap
+        // over it, the sessions' dock right on it.
         let gap = up.keyboardTop - up.composer.maxY
-        XCTAssertTrue((0...ChatScreenLayout.Metrics.paddingBottom).contains(gap.rounded()), "the composer stands on the keyboard, \(gap) over it")
+        XCTAssertEqual(gap, screen.gap, accuracy: 0.5, "the composer stands on the keyboard, \(gap) over it")
         let show = sampler.report()
         let showLog = sampler.log
 
@@ -240,18 +242,25 @@ final class HostedChatKeyboardMotionTests: XCTestCase {
         XCTAssertLessThanOrEqual(report.composerStep, report.keyboardStep + 1, "\(label): the composer jumped\n\(report)\n\(log)", file: file, line: line)
     }
 
+    /// The longest a row may go in one frame: the keyboard's own longest
+    /// step, longer only by as much as the row has further to go in the
+    /// same time (the agents' card opens as the keyboard comes).
+    private func step(_ report: KeyboardMotionSampler.Report, going travel: CGFloat) -> CGFloat {
+        report.keyboardStep * max(1, travel / report.keyboardTravel)
+    }
+
     private func assertNewestRides(_ report: KeyboardMotionSampler.Report, _ label: String, log: String, file: StaticString = #filePath, line: UInt = #line) {
         assertFollows(report, label, log: log, file: file, line: line)
         let off = report.newestOffComposer ?? .infinity
         XCTAssertLessThanOrEqual(off, 1, "\(label): the newest row left the composer\n\(report)\n\(log)", file: file, line: line)
-        XCTAssertLessThanOrEqual(report.newestStep, report.keyboardStep + 1, "\(label): the newest row jumped\n\(report)\n\(log)", file: file, line: line)
+        XCTAssertLessThanOrEqual(report.newestStep, step(report, going: report.newestTravel) + 1, "\(label): the newest row jumped\n\(report)\n\(log)", file: file, line: line)
     }
 
     private func assertReaderRides(_ report: KeyboardMotionSampler.Report, _ label: String, log: String, file: StaticString = #filePath, line: UInt = #line) {
         assertFollows(report, label, log: log, file: file, line: line)
         let off = report.readerOffComposer ?? .infinity
         XCTAssertLessThanOrEqual(off, 1, "\(label): the reader's row left the composer\n\(report)\n\(log)", file: file, line: line)
-        XCTAssertLessThanOrEqual(report.readerStep, report.keyboardStep + 1, "\(label): the reader's row jumped\n\(report)\n\(log)", file: file, line: line)
+        XCTAssertLessThanOrEqual(report.readerStep, step(report, going: report.readerTravel) + 1, "\(label): the reader's row jumped\n\(report)\n\(log)", file: file, line: line)
     }
 
     /// A row in the middle of the screen, which the reader is reading.

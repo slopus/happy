@@ -2561,8 +2561,6 @@ extension EnglishText {
     public var native_chatGPTSignIn_notMatched: String { "ChatGPT’s answer didn’t match this sign-in. Try again." }
     public var native_chatPages_setting: String { "Chat pages (preview)" }
     public var native_chatPages_settingFooter: String { "Swipe from a chat to its activity, changes and browser, with small tabs under the message field. Applies to chats you open next." }
-    public var native_chatPages_contextRing: String { "Context ring" }
-    public var native_chatPages_contextRingFooter: String { "With chat pages, how full the context is shows as a small ring after the model, or as a line under the message field." }
     public var native_chatPages_subtleSend: String { "Subtle send button" }
     public var native_chatPages_subtleSendFooter: String { "With chat pages, the send and microphone button is a shade off the message field, or white." }
     public var native_chatPages_chat: String { "Chat" }
@@ -6721,6 +6719,11 @@ extension EnglishText {
     public func native_shares_shareNamed(name: String) -> String {
         "Share \(name)"
     }
+    public var native_shares_shareFolder: String { "Share folder" }
+    public var native_shares_shareDocument: String { "Share document" }
+    public var native_shares_peopleWithAccess: String { "People with access" }
+    public var native_shares_everyoneHasIt: String { "Everyone here already has it." }
+    public var native_shares_documentNote: String { "People you add can read and edit this document and its whole conversation, and ask its agent to do things on your behalf." }
     public var native_shares_shareFile: String { "Share file" }
     public var native_happyCards_noAccess: String { "No access" }
     public var native_happyCards_noAccessDetail: String { "You don’t have access to this." }

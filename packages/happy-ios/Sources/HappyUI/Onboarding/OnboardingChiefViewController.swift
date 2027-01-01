@@ -45,6 +45,9 @@ final class OnboardingChiefViewController: CloudStageViewController, OnboardingS
         }
     }
 
+    /// Its picture stands on the line every Status step's art does.
+    override var anchorsToStart: Bool { true }
+
     private static func pointLabel(_ string: String) -> StyledLabel {
         let label = StyledLabel(style: TextStyles.onboardingPoint, color: Palette.startText, alignment: .left)
         label.string = string
@@ -56,6 +59,7 @@ final class OnboardingChiefViewController: CloudStageViewController, OnboardingS
         view.accessibilityIdentifier = "onboarding-chief"
         for view in icons + points { content.addSubview(view) }
         primary.accessibilityIdentifier = "onboarding-primary"
+        primary.titles = [Strings.CloudOnboarding.continueAction]
         primary.action = { [weak self] in
             self?.say(nil)
             await self?.start?()

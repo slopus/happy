@@ -41,8 +41,11 @@ final class LinkChipsUITests: XCTestCase {
         keep("links-01-chat")
 
         // The artifact's name opens it.
-        tapLine(3, at: 130, in: reply)
+        // On a narrow bubble the bot's line above it wraps, so its own is a
+        // line of text lower; a tap on plain words opens nothing.
         let document = app.descendants(matching: .any)["artifact-document"]
+        tapLine(3, at: 130, in: reply)
+        if !document.waitForExistence(timeout: 3) { tapLine(3, at: 130, wrapped: 1, in: reply) }
         XCTAssertTrue(document.waitForExistence(timeout: 15), "the artifact's link opened nothing")
         // The document keeps the words its links were written with; an
         // empty `[]` reads as the name or the placeholder.
@@ -57,9 +60,10 @@ final class LinkChipsUITests: XCTestCase {
     }
 
     /// Taps the reply's `line`th list item (its first paragraph above; 24
-    /// a line, blocks 8 apart), `x` in from its left.
-    private func tapLine(_ line: Int, at x: CGFloat, in reply: XCUIElement) {
-        reply.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 24 + 8 + 32 * CGFloat(line - 1) + 12)).tap()
+    /// a line, blocks 8 apart), `x` in from its left, `wrapped` lines more
+    /// above it than there are items.
+    private func tapLine(_ line: Int, at x: CGFloat, wrapped: Int = 0, in reply: XCUIElement) {
+        reply.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: 24 + 8 + 32 * CGFloat(line - 1) + 24 * CGFloat(wrapped) + 12)).tap()
     }
 
     private func row(_ label: String) -> XCUIElement {

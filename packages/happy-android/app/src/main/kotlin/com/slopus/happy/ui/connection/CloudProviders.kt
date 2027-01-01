@@ -58,6 +58,7 @@ import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.CloudAccountUsage
 import com.slopus.happy.agent.CloudCapabilities
 import com.slopus.happy.agent.CloudConnection
+import com.slopus.happy.agent.CloudCredential
 import com.slopus.happy.agent.CloudDestination
 import com.slopus.happy.agent.CloudProviderException
 import com.slopus.happy.agent.CloudProviders
@@ -82,6 +83,7 @@ import com.slopus.happy.ui.components.Screen
 import com.slopus.happy.ui.components.Segment
 import com.slopus.happy.ui.components.SegmentedTabs
 import com.slopus.happy.ui.components.StackHeader
+import com.slopus.happy.ui.home.formatLocaleDateTime
 import com.slopus.happy.ui.settings.SettingsPageSpec
 import com.slopus.happy.ui.settings.SettingsTile
 import com.slopus.happy.ui.settings.SettingsTiles
@@ -361,15 +363,15 @@ internal fun CloudProvidersScreen(
 }
 
 /** One vendor's accounts in a group: [connection] holds them, [name] says whose they are. */
-private data class AccountSection(val connection: CloudConnection, val vendor: String, val name: String, val credentials: List<com.slopus.happy.agent.CloudCredential>)
+private data class AccountSection(val connection: CloudConnection, val vendor: String, val name: String, val credentials: List<CloudCredential>)
 
 /** A group's header says whose it is and what it holds; under it a table per vendor, or why there is none. */
 @Composable
 private fun AccountGroup(tag: String, title: String, whose: String, empty: String, connections: List<CloudConnection>, usage: Map<String, CloudAccountUsage>, now: Long) {
-    val credentials = connections.flatMap { it.credentials }
+    val subscriptions = connections.flatMap { it.credentials }.filterNot { it.isKey }
     val count = connections.sumOf { it.credentialCount }
-    val signedOut = credentials.count { it.needsAttention }
-    val paused = credentials.count { !it.needsAttention && (!it.enabled || it.state == "disabled") }
+    val signedOut = subscriptions.count { it.needsAttention }
+    val paused = subscriptions.count { !it.needsAttention && it.disabled }
     val meta = listOfNotNull(
         whose,
         count.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.cloud_accounts_count, it, it) },
@@ -455,7 +457,7 @@ private fun VendorSection(section: AccountSection, usage: CloudAccountUsage?, no
 
 /** "Steve", "Max · Sign-in", then each window: "Weekly  resets Fri 9:00 AM  53% left ◔"; or that it is signed out or paused. */
 @Composable
-private fun AccountRow(credential: com.slopus.happy.agent.CloudCredential, read: CloudAccountUsage.Account?, now: Long, labelWidth: androidx.compose.ui.unit.Dp) {
+private fun AccountRow(credential: CloudCredential, read: CloudAccountUsage.Account?, now: Long, labelWidth: androidx.compose.ui.unit.Dp) {
     val colors = HappyTheme.colors
     val name = CloudAccountUsage.accountName(credential.label ?: read?.label.orEmpty(), credential.vendor) ?: stringResource(R.string.cloud_accounts_unlabeled)
     val auth = stringResource(
@@ -466,9 +468,13 @@ private fun AccountRow(credential: com.slopus.happy.agent.CloudCredential, read:
             else -> R.string.cloud_accounts_sign_in
         },
     )
+    if (credential.isKey) {
+        KeyRow(credential, name, auth)
+        return
+    }
     val sub = listOfNotNull(read?.plan?.let(CloudAccountUsage::planName), auth).joinToString(" · ")
     val signedOut = credential.needsAttention
-    val paused = !signedOut && (!credential.enabled || credential.state == "disabled")
+    val paused = !signedOut && credential.disabled
     Column(
         Modifier.fillMaxWidth().testTag(CloudProvidersTags.account(credential.id)).alpha(if (paused) 0.6f else 1f),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -486,6 +492,46 @@ private fun AccountRow(credential: com.slopus.happy.agent.CloudCredential, read:
         if (!signedOut && !paused) {
             val windows = CloudAccountUsage.WINDOWS.mapNotNull { id -> read?.window(id) }
             for (window in windows) WindowLine(window, now, labelWidth)
+        }
+    }
+}
+
+/** The same 2 dp line gap as a subscription, with full-width, wrapping status and latest error. */
+@Composable
+private fun KeyRow(key: CloudCredential, name: String, auth: String) {
+    val colors = HappyTheme.colors
+    val status = when {
+        key.disabled -> R.string.cloud_key_disabled
+        key.needsAttention -> R.string.cloud_key_invalid
+        key.state == "cooling" -> when (key.reason) {
+            "rate_limited" -> R.string.cloud_key_rate_limited
+            "usage_limit" -> R.string.cloud_key_usage_limit
+            else -> R.string.cloud_key_cooling
+        }
+        key.state == "ready" -> R.string.cloud_key_ready
+        else -> null
+    }
+    Column(
+        Modifier.fillMaxWidth().testTag(CloudProvidersTags.account(key.id)),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(name, style = CloudAccountsSpec.name, color = colors.text, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(
+            if (status == null) auth else "$auth · ${stringResource(status)}",
+            style = CloudAccountsSpec.line,
+            color = if (status == R.string.cloud_key_invalid) colors.textDestructive else colors.textSecondary,
+        )
+        if (!key.disabled && key.state == "cooling" && key.coolingUntil != null) {
+            Text(stringResource(R.string.cloud_key_until, formatLocaleDateTime(key.coolingUntil)), style = CloudAccountsSpec.line, color = colors.textSecondary)
+        }
+        if (!key.disabled && key.state == "ready" && key.lastErrorAt != null) {
+            val error = when (key.lastErrorKind) {
+                CloudCredential.ErrorKind.Network -> R.string.cloud_key_error_network
+                CloudCredential.ErrorKind.Transient -> R.string.cloud_key_error_transient
+                CloudCredential.ErrorKind.InvalidResponse -> R.string.cloud_key_error_invalid_response
+                null -> R.string.cloud_key_error
+            }
+            Text("${stringResource(error)} · ${formatLocaleDateTime(key.lastErrorAt)}", style = CloudAccountsSpec.line, color = colors.textSecondary)
         }
     }
 }

@@ -28,7 +28,7 @@ final class OnboardingChatComputerStepTests: XCTestCase {
 
     func testOnlyTheControlsDesktopNamesAreSemibold() {
         let text = rendered()
-        let size = TextStyles.startSlideBody.size
+        let size = TextStyles.onboardingChat.size
         let semibold = LegacyFonts.font(.semiBold, size: size)
         var bold: [String] = []
         text.enumerateAttribute(.font, in: NSRange(location: 0, length: text.length)) { value, range, _ in
@@ -176,7 +176,7 @@ final class OnboardingChatComputerStepTests: XCTestCase {
     func testItsPictureUsesAStillScene() throws {
         let tv = try XCTUnwrap(views(in: shown(computer())).compactMap { $0 as? StateSceneView }.first)
         XCTAssertEqual(tv.scene, .tv)
-        XCTAssertEqual(tv.frame, CGRect(x: 14, y: 14, width: 40, height: 40))
+        XCTAssertEqual(tv.frame, CGRect(x: 16, y: 16, width: 40, height: 40))
         XCTAssertEqual(tv.progress, 1, accuracy: 0.001)
         XCTAssertFalse(tv.isAccessibilityElement)
     }
@@ -215,7 +215,7 @@ final class OnboardingChatComputerStepTests: XCTestCase {
             view = shown(card, width: width)
             let list = try find(OnboardingChatWords.self, "setup-step-markdown", in: view)
             XCTAssertEqual(list.attributedText.string.split(separator: "\n").count, 7)
-            XCTAssertEqual(words(in: list.attributedText, .semiBold, size: 15), ["bold"])
+            XCTAssertEqual(words(in: list.attributedText, .semiBold, size: 13), ["bold"])
             XCTAssertGreaterThanOrEqual(list.bounds.height, list.sizeThatFits(CGSize(width: list.bounds.width, height: .greatestFiniteMagnitude)).height - 1)
             XCTAssertGreaterThanOrEqual(try find(RoundButton.self, "setup-step-primary", in: view).frame.minY, list.frame.maxY + 12)
         }

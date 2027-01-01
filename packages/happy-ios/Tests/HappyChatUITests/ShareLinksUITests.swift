@@ -37,9 +37,9 @@ final class ShareLinksUITests: XCTestCase {
         copy.tap()
         pause(1.5)
         // Back home: the detail, then the conversation.
-        app.navigationBars.buttons.firstMatch.tap()
+        app.barButton.tap()
         pause(1)
-        app.navigationBars.buttons.firstMatch.tap()
+        app.barButton.tap()
         pause(1.5)
 
         // The reply's links: Happy's and the task's by their live names.
@@ -58,7 +58,7 @@ final class ShareLinksUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Fix login crash"].waitForExistence(timeout: 5), "the task's link opened nothing")
         pause(1.5)
         keep("share-03-link-opened")
-        app.navigationBars.buttons.firstMatch.tap()
+        app.barButton.tap()
         pause(1.5)
 
         // What was copied, pasted.

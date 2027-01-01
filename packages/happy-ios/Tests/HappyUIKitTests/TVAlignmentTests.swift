@@ -65,7 +65,7 @@ final class TVAlignmentTests: XCTestCase {
             XCTAssertEqual(pairing.titleLabel.string, "Link your computer")
             XCTAssertEqual(pairing.titleLabel.style, TextStyles.startSlideTitle, "the reference title's type")
             XCTAssertNil(pairingStack.topViewController?.title, "no Connect Happy Agent over it")
-            XCTAssertEqual(pairing.heading.frame.minY, pairing.titleLabel.frame.maxY + 4, accuracy: 0.5, "the computer's name right under")
+            XCTAssertEqual(pairing.heading.frame.minY, pairing.titleLabel.frame.maxY + 12, accuracy: 0.5, "the computer's name under it")
             XCTAssertFalse(pairing.art.isAccessibilityElement)
             XCTAssertFalse(pairing.art.isUserInteractionEnabled)
             XCTAssertEqual(pairing.art.progress, 1, accuracy: 0.001)

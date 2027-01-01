@@ -90,6 +90,8 @@ sealed interface AgentFeedRow {
         val new: Boolean = false,
         val sharedBy: String? = null,
         val icon: EntityIcon? = null,
+        /** Another member has it too. */
+        val shared: Boolean = false,
     ) : AgentFeedRow {
         override val key get() = "tabfolder-$id"
     }
@@ -284,6 +286,8 @@ sealed interface AgentFeedRow {
         val content: com.slopus.happy.content.ContentKind? = null,
         /** What swiping this row away does on the computer ([ArchiveTarget]); null where home offers nothing. */
         val archive: ArchiveTarget? = null,
+        /** A private document other people have too. */
+        val shared: Boolean = false,
     ) : AgentFeedRow {
         override val key get() = "agent-$agentId"
 
@@ -530,6 +534,7 @@ data class AgentFeed(
                 muted: Boolean = false,
                 content: com.slopus.happy.content.ContentKind? = null,
                 archive: ArchiveTarget? = null,
+                shared: Boolean = false,
             ): Boolean {
                 if (agentId in removed) return false
                 val agent = catalog.agents[agentId] ?: return false
@@ -566,6 +571,7 @@ data class AgentFeed(
                     mentions = if (muted) 0 else mentions ?: reads[agentId]?.mentions ?: 0,
                     content = content,
                     archive = archive,
+                    shared = shared,
                 )
                 var delegating = false
                 if (hideSubtasks) {
@@ -656,6 +662,7 @@ data class AgentFeed(
                     content = catalog.contentOf(agentId, task)?.takeIf { it in contents },
                     // A draft is thrown away from its menu instead.
                     archive = id?.takeIf { !draft }?.let { ArchiveTarget.task(it, task, cloud, onePerson = catalog.userId == null) },
+                    shared = catalog.isPrivate(task) && catalog.sharedWith(task).isNotEmpty(),
                 )
             }
             fun channelRow(joined: com.slopus.happy.messaging.JoinedChannel): AgentFeedRow = channelRow(joined, catalog.userId, users)

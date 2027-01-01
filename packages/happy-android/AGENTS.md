@@ -397,8 +397,9 @@ win:
   they never play, can't be tapped and say nothing to a screen reader.
   The steps after it stand in its frame (`HeroStep`, Kirill's visual
   continuity): the pairing ("Link your computer" in its title type, the
-  computer's name right under it, the guidance, the four emoji, They match
-  where Scan QR code is and They don't match under it, the same neutral
+  computer's name right under it, the guidance, the four emoji, They don't
+  match and They match side by side on the bottom line, stacked with They match on top only
+  where the words don't fit (`NeutralPair`), the same neutral
   pill, width and weight, neither a default: Kirill) and "Continue setup on your computer", Local and
   Cloud (the same still TV, not a monitor glyph; home's bar clear over it
   for the account menu; Open anyway or Continue on this phone where Scan
@@ -1757,9 +1758,15 @@ Before changing a full-screen step (`StartFrame`, `InstallDesktopScreen`,
 [docs/full-screen-steps.md](../../docs/full-screen-steps.md): the four
 templates, anchor lines, spacing, keyboard, chrome and button rules, shared
 with iOS and desktop. iOS's mapping and known gaps are in
-`packages/happy-ios/docs/FULL-SCREEN-STEPS.md`; Android's mapping doc is still
-to write. `CloudFrame`'s `steadyButtons` full-column pills break the shared
-button-width rule; don't add more uses. Attach screenshots of the step and its
+`packages/happy-ios/docs/FULL-SCREEN-STEPS.md`. On Android every number of
+those rules is in `CloudSpec` (`CloudScreens.kt`), and a step names its
+template and nothing else: `CloudFrame(template = StepTemplate.Form | Letter |
+List | Status)`, or `HeroStep`/`HeroColumn` for a Hero. Never add a layout flag
+for one screen, a second pill, field or bar control, or a size of a step's own.
+What typing can fix is said in the form's `StatusLine`; an action that failed
+is a toast (`CloudNotice`). `OnboardingAlignShots` (`HAPPY_SHOTS_DIR`) draws
+every step and the chat with their bounds, at two sizes, both themes and large
+text. Attach screenshots of the step and its
 neighbours, keyboard down and up, on a large and a small phone.
 
 ## Onboarding and connect
@@ -1859,7 +1866,8 @@ id that is the key's SHA-256, the signature over
 pairing's `HeroStep` frame) shows the computer's name, platform, the four
 emoji (SHA-256 of the emoji context, the key and the document, each of the
 first four bytes mod 64 into `SIGN_IN_EMOJI`) and the server it joins, with
-They match and They don't match (cancel). They match asks the API's
+They don't match (cancel) and They match side by side, the pairing's own
+`NeutralPair`. They match asks the API's
 `/v1/device-grants` with the server's access token (refreshed once on a
 401), posts the sealed result to the relay and shows "Finish on your
 computer". The server is onboarding's; for a code scanned anywhere else, the
@@ -2114,24 +2122,24 @@ change its wire behaviour on Android alone.
   **The waitlist is per server** (Kirill): `GET /v1/servers`'s
   `server_waitlist` (missing is false) picks the name form, Reserve
   server handle or plain Create your server, with no app update. Reserve's is the waitlist page (`CloudWaitlistScreen`, a
-  `CloudFrame` `spread`: the ticket right under the bar, the title close
-  under it, the rest stacked from the top): the ticket stub,
+  `CloudFrame` `Letter`: the ticket and the title on the hero line, the button
+  on the bottom line, 16 over the keyboard while that is up): the ticket stub,
   Kirill's note in one paragraph (the beta; then reserve and he emails the
   address, in bold, when it is their turn, or holds the handle till then),
   his sign-off 8 under it ("[picture] Kirill, Happy co-founder", nothing
-  else), and 20 under that the handle's field with its name check 8 under
+  else), and 32 under that the handle's field with its name check 8 under
   it. Its bar has no back and no ⋮: one ✕ at the start does what back does. Reserve and join waitlist is Create: `POST /v1/servers` with
   the handle, then the flow's `ask` on the page itself: it spins, and
   once the server answers waitlisted and is kept (`keep`) the page turns
   joined in place, as iOS's and desktop's, nothing moving: "You’re on the
   waitlist!", the same note, the field read-only, its handle and `@` faded
   (55%), "Secured" and a green check at its end, nothing under it; then, in
-  room kept empty while asking (`CloudFrame` `after`), "Don’t want to wait
-  your turn? Just message me :D" 28 under the status's room and 10 under it
+  room kept empty while asking (`CloudFrame` `after`, `afterSeen`), "Don’t want to wait
+  your turn? Just message me :D" 24 under the status's room and 10 under it
   one centred glass row: Email me (a `mailto:` `ACTION_SENDTO` to
   `CloudWaitlistSpec.EMAIL`, its subject "Let me in: @name" and opening
-  line prefilled in the URI, `cloudWaitlistMailto`), X and Discord, 44 tall, kept 24 over the
-  button on a short screen. In the button's very place, Set up Happy on my
+  line prefilled in the URI, `cloudWaitlistMailto`), X and Discord, 44 tall, at least 24 over the
+  button; on a short screen the words rise, then scroll. In the button's very place, Set up Happy on my
   machine (`ComputerRoute`, over the page; its back returns here, still
   signed in). It is asked again
   at once and every 5 s while resumed (`PollWhileShown`, the flow's `tick`);
@@ -2383,12 +2391,12 @@ change its wire behaviour on Android alone.
   Every Happy Cloud screen (Connect, welcome, Your servers, and the
   server sign-in, which reads "Connecting to @name…") is full screen on the
   first screen's Grain Gradient (`StartSpec` palettes, onboarding's 28/34
-  title, a scene above it) with one primary action at the bottom
-  (`CloudScreens.kt`, `CloudFrame`); servers are cards on it.
+  title, a scene above it) each in one of the
+  templates above (`CloudScreens.kt`, `CloudFrame`); servers are cards on it.
   A new member, whose profile has no name yet (`userId: null`, or the
   profile gate on a server already kept, `ServerSignInFlow.onboard`), gets
-  Create your profile (`CloudProfileScreen`, its column at most 420): their
-  picture 120 round in the scene's place, the placeholder the server's own
+  Create your profile (`CloudProfileScreen`): their
+  picture, as large as a scene, round in its place, the placeholder the server's own
   (`HappyCloud.serverName`, as its connection wears it; never the name),
   with a camera badge; it and
   "Add photo" (then "Change photo") open Settings › Profile's picker and
@@ -2431,18 +2439,19 @@ change its wire behaviour on Android alone.
   computer gate's `own`). As on iOS, onboarding steps have no Back or Save
   and exit button. System back closes the walk onto the server's home, even
   while a step blocks; a step that blocks comes back when the
-  server is opened again or the app returns to the foreground. Every step is raised (`CloudFrame(raised = true)`): a
-  128 scene 8 under the bar, the title and body at their gaps, the list
-  right under the body scrolling alone between it and the pinned actions,
-  faded at both; the bar never hides. With the keyboard up the
-  actions ride 16 over it, and where that leaves the list under a still
-  header less than 160 (a small phone) the header scrolls with it, so Invite
-  your team's field comes into sight once; a step that fits never scrolls or
-  stretches (iOS's 7c00cef3b, `OnboardingKeyboardTest`). Invite your team's
+  server is opened again or the app returns to the foreground. AI, tools,
+  the card and Invite your team are Lists, notifications, the notices
+  and the Chief of Staff's intro Statuses (`StepTemplate`), whose art and title
+  are on the hero line; a List scrolls
+  whole, its header too, under the clear bar and its actions, with a fade at
+  the foot only (`footFade`). A Form's button is right under its field, and the keyboard
+  moves the block once, only as far as puts the button 16 over it; every other
+  template's is on the bottom line, 16 over the safe area, and goes up alone
+  until the field needs the room
+  (`OnboardingKeyboardTest`). Invite your team's
   Send invite is always on (no address: the field shakes 8 and takes focus),
   its field asks for no keyboard suggestions (`NoSuggestions`), and its Skip
-  for now is a ghost pill (`RoundButtonDisplay.Ghost`, `ghostSecondary`), as
-  is the computer step's, which is titled Set up your desktop while AI is
+  is in the bar, as every optional step's (`StepBarAction`). The computer step is titled Set up your desktop while AI is
   already linked (Steve, 2026-12-14). The bar starts with home's own bar, not a
   progress bar (iOS's 176784697, Kirill: switch servers mid-walk;
   `OnboardingAccountBar`): home's account button and the server's name,
@@ -2460,9 +2469,9 @@ change its wire behaviour on Android alone.
   as iOS's modal): each keeps its own clear bar, back or ✕ (Connect's ✕
   at the top left), and the ⋮. Without the header the walk's steps keep
   their own clear bar too (`CloudBar`, the walk's one over every step):
-  Get help's ⋮ and Add a card's Skip, no account button and no ☰. A pinned
-  step's scroll stops at the header but goes on under a clear bar, up to
-  the system's (`LocalHeaderOver`, `CloudFrame`; Kirill, 2026-12-15). Every step has a ⋮ at the top right, Get help
+  Get help's ⋮ or Skip, no account button and no ☰. A step scrolls to the
+  screen's top either way, under the clear bar (Kirill, 2026-12-15) or the
+  opaque header. Every step has a ⋮ at the top right, Get help
   where it has nothing else there (`CloudStepBar`, `GetHelpMenu`), the
   walk's steps in its one bar, after Add a card's Skip (Kirill, 2026-12-15). The drawer over the walk is its
   header, "Nothing here so far…" (`onboarding.drawerEmpty`, left-aligned,
@@ -2483,15 +2492,12 @@ change its wire behaviour on Android alone.
   Bedrock's two kinds of key, connected), measured
   once over a host with nothing behind it (`StableHeight`), its actions at
   its foot, 16 over the keyboard. The step's one action (iOS's, Steve
-  2026-12-14) is a ghost Skip while the gate is optional and nothing is
-  connected, then Continue in its place; a required gate's Continue is off
-  until something is connected.
+  2026-12-14) is Continue, off until something is connected; Skip is in the bar while the
+  gate is optional.
   `CloudOnboardingFixturesActivity --es ai chatgpt=2,claude=1` shows it.
-  The tools step (`PluginsStep`) scrolls whole (`CloudFrame`'s
-  `scrollsHeader`), to the screen's edges: under the bar, the header or
-  the clear one, and under its action, which floats over it, with no fade
-  at either (Kirill); at its
-  end the last card rests the margin over the action. It is the title alone, no body line, over
+  The tools step (`PluginsStep`) scrolls whole, as every List, to the screen's edges: under the bar, the header or
+  the clear one, and under its action, which floats over it; at its
+  end the last card rests 16 over the action. It is the title alone, no body line, over
   GitHub's card (`ui/gates/GitHubCard.kt`: its name beside its logo and why one would connect it under
   ("Let your agents ship"; the card says Connect once, on its button), then desktop's three points, on a
   dark ground of its own with the code doodles behind, on either theme),
@@ -2523,12 +2529,9 @@ change its wire behaviour on Android alone.
   (`everyToolTheStepNamesHasItsLogoInTheApp` checks).
   The last card counts the catalog in tens (`libraryCount`). Only the card's Connect is a button, and does what
   a row's Set up does; connected, the pill stays where it is, disabled, and says
-  "Connected" after a check; nothing moves. Its one action: Set up later,
-  a ghost pill (`RoundButtonDisplay.Ghost`, as Skip for now is under Send
-  invite) in the filled one's box (`CloudAction.ghost`) and opaque as it
-  is (a ghost primary stands on the whole surface: the step scrolls under it), until a tool on the step is
-  connected (`toolConnected`), then Continue in the same place; a required
-  gate offers neither until it is done. The fixture shows it with
+  "Connected" after a check; nothing moves. Its one action is Continue,
+  greyed out until a tool on the step is connected (`toolConnected`), or while
+  a required one isn't; Skip is in the bar while the gate is optional. The fixture shows it with
   `--es gates tools --es connected github`, and with `--es catalog
   loading` as its first frame has it. A joiner, or
   anyone who walked a step, ends where `POST /v0/onboarding/complete`
@@ -5039,8 +5042,7 @@ above. With it, home and the phone's drawer draw the server's layout.
   its name, the count while closed, and a chevron. A tap opens or closes it
   (the phone's own, kept with the layout as `expanded`); open, its items are
   drawn under it a level in (`HomeLayoutSection.nested`), and they stand
-  nowhere else in the space. Its hold: Rename folder, Copy link (its share
-  link), Pin or Unpin, Ungroup (`DELETE`), Remove from sidebar. Any other
+  nowhere else in the space. Its hold: Rename folder, Pin or Unpin, Ungroup (`DELETE`), Remove from sidebar. Any other
   entry's hold adds Add to folder (the space's folders, then New folder, a
   prompt) and, in a folder, Remove from folder; Recent's + offers New task
   and New folder. Carrying: a folder takes its open items along and lands only
@@ -5054,10 +5056,10 @@ above. With it, home and the phone's drawer draw the server's layout.
   as its items. Where health also says `capabilities.sidebarFolderShares`
   (`AgentSession.sidebarFolderSharesAvailable`, with `capabilities.shares`),
   the folder's hold offers Share… after Rename (Steve, 2026-12-25: "allow
-  share and pick a user to share with"): `ui/shares/SharePeopleDialog`, the
-  members but the reader (`PeoplePickerScreen` with its `extra` slot) and an
-  optional message, posting `POST /v0/shares` with `item: "folder:<id>"`
-  (`ShareItem.Folder`, `SharesStore.share`); refused, it stays up and says why.
+  share and pick a user to share with"): Share folder, the people sheet
+  ("Shared with people" below). A folder's link is offered nowhere, though
+  one still opens. While another member has it too (`SidebarFolder.shared`)
+  its row wears small people before the count (`SharedGlyph`).
   A folder shared with the person comes in as its share's `Shared` row under
   the same key, which `withFolders` folds into the folder's row: New, and
   "Shared by <name>", until it is first opened (`folderSeen`, `POST
@@ -5444,6 +5446,24 @@ desktop's and link.happy.page's), and `HappyUrls` reads `happy://surfaces/<id>/f
 (`HappyLink.SurfaceFile`; `vaults/…`, `HappyLink.VaultFile`), opened by `VaultPathRoute`, which finds the entry folder by folder.
 A `surfaces/<id>` link naming a channel or DM the person is in opens the channel, and reads as
 its name (`ReferenceReader`'s `channels`); a `users/<id>` link opens the profile.
+
+**Shared with people** (Steve, 2026-12-30: "make folder sharing not forwarding but turning folder
+into a shared folder", "same with private docs"). `ShareWay.of` (`shares/ShareWay.kt`) decides
+what Share does, wherever it is pressed (`ShareSheet.way`, `ShareSheet.ways` as it changes,
+`rememberShareWay`): a tab folder (`HappyLink.Folder`, `capabilities.sidebarFolderShares`) and a
+private document its owner published (`AgentCatalog.privateDocument`,
+`capabilities.privateDocumentShares`) open the **people sheet**; a private document that can't be
+shared so (no capability, not the reader's, a draft, archived) offers no Share at all; everything
+else keeps the sheet above. `SharePeopleSheet` (`ui/shares/SharePeople.kt`), "Share folder" or
+"Share document": the members, searched, who has it first (`GET /v0/shares/people`, only with
+`capabilities.sharePeople`), Remove where the server allows it (`DELETE /v0/shares/people`, a
+document's owner), a check on those picked, and Share (`POST /v0/shares`, `folder:<id>` or
+`task:<id>`, `PeopleItem`). No draft, DM, message or link. The document's says that people added
+read and edit it and its whole conversation, and direct its agent, which acts for the owner. Neither a folder nor a private document has a Copy link
+(the content page's menu has Share in its place, the agent page's bar no link button). A document
+others have (`sharedWith` of its task) wears people in place of its header's lock and at its home
+row's end. The private task card (self-destruct, Delete) is its owner's alone. Tests:
+`ShareWayTest`, `SharePeopleSheetTest`.
 
 **Preview cards** (`ui/shares/HappyLinkCard.kt`): a person's message (conversation, channel,
 DM) that shares a Happy link (`HappyReferences.firstLink`: Markdown or bare, not a mention or a
@@ -6356,11 +6376,20 @@ mode and Happy Cloud send it, standalone doesn't, so nobody is offered there),
 the reader left out, those whose name holds the word, five at most
 (`searchPeople`). A pick writes `[Name](happy://users/<id>)` (`mentionMarkdown`),
 which is what is sent and saved; in a task's chat the computer brings the
-person in (API.md "Mentioning from a message"). The field shows each such
-link as "@Name" in the strong face through an `OutputTransformation`
-(`ui/autocomplete/ComposerMentions`, desktop's composer mention): the caret
-steps over it and a delete into it takes it whole, keyboard or IME. Debug
+person in (API.md "Mentioning from a message"). Debug
 builds' `ViewersFixturesActivity` chat offers its people.
+
+**Chips.** Every labelled Happy link in a draft shows as a chip, in the card and the full-screen
+editor of agent chats and channels alike (`composerMentions`, desktop's composerDraftParse): "@Name"
+("#name" for a channel) in the strong face on a message mention's tint, 6 round, 3 past its words.
+It is read from the Markdown, however the link is addressed (`happy://`, link.happy.page, a Happy
+Cloud server's web link, which is what Share writes), so old, synced and pasted drafts have them
+too; the Markdown itself is what is saved and sent. A link locked to a server is one only on that
+server (`LocalLinksHere`, provided by both chat routes from `AgentSession.isHere`); another
+server's, an ordinary web link, one with no words, a picture and code stay as written.
+`ComposerMentions` is an `OutputTransformation`, so the caret steps over a chip, a delete into it
+takes it whole, keyboard or IME, and undo brings it back; `composerChips` draws the grounds behind
+the words from the field's layout. Tests: `ComposerChipsTest`, `ComposerChipsLayoutTest`.
 
 `@` and `#` are one list in every composer (`autocomplete/Mentions`, over
 `searchMentions` and `searchChannels` in `autocomplete/SuggestionPlaces.kt`):

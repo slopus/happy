@@ -2561,8 +2561,6 @@ extension SpanishText {
     public var native_chatGPTSignIn_notMatched: String { "La respuesta de ChatGPT no coincidía con este inicio de sesión. Inténtalo de nuevo." }
     public var native_chatPages_setting: String { "Páginas del chat (vista previa)" }
     public var native_chatPages_settingFooter: String { "Desliza desde un chat hasta su actividad, cambios y navegador, con pestañas pequeñas bajo el campo de mensaje. Se aplica a los chats que abras a partir de ahora." }
-    public var native_chatPages_contextRing: String { "Anillo de contexto" }
-    public var native_chatPages_contextRingFooter: String { "Con las páginas del chat, el nivel de llenado del contexto se muestra como un pequeño anillo tras el modelo, o como una línea bajo el campo de mensaje." }
     public var native_chatPages_subtleSend: String { "Botón de envío discreto" }
     public var native_chatPages_subtleSendFooter: String { "Con las páginas del chat, el botón de enviar y de micrófono tiene un tono distinto al del campo de mensaje, o es blanco." }
     public var native_chatPages_chat: String { "Chat" }
@@ -6721,6 +6719,11 @@ extension SpanishText {
     public func native_shares_shareNamed(name: String) -> String {
         "Compartir \(name)"
     }
+    public var native_shares_shareFolder: String { "Compartir carpeta" }
+    public var native_shares_shareDocument: String { "Compartir documento" }
+    public var native_shares_peopleWithAccess: String { "Personas con acceso" }
+    public var native_shares_everyoneHasIt: String { "Todos aquí ya tienen acceso." }
+    public var native_shares_documentNote: String { "Las personas que añadas pueden leer y editar este documento y toda su conversación, y pedir a su agente que haga cosas en tu nombre." }
     public var native_shares_shareFile: String { "Compartir archivo" }
     public var native_happyCards_noAccess: String { "Sin acceso" }
     public var native_happyCards_noAccessDetail: String { "No tienes acceso a esto." }

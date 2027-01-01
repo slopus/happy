@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.IconButton
@@ -42,9 +43,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.dp
 import com.slopus.happy.R
+import com.slopus.happy.ui.autocomplete.composerChips
+import com.slopus.happy.ui.autocomplete.rememberComposerMentions
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
 import com.slopus.happy.ui.components.rememberHoistedTextFieldState
@@ -145,6 +149,8 @@ private fun EditorPage(
     fun close() { if (!closing) onClose(field.selection, focused) }
     BackHandler(enabled = !closing) { close() }
     val title = stringResource(R.string.conversation_editor_expand)
+    var shownLayout by remember { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
+    val scroll = rememberScrollState()
     Box(
         Modifier
             .fillMaxSize()
@@ -158,7 +164,10 @@ private fun EditorPage(
         BasicTextField(
             state = field,
             inputTransformation = typed,
-            outputTransformation = com.slopus.happy.ui.autocomplete.ComposerMentions,
+            outputTransformation = rememberComposerMentions(),
+            onTextLayout = { shownLayout = it },
+            scrollState = scroll,
+            decorator = { inner -> Box(Modifier.composerChips({ shownLayout?.invoke() }, scroll), propagateMinConstraints = true) { inner() } },
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
             cursorBrush = SolidColor(colors.text),
             lineLimits = TextFieldLineLimits.MultiLine(),

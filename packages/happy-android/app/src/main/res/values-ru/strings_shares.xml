@@ -2,9 +2,7 @@
 <resources>
     <string name="shares_share">Поделиться</string>
     <string name="shares_share_link">Поделиться ссылкой</string>
-    <string name="shares_title">Поделиться «%1$s»</string>
     <string name="shares_search_people">Поиск людей</string>
-    <string name="shares_message_hint">Добавьте сообщение (необязательно)</string>
     <string name="shares_send">Поделиться</string>
     <string name="shares_no_people">На этом сервере пока больше никого нет.</string>
     <string name="shares_done">Отправлено</string>
@@ -15,4 +13,10 @@
     <string name="shares_error_failed">Happy не удалось подключиться, чтобы поделиться. Попробуйте ещё раз.</string>
     <string name="shares_new">Новое</string>
     <string name="shares_shared_by">От %1$s</string>
+    <string name="share_people_folder">Поделиться папкой</string>
+    <string name="share_people_document">Поделиться документом</string>
+    <string name="share_people_conversation">Добавленные люди смогут читать и редактировать этот документ и всю его беседу, а также просить его агента действовать от вашего имени.</string>
+    <string name="share_people_has">У кого есть доступ</string>
+    <string name="share_people_unread">Не удалось загрузить, у кого есть доступ.</string>
+    <string name="share_people_everyone">У всех здесь уже есть доступ.</string>
 </resources>

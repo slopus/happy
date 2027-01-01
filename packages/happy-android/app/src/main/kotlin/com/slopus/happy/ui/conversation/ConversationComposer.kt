@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.conversation
 
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -14,6 +15,8 @@ import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.ui.graphics.graphicsLayer
+import com.slopus.happy.ui.autocomplete.composerChips
+import com.slopus.happy.ui.autocomplete.rememberComposerMentions
 import com.slopus.happy.ui.components.rememberHoistedTextFieldState
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import android.net.Uri
@@ -323,7 +326,9 @@ internal fun ConversationComposer(
             null
         }
     }
-    if (panel != null) DisposableEffect(panel, field, focus, keyboard) {
+    // Which links the words hold are chips: this server's.
+    val linksHere = com.slopus.happy.ui.autocomplete.LocalLinksHere.current
+    if (panel != null) DisposableEffect(panel, field, focus, keyboard, linksHere) {
         val typing = object : com.slopus.happy.ui.stickers.PanelField {
             override fun insert(emoji: String) = field.edit {
                 val at = selection
@@ -333,7 +338,7 @@ internal fun ConversationComposer(
 
             override fun erase() {
                 val words = field.text.toString()
-                val mentions = com.slopus.happy.autocomplete.composerMentions(words).map { it.start until it.end }
+                val mentions = com.slopus.happy.autocomplete.composerMentions(words, linksHere).map { it.start until it.end }
                 val (from, to) = com.slopus.happy.stickers.EmojiKeyboard.erase(words, field.selection.min, field.selection.max, mentions) ?: return
                 field.edit {
                     replace(from, to, "")
@@ -359,6 +364,9 @@ internal fun ConversationComposer(
     // The field's words as last laid out, and where the field is: what a sent message flies from.
     val fieldLayout = remember { arrayOfNulls<() -> TextLayoutResult?>(1) }
     val fieldAt = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    // The same layout for the chips drawn behind the words, which follow it and its scroll.
+    var shownLayout by remember { mutableStateOf<(() -> TextLayoutResult?)?>(null) }
+    val fieldScroll = rememberScrollState()
 
     /** Sends [sent]'s words flying from the field, as laid out and where they are, if they all show in it. */
     fun fly(sent: String) {
@@ -430,7 +438,7 @@ internal fun ConversationComposer(
         val words = field.text
         val width = fullWidth.intValue
         val expands = onExpand != null && width > 0 && words.isNotEmpty() &&
-            remember(words, width, bodyStyle) { measurer.measure(com.slopus.happy.autocomplete.shownDraft(words.toString(), agents = true), bodyStyle, constraints = Constraints(maxWidth = width)).lineCount } > shownLines
+            remember(words, width, bodyStyle, linksHere) { measurer.measure(words.toString().let { com.slopus.happy.autocomplete.shownDraft(it, com.slopus.happy.autocomplete.composerMentions(it, linksHere)) }, bodyStyle, constraints = Constraints(maxWidth = width)).lineCount } > shownLines
         val showCount = compact && attached.isNotEmpty()
         val moreLabel = stringResource(R.string.conversation_composer_more) + if (showCount) ", " + pluralResource(R.plurals.conversation_attached_picture_count, attached.size, attached.size) else ""
         Column(
@@ -465,11 +473,12 @@ internal fun ConversationComposer(
                 BasicTextField(
                     state = field,
                     inputTransformation = typed,
-                    outputTransformation = com.slopus.happy.ui.autocomplete.ComposerMentions,
+                    outputTransformation = rememberComposerMentions(),
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.text),
                     cursorBrush = SolidColor(colors.text),
                     lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = ConversationComposerSpec.MAX_LINES),
-                    onTextLayout = { result -> fieldLayout[0] = result },
+                    onTextLayout = { result -> fieldLayout[0] = result; shownLayout = result },
+                    scrollState = fieldScroll,
                     decorator = { inner ->
                         Box(Modifier.padding(vertical = ConversationComposerSpec.fieldVertical)) {
                             if (field.text.isEmpty()) {
@@ -480,7 +489,7 @@ internal fun ConversationComposer(
                                     maxLines = 1,
                                 )
                             }
-                            inner()
+                            Box(Modifier.composerChips({ shownLayout?.invoke() }, fieldScroll), propagateMinConstraints = true) { inner() }
                         }
                     },
                     modifier = Modifier

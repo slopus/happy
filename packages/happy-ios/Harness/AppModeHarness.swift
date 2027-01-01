@@ -106,7 +106,7 @@ private actor AppModeComputer: AgentTransport {
         let text: String
         if path.contains("/agents/harness/messages?") {
             text = Self.runs
-        } else if path.hasSuffix("/agents/harness/bootstrap") {
+        } else if path.prefix(while: { $0 != "?" }).hasSuffix("/agents/harness/bootstrap") {
             text = #"{"agent":{"id":"harness","workspaceId":"w","status":"idle"},"pending":[],"slashCommands":[]}"#
         } else if let id = Self.ids.first(where: { path.hasPrefix("/v0/artifacts/\($0)/") || path == "/v0/artifacts/\($0)" }) {
             let title = id == "notes" ? "Release notes" : "Dot Chase"
@@ -115,6 +115,9 @@ private actor AppModeComputer: AgentTransport {
                 return HTTP1Response(status: 206, headers: ["content-range": "bytes 0-\(bytes.count - 1)/\(bytes.count)"], body: bytes)
             }
             text = path.contains("/versions/") ? Self.version(id, title: title, size: file(id).utf8.count) : Self.artifact(id, title: title)
+        } else if path == "/v0/workspaces" {
+            // No workspace of its own: the page shows on its files alone.
+            text = #"{"workspaces":[]}"#
         } else {
             throw URLError(.cannotConnectToHost)
         }

@@ -2561,8 +2561,6 @@ extension CatalanText {
     public var native_chatGPTSignIn_notMatched: String { "La resposta de ChatGPT no coincidia amb aquest inici de sessió. Torna-ho a provar." }
     public var native_chatPages_setting: String { "Pàgines del xat (previsualització)" }
     public var native_chatPages_settingFooter: String { "Llisca d’un xat a la seva activitat, canvis i navegador, amb pestanyes petites sota el camp del missatge. S’aplica als xats que obris a partir d’ara." }
-    public var native_chatPages_contextRing: String { "Anell de context" }
-    public var native_chatPages_contextRingFooter: String { "Amb les pàgines del xat, el nivell d’ocupació del context es mostra com un petit anell després del model, o com una línia sota el camp del missatge." }
     public var native_chatPages_subtleSend: String { "Botó d’enviar discret" }
     public var native_chatPages_subtleSendFooter: String { "Amb les pàgines del xat, el botó d’enviar i de micròfon té un to lleugerament diferent del camp del missatge, o és blanc." }
     public var native_chatPages_chat: String { "Xat" }
@@ -6721,6 +6719,11 @@ extension CatalanText {
     public func native_shares_shareNamed(name: String) -> String {
         "Comparteix \(name)"
     }
+    public var native_shares_shareFolder: String { "Comparteix la carpeta" }
+    public var native_shares_shareDocument: String { "Comparteix el document" }
+    public var native_shares_peopleWithAccess: String { "Persones amb accés" }
+    public var native_shares_everyoneHasIt: String { "Tothom d’aquest servidor ja hi té accés." }
+    public var native_shares_documentNote: String { "Les persones que afegeixis poden llegir i editar aquest document i tota la seva conversa, i demanar al seu agent que faci coses en nom teu." }
     public var native_shares_shareFile: String { "Comparteix el fitxer" }
     public var native_happyCards_noAccess: String { "Sense accés" }
     public var native_happyCards_noAccessDetail: String { "No hi tens accés." }

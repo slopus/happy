@@ -54,7 +54,7 @@ final class NativeHeaderMenuUITests: XCTestCase {
         XCTAssertTrue(info.descendants(matching: .any)["profile-section:session-info-load-status"].waitForExistence(timeout: 5),
                       "the fixture has no stored session and should show its load status")
         keep("legacy info")
-        app.navigationBars.firstMatch.buttons.element(boundBy: 0).tap()
+        app.barButton.tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertEqual(editor.value as? String, "Native toolbar keeps this draft.")
         keep("legacy back with the draft")

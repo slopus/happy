@@ -118,7 +118,7 @@ enum class SyncPhase { Offline, P0Connecting, P0Live, Verified }
  */
 class AgentSession internal constructor(
     val connectionId: String,
-    private val connections: AgentConnections,
+    internal val connections: AgentConnections,
     private val cacheFile: File?,
     active: Flow<Boolean>,
     parent: CoroutineScope,
@@ -754,6 +754,14 @@ class AgentSession internal constructor(
     /** Whether a tab folder is shared with people (`POST /v0/shares`): bootstrap health's `capabilities.sidebarFolderShares`. */
     private val sidebarFolderSharesAvailability = keptCapability(SIDEBAR_FOLDER_SHARES_AVAILABLE)
     val sidebarFolderSharesAvailable: StateFlow<Boolean> get() = sidebarFolderSharesAvailability.available
+
+    /** Whether the server says who has a folder or a document shared with people (`GET /v0/shares/people`): bootstrap health's `capabilities.sharePeople`. */
+    private val sharePeopleAvailability = keptCapability(SHARE_PEOPLE_AVAILABLE)
+    val sharePeopleAvailable: StateFlow<Boolean> get() = sharePeopleAvailability.available
+
+    /** Whether a private document is shared with people (`POST /v0/shares`): bootstrap health's `capabilities.privateDocumentShares`. */
+    private val privateDocumentSharesAvailability = keptCapability(PRIVATE_DOCUMENT_SHARES_AVAILABLE)
+    val privateDocumentSharesAvailable: StateFlow<Boolean> get() = privateDocumentSharesAvailability.available
 
     /** Whether a tab folder wears a picture of its own: bootstrap health's `capabilities.sidebarFolderAvatars`. */
     private val sidebarFolderAvatarsAvailability = keptCapability(SIDEBAR_FOLDER_AVATARS_AVAILABLE)
@@ -2987,6 +2995,8 @@ class AgentSession internal constructor(
         sidebarSplitsAvailability.noteHealth(capabilities?.get("sidebarSplits") == JsonPrimitive(true))
         sidebarFoldersAvailability.noteHealth(capabilities?.get("sidebarFolders") == JsonPrimitive(true))
         sidebarFolderSharesAvailability.noteHealth(capabilities?.get("sidebarFolderShares") == JsonPrimitive(true))
+        sharePeopleAvailability.noteHealth(capabilities?.get("sharePeople") == JsonPrimitive(true))
+        privateDocumentSharesAvailability.noteHealth(capabilities?.get("privateDocumentShares") == JsonPrimitive(true))
         sidebarFolderAvatarsAvailability.noteHealth(capabilities?.get("sidebarFolderAvatars") == JsonPrimitive(true))
         homeCardsAvailability.noteHealth(capabilities?.get("homeCards") == JsonPrimitive(true))
         stickersAvailability.noteHealth(capabilities?.get("stickers") == JsonPrimitive(true))
@@ -3654,6 +3664,8 @@ class AgentSession internal constructor(
         const val SIDEBAR_SPLITS_AVAILABLE = "sidebar-splits-available"
         const val SIDEBAR_FOLDERS_AVAILABLE = "sidebar-folders-available"
         const val SIDEBAR_FOLDER_SHARES_AVAILABLE = "sidebar-folder-shares-available"
+        const val SHARE_PEOPLE_AVAILABLE = "share-people-available"
+        const val PRIVATE_DOCUMENT_SHARES_AVAILABLE = "private-document-shares-available"
         const val SIDEBAR_FOLDER_AVATARS_AVAILABLE = "sidebar-folder-avatars-available"
         const val WIDGETS_AVAILABLE = "widgets-available"
         const val HANDBOOK_AVAILABLE = "handbook-available"
