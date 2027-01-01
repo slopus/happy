@@ -181,3 +181,24 @@ priv fn page_title(page: str) -> str {
         "feedback" => "Report a bug", _ => page.clone(),
     }
 }
+
+/// Plain tasks replace the conversation without a tab strip. This same title
+/// identifies the content to the renderer and to the host accessibility bridge.
+pub fn selected_title(s: State) -> str {
+    if s.surface == .Settings { return "Settings" }
+    if s.tabs.active >= s.tabs.items.len() { return "No project open" }
+    s.tabs.items[s.tabs.active].title.clone()
+}
+
+/// Explicit navigation only. A refresh or a reconnect must never bring a
+/// selection back into view after the person scrolled away from it.
+priv fn reveal_destination(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) {
+    s.focus = .Content
+    if s.hidden || s.tabs.active >= s.tabs.items.len() { return }
+    let tab = s.tabs.items[s.tabs.active]
+    let .Some(row) = s.side.identities.lookup(entity_key(tab.kind, tab.id)) else { return }
+    let .Some(slot) = s.side.positions.lookup(row) else { return }
+    focus_row(mut s.side, store, slot)
+    reveal_slot(mut s.side, slot, viewport(e))
+    s.focus = .Sidebar
+}

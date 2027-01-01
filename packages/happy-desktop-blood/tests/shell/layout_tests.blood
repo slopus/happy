@@ -67,3 +67,21 @@ test "the tallest pin caption places all later bands at measured Desktop positio
     assert s.side.slots[s.side.bands[4].end].top + 48.0 == 555.0
     assert target_at(s, store, pointer(298.0, 200.0)) == Target { control: .Row, index: 3 }
 }
+
+test "explicit search reaches task 5000 and refresh retains a different scroll position" {
+    let s = new()
+    let store = long_store(5000)
+    let e = pointer(150.0, 230.0)
+    reindex(mut s.side, store)
+    visit(mut s.tabs, row_tab(store.rows[4999]), 24)
+    reveal_destination(mut s, store, e)
+    assert selected_title(s) == "Task 4999" && s.focus == .Sidebar
+    assert row_visible(s.side, 4999, viewport(e)) && s.side.focus_id == "task:task-4999"
+    scroll_list(mut s.side, -900.0, viewport(e))
+    capture_anchor(mut s.side, store, viewport(e))
+    let y = s.side.offset
+    reindex(mut s.side, store)
+    restore_anchor(mut s.side, viewport(e))
+    assert s.side.offset == y && !row_visible(s.side, 4999, viewport(e))
+    assert selected_title(s) == "Task 4999"
+}
