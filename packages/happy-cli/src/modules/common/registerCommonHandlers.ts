@@ -332,7 +332,7 @@ interface CopyFileResponse {
 */
 
 export interface SpawnSessionOptions {
-    [simulatorLaunch]?: true;
+    [simulatorLaunch]?: true | string;
     /** Saycode Desktop specs/terminal-native-agent: the runner lends its native screen to `scode` (Claude and Codex). */
     terminalAttach?: boolean;
     machineId?: string;

@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { Script } from 'node:vm'
 import * as os from 'node:os'
@@ -8,6 +9,7 @@ import { prepareWorkMachineNewSession } from './workMachineNewSession'
 import { selectTmuxSpawn } from './tmuxSpawnSelection'
 import { buildManagedSessionSpawnEnvironment, buildSpawnRequestEnvironment, isUnsafeRequestKey, overlayManagedCredentialEnvironment, requestEnvironmentReachingSession, stripManagedCredentialConflicts, verifyAiAuthSelection } from './sessionEnv'
 import { buildEnvKeyReport, encodeEnvKeyReport, ENV_KEY_REPORT_ENV } from '@/aplus/envKeyReport'
+import { guestMatches } from '@/sandbox/sharedSimulator'
 import { applySimulatorLaunch, simulatorLaunch } from '@/sandbox/iosSimulator'
 
 // Execute the actual daemon closure with process/network boundaries replaced. This catches
@@ -25,6 +27,8 @@ const selection = { kind: 'personal-endpoint', issuer: 'https://studio.test', ow
 const options = { directory: '/fixture', agent: 'claude', aiAuthSelection: selection, mcpConfigProjectId: 'project' }
 type Result = { type: string; sessionId?: string; errorMessage?: string }
 function fixture() {
+    const claim = vi.fn()
+    const rule = { machineId: 'pc', userId: 'u', companyId: 'org', projectId: 'project', accountId: 'account' }
     const env = buildPersonalEndpointEnvironment(selection, 'pc', { version: 1, leaseId: 'lease', baseUrl: 'http://127.0.0.1:1234/inference/lease', relayToken: 'relay-secret-long-value', model: 'local-model', modelTiers: {}, maxContextTokens: 32768, apiTimeoutMs: 30000, workspace: { projectId: 'project' }, purpose: 'start' })
     const release = vi.fn(async () => undefined)
     const acquire = vi.fn(async () => env)
@@ -32,13 +36,14 @@ function fixture() {
     const inject = vi.fn((): Record<string, string> => ({}))
     const spawn = vi.fn(async (): Promise<Result> => ({ type: 'success', sessionId: 'child' }))
     const deps = {
-        applySimulatorLaunch, simulatorLaunch,
-        process, os, logger: { debug: vi.fn(), warn: vi.fn() }, fs: { access: vi.fn(async () => undefined) },
+        applySimulatorLaunch, simulatorLaunch, guestMatches, readGuestPolicy: () => rule,
+        authenticatedAccountId: async () => 'account', mcpCallerGrantConsumer: { consume: () => ({ ok: true, grant: 'test' }) },
+        join, process, os, logger: { debug: vi.fn(), warn: vi.fn() }, fs: { access: vi.fn(async () => undefined) },
         launchReadiness: { isReady: () => true }, standaloneWindows: undefined,
         configuration: { happyHomeDir: '/fixture/home' }, machineId: 'pc',
         prepareAdditionalDirectories: async () => ({ accepted: [], skipped: [] }),
         resolveDaemonAllowedRoot: () => undefined, resolveDaemonApprovedRoots: () => undefined,
-        prepareAgentPlanLaunch: () => ({ ok: true, environment: {}, claim: () => undefined }),
+        prepareAgentPlanLaunch: () => ({ ok: true, environment: {}, claim }),
         readTrustedStudioOrigin: () => 'https://studio.test', agentPlanThreadsDir: () => '/fixture/threads', agentPlanGrantConsumer: {},
         normalizeSessionSource: () => undefined, ownedMachineLaunches: new Map(), machineRotationFor: async () => null,
         personalEndpointEnvironment: acquire, PERSONAL_ENDPOINT_BINDING_ENV, readSetupTokenResumeSelection: () => undefined,
@@ -61,7 +66,7 @@ function fixture() {
         persistDaemonCreatedSession: async () => ({ status: 'committed' }),
     }
     const start = compiled.runInNewContext(deps) as (input: typeof options) => Promise<Result>
-    return { start: () => start(options), release, acquire, overlay, inject, spawn, env }
+    return { claim, rule, start: (patch = {}) => start({ ...options, ...patch }), release, acquire, overlay, inject, spawn, env }
 }
 
 describe('personal relay custody during daemon start', () => {
@@ -102,4 +107,25 @@ describe('personal relay custody during daemon start', () => {
         expect(f.spawn).toHaveBeenCalledOnce()
         expect(f.release).not.toHaveBeenCalled()
     })
+})
+
+it.each(['vm', 'mac'])('checks %s and account before spending the plan grant', async kind => {
+    const request = { [simulatorLaunch]: kind + ':["org","u","project"]', mcpCallerGrantEnvelope: 'valid' }
+    for (const scenario of ['allowed', 'personal', 'missing binding', 'wrong account', 'wrong project']) {
+        const f = fixture()
+        f.inject.mockReturnValueOnce({ SAYCODE_AGENT_DEPTH: '0', HAPPY_PROJECT_SANDBOX_CONFIG: '{"enabled":true}' })
+        if (kind === 'mac') Object.assign(f.rule, { local: true })
+        if (scenario === 'wrong account') f.rule.accountId = 'other'
+        if (scenario === 'wrong project') f.rule.projectId = 'other'
+        const result = await f.start({ ...request, ...(scenario === 'personal' && { [simulatorLaunch]: true }),
+            ...(scenario === 'missing binding' && { mcpCallerGrantEnvelope: undefined }) })
+        if (scenario === 'allowed') {
+            expect(result, result.errorMessage).toMatchObject({ type: 'success' })
+            expect(f.claim).toHaveBeenCalledOnce()
+        } else {
+            expect(result).toMatchObject({ type: 'error', errorMessage: expect.stringContaining('IOS_SIMULATOR_UNAVAILABLE') })
+            expect(f.claim).not.toHaveBeenCalled()
+            expect(f.spawn).not.toHaveBeenCalled()
+        }
+    }
 })

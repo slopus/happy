@@ -1359,6 +1359,29 @@ describe('ApiMachineClient socket reconnection', () => {
         }
     });
 
+    it.each(['vm', 'mac'])('requires the %s binding and forwards it only on the internal launch symbol', async kind => {
+        const machine = makeMachine();
+        const guest = kind + ':["org","me","p"]';
+        const client = new ApiMachineClient('fake-token', machine, undefined, undefined, { status: 'running', iosSimulatorAccess: guest });
+        const dispatched = vi.fn();
+        client.setRPCHandlers({
+            spawnSession: async options => {
+                dispatched(options[simulatorLaunch]);
+                return { type: 'success', sessionId: 'session-1' };
+            },
+            stopSession: vi.fn(() => ({ stopped: true as const })), requestShutdown: vi.fn(),
+            portRegistry: {} as any, aiCredentialRuntime: {} as any,
+        });
+        const spawn = (client as any).rpcHandlerManager.registerHandler.mock.calls
+            .find(([method]: [string]) => method === 'spawn-happy-session')[1];
+        const root = { directory: '/work', agent: 'codex', sessionSource: 'user', mcpConfigProjectId: 'p',
+            environmentVariables: { SAYCODE_AGENT_DEPTH: '0', HAPPY_PROJECT_SANDBOX_CONFIG: '{"enabled":true}' } };
+        const target = { machineId: machine.id, projectId: 'p' };
+        await expect(spawn({ ...root, iosSimulatorAccess: target })).rejects.toThrow('IOS_SIMULATOR_UNAVAILABLE');
+        await spawn({ ...root, iosSimulatorAccess: { ...target, guest } });
+        expect(dispatched).toHaveBeenCalledExactlyOnceWith(guest);
+    });
+
     it('admits only the bound simulator request through the machine RPC and daemon environment', async () => {
         const machine = makeMachine();
         const client = new ApiMachineClient('fake-token', machine, undefined, undefined, { status: 'running', iosSimulatorAccess: 1 });

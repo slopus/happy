@@ -1722,11 +1722,14 @@ export class ApiMachineClient {
             const validLaunchMcpServers = parseLaunchMcpServers(launchMcpServers);
 
             const requestedSimulator = params.iosSimulatorAccess !== undefined;
-            if (requestedSimulator && (this.processState.iosSimulatorAccess !== 1 || !simulatorRequested(params, this.machine.id))) {
+            const capability = this.processState.iosSimulatorAccess;
+            const guest = (params.iosSimulatorAccess as { guest?: unknown } | undefined)?.guest;
+            if (requestedSimulator && (!capability || (capability === 1 ? guest !== undefined : guest !== capability)
+                || !simulatorRequested(params, this.machine.id))) {
                 throw new Error('IOS_SIMULATOR_UNAVAILABLE');
             }
             const result = await spawnSession({
-                ...(requestedSimulator ? { [simulatorLaunch]: true as const } : {}),
+                ...(requestedSimulator ? { [simulatorLaunch]: typeof capability === 'string' ? capability : true as const } : {}),
                 directory,
                 sessionId,
                 machineId,

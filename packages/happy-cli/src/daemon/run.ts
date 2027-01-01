@@ -33,6 +33,7 @@ import { openWorkMachineCredentials, readWorkMachineExecutionBinding, watchWorkM
 import { prepareWorkMachineNewSession } from './workMachineNewSession';
 import { deliverAutomationConversation } from './automations/automationConversationRunner';
 import { scopeResumeSelection } from './sessionWriteScopeRestart';
+import { guestCapability, guestMatches, readGuestPolicy } from '@/sandbox/sharedSimulator';
 import { applySimulatorLaunch, simulatorLaunch } from '@/sandbox/iosSimulator';
 import { readMachineSandboxPolicyMode } from '@/sandbox/sandboxPolicy';
 import { scopedMacLaunchRefusal, createSessionWriteScopeRuntime, isSessionWriteScopeLaunch, type SessionWriteScopeRuntime } from './sessionWriteScopeRuntime';
@@ -2797,14 +2798,6 @@ export async function startDaemon(): Promise<void> {
         });
         Object.assign(extraEnv, launchMcp.environment);
 
-        // The plan grant is spent only now, once nothing else can refuse this spawn before a child is launched:
-        // web-ui and Desktop retry a refused spawn (an unreadable MCP envelope after a key rotation) with the
-        // same params, and that retry must not read as a replay.
-        const agentPlanClaimRefusal = agentPlanLaunch.claim();
-        if (agentPlanClaimRefusal) {
-          return await finishSpawn(Promise.resolve({ type: 'error', errorMessage: `Agent plan grant rejected (${agentPlanClaimRefusal})` }));
-        }
-
         // Isolated sessions must not inherit unrelated daemon credentials.
         const hasSandbox = extraEnv.HAPPY_PROJECT_SANDBOX_CONFIG !== undefined;
         const filterInheritedCredentials = shouldFilterSpawnCredentials({
@@ -2818,10 +2811,27 @@ export async function startDaemon(): Promise<void> {
           filterCredentials: filterInheritedCredentials,
         });
 
+        const simulator = options[simulatorLaunch];
+        if (simulator) {
+          const account = typeof simulator === 'string' ? await authenticatedAccountId(credentials.token) : '';
+          const policy = readGuestPolicy(machineId);
+          if (simulator === true ? policy !== undefined
+            : !hasAuthoritativeProjectBinding || !guestMatches(policy, simulator, mcpConfigProjectId, account)) {
+            throw Error('IOS_SIMULATOR_UNAVAILABLE');
+          }
+        }
         applySimulatorLaunch(extraEnv, {
-          requested: options[simulatorLaunch] === true, managed: managedIdentity.status === 'active',
+          requested: !!simulator, managed: managedIdentity.status === 'active',
           writeScope: !!writeScopeRuntime, staged: !!stagedUserHomeDir, automation: !!trustedMcpContext,
         });
+
+        // The plan grant is spent only now, once nothing else can refuse this spawn before a child is launched:
+        // web-ui and Desktop retry a refused spawn (an unreadable MCP envelope after a key rotation) with the
+        // same params, and that retry must not read as a replay.
+        const agentPlanClaimRefusal = agentPlanLaunch.claim();
+        if (agentPlanClaimRefusal) {
+          return await finishSpawn(Promise.resolve({ type: 'error', errorMessage: `Agent plan grant rejected (${agentPlanClaimRefusal})` }));
+        }
 
         // Get tmux session name from environment variables (now set by profile system)
         // Empty string means "use current/most recent session" (tmux default behavior)
@@ -5023,7 +5033,7 @@ export async function startDaemon(): Promise<void> {
     // Prepare initial daemon state
     const initialDaemonState: DaemonState = {
       iosSimulatorAccess: process.platform === 'darwin' && !writeScopeRuntime && managedIdentity.status !== 'active'
-        && readMachineSandboxPolicyMode() === 'owner-choice' ? 1 : undefined,
+        && readMachineSandboxPolicyMode() === 'owner-choice' ? guestCapability(readGuestPolicy(machineId)) : undefined,
       status: 'offline',
       pid: process.pid,
       httpPort: controlPort,
