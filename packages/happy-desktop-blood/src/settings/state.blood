@@ -20,6 +20,7 @@ pub struct State {
     priv avatar_choice: Option<bool> = .None
     priv motion: ControlMotion = ControlMotion {}
     priv directory: Directory = Directory {}
+    priv picture_revision: u64 = 0
     priv watching_devices: bool = false
     priv watching_teams: bool = false
     priv filtering: bool = false
@@ -41,7 +42,8 @@ pub fn new() -> State { State {} }
 pub fn open(mut s: State, page: Page) {
     let watching = s.watching_devices
     let teams = s.watching_teams
-    s = State { page: page, focus: .Category(page), watching_devices: watching, watching_teams: teams }
+    let pictures = s.picture_revision
+    s = State { page: page, focus: .Category(page), watching_devices: watching, watching_teams: teams, picture_revision: pictures }
 }
 
 /// The gear and keyboard shortcut enter the searchable overview. Explicit

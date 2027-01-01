@@ -19,8 +19,10 @@ priv struct Frame {
     priv top: f64
 }
 
+priv fn body_top(native: bool) -> f64 { if native { 48.0 } else { 64.0 } }
+
 priv fn frame(e: happy.ui.Event, rail: f64, sidebar: f64) -> Frame {
-    let top: f64 = if e.native { 48.0 } else { 64.0 }
+    let top = body_top(e.native)
     let left = rail + sidebar
     let panel = std.num.max(0.0, e.width - left - 8.0)
     let lane = std.num.max(0.0, panel - 8.0)

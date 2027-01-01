@@ -29,6 +29,7 @@ priv fn bind_view(mut s: State, store: happy.workspace.Store) {
         if belongs(current, store) { return }
         open_search(mut s)
         s.watching_devices = false
+        s.watching_teams = false
     }
     s.bound = .Some(owner(store))
 }
