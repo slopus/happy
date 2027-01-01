@@ -39,3 +39,25 @@ test('ordered replay rows map to distinct layout entries and snapshot changes ar
   assert.match(before.cursor, /^[a-f0-9]{8}-[a-f0-9]{4}-7[a-f0-9]{3}-8[a-f0-9]{3}-[a-f0-9]{12}$/);
   assert.ok(before.cursor < after.cursor);
 });
+
+test('a second workspace, seeded settings and inserted activity keep existing task identities', async () => {
+  const { createWorkspace } = await import('./workspace.mjs');
+  const fixture = createWorkspace({ multiSpace: true, rows: 80, settings: { 'ui.theme': 'dark' } });
+  const studio = fixture.server('Studio');
+  const before = studio.orderedTasks();
+  const work = studio.orderedTasks('work');
+  assert.equal(studio.snapshot().userSettings[0].value, 'dark');
+  assert.equal(work.length, 3);
+  assert.equal(studio.snapshot().sidebar.entries.filter(e => e.spaceId === 'work').length, work.length);
+  assert.equal(fixture.server('Orbit').snapshot().userSettings.length, 0);
+  assert.equal(fixture.server('Harbor').orderedTasks('work').length, 0);
+  const inserted = studio.insertActivity('New feedback');
+  const after = studio.orderedTasks();
+  assert.equal(after[1].taskId, inserted);
+  assert.deepEqual(after.filter(row => row.taskId !== inserted), before);
+  assert.deepEqual(studio.orderedTasks('work'), work);
+  assert.equal(studio.snapshot().sidebar.entries[1].item, `task:${inserted}`);
+  assert.equal(studio.snapshot().sidebar.revision, 2);
+  assert.equal(studio.snapshot().cursor, cursor(11));
+  fixture.close();
+});

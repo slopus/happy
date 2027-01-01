@@ -30,47 +30,76 @@ const sam = { id: 'u44444444444444444444444', name: 'Sam Rivera', username: 'sam
 const general = { id: 'c11111111111111111111111', name: 'general', kind: 'channel', joined: true, archived: false };
 const key = i => `a${String(i).padStart(6, '0')}`;
 
-export function createModel(server, { rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0, accountDevices = true } = {}) {
+export function createModel(server, {
+  rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
+  accountDevices = true, multiSpace = false, settings: seedSettings = {},
+} = {}) {
   const { userId, name, email } = scopes[server];
   const studio = server === 'Studio';
   const tasks = new Map();
   const agents = new Map();
   const reads = new Map();
   const settings = new Map();
+  const home = [];
+  const work = [];
+  let nextId = 0;
+  if (studio) {
+    for (const [key, value] of Object.entries(seedSettings)) {
+      settings.set(key, { key, value: structuredClone(value), version: cursor(1), updatedAt: now });
+    }
+  }
   let feedUnread = 0;
   let revision = 1;
   const id = (kind, index) => kind + userId[1] + String(index + 1).padStart(22, '0');
+
+  function addTask(title, updatedAt) {
+    const i = nextId++;
+    const agent = {
+      id: id('a', i), rootAgentId: id('a', i), parentAgentId: null, userVisible: true, unread: null,
+      title, status: studio && i === 1 ? 'running' : 'idle', version: cursor(1),
+      updatedAt, lastActivityAt: updatedAt, archivedAt: null, archivingAt: null, subtasks: [],
+    };
+    const task = {
+      id: id('t', i), name: title, ownerUserId: userId, agent, status: 'active', version: cursor(1),
+      createdAt: updatedAt - 60000, updatedAt, archivedAt: null, archivingAt: null,
+      draft: false, private: false, avatar: null, canArchive: true,
+    };
+    tasks.set(task.id, task);
+    agents.set(agent.id, agent);
+    return task;
+  }
 
   function seedTasks(count) {
     if (!Number.isInteger(count) || count < titles[server].length || count > 10000) throw new RangeError('Invalid row count');
     tasks.clear();
     agents.clear();
     reads.clear();
+    home.length = work.length = nextId = 0;
     for (let i = 0; i < count; i++) {
       const title = titles[server][i] ?? `Workspace item ${i + 1}`;
-      const updatedAt = now - (minutes[i] ?? 180 + i) * 60000;
-      const agent = {
-        id: id('a', i), rootAgentId: id('a', i), parentAgentId: null, userVisible: true, unread: null,
-        title, status: i === 1 ? 'running' : 'idle', version: cursor(1),
-        updatedAt, lastActivityAt: updatedAt, archivedAt: null, archivingAt: null, subtasks: [],
-      };
-      const task = {
-        id: id('t', i), name: title, ownerUserId: userId, agent, status: 'active', version: cursor(1),
-        createdAt: updatedAt - 60000, updatedAt, archivedAt: null, archivingAt: null,
-        draft: false, private: false, avatar: null, canArchive: true,
-      };
-      tasks.set(task.id, task);
-      agents.set(agent.id, agent);
+      const task = addTask(title, now - (minutes[i] ?? 180 + i) * 60000);
+      home.push(task);
       if (studio && (i === 2 || i < extraMentions)) {
-        reads.set(agent.id, { agentId: agent.id, taskId: task.id, userId, mentions: 1,
+        const agentId = task.agent.id;
+        reads.set(agentId, { agentId, taskId: task.id, userId, mentions: 1,
           readMessageId: null, readAt: null, seenAt: null, firstMentionId: id('m', i) });
       }
+    }
+    if (studio && multiSpace) {
+      for (const title of ['Work review', 'Check deployment logs', 'Draft status post']) work.push(addTask(title, now));
     }
   }
   seedTasks(studio ? rows : 1);
 
-  function orderedTasks() {
-    return Array.from(tasks.values(), ({ id: taskId, agent, version, name, updatedAt }) => ({
+  function insertActivity(title) {
+    const task = addTask(title, Date.now());
+    home.splice(studio ? 1 : 0, 0, task);
+    revision++;
+    return { taskId: task.id, revision };
+  }
+
+  function orderedTasks(space = 'home') {
+    return (space === 'work' ? work : home).map(({ id: taskId, agent, version, name, updatedAt }) => ({
       taskId, name, version, updatedAt, agentId: agent.id, agentVersion: agent.version,
       title: agent.title, status: agent.status, unread: reads.get(agent.id)?.mentions ?? 0,
     }));
@@ -83,11 +112,15 @@ export function createModel(server, { rows = 5, now = Date.now(), mentionPageSiz
   }
 
   function snapshot(position) {
-    const items = [...tasks.values()];
+    const items = [...home, ...work];
     const page = mentions();
     const spaces = [{ id: 'home', name: 'Home', orderKey: 'a0',
       widgets: studio ? [{ id: 'pin', kind: 'list', orderKey: 'a0' }] : [] }];
-    if (studio) spaces.push({ id: 'work', name: 'Work', orderKey: 'a1', widgets: [] });
+    if (studio) spaces.push({ id: 'work', name: 'Work', orderKey: 'a1',
+      widgets: work.length ? [{ id: 'plan', kind: 'list', orderKey: 'a0' }] : [] });
+    const entries = (items, spaceId, pin) => items.map((task, i) => ({
+      item: `task:${task.id}`, spaceId, widgetId: studio && i === 0 ? pin : null, orderKey: key(i),
+    }));
     return structuredClone({
       taskScope: 'sidebar', cursor: position, config: { node: { name: server } },
       health: { capabilities: { accountDevices: accountDevices !== false, searchV2: true } },
@@ -104,8 +137,7 @@ export function createModel(server, { rows = 5, now = Date.now(), mentionPageSiz
       }] : [], userSettings: [...settings.values()],
       inboxUnread: 0, feedHighlightsUnread: feedUnread, tasks: items,
       sidebar: { cursor: position, revision, spaces, hidden: [], splits: [], folders: [], links: [],
-        entries: items.map((task, i) => ({ item: `task:${task.id}`, spaceId: 'home',
-          widgetId: studio && i === 0 ? 'pin' : null, orderKey: key(i) })) },
+        entries: [...entries(home, 'home', 'pin'), ...entries(work, 'work', 'plan')] },
       taskMemberships: items.map(({ id: taskId, agent, createdAt }, i) => {
         const mention = reads.get(agent.id);
         const unread = mention?.mentions ? { reason: 'mention', since: createdAt,
@@ -142,7 +174,7 @@ export function createModel(server, { rows = 5, now = Date.now(), mentionPageSiz
       add('task', taskId, { taskId, agentId: agent.id, title: name, joined: true, left: false, archived: false, draft: false });
     }
     if (studio) {
-      add('task', id('t', 10000), { taskId: id('t', 10000), agentId: id('a', 10000), title: 'Retire old preview',
+      add('task', id('t', 999999), { taskId: id('t', 999999), agentId: id('a', 999999), title: 'Retire old preview',
         joined: false, left: false, archived: true, draft: false });
       add('user', sam.id, { userId: sam.id, name: sam.name, username: sam.username });
       add('channel', general.id, { channelId: general.id, name: general.name, kind: general.kind, joined: true, archived: false });
@@ -158,5 +190,5 @@ export function createModel(server, { rows = 5, now = Date.now(), mentionPageSiz
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { seedTasks, orderedTasks, snapshot, mentions, apply, search, devices };
+  return { seedTasks, insertActivity, orderedTasks, snapshot, mentions, apply, search, devices };
 }
