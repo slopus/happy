@@ -5,6 +5,8 @@ namespace happy
 pub extern service Platform {
     fn work(visited: u64, drawn: u64, reindexed: u64) = "hb_work"
     fn projection(value: [u8]) = "hb_projection"
+    fn frame_enabled() -> u32 = "hb_frame_enabled"
+    fn frame(value: [u8]) = "hb_frame"
     fn slot(value: u64) -> u64 = "hb_slot"
     fn wake(delay_ms: u32) = "hb_wake"
     fn drag() = "hb_drag"

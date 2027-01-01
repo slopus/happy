@@ -1,0 +1,56 @@
+namespace happy
+
+// The server grant and the first coherent workspace are two separate events.
+// A late bootstrap never authorizes a frame for a different account or server.
+@derive(Copy, Eq)
+priv enum Route { Auth, Launch, Retrying, Workspace }
+
+priv fn same_workspace(c: happy.session.Connection, store: happy.workspace.Store) -> bool {
+    c.epoch != 0 && c.epoch == store.epoch &&
+        !c.account_id.is_empty() && c.account_id == store.account_id &&
+        !c.server_id.is_empty() && c.server_id == store.server_id
+}
+
+priv fn route(session: happy.auth.State, store: happy.workspace.Store, restored: bool) -> Route {
+    if session.phase == .Boot { return .Launch }
+    if session.phase != .Ready { return .Auth }
+    if !same_workspace(session.active, store) { return .Launch }
+    if restored { return .Workspace }
+    if store.phase == .Failed { return .Retrying }
+    .Launch
+}
+
+test "wait for scoped restoration even after authorization succeeds" {
+    let session = happy.auth.new()
+    let store = happy.workspace.new()
+    assert route(session, store, false) == .Launch
+    session.phase = .SignedOut
+    assert route(session, store, false) == .Auth
+    session.phase = .Ready
+    assert route(session, store, true) == .Launch
+    session.active = happy.session.Connection { epoch: 2, account_id: "a", server_id: "one" }
+    store.epoch = 2
+    store.account_id = "a"
+    store.server_id = "one"
+    store.phase = .Ready
+    assert route(session, store, false) == .Launch
+    store.phase = .Failed
+    assert route(session, store, false) == .Retrying
+    store.phase = .Ready
+    assert route(session, store, true) == .Workspace
+    store.phase = .Reconnecting
+    session.active.paused = true
+    assert route(session, store, true) == .Workspace
+    session.active.credential_revision += 1
+    assert route(session, store, true) == .Workspace
+    session.active.server_id = "two"
+    assert route(session, store, true) == .Launch
+    store.server_id = "two"
+    store.account_id = "b"
+    assert route(session, store, true) == .Launch
+    store.account_id = "a"
+    session.active.epoch += 1
+    assert route(session, store, true) == .Launch
+    session.phase = .SignedOut
+    assert route(session, store, true) == .Auth
+}
