@@ -105,6 +105,7 @@ priv fn draw_row(s: State, store: happy.workspace.Store, form: Layout, row: Row,
             happy.controls.label(store.email, x, top + 44.0, text_room, 12.0, 400, p.secondary)
             happy.controls.avatar(label, x + room - 22.0, cy, 44.0, p)
         },
+        .Status => draw_status(s, store, status_geometry(f, cy, top + row.height), p),
         .Preference(pref) => draw_control(store, pref, x, cy, room, focused, p),
         .Destination(_) => {
             if focused { happy.ui.stroke(x - 6.0, top + 5.0, room + 12.0, row.height - 10.0, 6.0, 1.5, p.focus) }
@@ -141,14 +142,15 @@ priv fn draw_form(s: State, store: happy.workspace.Store, form: Layout, f: Frame
         let end = index + 1
         while end < form.rows.len() && group(form.rows[end].entry) == section { end += 1 }
         let bottom = form.rows[end - 1].top + form.rows[end - 1].height + offset
-        if bottom >= 48.0 && top - 26.0 <= 48.0 + f.h {
+        let actions = if section == .Status { status_action_height(f.w - 32.0) } else { 0.0 }
+        if bottom + actions >= 48.0 && top - 26.0 <= 48.0 + f.h {
             let heading = group_title(section, store)
             let ink = if p.dark { p.secondary } else { p.tertiary }
             happy.controls.label(heading, f.x + 16.0, top - 17.0, f.w - 32.0, 13.0, 600, ink)
             happy.ui.rect(f.x, top, f.w, bottom - top, 10.0, p.inset)
             for i in index..end {
                 let y = form.rows[i].top + offset
-                if y + form.rows[i].height < 48.0 || y > 48.0 + f.h { continue }
+                if y + form.rows[i].height + actions < 48.0 || y > 48.0 + f.h { continue }
                 if i > index { happy.ui.rect(f.x + 16.0, y - 1.0, f.w - 32.0, 1.0, 0.0, p.divider) }
                 draw_row(s, store, form, form.rows[i], f, offset, p)
                 drawn += 1
@@ -183,7 +185,8 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
     } else {
         draw_form(s, store, s.form, f, p)
     }
+    if s.draft.picker { draw_picker(s, f, p) }
     if s.menu { draw_menu(s, store, f, p) }
-    if s.filtering && s.hover.target == .Search { happy.ui.cursor(2) }
+    if s.hover.target == .Item(.Status) || (s.filtering && s.hover.target == .Search) { happy.ui.cursor(2) }
     else if s.hover.target != .None && s.hover.target != .Scrollbar { happy.ui.cursor(1) }
 }

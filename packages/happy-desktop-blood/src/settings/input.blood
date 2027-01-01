@@ -38,6 +38,11 @@ priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event
     let room = f.w - 32.0
     let offset = 48.0 - s.scroll
     for row in s.form.rows {
+        if row.entry == .Status {
+            let hit = status_hit(s, store, status_geometry(f, row.cy + offset, row.top + offset + row.height), e)
+            if hit.target != .None { return hit }
+            continue
+        }
         if !happy.controls.hit(e, x, row.top + offset, room, row.height - 1.0) { continue }
         let cy = row.cy + offset
         if row.entry is .Preference(pref) {
@@ -86,6 +91,9 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
             } else {
                 s.thumb_offset = e.y - top
             }
+        } else if hit.target == .Item(.Status) {
+            s.focus = hit.target
+            status_field(mut s, f, e)
         } else if hit.target == .Search {
             if !s.filtering { search(mut s) }
             s.focus = .Search
@@ -101,6 +109,9 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
                 let delta = pos - s.scroll
                 scroll_to(mut s, f, delta, e.now_ms)
             }
+        } else if s.pressed.target == .Item(.Status) {
+            status_field(mut s, f, e)
+            happy.ui.invalidate()
         } else if s.pressed.target == .Search {
             field_input(mut s, f, e)
             happy.ui.invalidate()
@@ -111,7 +122,8 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
     } else if e.kind == .Up {
         let down = s.pressed
         s.pressed = Hit {}
-        if down.target == .Search { field_input(mut s, f, e) }
+        if down.target == .Item(.Status) { status_field(mut s, f, e) }
+        else if down.target == .Search { field_input(mut s, f, e) }
         else if down == hit && hit.target != .None { return activate(mut s, mut store, hit) }
     }
     .None
@@ -134,6 +146,8 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
     }
     if e.kind == .Blur || e.kind == .Resize {
         s.menu = false
+        s.draft.picker = false
+        if s.draft.loaded { status_field(mut s, f, happy.ui.Event { kind: .Blur }) }
         s.pressed_server = ""
         s.pressed = Hit {}
         s.hover = Hit {}
@@ -148,11 +162,13 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         if s.keyboard { reveal_focus(mut s, f.h) }
         return .None
     }
+    if s.draft.picker { return picker_input(mut s, e, f) }
     if s.menu { return menu_input(mut s, store, e, f) }
     let action: Action = match e.kind {
         .Key => key(mut s, mut store, e, f),
         .Text => {
-            if s.filtering && s.focus == .Search { field_input(mut s, f, e) }
+            if s.focus == .Item(.Status) { status_field(mut s, f, e) }
+            else if s.filtering && s.focus == .Search { field_input(mut s, f, e) }
             Action.None
         },
         _ => pointer(mut s, mut store, f, e),
