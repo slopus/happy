@@ -61,6 +61,7 @@ static BOOL saveProjection(void) {
     projection = nil;
     insideBlood = dumping = YES;
     hb_dump();
+    checkExport();
     insideBlood = dumping = NO;
     BOOL saved = [projection writeToFile:projectionPath atomically:YES];
     projection = nil;
