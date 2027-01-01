@@ -164,6 +164,7 @@ final class NewWorkUITests: XCTestCase {
         let fields = traced()
         capture(name)
         XCTAssertGreaterThan(Int(fields["swipeFrames"] ?? "") ?? 0, 0, "no swipe was traced: \(fields)")
+        XCTAssertGreaterThan(Int(fields["swipeX"] ?? "") ?? 0, 40, "the swipe didn't move the page: \(fields)")
         XCTAssertEqual(fields["swipeDrops"], "0", "the keyboard went or lost the composer during the swipe: \(fields)")
         XCTAssertEqual(fields["responder"], "composer", "the composer lost the keyboard: \(fields)")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
@@ -317,17 +318,19 @@ final class NewWorkUITests: XCTestCase {
         assertCentredOnScreen()
     }
 
-    /// Centred in its room where it fits. Short of room (an open Duo with
-    /// its keyboard up) the block keeps all it has and stands 12 over the
-    /// composer, up under the bar (`NewWorkLayout(givingWay:)`).
+    /// Centred in its room where its height and 12 over and under it fit,
+    /// on any device. Short of that (an open Duo with its keyboard up) the
+    /// block keeps all it has and stands 12 over the composer, up under the
+    /// bar (`NewWorkLayout(givingWay:)`).
     private func assertLegacyPanelPlaced(_ fields: [String: String], line: UInt = #line) {
         let offset = Double(fields["panelOffset"] ?? "") ?? .nan
         let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'new-work-' AND identifier != 'new-work-mode'")).allElementsBoundByIndex.map(\.frame)
         let foot = rows.map(\.maxY).max() ?? .nan, bar = Double(fields["barBottom"] ?? "") ?? .nan, composer = Double(fields["composerTop"] ?? "") ?? .nan
-        if app.liesOnItsSide, offset < -0.5 {
-            // It is taller than the room less its margins: what its shift says.
-            let half = composer - 12 - ((bar + composer) / 2 + offset)
-            XCTAssertGreaterThan(half * 2, composer - bar - 24, "it had room to be centred: \(fields)", line: line)
+        let height = Double(fields["panelHeight"] ?? "") ?? .nan
+        XCTAssertGreaterThan(height, 44, "no panel was measured: \(fields)", line: line)
+        // The bar's foot and the composer's top are traced in whole points.
+        if height + 24 > composer - bar + 1 {
+            print("NEW-WORK legacy panel \(height) high doesn't fit \(composer - bar)")
             XCTAssertEqual(foot, composer - 12, accuracy: 1.5, "not just over the composer: \(fields)", line: line)
             XCTAssertGreaterThanOrEqual(rows.map(\.minY).min() ?? 0, bar - 0.5, "its first control is under the bar: \(fields)", line: line)
         } else {

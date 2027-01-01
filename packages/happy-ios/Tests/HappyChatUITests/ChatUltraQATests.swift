@@ -1464,6 +1464,8 @@ final class ChatUltraQATests: XCTestCase {
             drag(CGPoint(x: 2, y: size.height * 0.5), CGPoint(x: min(size.width * 0.3, 120), y: size.height * 0.5), velocity: 300, hold: 0.4)
         }
         let stayed = !app.buttons["account-switcher"].exists
+        let swiped = number(state()["swipedX"])
+        require("the cancelled back swipe moved the chat", swiped > 40, "by \(swiped)")
         require("still on the chat after an attempted cancelled back swipe", stayed, "Home \(stayed ? "not shown" : "shown")")
         require("the chat has its bar after an attempted cancelled back swipe", shownBars().count == 1, "\(shownBars().map { $0.frame })")
         assertReady("after the attempted cancelled swipe")
@@ -1564,7 +1566,7 @@ final class ChatUltraQATests: XCTestCase {
         // An open Duo doesn't turn for XCTest: nothing is laid out again.
         let turned = app.windows.firstMatch.frame.size != upright
         XCTAssertTrue(turned || app.liesOnItsSide, "the screen didn't turn")
-        if !turned { notCovered("reading position across a turn", "an open Duo doesn't turn for XCTest; iPhone and iPad do") }
+        if !turned { notCovered("reading position across a turn", "an open Duo doesn't turn for XCTest; iPhone and iPad do"); print("C8 left out on an open Duo, which doesn't turn for XCTest: the action window and reading position after the turn") }
         screenshot("06-landscape")
         attach("\(clip) landscape state", "\(state())")
         mark("rotate portrait")

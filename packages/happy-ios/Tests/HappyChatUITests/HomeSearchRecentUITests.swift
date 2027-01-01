@@ -46,12 +46,16 @@ final class HomeSearchRecentUITests: XCTestCase {
         let close = app.buttons["search-cancel"]
         XCTAssertTrue(close.waitForExistence(timeout: 3))
         sleep(1)
-        XCTAssertEqual(field.frame.midY, header.midY, accuracy: 1, "the field isn't in the header's row")
-        XCTAssertEqual(close.frame.midY, header.midY, accuracy: 1)
+        // An iPad's is its sidebar's: the field keeps its rest under the
+        // header, which stays, with Cancel beside it.
+        let sidebar = UIDevice.current.userInterfaceIdiom == .pad
+        let place = sidebar ? rest : header
+        XCTAssertEqual(field.frame.midY, place.midY, accuracy: 1, sidebar ? "the field left its place" : "the field isn't in the header's row")
+        XCTAssertEqual(close.frame.midY, place.midY, accuracy: 1)
         XCTAssertGreaterThanOrEqual(close.frame.minX, field.frame.maxX, "✕ is over the field")
         XCTAssertEqual(frames[0].minY - field.frame.maxY, 54, accuracy: 2, "the results start \(frames[0].minY - field.frame.maxY) under the field")
         XCTAssertFalse(row("session", "Write the regression test").exists, "a subtask stands alone among the recent")
-        XCTAssertFalse(switcher.exists && switcher.isHittable, "the header is still there under search")
+        XCTAssertEqual(switcher.exists && switcher.isHittable, sidebar, "the header's place under search")
         capture("search-recent")
 
         field.typeText("release")

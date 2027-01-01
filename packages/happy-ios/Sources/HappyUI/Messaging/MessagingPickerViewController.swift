@@ -268,7 +268,7 @@ private final class MessagingPickerCell: UITableViewCell {
         let text = TextEnvironment(traitCollection)
         name.font = isSection ? NewTabRow.sectionFont(at: text.scale) : NewTabRow.nameFont(at: text.scale)
         contentView.frame = bounds
-        var frame = NewTabLayout.column(width: bounds.width, sides: ChatScreenLayout.sides(size: bounds.size, safeArea: LayoutInsets(safeAreaInsets)))
+        var frame = NewTabLayout.column(width: bounds.width, sides: LayoutInsets(safeAreaInsets))
         frame.size.height = bounds.height
         column.frame = frame
         selectedBackgroundView?.frame = frame

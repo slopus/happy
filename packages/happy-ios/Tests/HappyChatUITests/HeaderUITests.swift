@@ -53,7 +53,8 @@ final class HeaderUITests: XCTestCase {
         let window = app.windows.firstMatch
         XCTAssertTrue(window.waitForExistence(timeout: 20))
         // `TabletBreakpoint`: a narrow window has no shell to test.
-        try XCTSkipUnless(window.frame.width >= 768 && !app.hasDrawer, "only a wide iPad has the sidebar, not an open Duo")
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPhone, an open Duo too, has no sidebar: DrawerUITests opens its drawer's switcher")
+        try XCTSkipUnless(window.frame.width >= 768, "a phone-wide window has no sidebar")
         let style = ProcessInfo.processInfo.environment["HAPPY_STYLE"] ?? "light"
         let switcher = app.buttons["account-switcher"]
         XCTAssertTrue(switcher.waitForExistence(timeout: 20))

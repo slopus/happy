@@ -80,7 +80,12 @@ final class CallBarOverSheetUITests: XCTestCase {
         let restored = app.navigationBars.allElementsBoundByIndex.map { $0.frame.minY }.max() ?? 0
         let grown = try cardFrame(app)
         print("[call-sheet] after card \(grown) sheetNavTop \(restored)")
-        XCTAssertLessThan(restored, sheetTop, "the sheet grows back once the bar is gone")
+        // An iPad's stands in the screen's middle, clear of the bar throughout.
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            XCTAssertEqual(restored, sheetTop, accuracy: 1, "the sheet moved with the bar")
+        } else {
+            XCTAssertLessThan(restored, sheetTop, "the sheet grows back once the bar is gone")
+        }
         XCTAssertFalse(app.buttons["End call"].exists)
     }
 }
