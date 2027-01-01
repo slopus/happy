@@ -11,7 +11,7 @@ function capture(t, options) {
     const res = Object.assign(new EventEmitter(), {
       chunks: [],
       writeHead(status, headers) { Object.assign(this, { status, headers }); return this; },
-      write(data) { this.chunks.push(data); },
+      write(data, done) { this.chunks.push(data); done?.(); },
       destroy() { this.destroyed = true; this.emit('close'); },
       end(data) { this.write(data); this.emit('close'); },
       json() { return JSON.parse(this.chunks[0]); },
@@ -890,6 +890,24 @@ test('creating an owned draft announces one creation and replay never duplicates
   assert.equal(studio.metrics().operations.draft.ordinaryTasks, 1);
   assert.equal((await request(`agents/${task.agent.id}/send`, scopes.Studio, { text: 'no' })).status, 403);
   assert.equal(studio.metrics().operations.message.requests, 1);
+});
+
+test('an interrupted draft body leaves one owned draft for explicit recovery', async t => {
+  const { studio, request } = capture(t, { drafts: 'none' });
+  studio.loseNextAck('draft', { afterHeaders: true });
+  const open = () => request('tasks', scopes.Studio, { draft: true, mutationId: 'interrupted' });
+  const lost = await open();
+  assert.equal(lost.status, 201);
+  assert.ok(lost.destroyed);
+  assert.ok(lost.headers['Content-Length'] > Buffer.byteLength(lost.chunks.join('')));
+  assert.throws(() => lost.json(), SyntaxError);
+  const saved = studio.snapshot().tasks.filter(t => t.draft);
+  assert.equal(saved.length, 1);
+  const retry = await open();
+  assert.equal(retry.status, 200);
+  assert.equal(retry.json().task.id, saved[0].id);
+  assert.equal(studio.metrics().operations.draft.commits, 1);
+  assert.equal(studio.metrics().endpoints['POST /v0/tasks'].distinctMutations, 1);
 });
 
 test('an unanswered create commits once and a later explicit reopen returns the same IDs', async t => {

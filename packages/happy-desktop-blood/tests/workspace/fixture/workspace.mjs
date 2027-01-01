@@ -75,7 +75,7 @@ function createServer(name, options, pause) {
   const endpoints = {};
   const operations = {};
   const responses = new Set();
-  const lostAcks = new Set();
+  const lostAcks = new Map();
   const mutations = new Map();
   const creations = new Map();
   let disconnected = false;
@@ -312,9 +312,10 @@ function createServer(name, options, pause) {
     }
   }
 
-  function loseNextAck(operation) {
+  function loseNextAck(operation, { afterHeaders = false } = {}) {
     if (!['write', 'layout', 'status', 'profileWrite', 'read', 'subtask', 'draft'].includes(operation)) throw Error('Expected a write operation');
-    lostAcks.add(operation);
+    if (afterHeaders && operation !== 'draft') throw Error('Partial reply requires a draft');
+    lostAcks.set(operation, afterHeaders);
   }
 
   function offlineChanges({ key = 'sidebar.hideSubtasks', value = true, otherKey = 'receipts.send',
@@ -446,9 +447,11 @@ function createServer(name, options, pause) {
     res.once('close', () => responses.delete(res));
     function commit(event) {
       op.commits++;
+      const partial = lostAcks.get(operation);
       if (lostAcks.delete(operation)) {
         op.lostAcks++;
         stamp.lostAck = true;
+        if (partial) stamp.partial = true;
         disconnect();
       }
       publish(Array.isArray(event) ? event : [event]);
@@ -480,6 +483,18 @@ function createServer(name, options, pause) {
       return true;
     }
     async function send(status, value) {
+      if (stamp.partial) {
+        // An empty reused socket can be retried by the browser before it
+        // reports a failure. Mid-body loss exercises an uncertain write.
+        if (!await release(status)) return;
+        const prefix = '{"task":';
+        stamp.responseBytes = Buffer.byteLength(prefix);
+        counts.responseBytes += stamp.responseBytes;
+        res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store',
+          'Content-Length': Buffer.byteLength(JSON.stringify(value)), Connection: 'close' });
+        res.write(prefix, () => res.destroy());
+        return;
+      }
       if (stamp.lostAck) return res.destroy();
       const binary = Buffer.isBuffer(value);
       const text = binary ? value : JSON.stringify(value);
