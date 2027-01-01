@@ -309,8 +309,9 @@ final class ChatUltraQATests: XCTestCase {
     /// The header's back button, top left, on the chat and on screens it
     /// pushes; aimed by position so it reads nothing.
     private func back() {
-        // An open Duo's is at the window's side.
-        let place = app.liesOnItsSide ? app.backButton.frame : .zero
+        // An open Duo's is at the window's side, an iPad's in the panel
+        // beside home.
+        let place = app.liesOnItsSide || !app.hasDrawer && app.backButton.exists ? app.backButton.frame : .zero
         tap(place.width > 0 ? CGPoint(x: place.midX, y: place.midY) : CGPoint(x: 36, y: 69))
     }
 
@@ -609,7 +610,9 @@ final class ChatUltraQATests: XCTestCase {
         defer { finish() }
         // Launching and taking the first screenshot can outlast the whole
         // reply. Start it with the first drag so the two really overlap.
-        launchChat("live", clip: "c2-live", extra: ["-streamOnFirstTouch"])
+        // An iPad shows that chat's one turn whole: it gets some before it.
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        launchChat("live", clip: "c2-live", extra: ["-streamOnFirstTouch"] + (pad ? ["-longLive"] : []))
         Thread.sleep(forTimeInterval: 1.4)
         screenshot("01-newest-before-stream")
         mark("drag into history while streaming")
@@ -1009,14 +1012,9 @@ final class ChatUltraQATests: XCTestCase {
                 XCTAssertTrue(wait(5) { (state()["listInWindow"] as? Bool) == true }, "back in the chat")
             }
         }
-        if let strip = seekNative("pan code or a table sideways", kind: "scroller", moves: 6, { wideStrip($0, $1) }) {
-            let frame = strip.frame
-            step("pan code or table sideways", quiet: 1.5) {
-                drag(CGPoint(x: frame.maxX - 20, y: frame.midY), CGPoint(x: frame.minX + 30, y: frame.midY), velocity: 700, hold: 0.2)
-            }
-            let after = offset(scroller(near: strip.frame, in: strip.native["row"])).x
-            require("pan code or a table sideways", after > offset(strip.native).x + 10, "offset \(offset(strip.native).x) → \(after)")
-            screenshot("12-strip-panned")
+        // The fixture's code and tables all fit an iPad: a wider one, below.
+        if app.hasDrawer, let strip = seekNative("pan code or a table sideways", kind: "scroller", moves: 6, { wideStrip($0, $1) }) {
+            panSideways(strip)
         }
         step("fling away", quiet: 2.5, expect: .scroll) { fling(older: false) }
         step("fling back", quiet: 2.5, expect: .scroll) { fling(older: true) }
@@ -1057,6 +1055,20 @@ final class ChatUltraQATests: XCTestCase {
                 require("open a link", false, "no link on screen in \(seeks) moves")
             }
         }
+        guard !app.hasDrawer else { return }
+        launchChat("markdown", clip: "c4-wide", extra: ["-qa-wide-code"])
+        assertReady("open")
+        if let strip = seekNative("pan code or a table sideways", kind: "scroller", moves: 2, { wideStrip($0, $1) }) { panSideways(strip) }
+    }
+
+    private func panSideways(_ strip: (native: [String: Any], frame: CGRect)) {
+        let frame = strip.frame
+        step("pan code or table sideways", quiet: 1.5) {
+            drag(CGPoint(x: frame.maxX - 20, y: frame.midY), CGPoint(x: frame.minX + 30, y: frame.midY), velocity: 700, hold: 0.2)
+        }
+        let after = offset(scroller(near: strip.frame, in: strip.native["row"])).x
+        require("pan code or a table sideways", after > offset(strip.native).x + 10, "offset \(offset(strip.native).x) → \(after)")
+        screenshot("12-strip-panned")
     }
 
     // MARK: C5 Questions and sending
@@ -1278,8 +1290,9 @@ final class ChatUltraQATests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
     }
 
+    /// On an iPad home is beside the chat, with nothing to go back from.
     private func backToHome() {
-        back()
+        if app.hasDrawer { back() }
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 10), "back on Home")
         Thread.sleep(forTimeInterval: 0.8)
     }
@@ -1290,8 +1303,9 @@ final class ChatUltraQATests: XCTestCase {
         launchHome(clip: "c7-home")
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 20))
         Thread.sleep(forTimeInterval: 1)
-        for (title, label) in [("Scroll indicator", "short"), ("Release notes", "long")] {
-            for pass in ["cold", "warm"] {
+        // In turn: an iPad has the chat already open stay, tapped again.
+        for pass in ["cold", "warm"] {
+            for (title, label) in [("Scroll indicator", "short"), ("Release notes", "long")] {
                 let target = row(title)
                 XCTAssertTrue(target.waitForExistence(timeout: 10), title)
                 let frame = target.frame
@@ -1376,6 +1390,9 @@ final class ChatUltraQATests: XCTestCase {
         app.navigationBars.allElementsBoundByIndex.filter { $0.exists && $0.frame.height > 20 && $0.frame.maxY > 0 }
     }
 
+    /// The bars over a chat: on an iPad, the sidebar's beside it is home's.
+    private func chatBars() -> [XCUIElement] { shownBars().filter { app.hasDrawer || $0.frame.minX > 0 } }
+
     /// The legacy home's filter item has a label and no identifier yet.
     private static let homeFilterLabel = "Filter"
 
@@ -1456,7 +1473,7 @@ final class ChatUltraQATests: XCTestCase {
         tap(CGPoint(x: frame.midX, y: frame.midY))
         Thread.sleep(forTimeInterval: 2.5)
         assertReady("open portrait")
-        require("a chat has the bar in portrait", shownBars().count == 1, "\(shownBars().map { $0.frame })")
+        require("a chat has the bar in portrait", chatBars().count == 1, "\(chatBars().map { $0.frame })")
         screenshot("02-chat-portrait")
 
         // From the left edge, as far as a third of an iPhone, held still and
@@ -1465,11 +1482,19 @@ final class ChatUltraQATests: XCTestCase {
         step("attempted back swipe let go early", quiet: 2) {
             drag(CGPoint(x: 2, y: size.height * 0.5), CGPoint(x: min(size.width * 0.3, 120), y: size.height * 0.5), velocity: 300, hold: 0.4)
         }
-        let stayed = !app.buttons["account-switcher"].exists
+        let home = app.buttons["account-switcher"].exists
         let swiped = number(state()["swipedX"])
-        require("the cancelled back swipe moved the chat", swiped > 40, "by \(swiped)")
-        require("still on the chat after an attempted cancelled back swipe", stayed, "Home \(stayed ? "not shown" : "shown")")
-        require("the chat has its bar after an attempted cancelled back swipe", shownBars().count == 1, "\(shownBars().map { $0.frame })")
+        if app.hasDrawer {
+            require("the cancelled back swipe moved the chat", swiped > 40, "by \(swiped)")
+            require("still on the chat after an attempted cancelled back swipe", !home, "Home \(home ? "shown" : "not shown")")
+        } else {
+            // The chat is the first page of the panel beside home: there is
+            // nothing to go back to (`NewWorkUITests` cancels a swipe back
+            // on an iPad from a page that has one).
+            require("a swipe moves nothing on a panel's first page", swiped < 1, "by \(swiped)")
+            require("still on the chat beside home", home && app.descendants(matching: .any)["chat-capsule"].firstMatch.exists, "Home \(home ? "shown" : "not shown")")
+        }
+        require("the chat has its bar after an attempted cancelled back swipe", chatBars().count == 1, "\(chatBars().map { $0.frame })")
         assertReady("after the attempted cancelled swipe")
         screenshot("03-chat-after-attempted-cancelled-swipe")
 
@@ -1477,16 +1502,17 @@ final class ChatUltraQATests: XCTestCase {
         requireHomeBar("back from the chat")
         screenshot("04-home-again")
 
-        app.buttons["drawer-menu"].firstMatch.tap()
-        app.descendants(matching: .any)["row:space:Settings"].tap()
-        XCTAssertTrue(app.otherElements["settings"].waitForExistence(timeout: 10))
-        let settings = app.navigationBars.firstMatch
+        app.openSettingsPlace()
+        XCTAssertTrue(app.settingsPage.waitForExistence(timeout: 10))
+        let settings = app.hasDrawer ? app.navigationBars.firstMatch : chatBars().first ?? app.navigationBars.firstMatch
         require("Settings has the ordinary bar", settings.waitForExistence(timeout: 10) && settings.frame.height > 20, "\(settings.frame)")
         screenshot("05-settings")
         // Settings from the drawer is the stack's root, ☰ where back would
         // be: home is the drawer's Home.
-        app.buttons["drawer-menu"].firstMatch.tap()
-        app.descendants(matching: .any)["row:space:Home"].tap()
+        if app.hasDrawer {
+            app.buttons["drawer-menu"].firstMatch.tap()
+            app.descendants(matching: .any)["row:space:Home"].tap()
+        }
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 0.8)
         requireHomeBar("back from Settings")
@@ -1502,7 +1528,7 @@ final class ChatUltraQATests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.5)
         assertReady("open landscape")
         let width = app.windows.firstMatch.frame.width
-        let bars = shownBars()
+        let bars = chatBars()
         if UIDevice.current.userInterfaceIdiom == .pad && width >= 768 {
             require("a chat beside the sidebar has its bar in a landscape tablet layout",
                     bars.count == 1 && bars[0].frame.minX > 0, "window \(width) wide, \(bars.map { $0.frame })")
@@ -1514,7 +1540,7 @@ final class ChatUltraQATests: XCTestCase {
         mark("rotate portrait")
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 2.5)
-        require("the chat has its bar back in portrait", shownBars().count == 1, "\(shownBars().map { $0.frame })")
+        require("the chat has its bar back in portrait", chatBars().count == 1, "\(chatBars().map { $0.frame })")
         screenshot("08-chat-portrait-again")
         backToHome()
         requireHomeBar("back from the rotated chat")

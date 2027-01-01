@@ -223,8 +223,7 @@ final class HomeRendererUITests: XCTestCase {
         XCTAssertTrue(chat.waitForExistence(timeout: 15))
         screenshot("Home-UltraList")
         chat.tap()
-        XCTAssertTrue(app.backButton.waitForExistence(timeout: 15))
-        XCTAssertFalse(app.buttons["account-switcher"].exists)
+        assertOpened(app)
     }
 
     func testUltraProjectGroupingAndFastScrollStayResponsive() {
@@ -256,7 +255,15 @@ final class HomeRendererUITests: XCTestCase {
         XCTAssertTrue(chat.exists); XCTAssertTrue(chat.isHittable)
         screenshot("Home-UltraList-grouped-before-selection")
         chat.tap()
-        XCTAssertTrue(app.backButton.waitForExistence(timeout: 15))
+        assertOpened(app)
         screenshot("Home-UltraList-grouped-selected-chat")
+    }
+
+    /// The chat over home, Back leading there; on an iPad, in the panel
+    /// beside home, which stays, with nothing to go back to.
+    private func assertOpened(_ app: XCUIApplication) {
+        XCTAssertTrue(app.descendants(matching: .any)["chat-capsule"].firstMatch.waitForExistence(timeout: 15), "no chat opened")
+        XCTAssertEqual(app.backButton.exists, app.hasDrawer)
+        XCTAssertEqual(app.buttons["account-switcher"].exists, !app.hasDrawer, "home")
     }
 }

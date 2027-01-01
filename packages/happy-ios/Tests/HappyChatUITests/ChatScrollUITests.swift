@@ -47,6 +47,10 @@ extension XCUIApplication {
         return abs(own.width - shown.height) < 1 && abs(own.height - shown.width) < 1 && own.width != own.height
     }
 
+    /// From what home's list opened, back to home: an iPad has it beside
+    /// the panel all along, with nothing to go back from.
+    func leaveForHome() { if hasDrawer { barButton.tap() } }
+
     /// The screen beside an open Duo's side bar, which takes the touches
     /// over it; the whole screen everywhere else.
     var clearSides: CGRect {

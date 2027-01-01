@@ -449,6 +449,8 @@ enum FixtureScenarios {
     }
 
     static func live(_ b: inout Builder) {
+        // `-longLive`: turns before it, so the history is taller than an iPad.
+        if ProcessInfo.processInfo.arguments.contains("-longLive") { long(&b, turns: 12) }
         b.user("Walk me through the keyboard handling, step by step.")
         b.tool("Read", ["file_path": "/Users/fixture/happy/packages/happy-ios/Sources/HappyLayout/Chat/ChatScreenLayout.swift"], result: "…")
     }
