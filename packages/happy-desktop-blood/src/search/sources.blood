@@ -20,7 +20,7 @@ priv fn row_hit(row: happy.workspace.Row) -> happy.workspace.Hit {
 }
 
 priv fn local_kind(kind: happy.workspace.Kind) -> bool {
-    kind is .Task | .Agent | .Bot | .Automaton | .Channel | .User | .Document |
+    kind is .Task | .Agent | .Bot | .Automaton | .Channel | .User | .Document | .Link |
         .Artifact | .Vault | .Quest | .Space | .Todo | .CalendarEvent
 }
 
@@ -86,6 +86,7 @@ priv fn remote_rows(mut out: Results, answer: happy.workspace.Search, recent: Ve
     let mentions: Vec<Ranked> = []
     for hit in answer.results {
         if hit.kind is .Page | .Other || hit.id.is_empty() || hit.title.is_empty() { continue }
+        if !happy.workspace.destination_available(hit.kind, hit.id) { continue }
         if !in_scope(answer.scope, hit) || out.seen.contains(identity(hit)) { continue }
         let choice = choice_for(hit, visit_time(recent, hit))
         choice.icon = result_icon(hit, true)
