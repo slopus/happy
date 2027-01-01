@@ -51,7 +51,8 @@ priv fn sidebar_body(cmd: SidebarCommand, mutation: str) -> str {
             if cmd.op == .Section { body.push("afterWidgetId", sidebar_nullable(cmd.after)) }
         },
         .Subtask => { body.push("afterId", sidebar_nullable(cmd.after)) },
-        .MarkRead => {},
+        .Resize | .Swap => return split_body(cmd, mutation),
+        .MarkRead | .Separate => {},
         .Pin => return "",
     }
     body.finish().encode()
@@ -63,6 +64,7 @@ priv fn sidebar_path(cmd: SidebarCommand) -> str {
         .Hide => "/v0/sidebar/entries/remove",
         .Folder => "/v0/sidebar/folders/${cmd.target}/items/move",
         .SplitLeading | .SplitTrailing => "/v0/sidebar/splits",
+        .Resize | .Swap | .Separate => "/v0/sidebar/splits/${cmd.item}",
         .Reorder => "/v0/sidebar/widgets/${cmd.widget}",
         .Create | .Section => "/v0/sidebar/spaces/${cmd.space}/widgets",
         .Subtask => "/v0/agents/${cmd.item}/subtask-reorder",
@@ -135,7 +137,11 @@ priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: 
         sidebar_finish(mut s, "Could not save your sidebar. Try again.")
         return
     }
-    let method = if cmd.op == .Reorder { "PATCH" } else { "POST" }
+    let method = match cmd.op {
+        .Reorder | .Resize | .Swap => "PATCH",
+        .Separate => "DELETE",
+        _ => "POST",
+    }
     let id = happy.io.http(method, "${connection.base_url}${sidebar_path(cmd)}", connection.token, body)
     if id == 0 {
         if cmd.op == .MarkRead { sidebar_finish(mut s, "Could not mark this task as read.") }
