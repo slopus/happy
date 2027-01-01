@@ -262,7 +262,7 @@ export function createModel(server, {
     const result = structuredClone({
       taskScope: 'sidebar', cursor: position, config: { node: { name: serverName } },
       health: { ...authority(server, tenant), capabilities: {
-        accountDevices: accountDevices !== false, searchV2: true, taskDrafts: true, sidebarLayout: true, userStatus: true,
+        accountDevices: accountDevices !== false, search: true, searchV2: true, taskDrafts: true, sidebarLayout: true, userStatus: true,
       } },
       profile: profile(),
       permissions: { owner: true, granted: [] }, bots: [],
