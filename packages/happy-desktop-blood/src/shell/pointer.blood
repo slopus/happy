@@ -79,7 +79,7 @@ priv fn fold(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, inde
         s.side.pinned_closed = !s.side.pinned_closed
         opening = !s.side.pinned_closed
     } else if slot.children {
-        let id = store.rows[slot.row].id.clone()
+        let id = row_key(store.rows[slot.row])
         if s.side.folded.contains(id) { opening = s.side.folded.remove(id) }
         else { let _ = s.side.folded.insert(id) }
     } else { return }
@@ -157,9 +157,6 @@ priv fn pointer_move(mut s: State, store: happy.workspace.Store, e: happy.ui.Eve
 priv fn finish_resize(mut s: State) needs { happy.Platform } {
     if !s.resizing { return }
     s.resizing = false
-    if s.preferred != s.saved_width && !s.scope.is_empty() {
-        if happy.io.set("${s.scope}.width", "${s.preferred}") { s.saved_width = s.preferred }
-    }
     happy.ui.invalidate()
 }
 

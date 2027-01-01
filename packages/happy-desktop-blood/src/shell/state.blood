@@ -39,8 +39,7 @@ pub struct State {
     priv hidden: bool = false
     priv resizing: bool = false
     priv drag_offset: f64 = 0.0
-    priv saved_width: f64 = 288.0
-    priv scope: str = ""
+    priv session: Session = Session {}
     priv revision: u64 = 0
     priv sign_out: bool = false
     priv switch_id: str = ""
@@ -111,18 +110,8 @@ pub fn store_visible(s: State, store: happy.workspace.Store, e: happy.ui.Event, 
     tab_changed(s.tabs, store)
 }
 
-priv fn restore_layout(mut s: State, store: happy.workspace.Store) needs { happy.Platform } {
-    if !s.scope.is_empty() || store.account_id.is_empty() || store.server_id.is_empty() { return }
-    s.scope = "desktop.shell.${store.account_id}.${store.server_id}"
-    let width = std.num.parse_f64(happy.io.get("${s.scope}.width")) ?? 288.0
-    if width >= 220.0 && width <= 480.0 { s.preferred = width }
-    s.saved_width = s.preferred
-    s.hidden = happy.io.get("${s.scope}.hidden") == "1"
-}
-
 priv fn toggle_sidebar(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     s.hidden = !s.hidden
-    if !s.scope.is_empty() { let _ = happy.io.set("${s.scope}.hidden", if s.hidden { "1" } else { "0" }) }
     if s.hidden && (s.focus == .Sidebar || s.focus == .Footer) { s.focus = .Toggle }
     s.hover = Target {}
     geometry_changed(mut s, store, e)
