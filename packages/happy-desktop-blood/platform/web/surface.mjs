@@ -37,9 +37,22 @@ function drawing(ctx, read, invalidate) {
     clips[0] = { left: 0, top: 0, right: width, bottom: height }
   }
 
-  function font(size, weight, index) {
+  function font(size, weight, index, tracking) {
     const fallback = index === 3 ? 'monospace' : 'system-ui'
     ctx.font = `${weight || 400} ${size}px ${families[index] ?? fallback}, ${fallback}`
+    const spacing = tracking ? `${tracking}px` : '0px'
+    if (ctx.letterSpacing !== spacing) ctx.letterSpacing = spacing
+  }
+
+  function text(p, n, x, y, size, weight, rgba, index, tracking) {
+    font(size, weight, index, tracking)
+    ctx.fillStyle = color(rgba)
+    ctx.fillText(read(p, n), x, y)
+  }
+
+  function measure(p, n, size, weight, index, tracking) {
+    font(size, weight, index, tracking)
+    return ctx.measureText(read(p, n)).width
   }
 
   function box(x, y, w, h, radius) {
@@ -79,15 +92,10 @@ function drawing(ctx, read, invalidate) {
       ctx.lineWidth = width
       ctx.stroke()
     },
-    hb_text(p, n, x, y, size, weight, rgba, index) {
-      font(size, weight, index)
-      ctx.fillStyle = color(rgba)
-      ctx.fillText(read(p, n), x, y)
-    },
-    hb_measure(p, n, size, weight, index) {
-      font(size, weight, index)
-      return ctx.measureText(read(p, n)).width
-    },
+    hb_text: text,
+    hb_tracked_text: text,
+    hb_measure: measure,
+    hb_tracked_measure: measure,
     hb_image(p, n, x, y, w, h, alpha) {
       const bounds = clips.at(-1)
       // A transparent call may explicitly preload a sprite for a later frame.
@@ -98,7 +106,7 @@ function drawing(ctx, read, invalidate) {
       let entry = images.get(path)
       if (!entry) {
         // Only bundled images. No absolute, escaped, or parent paths from Wasm.
-        if (!/^(?:[\w-]+\/)*[\w.-]+\.png$/i.test(path)) return
+        if (!/^(?:[\w-]+\/)*[\w.-]+\.(?:png|webp)$/i.test(path)) return
         const image = new Image()
         entry = { image, ready: false }
         images.set(path, entry)
@@ -173,7 +181,8 @@ async function boot() {
     const now = performance.now()
     const flags = (dark.matches ? 1 : 0) | (reduced.matches ? 2 : 0) |
       (e?.metaKey ? 8 : 0) | (e?.shiftKey ? 16 : 0) | (e?.altKey ? 32 : 0) |
-      (e?.ctrlKey ? 64 : 0) | (document.fullscreenElement ? 128 : 0)
+      (e?.ctrlKey ? 64 : 0) | (document.fullscreenElement ? 128 : 0) |
+      (Math.min(255, Math.round(16 * scale)) << 8)
     const bytes = text ? encoder.encode(text) : null
     const len = bytes?.length ?? 0
     const p = len ? wasm.blood_alloc(len, 16) >>> 0 : 0
@@ -271,6 +280,8 @@ async function boot() {
     if (canvas.height !== h) canvas.height = h
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.textBaseline = 'middle'
+    // Match the desktop renderer's grayscale text antialiasing.
+    ctx.textRendering = 'geometricPrecision'
     surface.viewport(width, height)
     send(11)
     invalidate()
