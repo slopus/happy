@@ -47,7 +47,6 @@ priv fn loaded(mut s: State, text: str) needs { happy.Platform } {
     }
     s.target = saved.server_id.clone()
     s.saved = move saved
-    s.phase = .Connecting
     read_directory(mut s)
 }
 
@@ -77,7 +76,6 @@ priv fn web_received(mut s: State, text: str) needs { happy.Platform } {
     if profile.id.is_empty() { show_error(mut s, BAD_RESPONSE); return }
     s.profile = profile.clone()
     s.saved.account_id = profile.id.clone()
-    s.phase = .Connecting
     if s.origin == PICKER { read_directory(mut s); return }
     let .Some(name) = workspace_host(s.origin) else { show_error(mut s, BAD_RESPONSE); return }
     s.target = s.origin.clone()

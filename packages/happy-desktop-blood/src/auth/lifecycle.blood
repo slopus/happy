@@ -16,6 +16,7 @@ priv fn show_error(mut s: State, message: str) needs { happy.Platform } {
 priv fn wait_for(mut s: State, op: Operation, id: u32) needs { happy.Platform } {
     if id == 0 {
         s.previous = op
+        if s.phase == .Ready { failed(mut s, op, 0); return }
         show_error(mut s, if op == .Authorize { "The sign-in window couldn’t open." } else if op == .Load || op == .Save || op == .Erase { STORAGE_FAILURE } else { RETRY_MESSAGE })
         return
     }
@@ -108,8 +109,9 @@ pub fn sign_out(mut s: State) needs { happy.Platform } {
         revoke(s.saved.server.refresh_token)
         revoke(s.saved.account.refresh_token)
     }
+    let silent = s.phase == .Boot
     forget(mut s)
-    s.phase = .Connecting
+    s.phase = if silent { .Boot } else { .Connecting }
     happy.ui.invalidate()
     if s.native {
         wait_for(mut s, .Erase, happy.io.secret(2, STORAGE_KEY, ""))
@@ -174,15 +176,22 @@ priv fn choose(mut s: State) needs { happy.Platform } {
 priv fn remove_target(mut s: State) needs { happy.Platform } {
     if !s.native { no_server(mut s); return }
     s.roster = s.roster.filter { server => server.id != s.target }
+    s.last_refresh = 0
+    s.attempts = 0
+    s.recovery = false
     s.target = ""
     choose(mut s)
+}
+
+priv fn begin_switch(mut s: State) {
+    advance(mut s)
+    s.phase = .Boot
 }
 
 pub fn unavailable(mut s: State, epoch: u64) needs { happy.Platform } {
     if s.phase != .Ready || s.epoch != epoch { return }
     happy.io.cancel(s.request)
-    advance(mut s)
-    s.phase = .Connecting
+    begin_switch(mut s)
     remove_target(mut s)
 }
 
@@ -191,9 +200,9 @@ pub fn switch_server(mut s: State, id: str) needs { happy.Platform } {
     let .Some(server) = selected(s.roster, id) else { return }
     if server.id != id { return }
     happy.io.cancel(s.request)
-    advance(mut s)
-    s.phase = .Connecting
+    begin_switch(mut s)
     s.target = server.id.clone()
+    s.attempts = 0
     s.recovery = false
     s.last_refresh = 0
     happy.ui.invalidate()
