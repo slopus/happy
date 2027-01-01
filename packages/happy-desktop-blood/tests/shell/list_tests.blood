@@ -26,7 +26,6 @@ test "layout follows measured 40px rows and keeps the viewport floor on disclosu
     assert row_visible(side, 999, 720.0) && !row_visible(side, 0, 720.0)
     assert side.slots.len() - first_visible(side) <= 18
     let before = side.offset
-    side.projects_closed = true
     reindex(mut side, store)
     assert side.offset == before
     scroll_list(mut side, 20.0, 720.0)

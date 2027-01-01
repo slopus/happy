@@ -1,7 +1,7 @@
 namespace happy.shell
 
 @derive(Copy, Eq)
-priv enum Focus { Content, Rail, Toggle, Sidebar, Projects, ProjectAdd, Reveal, Tabs, Footer }
+priv enum Focus { Content, Rail, Toggle, Sidebar, Reveal, Tabs, Footer }
 
 @derive(Copy, Eq)
 priv enum Surface { Workspace, Settings }
@@ -10,7 +10,7 @@ priv enum Surface { Workspace, Settings }
 priv enum Menu { None, Theme, Account }
 
 @derive(Copy, Eq)
-priv enum Control { None, Server, Add, Toggle, Back, Forward, Search, Create, Row, Fold, Projects, AddProject, Section, Reveal, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
+priv enum Control { None, Server, Add, Toggle, Back, Forward, Search, Create, Row, Fold, AddProject, Section, Reveal, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
 
 @derive(Copy, Eq)
 priv struct Target {
@@ -154,7 +154,7 @@ pub fn store_visible(s: State, store: happy.workspace.Store, e: happy.ui.Event, 
 
 priv fn toggle_sidebar(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     s.hidden = !s.hidden
-    if s.hidden && (s.focus == .Sidebar || s.focus == .Projects || s.focus == .ProjectAdd || s.focus == .Reveal || s.focus == .Footer) { s.focus = .Toggle }
+    if s.hidden && (s.focus == .Sidebar || s.focus == .Reveal || s.focus == .Footer) { s.focus = .Toggle }
     s.hover = Target {}
     geometry_changed(mut s, store, e)
 }

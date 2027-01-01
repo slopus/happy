@@ -149,9 +149,7 @@ priv fn build_layout(mut side: Sidebar, store: happy.workspace.Store) {
     }
     if side.slots.len() > 1 { y += 19.0 }
     side.slots.push(Slot { kind: .Create, top: y, band: side.bands.len() })
-    y = append_band(mut side, store, view, recent, end, "", .None, y + 42.0)
-    side.projects_y = y + 13.0
-    side.extent = side.projects_y + (if side.projects_closed { 32.0 } else { 74.0 })
+    side.extent = append_band(mut side, store, view, recent, end, "", .None, y + 42.0)
 }
 
 priv fn grid_position(side: Sidebar, index: u64, backward: bool) -> u64 {

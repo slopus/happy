@@ -2,11 +2,11 @@ namespace happy.shell
 
 /// The project dialog is scoped to the live shell. It never enters a saved
 /// route, so a private repository string cannot survive a session boundary.
-priv fn open_project(mut s: State, e: happy.ui.Event, sidebar: bool) needs { happy.Platform } {
+priv fn open_project(mut s: State, e: happy.ui.Event) needs { happy.Platform } {
     s.project = happy.controls.clone_open()
     s.project_visible = true
     s.hover = Target {}
-    s.focus = if sidebar { .ProjectAdd } else { .Content }
+    s.focus = .Content
     let start = happy.ui.Event { kind: .Tick, width: e.width, height: e.height, now_ms: e.now_ms, reduced_motion: e.reduced_motion }
     let _ = happy.controls.clone_update(mut s.project, start)
     happy.ui.invalidate()
@@ -50,24 +50,4 @@ priv fn draw_empty(s: State, panel: f64, width: f64, height: f64, p: happy.contr
     happy.controls.icon("plus", cx - 39.0, cy + 64.0, 16.0, p.text)
     happy.ui.text("Add project", cx - 25.0, cy + 64.0, 13.0, 700, p.text, 0)
     happy.ui.restore()
-}
-
-priv fn draw_projects(s: State, origin: f64, y: f64, w: f64, p: happy.controls.Palette) needs { happy.Platform } {
-    let add = s.hover.control == .AddProject && s.hover.index == 1
-    let hot = s.hover.control == .Projects || add
-    let focus = s.keyboard && !s.searching && !s.project_visible
-    if hot { happy.ui.rect(origin + 6.0, y, w - 12.0, 24.0, 6.0, p.hover) }
-    if focus && s.focus == .Projects { happy.ui.stroke(origin + 6.0, y, w - 40.0, 24.0, 6.0, 1.5, p.focus) }
-    happy.ui.tracked_text("PROJECTS", origin + 16.0, y + 11.0, 11.0, 600, p.secondary, 3, 0.9)
-    if hot || s.side.projects_closed || (focus && (s.focus == .Projects || s.focus == .ProjectAdd)) {
-        happy.controls.icon(if s.side.projects_closed { "chevron-right" } else { "chevron-down" }, origin + w - 46.0, y + 12.0, 12.0, p.secondary)
-        if add { happy.ui.rect(origin + w - 34.0, y, 24.0, 24.0, 6.0, p.selected) }
-        if focus && s.focus == .ProjectAdd { happy.ui.stroke(origin + w - 34.0, y, 24.0, 24.0, 6.0, 1.5, p.focus) }
-        happy.controls.icon("plus", origin + w - 22.0, y + 12.0, 14.0, p.secondary)
-    }
-    if s.side.projects_closed { return }
-    let wide = w >= 286.0
-    happy.ui.text(if wide { "Add a repository folder on this server, or ask Chief" } else { "Add a repository folder on this" }, origin + 16.0, y + 34.0, 11.0, 400, p.secondary, 0)
-    happy.ui.text(if wide { "of Staff to set one up." } else { "server, or ask Chief of Staff to set" }, origin + 16.0, y + 49.0, 11.0, 400, p.secondary, 0)
-    if !wide { happy.ui.text("one up.", origin + 16.0, y + 64.0, 11.0, 400, p.secondary, 0) }
 }
