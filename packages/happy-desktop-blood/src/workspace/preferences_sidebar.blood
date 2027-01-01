@@ -6,7 +6,7 @@ namespace happy.workspace
 pub enum PinKind { List, Icons, Avatars }
 
 @derive(Copy, Eq)
-priv enum SidebarOperation { Move, Hide, Reorder, Pin, Create, Folder, SplitLeading, SplitTrailing, MarkRead }
+priv enum SidebarOperation { Move, Hide, Reorder, Pin, Create, Folder, SplitLeading, SplitTrailing, Section, Subtask, MarkRead }
 
 priv struct SidebarCommand {
     priv op: SidebarOperation = .Move,
@@ -15,6 +15,8 @@ priv struct SidebarCommand {
     priv widget: str = "",
     priv after: str = "",
     priv target: str = "",
+    priv original: str = "",
+    priv check_order: bool = false,
     priv style: PinKind = .List,
     priv revision: u64 = 0,
 }
@@ -57,6 +59,17 @@ priv fn sidebar_entry(rows: Vec<Row>, space: Space, move cmd: SidebarCommand) ->
     }
     let .Some(source) = sidebar_source(rows, space, cmd.item) else { return .Refused("That item has changed.") }
     if cmd.op == .Hide { return .Send(move cmd) }
+    if cmd.op == .Section {
+        if space.widgets.len() >= 16 || !sidebar_segment(space.id) { return .Refused("Cannot add another pin section.") }
+        if cmd.style != .List && (rows[source].kind == .Folder || rows[source].kind == .Split || rows[source].kind == .Widget) {
+            return .Refused("Choose a list for this item.")
+        }
+        if !cmd.after.is_empty() {
+            let anchor = for widget in space.widgets { if widget.id == cmd.after { break true } } else { false }
+            if !anchor { return .Refused("That section has changed.") }
+        }
+        return .Send(move cmd)
+    }
     if cmd.op == .Folder { return sidebar_folder(rows, space, source, move cmd) }
     if cmd.op == .SplitLeading || cmd.op == .SplitTrailing { return sidebar_split(rows, space, source, move cmd) }
     let dest = ""
@@ -73,7 +86,7 @@ priv fn sidebar_entry(rows: Vec<Row>, space: Space, move cmd: SidebarCommand) ->
     let creating = cmd.op == .Pin && dest.is_empty()
     if creating { dest = pin_name(cmd.style) }
     let row = rows[source]
-    if (row.kind == .Folder || row.kind == .Split) && (dest == "icons" || dest == "avatars") {
+    if (row.kind == .Folder || row.kind == .Split || row.kind == .Widget) && (dest == "icons" || dest == "avatars") {
         return .Refused("Folders and splits need a list or Recents.")
     }
     let anchor = cmd.after.is_empty()
@@ -114,6 +127,7 @@ priv fn sidebar_plan(s: Store, move cmd: SidebarCommand) -> SidebarPlan {
     for space in s.spaces {
         if space.id != cmd.space { continue }
         if cmd.op == .Reorder { return sidebar_order(space, cmd) }
+        if cmd.op == .Subtask { return sibling_plan(s.rows, space, move cmd) }
         if cmd.op == .MarkRead { return task_read_plan(s.rows, space, move cmd) }
         return sidebar_entry(s.rows, space, move cmd)
     }

@@ -18,6 +18,9 @@ priv fn begin_refresh(mut r: Refresh, cursor: str) {
 priv fn record_overlay(mut r: Refresh, d: Delta) -> bool {
     if r.overlay.len() >= 1024 { return false }
     r.bytes += d.id.len()
+    if d.children is .Some(children) {
+        for id in children { r.bytes += 24 + id.len() }
+    }
     if d.title is .Some(title) { r.bytes += title.len() }
     r.bytes += d.channel.subtitle.len() + d.channel.avatar.len() + d.channel.icon.len() + d.channel.emoji.len()
     if r.bytes > 524288 { return false }
@@ -46,6 +49,10 @@ priv fn index_directory(mut fresh: Store) {
             fresh.member_count += 1
         } else if fresh.directory[i].kind == .Channel {
             fresh.index.directory_channels.insert(fresh.directory[i].id.clone(), i)
+        } else {
+            let hit = fresh.directory[i]
+            if !hit.agent_id.is_empty() { fresh.index.directory_agents.insert(hit.agent_id.clone(), i) }
+            if task_conversation(hit.kind) { fresh.index.directory_tasks.insert(hit.id.clone(), i) }
         }
     }
 }
@@ -119,7 +126,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     }
     s.user_id = snap.user_id.clone()
     if s.engine.refresh.floor.is_empty() || snap.cursor > s.event_cursor { s.event_cursor = snap.cursor.clone() }
-    if s.engine.layout_cursor <= snap.cursor {
+    if s.engine.refresh.floor.is_empty() || s.engine.layout_cursor <= snap.cursor {
         s.engine.layout_due = 0
         s.engine.layout_cursor = ""
     } else { s.engine.layout_due = e.now_ms + 250 }
@@ -138,6 +145,8 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     happy.io.cancel(s.engine.mentions.id)
     s.engine.mentions = MentionPages { after: snap.mentions_after.clone(), floor: snap.cursor.clone() }
     s.restored = true
+    sibling_observed(mut s)
+    unread_rebuild(mut s)
     sync_phase(mut s, .Ready)
     cards_reconcile(mut s, e.now_ms, true)
     disk_full(mut s)

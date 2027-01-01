@@ -110,6 +110,19 @@ pub struct Row {
     pub running: bool = false,
     pub archived: bool = false,
     pub updated_at: u64 = 0,
+    @std.Json(omit_empty)
+    pub avatar_dark_color: str = "",
+    @std.Json(omit_empty)
+    pub channel_kind: str = "",
+    @std.Json(omit_empty)
+    pub channel_visibility: str = "",
+    @std.Json(omit_empty)
+    pub system_key: str = "",
+    @std.Json(omit_empty)
+    pub content_kind: str = "",
+    pub owner_left: bool = false,
+    priv joined: bool = false,
+    priv bot_tree: bool = false,
 }
 
 @derive(Eq, std.Json)
@@ -143,7 +156,47 @@ pub struct Hit {
     pub vault_id: str = "",
     @std.Json(omit_empty)
     pub artifact_id: str = "",
+    @std.Json(omit_empty)
+    pub file_kind: str = "",
+    @std.Json(omit_empty)
+    pub artifact_kind: str = "",
     pub archived: bool = false,
+    @std.Json(omit_empty)
+    pub avatar_kind: str = "",
+    @std.Json(omit_empty)
+    pub avatar_source: str = "",
+    @std.Json(omit_empty)
+    pub avatar_color: str = "",
+    @std.Json(omit_empty)
+    pub avatar_dark_color: str = "",
+    @std.Json(omit_empty)
+    pub avatar_user_id: str = "",
+    @std.Json(omit_empty)
+    pub icon: str = "",
+    @std.Json(omit_empty)
+    pub emoji: str = "",
+    @std.Json(omit_empty)
+    pub channel_kind: str = "",
+    @std.Json(omit_empty)
+    pub channel_visibility: str = "",
+    @std.Json(omit_empty)
+    pub system_key: str = "",
+    @std.Json(omit_empty)
+    pub content_kind: str = "",
+    pub owner_left: bool = false,
+    priv joined: bool = false,
+    priv bot_tree: bool = false,
+    @std.Json(omit_empty)
+    priv notify: str = "",
+    priv channel_hidden: bool = false,
+    priv unread: u64 = 0,
+    priv mentions: u64 = 0,
+    priv marked_unread: bool = false,
+    @std.Json(omit_empty)
+    priv mention_cursor: str = "",
+    priv unread_marker: bool = false,
+    @std.Json(omit_empty)
+    priv group_id: str = "",
 }
 
 @derive(Eq)
@@ -270,12 +323,19 @@ pub struct Store {
     priv actions: Actions = Actions {},
     priv index: RowIndex = RowIndex {},
     priv dirty: Dirty = Dirty {},
+    priv unread_main: u64 = 0,
+    priv unread_children: u64 = 0,
     priv event_cursor: str = "",
     priv blocked: Access = .Allowed,
     priv pending: Access = .Allowed,
 }
 
 pub fn new() -> Store { Store {} }
+
+/// Notification dot for the active server, independent of sidebar placement.
+pub fn server_unread(s: Store) -> bool {
+    s.unread_main != 0 || (s.settings.subtask_unread && s.unread_children != 0)
+}
 
 /// Last accepted server cursor, including events outside the visible projection.
 pub fn cursor(s: Store) -> str { s.event_cursor.clone() }

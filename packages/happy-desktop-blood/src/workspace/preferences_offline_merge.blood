@@ -46,6 +46,7 @@ priv fn merge_preferences(mut s: Store, base: str, latest: str) -> bool {
     // These are atomic domains with independent authority or in-flight work.
     // Never replace one indirectly through a preference merge.
     if (other.profile != before.profile && other.profile != ours.profile) ||
+        (other.bots != before.bots && other.bots != ours.bots) ||
         (other.member != before.member && other.member != ours.member) ||
         (other.placement != before.placement && other.placement != ours.placement) ||
         (other.devices != before.devices && other.devices != ours.devices) { return false }

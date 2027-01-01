@@ -33,6 +33,8 @@ priv struct Engine {
     priv mentions: MentionPages = MentionPages {},
     priv config: OptionalRead = OptionalRead {},
     priv profile: OptionalRead = OptionalRead {},
+    priv order: OptionalRead = OptionalRead {},
+    priv order_parent: str = "",
     priv cards: OptionalRead = OptionalRead {},
     priv sidebar: OptionalRead = OptionalRead {},
     priv sidebar_target: u64 = 0,
@@ -55,6 +57,7 @@ priv fn cancel_reads(engine: Engine) needs { happy.Platform } {
     happy.io.cancel(engine.mentions.id)
     happy.io.cancel(engine.config.id)
     happy.io.cancel(engine.profile.id)
+    happy.io.cancel(engine.order.id)
     happy.io.cancel(engine.cards.id)
     happy.io.cancel(engine.sidebar.id)
 }
@@ -75,6 +78,7 @@ priv fn pause_reads(mut engine: Engine) {
     engine.mentions.expires = 0
     optional_pause(mut engine.config)
     optional_pause(mut engine.profile)
+    optional_pause(mut engine.order)
     optional_pause(mut engine.cards)
     optional_pause(mut engine.sidebar)
     engine.wake_at = 0
@@ -131,6 +135,7 @@ priv fn start_session(mut s: Store, c: happy.session.Connection, e: happy.ui.Eve
 // The disk owner has verified and installed a complete locally authorized
 // generation. Start the background resume without requiring a bootstrap.
 priv fn disk_resumed(mut s: Store, now: u64) {
+    unread_rebuild(mut s)
     s.engine.instance_id = s.instance_id.clone()
     if !s.engine.mentions.after.is_empty() && s.engine.mentions.floor < s.event_cursor {
         s.engine.mentions.floor = s.event_cursor.clone()
@@ -156,6 +161,18 @@ priv fn backoff(mut s: Store, now: u64) {
     else { sync_phase(mut s, .Reconnecting) }
 }
 
+// The saved cursor must never imply that a canceled refresh was installed.
+// Persist one structural hint covering all canceled reads until a replacement
+// arrives. A gap may start a new cursor timeline, so do not fence the new
+// snapshot against an old cursor as we do for a live layout overlay.
+priv fn checkpoint_recovery(mut s: Store) {
+    s.engine.layout_due = 0
+    if !s.restored || s.event_cursor.is_empty() { return }
+    if s.engine.layout_cursor == s.event_cursor { return }
+    s.engine.layout_cursor = s.event_cursor.clone()
+    disk_meta(mut s)
+}
+
 priv fn recover(mut s: Store, kind: Fetch, now: u64) needs { happy.Platform } {
     happy.io.cancel(s.engine.stream.id)
     happy.io.cancel(s.engine.read.id)
@@ -165,8 +182,11 @@ priv fn recover(mut s: Store, kind: Fetch, now: u64) needs { happy.Platform } {
     if kind == .Bootstrap {
         happy.io.cancel(s.engine.config.id)
         happy.io.cancel(s.engine.profile.id)
+        happy.io.cancel(s.engine.order.id)
         s.engine.config = OptionalRead {}
         s.engine.profile = OptionalRead {}
+        s.engine.order = OptionalRead {}
+        s.engine.order_parent = ""
         happy.io.cancel(s.engine.cards.id)
         s.engine.cards = OptionalRead {}
         happy.io.cancel(s.engine.sidebar.id)
@@ -174,8 +194,7 @@ priv fn recover(mut s: Store, kind: Fetch, now: u64) needs { happy.Platform } {
         s.engine.sidebar_target = 0
         happy.io.cancel(s.engine.mentions.id)
         s.engine.mentions = MentionPages {}
-        s.engine.layout_due = 0
-        s.engine.layout_cursor = ""
+        checkpoint_recovery(mut s)
     }
     backoff(mut s, now)
 }
@@ -207,7 +226,7 @@ priv fn dispatch(mut s: Store, c: happy.session.Connection, now: u64) needs { ha
             return
         }
     }
-    if s.engine.read.kind == .Bootstrap && !s.engine.layout_cursor.is_empty() {
+    if s.engine.read.kind == .Bootstrap && s.engine.layout_due != 0 {
         begin_refresh(mut s.engine.refresh, s.event_cursor)
     }
     let url = request_url(s)
@@ -229,6 +248,7 @@ priv fn next_wake(s: Store, suspended: bool) -> u64 {
     let optional = !suspended && s.engine.read.kind == .None
     due = sooner(due, optional_wake(s.engine.config, optional))
     due = sooner(due, optional_wake(s.engine.profile, optional))
+    due = sooner(due, optional_wake(s.engine.order, optional))
     due = sooner(due, optional_wake(s.engine.cards, optional))
     due = sooner(due, optional_wake(s.engine.sidebar, optional && s.engine.layout_due == 0))
     if s.engine.mentions.id != 0 { due = sooner(due, s.engine.mentions.expires) }
@@ -252,6 +272,7 @@ priv fn wake_delay(mut engine: Engine, now: u64, next: u64, tick: bool) -> u32 {
 priv fn pump(mut s: Store, c: happy.session.Connection, now: u64, tick: bool) needs { happy.Platform } {
     optional_timeout(mut s.engine.config, now)
     optional_timeout(mut s.engine.profile, now)
+    optional_timeout(mut s.engine.order, now)
     optional_timeout(mut s.engine.cards, now)
     if s.engine.sidebar.id != 0 {
         optional_timeout(mut s.engine.sidebar, now)
@@ -277,6 +298,7 @@ priv fn pump(mut s: Store, c: happy.session.Connection, now: u64, tick: bool) ne
             mention_dispatch(mut s, c, now)
             optional_dispatch(mut s.engine.config, c, "/v0/config", now)
             optional_dispatch(mut s.engine.profile, c, "/v0/profile", now)
+            order_dispatch(mut s, c, now)
             optional_dispatch(mut s.engine.cards, c, "/v0/widgets", now)
             if s.engine.layout_due == 0 { optional_dispatch(mut s.engine.sidebar, c, "/v0/sidebar", now) }
         }
@@ -310,6 +332,7 @@ priv fn current_request(s: Store, id: u32) -> bool {
     if id == s.engine.mentions.id { return s.engine.mentions.credential == revision }
     if id == s.engine.config.id { return s.engine.config.credential == revision }
     if id == s.engine.profile.id { return s.engine.profile.credential == revision }
+    if id == s.engine.order.id { return s.engine.order.credential == revision }
     if id == s.engine.sidebar.id { return s.engine.sidebar.credential == revision }
     if id == s.engine.cards.id { return s.engine.cards.credential == revision }
     action_current(s, id)
@@ -357,6 +380,8 @@ priv fn session_step(mut s: Store, connection: happy.session.Connection, e: happ
         config_result(mut s, e)
     } else if e.kind == .Http && e.id != 0 && e.id == s.engine.profile.id {
         profile_result(mut s, e)
+    } else if e.kind == .Http && e.id != 0 && e.id == s.engine.order.id {
+        order_result(mut s, e)
     } else if e.kind == .Http && e.id != 0 && e.id == s.engine.cards.id {
         cards_result(mut s, e)
     } else if e.kind == .Http && e.id != 0 && e.id == s.engine.sidebar.id {

@@ -1,0 +1,50 @@
+namespace happy.workspace
+
+test "Remote search is gated on restored authorized online state" {
+    let s = Store { restored: true, phase: .Ready, local_checked: true }
+    assert search_online(s)
+    s.phase = .Reconnecting
+    assert !search_online(s)
+    s.phase = .Ready
+    s.engine.paused = true
+    assert !search_online(s)
+    s.engine.paused = false
+    s.blocked = .Unauthorized
+    assert !search_online(s)
+    s.blocked = .Allowed
+    s.local_checked = false
+    assert !search_online(s)
+    s.local_checked = true
+    s.restored = false
+    assert !search_online(s)
+}
+
+test "A retired page retains the local query but ignores abandoned HTTP results" {
+    let s = Store { restored: true, phase: .Reconnecting, local_checked: true,
+        search: Search { query: "desk", phase: .Loading, scope: .People, results: [Hit { id: "person" }] },
+    }
+    s.actions.search = SearchRequest { id: 9, deadline: 234, limit: 100 }
+    search_defer(mut s)
+    let revision = s.revision
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 9, status: 503 }, 1)
+    assert s.revision == revision && s.search.error.is_empty() && s.actions.search.id == 0
+    assert s.search.phase == .Idle && s.actions.search.deferred && s.search.query == "desk" && s.search.scope == .People
+    assert s.actions.search.limit == 100 && s.search.results[0].id == "person"
+    search_failure(mut s, "stale failure")
+    search_defer(mut s)
+    assert s.search.error.is_empty() && s.search.phase == .Idle && s.actions.search.deferred
+    s.search = Search { phase: .Failed, error: "query limit" }
+    search_defer(mut s)
+    assert s.search.error == "query limit"
+}
+
+test "Transport loss is distinct from a server refusal and never publishes a stale error" {
+    let s = Store { restored: true, phase: .Ready, local_checked: true, search: Search { query: "topic", phase: .Loading } }
+    s.actions.search.id = 6
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 6, status: 0 }, 1)
+    assert !search_online(s) && s.search.error.is_empty() && s.search.phase == .Idle && s.actions.search.deferred
+    s.actions.search_unreachable = false
+    s.actions.search.id = 7
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 7, status: 403 }, 1)
+    assert search_online(s) && s.search.phase == .Failed && !s.search.error.is_empty()
+}

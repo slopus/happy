@@ -76,10 +76,12 @@ priv struct SidebarProfileStatus {
 }
 
 @derive(std.Json)
+@std.Json(rename_all: "camelCase")
 priv struct SidebarPicture {
     priv kind: str = "",
     priv source: Option<str> = .None,
     priv color: Option<str> = .None,
+    priv dark_color: Option<str> = .None,
     priv thumbhash: Option<str> = .None,
     priv name: Option<str> = .None,
     priv emoji: Option<str> = .None,
@@ -96,7 +98,14 @@ priv struct SidebarPerson {
 @derive(std.Json)
 priv struct SidebarChannelJoin {
     priv channel: SidebarChannel,
+    priv membership: SidebarChannelMembership = SidebarChannelMembership {},
     priv read: SidebarChannelRead,
+}
+
+@derive(std.Json)
+priv struct SidebarChannelMembership {
+    priv hidden: bool = false,
+    priv notify: str = "all",
 }
 
 @derive(std.Json, Copy)
@@ -142,6 +151,8 @@ priv struct SidebarRoot {
     priv status: str,
     priv draft: bool = false,
     priv owner_user_id: Option<str> = .None,
+    priv owner_left_at: Option<u64> = .None,
+    priv system_key: Option<str> = .None,
     priv about: Option<SidebarAbout> = .None,
     priv avatar: Option<SidebarPicture> = .None,
     priv agent: Option<SidebarAgent> = .None,

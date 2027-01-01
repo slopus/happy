@@ -1,0 +1,64 @@
+namespace happy.workspace
+
+// Only retain the two notification flags. Unknown fields in a bot preference
+// belong to other surfaces and are neither stored nor sent by this client.
+@derive(std.Json, Eq)
+priv struct BotAttention {
+    priv id: str,
+    priv stamp: i64,
+    priv version: str,
+    priv muted: bool,
+    priv hidden: bool,
+}
+
+priv struct Attention {
+    priv values: Vec<BotAttention> = [],
+    priv index: Map<str, u64> = Map.new(),
+}
+
+priv fn bot_notifying(s: Store, id: str) -> bool {
+    let .Some(index) = s.actions.attention.index.get_view(id) else { return true }
+    let value = s.actions.attention.values[index]
+    !value.muted && !value.hidden
+}
+
+priv fn attention_read(key: str, wire: std.json.Cursor, version: str, stamp: i64) -> Option<BotAttention> {
+    if key.len() <= 18 || key.len() > 146 || !key.starts_with("happy-desktop.bot.") { return .None }
+    let id = key[18..key.len()]
+    if !sidebar_segment(id) { return .None }
+    .Some(BotAttention {
+        id: id.clone(), stamp, version: version.clone(),
+        muted: wire.bool_or("muted", false) ?? false,
+        hidden: wire.bool_or("hidden", false) ?? false,
+    })
+}
+
+priv fn attention_accept(mut state: Attention, value: BotAttention) -> bool {
+    if state.index.get_view(value.id) is .Some(index) {
+        let old = state.values[index]
+        if old.version == value.version || old.stamp > value.stamp ||
+            (old.stamp == value.stamp && old.version > value.version) { return false }
+        state.values[index] = value.clone()
+    } else {
+        if state.values.len() >= 4096 { return false }
+        state.index.insert(value.id.clone(), state.values.len())
+        state.values.push(value.clone())
+    }
+    true
+}
+
+priv fn attention_restore(mut state: Attention, entries: Vec<BotAttention>) -> bool {
+    if entries.len() > 4096 { return false }
+    for value in entries {
+        if value.id.len() > 128 || !sidebar_segment(value.id) || value.version.is_empty() || value.version.len() > 128 { return false }
+        if state.index.get_view(value.id).is_some() || !attention_accept(mut state, value) { return false }
+    }
+    true
+}
+
+priv fn attention_event(mut s: Store, value: BotAttention) {
+    let before = bot_notifying(s, value.id)
+    if !attention_accept(mut s.actions.attention, value) { return }
+    let _ = disk_actions(mut s)
+    if before != bot_notifying(s, value.id) { unread_rebuild(mut s) }
+}

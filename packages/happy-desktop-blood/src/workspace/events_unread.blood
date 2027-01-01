@@ -1,0 +1,114 @@
+namespace happy.workspace
+
+// Only transitions across zero can change the active server indicator. Keep
+// child conversations separate so changing the preference is constant cost.
+priv fn unread_adjust(mut s: Store, child: bool, added: bool) {
+    if child {
+        if added { s.unread_children += 1 }
+        else if s.unread_children > 0 { s.unread_children -= 1 }
+    } else if added { s.unread_main += 1 }
+    else if s.unread_main > 0 { s.unread_main -= 1 }
+}
+
+priv fn task_conversation(kind: Kind) -> bool {
+    kind == .Task || kind == .Document || kind == .Quest || kind == .Artifact
+}
+
+priv fn notifying_row(s: Store, position: u64) -> bool {
+    let row = s.rows[position]
+    if !row.joined || row.archived { return false }
+    if row.kind != .Bot && row.kind != .Agent && !task_conversation(row.kind) { return false }
+    if row.bot_tree && !bot_notifying(s, row.group_id) { return false }
+    // One conversation may be pinned in more than one section or space.
+    if !row.agent_id.is_empty() && s.index.agents.get_view(row.agent_id) is .Some(placements) {
+        return !placements.is_empty() && placements[0] == position
+    }
+    true
+}
+
+priv fn notifying_hit(s: Store, hit: Hit) -> bool {
+    if hit.archived { return false }
+    if hit.kind == .Channel {
+        if hit.channel_hidden { return false }
+        if hit.notify == "mentions" { return hit.marked_unread || hit.mentions != 0 }
+        return hit.notify == "all" && (hit.marked_unread || hit.unread != 0)
+    }
+    if !hit.joined || hit.unread == 0 { return false }
+    if hit.kind != .Bot && hit.kind != .Agent && !task_conversation(hit.kind) { return false }
+    !hit.bot_tree || bot_notifying(s, hit.group_id)
+}
+
+// Rebuild only at a layout boundary, local restoration or a policy change.
+priv fn unread_rebuild(mut s: Store) {
+    s.unread_main = 0
+    s.unread_children = 0
+    for i in 0..s.rows.len() {
+        if s.rows[i].unread == 0 || !notifying_row(s, i) { continue }
+        let child = s.rows[i].kind == .Agent
+        unread_adjust(mut s, child, true)
+    }
+    for i in s.member_count..s.directory.len() {
+        if !notifying_hit(s, s.directory[i]) { continue }
+        let child = s.directory[i].kind == .Agent
+        unread_adjust(mut s, child, true)
+    }
+}
+
+priv fn mark_global(mut dirty: Dirty, now: u64) {
+    dirty.all = true
+    if dirty.due == 0 { dirty.due = now + 16 }
+}
+
+priv fn read_hit_position(index: RowIndex, d: Delta) -> Option<u64> {
+    if d.change == .ChannelRead { return index.directory_channels.lookup(d.id) }
+    if d.change == .Membership || d.change == .Task { return index.directory_tasks.lookup(d.id) }
+    if d.change == .Agent || d.change == .Mentions { return index.directory_agents.lookup(d.id) }
+    .None
+}
+
+priv fn patch_read_hit(mut hit: Hit, d: Delta) -> bool {
+    if d.change == .ChannelRead {
+        if hit.unread == d.channel_count && hit.mentions == d.channel_mentions && hit.marked_unread == d.marked {
+            return false
+        }
+        hit.unread = d.channel_count
+        hit.mentions = d.channel_mentions
+        hit.marked_unread = d.marked
+        return true
+    }
+    if d.change == .Mentions {
+        let fence = if d.ahead { d.cursor.clone() } else { "" }
+        if hit.mentions == d.count && hit.mention_cursor == fence { return false }
+        hit.mentions = d.count
+        hit.mention_cursor = move fence
+    } else {
+        let .Some(marker) = d.marker else { return false }
+        if d.change != .Membership && hit.kind != .Agent && hit.kind != .Bot { return false }
+        if hit.unread_marker == marker { return false }
+        hit.unread_marker = marker
+    }
+    hit.unread = if hit.unread_marker && hit.mentions == 0 { 1 } else { hit.mentions }
+    true
+}
+
+// The directory owns one record for each joined channel plus task and agent
+// summaries with no layout placement. Hidden updates still advance storage.
+priv fn project_directory_conversation(mut s: Store, d: Delta, now: u64) {
+    let .Some(at) = read_hit_position(s.index, d) else { return }
+    let renamed = false
+    if d.change == .Task || (d.change == .Agent && s.directory[at].kind == .Agent) {
+        if d.title is .Some(title) && s.directory[at].title != title {
+            s.directory[at].title = title.clone()
+            s.directory_revision += 1
+            renamed = true
+            mark_global(mut s.dirty, now)
+        }
+    }
+    let before = notifying_hit(s, s.directory[at])
+    if !patch_read_hit(mut s.directory[at], d) && !renamed { return }
+    if !s.restored { return }
+    let after = notifying_hit(s, s.directory[at])
+    let child = s.directory[at].kind == .Agent
+    if before != after { unread_adjust(mut s, child, after) }
+    disk_hit(mut s, at)
+}

@@ -1,0 +1,62 @@
+namespace happy.workspace
+
+priv fn badge_fixture() -> Store {
+    let s = Store { restored: true, directory: [
+        Hit { id: "all", kind: .Channel, notify: "all" },
+        Hit { id: "mentions", kind: .Channel, notify: "mentions" },
+        Hit { id: "none", kind: .Channel, notify: "none" },
+        Hit { id: "task", agent_id: "root", kind: .Task, joined: true },
+    ] }
+    index_directory(mut s)
+    s
+}
+
+test "the server rail observes only the first and last notifying channel" {
+    let s = badge_fixture()
+    let d = Delta { cursor: "c", change: .ChannelRead, id: "none", channel_count: 8, channel_mentions: 1, marked: true }
+    project_delta(mut s, d, 10)
+    assert !server_unread(s) && s.dirty.due == 0
+    d.id = "mentions"
+    d.marked = false
+    d.channel_mentions = 0
+    project_delta(mut s, d, 20)
+    assert !server_unread(s) && s.dirty.due == 0
+    d.marked = true
+    project_delta(mut s, d, 30)
+    assert server_unread(s) && s.dirty.all && s.dirty.due == 46
+    publish_rows(mut s, 46)
+    d.id = "all"
+    d.marked = false
+    project_delta(mut s, d, 50)
+    assert server_unread(s) && s.dirty.due == 0
+    d.channel_count = 0
+    project_delta(mut s, d, 60)
+    d.id = "mentions"
+    project_delta(mut s, d, 70)
+    assert !server_unread(s) && s.dirty.all && s.dirty.due == 86
+    assert s.directory_revision == 0
+}
+
+test "off-layout mentions and duplicate placements survive preference and read changes" {
+    let s = badge_fixture()
+    let d = Delta { cursor: "c2", change: .Mentions, id: "root", count: 2, ahead: true }
+    project_delta(mut s, d, 100)
+    assert server_unread(s) && s.directory[3].mention_cursor == "c2"
+    d.cursor = "c1"
+    d.count = 0
+    project_delta(mut s, d, 110)
+    assert server_unread(s)
+    d.cursor = "c3"
+    d.ahead = false
+    project_delta(mut s, d, 120)
+    assert !server_unread(s)
+    let row = Row { kind: .Agent, id: "child", agent_id: "child", unread: 1, joined: true, unread_marker: true }
+    s.rows = [row.clone(), row.clone()]
+    s.index.agents.insert("child", [0, 1])
+    unread_rebuild(mut s)
+    assert !server_unread(s) && s.unread_children == 1
+    s.settings.subtask_unread = true
+    assert server_unread(s)
+    project_delta(mut s, Delta { cursor: "c4", change: .Agent, id: "child", marker: .Some(false) }, 130)
+    assert !server_unread(s) && s.unread_children == 0
+}
