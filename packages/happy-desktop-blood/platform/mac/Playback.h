@@ -4,6 +4,8 @@
 // With no export a requested snapshot fails explicitly instead of writing junk.
 __attribute__((weak, noinline)) void hb_dump(void) {}
 static NSString *projectionPath;
+static BOOL checkpointFailed;
+static NSUInteger projectionCount;
 static NSData *projection;
 static BOOL dumping;
 static NSArray<NSDictionary *> *script;
@@ -54,14 +56,28 @@ static NSDictionary *workSnapshot(void) {
              @"drawn":@(drawnRows), @"reindexed":@(reindexedRows)};
 }
 
-static BOOL finishPlayback(void) {
-    if (scriptIndex != script.count) return NO;
-    if (!projectionPath) return YES;
-    if (insideBlood) return NO;
+static BOOL saveProjection(void) {
+    if (!projectionPath || insideBlood) return NO;
+    projection = nil;
     insideBlood = dumping = YES;
     hb_dump();
     insideBlood = dumping = NO;
-    return [projection writeToFile:projectionPath atomically:YES];
+    BOOL saved = [projection writeToFile:projectionPath atomically:YES];
+    projection = nil;
+    if (saved) projectionCount++;
+    return saved;
+}
+
+static BOOL finishPlayback(void) {
+    return scriptIndex == script.count && !checkpointFailed && (!projectionPath || saveProjection());
+}
+
+static void publishStart(void) {
+    NSString *path = options[@"HAPPY_BLOOD_START_MARKER"];
+    if (!diagnosticPath || !path.isAbsolutePath) return;
+    NSDictionary *origin = @{@"uptimeMS":@(started), @"atMS":@0};
+    NSData *data = [NSJSONSerialization dataWithJSONObject:origin options:0 error:nil];
+    if (![data writeToFile:path atomically:YES]) checkpointFailed = YES;
 }
 
 static BOOL loadPlayback(void) {
@@ -78,7 +94,7 @@ static BOOL loadPlayback(void) {
     script = json ? [NSJSONSerialization JSONObjectWithData:json options:0 error:nil] : nil;
     if (![script isKindOfClass:NSArray.class] || script.count > 16384) return NO;
     NSArray *kinds = @[@"move", @"down", @"up", @"click", @"scroll", @"key", @"text", @"blur", @"focus",
-                       @"resize", @"checkpoint", @"resetWork"];
+                       @"resize", @"checkpoint", @"resetWork", @"projection"];
     double last = 0;
     for (NSDictionary *event in script) {
         if (![event isKindOfClass:NSDictionary.class] || ![kinds containsObject:event[@"kind"]] ||
@@ -99,6 +115,10 @@ static BOOL loadPlayback(void) {
 static void playInput(NSDictionary *event) {
     NSString *kind = event[@"kind"];
     double ms = [event[@"ms"] doubleValue];
+    if ([kind isEqual:@"projection"]) {
+        if (!saveProjection()) checkpointFailed = YES;
+        return;
+    }
     if ([kind isEqual:@"checkpoint"] || [kind isEqual:@"resetWork"]) {
         [workSamples addObject:workSnapshot()];
         if ([kind isEqual:@"resetWork"]) visitedRows = drawnRows = reindexedRows = 0;

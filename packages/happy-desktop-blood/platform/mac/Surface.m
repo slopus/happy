@@ -18,6 +18,10 @@ static void markLaunch(NSString *stage) {
     if (launchStages) launchStages[stage] = @(clockMS() - launched);
 }
 static NSUInteger drawCount, eventCount, inputCount, linkFrames, timerFrames;
+#if HB_QA
+static double requestMS;
+static NSMutableArray *callbacks;
+#endif
 static BOOL insideBlood, requested, dragRequested, capturing;
 static uint32_t cursor;
 static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
@@ -32,7 +36,7 @@ enum { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Resize = 11 };
 @property (strong) NSTrackingArea *tracking;
 @property (copy) NSString *marked;
 @property NSRange selection;
-- (void)frameTick;
+- (void)frameTick:(BOOL)fromDisplay;
 @end
 
 static HBSurface *surface;
@@ -100,6 +104,9 @@ void hb_wake(uint32_t delay) {
 void hb_invalidate(void) {
     requested = YES;
     if (frameTimer || (!capturing && !(surface.window.occlusionState & NSWindowOcclusionStateVisible))) return;
+#if HB_QA
+    if (callbacks) requestMS = clockMS() - started;
+#endif
     if (@available(macOS 14.0, *)) {
         displayLink.paused = NO;
     }
@@ -109,8 +116,7 @@ void hb_invalidate(void) {
         NSInteger hz = surface.window.screen.maximumFramesPerSecond;
         frameTimer = [NSTimer timerWithTimeInterval:1.0 / (hz ?: 60) repeats:NO block:^(__unused NSTimer *timer) {
             frameTimer = nil;
-            timerFrames++;
-            [surface frameTick];
+            [surface frameTick:NO];
         }];
         [NSRunLoop.mainRunLoop addTimer:frameTimer forMode:NSRunLoopCommonModes];
     }
@@ -131,8 +137,14 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
 - (BOOL)isFlipped { return YES; }
 - (BOOL)acceptsFirstResponder { return YES; }
 - (BOOL)acceptsFirstMouse:(NSEvent *)event { return YES; }
-- (void)displayLinkFired:(id)sender { linkFrames++; [self frameTick]; }
-- (void)frameTick {
+- (void)displayLinkFired:(id)sender { [self frameTick:YES]; }
+- (void)frameTick:(BOOL)fromDisplay {
+    if (fromDisplay) linkFrames++; else timerFrames++;
+#if HB_QA
+    if (callbacks && callbacks.count < 32768) {
+        [callbacks addObject:@[@(fromDisplay ? 1 : 2), @(requestMS), @(clockMS() - started)]];
+    }
+#endif
     if (@available(macOS 14.0, *)) displayLink.paused = YES;
     [frameTimer invalidate];
     frameTimer = nil;
