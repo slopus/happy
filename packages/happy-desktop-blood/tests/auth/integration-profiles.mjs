@@ -146,6 +146,69 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             });
         }
     }
+    for (const stale of ['refresh denial', 'signed out', 'signed out after rotation']) {
+        test(`a newer sibling renewal retires a delayed ${stale} before any storage event`, () => {
+            const earlier = initial();
+            earlier.settle();
+            const { saved } = earlier;
+            const newer = open(saved);
+            newer.deliver('localRead');
+            newer.action('reconcile');
+            newer.settle();
+            newer.ready();
+            const signal = saved.signal;
+            const epoch = earlier.observe(1);
+            const pending = `shell.v1.${avery.accountId.length}.${avery.accountId}.studio`;
+            saved.layouts.add(pending);
+            if (stale === 'refresh denial') {
+                saved.rejectOnce = true;
+                earlier.action('unauthorized');
+                assert.equal(earlier.queue[0].status, 401);
+            } else if (stale === 'signed out after rotation') {
+                earlier.action('unauthorized');
+                earlier.deliver('webRefresh');
+                earlier.queue[0].body = JSON.stringify({ signedIn: false });
+            } else {
+                saved.sessions.expire('access');
+                earlier.event({ kind: 17 });
+                assert.equal(JSON.parse(earlier.queue[0].body).signedIn, false);
+            }
+            const original = saved.renewal;
+            const before = newer.calls.length;
+            newer.action('unauthorized');
+            newer.deliver('webRefresh');
+            const published = saved.renewal;
+            assert.notEqual(newer.binding(), 'online');
+            newer.deliver('webSession');
+            newer.settle();
+            newer.ready();
+            assert.deepEqual(newer.calls.slice(before).filter(op => op.startsWith('web')), ['webRefresh', 'webSession']);
+            const { descriptor, renewal, cookie } = saved;
+            const offset = earlier.calls.length;
+            earlier.deliver(stale === 'refresh denial' ? 'webRefresh' : 'webSession');
+            function unchanged() {
+                assert.equal(saved.purges.length, 0, 'Stale response purged the current owner');
+                assert.ok(saved.signal === signal && saved.renewal === renewal && saved.cookie === cookie, 'Stale response displaced current owner');
+                assert.ok(saved.descriptor === descriptor && saved.layouts.has(pending));
+                assert.equal(saved.removals, 0);
+                assert.equal(saved.signals, 1);
+                assert.equal(newer.binding(), 'online');
+            }
+            unchanged();
+            assert.deepEqual(earlier.calls.slice(offset), ['webSession']);
+            assert.ok(published && published !== original && published === renewal);
+            assert.notEqual(earlier.binding(), 'online');
+            earlier.deliver('webSession');
+            earlier.settle();
+            earlier.ready();
+            assert.equal(earlier.observe(1), epoch);
+            assert.equal(earlier.binding(), 'online');
+            earlier.advance(60000);
+            newer.advance(60000);
+            unchanged();
+            assert.deepEqual(earlier.calls.slice(offset).filter(op => op.startsWith('web')), ['webSession']);
+        });
+    }
     function pendingRotation(trigger) {
         const page = initial();
         page.settle();
