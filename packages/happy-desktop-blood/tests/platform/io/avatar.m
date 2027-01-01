@@ -2,9 +2,10 @@
 #include <assert.h>
 
 static int invalidations;
+static BOOL revoked;
 void hb_invalidate(void) { assert(NSThread.isMainThread); invalidations++; }
 void hb_receive(uint32_t kind, uint32_t number, uint32_t status, const uint8_t *p, size_t len) {
-    (void)kind; (void)number; (void)status; (void)p; (void)len; abort();
+    (void)number; (void)p; (void)len; assert(kind == 18 && status == 1); revoked = YES;
 }
 
 static CGContextRef makeBitmap(size_t width, size_t height) CF_RETURNS_RETAINED {
@@ -58,6 +59,13 @@ int main(int argc, const char **argv) {
         NSString *version = [@"a" stringByPaddingToLength:64 withString:@"a" startingAtIndex:0];
         NSString *directory = [@"https://api.happy-clusters.com/v1/servers/11111111-1111-4111-8111-111111111111/image?v=" stringByAppendingString:version];
         assert(avatarEndpoint(url) && avatarEndpoint(directory));
+        for (NSString *family in @[@"tasks", @"bots", @"messaging/channels", @"sidebar/folders"]) {
+            NSString *row = [url stringByReplacingOccurrencesOfString:@"node" withString:[family stringByAppendingString:@"/a12"]];
+            assert(avatarEndpoint(row));
+            for (NSString *bad in @[@"1a", @"x", @"a/b", @"../t1", @"a%2fb", @"T1", @"task:t1"]) {
+                assert(!avatarEndpoint([row stringByReplacingOccurrencesOfString:@"a12" withString:bad]));
+            }
+        }
         assert(!avatarEndpoint([url stringByAppendingString:@"&extra=1"]));
         assert(!avatarEndpoint([url stringByReplacingOccurrencesOfString:@"studio." withString:@"api."]));
         assert(!avatarEndpoint([url stringByReplacingOccurrencesOfString:@"studio." withString:@"user@studio."]));
@@ -65,6 +73,35 @@ int main(int argc, const char **argv) {
         assert(!avatarEndpoint([directory stringByAppendingString:@"0"]));
         assert(!avatarEndpoint([directory stringByReplacingOccurrencesOfString:@"api." withString:@"studio."]));
         assert(!prepare(@"https://example.invalid/v0/node/avatar?size=64&theme=light"));
+        NSArray *name = @[@"A", @"S", url, @"rev"];
+        if (argc == 2 && !strcmp(argv[1], "offline")) {
+            NSData *u = utf8(url);
+            uint32_t h = hb_avatar_prepare_scoped(u.bytes, u.length, NULL, 0, (const uint8_t *)"A", 1,
+                (const uint8_t *)"S", 1, (const uint8_t *)"rev", 3, 1);
+            assert(h);
+            assert(hb_avatar_prepare_scoped(u.bytes, u.length, NULL, 0, (const uint8_t *)"A", 1,
+                (const uint8_t *)"S", 1, (const uint8_t *)"other", 5, 1));
+            assert(hb_avatar_prepare_scoped(u.bytes, u.length, NULL, 0, (const uint8_t *)"B", 1,
+                (const uint8_t *)"S", 1, (const uint8_t *)"rev", 3, 1));
+            NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:5];
+            while (activeAvatars && deadline.timeIntervalSinceNow > 0) {
+                [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+            }
+            assert(!activeAvatars && invalidations == 1 && avatars[@(h)].bitmap);
+            assert(hb_local(5, (const uint8_t *)"A", 1, (const uint8_t *)"S", 1, NULL, 0, NULL, 0));
+            assert(!avatars[@(h)]);
+            while (!revoked && deadline.timeIntervalSinceNow > 0) {
+                [NSRunLoop.mainRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
+            }
+            assert(revoked);
+            dispatch_sync(localQueue, ^{
+                int64_t epoch;
+                assert(!localImageRead(name, &epoch) && epoch > 0);
+                assert(!localImageStore(name, 0, testImage(32, 32)));
+            });
+            puts("Mac offline picture restart, revision, account, revocation and stale completion passed");
+            return 0;
+        }
         if (argc == 2) {
             assert(!strcmp(argv[1], "loopback") && getenv("HAPPY_BLOOD_QA_ORIGIN"));
             uint32_t canceled = prepare(url);
@@ -88,6 +125,8 @@ int main(int argc, const char **argv) {
         assert(!avatarDecode(utf8(@"invalid")));
         assert(!avatarDecode(testImage(4097, 2)));
         id decoded = CFBridgingRelease(avatarDecode(png));
+        localStart();
+        dispatch_sync(localQueue, ^{ assert(localOpen() && localImageStore(name, 0, png)); });
         assert(decoded && CGImageGetWidth((__bridge CGImageRef)decoded) == 108 && CGImageGetHeight((__bridge CGImageRef)decoded) == 108);
         HBAvatar *op = [HBAvatar new];
         op.bitmap = decoded;

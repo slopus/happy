@@ -8,13 +8,21 @@ const workers = [];
 let paints = 0, closes = 0;
 globalThis.Worker = class {
     constructor(url, options) { assert.ok(url.href.endsWith('avatar-worker.mjs')); assert.equal(options.type, 'module'); workers.push(this); }
-    postMessage(theme) { assert.equal(theme, 'light'); }
+    postMessage(route) { assert.equal(route, path); }
     terminate() { this.terminated = true; }
 };
 const io = createAvatars({context: () => null, invalidate: () => { paints++; }}, input => input);
 function prepare(url, tokenLength = 0) { return io.hb_avatar_prepare(url, url.length, 0, tokenLength); }
 assert.equal(prepare(path, 1), 0);
 for (const bad of ['https://example.invalid' + path, path + '#', path + '&extra=1', '/other']) assert.equal(prepare(bad), 0);
+for (const family of ['tasks', 'bots', 'sidebar/folders', 'messaging/channels']) {
+    const valid = prepare(path.replace('node', `${family}/a12`));
+    assert.ok(valid);
+    io.hb_avatar_release(valid);
+    for (const bad of ['x', '../t1', '%2F', 'x:y', 'a?z', 'a/b', '99', 'A1', 'b'.repeat(97)]) {
+        assert.equal(prepare(path.replace('node', `${family}/${bad}`)), 0);
+    }
+}
 const id = prepare(path);
 assert.ok(id && !io.hb_avatar(id, 0, 0, 32, 4));
 await Promise.resolve();
@@ -46,11 +54,16 @@ globalThis.OffscreenCanvas = class {
     getContext() { return {drawImage(img, ...args) { assert.deepEqual(args, [80, 0, 160, 160, 0, 0, 108, 108]); }}; }
     transferToImageBitmap() { return 'cropped'; }
 };
-assert.equal(await prepareAvatar('light'), 'cropped');
+assert.equal(await prepareAvatar(path), 'cropped');
 await assert.rejects(prepareAvatar('bad'));
 header.setUint32(16, 4097);
-await assert.rejects(prepareAvatar('light'));
+await assert.rejects(prepareAvatar(path));
 body = new Uint8Array(1024 * 1024 + 1);
-await assert.rejects(prepareAvatar('light'));
+await assert.rejects(prepareAvatar(path));
 assert.equal(decodes, 1);
 console.log('Web avatar scope, worker cancellation, bounded preflight and center crop passed');
+
+const handles = Array.from({length: 192}, () => prepare(path));
+assert.equal(handles.filter(Boolean).length, 192);
+assert.equal(prepare(path), 0);
+for (const handle of handles) io.hb_avatar_release(handle);

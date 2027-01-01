@@ -1,3 +1,4 @@
+import {readPicture, finishPicture} from './local-worker.mjs';
 const limit = 1024 * 1024;
 
 // Probe the encoded dimensions before allocating a decoder surface. The browser
@@ -32,9 +33,9 @@ function bounded(w, h) {
     return w > 0 && h > 0 && w <= 4096 && h <= 4096 && w * h <= 4 * limit;
 }
 
-export async function prepareAvatar(theme) {
-    if (theme !== 'light' && theme !== 'dark') throw Error();
-    const response = await fetch(`/v0/node/avatar?size=64&theme=${theme}`, {
+async function download(path) {
+    if (typeof path !== 'string' || !/^\/v0\/(?:node|(?:tasks|bots|sidebar\/folders|messaging\/channels)\/[a-z][a-z0-9]{1,95})\/avatar\?size=64&theme=(?:light|dark)$/.test(path)) throw Error();
+    const response = await fetch(path, {
         method: 'GET', mode: 'same-origin', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
         headers: {Accept: 'image/png,image/jpeg,image/webp'}, referrerPolicy: 'no-referrer',
     });
@@ -51,7 +52,11 @@ export async function prepareAvatar(theme) {
         data.set(value, count);
         count += value.length;
     }
-    const bytes = data.subarray(0, count);
+    return {bytes:data.slice(0, count), mime};
+}
+
+async function decode({bytes, mime}) {
+    if (!bytes.length || bytes.length > limit) throw Error();
     if (!bounded(...dimensions(bytes, mime))) throw Error();
     const input = await createImageBitmap(new Blob([bytes], {type: mime}));
     try {
@@ -64,6 +69,29 @@ export async function prepareAvatar(theme) {
         ctx.drawImage(input, (width - edge) / 2, (height - edge) / 2, edge, edge, 0, 0, 108, 108);
         return target.transferToImageBitmap();
     } finally { input.close(); }
+}
+
+export async function prepareAvatar(input) {
+    if (typeof input === 'string') return decode(await download(input));
+    const {path, name, onlyLocal} = input;
+    if (!name || name[2] !== path) throw Error();
+    let cached;
+    try { cached = await readPicture(name); }
+    catch { if (onlyLocal) throw Error(); return decode(await download(path)); }
+    let bitmap, fresh;
+    if (cached.picture) {
+        try { bitmap = await decode(cached.picture); } catch { /* Retry corrupt image online. */ }
+    }
+    if (!bitmap) {
+        if (onlyLocal) throw Error();
+        fresh = await download(path);
+        bitmap = await decode(fresh);
+    }
+    try {
+        if (await finishPicture(name, cached.generation, fresh)) return bitmap;
+    } catch { /* No verified access after a database failure. */ }
+    bitmap.close();
+    throw Error();
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

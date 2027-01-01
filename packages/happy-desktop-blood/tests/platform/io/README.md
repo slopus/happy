@@ -21,3 +21,9 @@ HB_REPEAT=4 node tests/platform/io/browser.mjs /path/to/fixture/cloud.mjs
 The fixture serves the web module and the wrapper from one loopback origin. The check exercises login, handoff, session restore, refresh, ordered streams and sign-out, and rejects unexpected requests. It uses a lightweight event callback. Stream timings exclude Blood application work and painting.
 
 For an integrated run, use a separate, unpacked QA copy. Rename the copy's `io.mjs` to `io-base.mjs`, place `qa.mjs` beside it as `io.mjs` and serve the copy from the same local fixture. This gives Blood a logical Studio origin while keeping traffic on that run's loopback server. Do not package the wrapper in a distributable build.
+
+## Server avatars
+
+The offline test covers the 108 × 108 center crop, rounded mask and disposal with a generated wide PNG on Mac. The simulated web worker checks early dimension rejection, cookie-only credentials and cancellation. In a reserved local test window, run `bash tests/platform/io/run.sh --avatars` with Chromium and Playwright configured as above to exercise the native fixture and an actual browser worker against the same ephemeral server.
+
+Mac calls accept the exact versioned server image URL with the account bearer or the node avatar endpoint with a server bearer. Blood selects the correct credential and releases obsolete handles. The browser accepts only the node endpoint on the current origin and rejects bearer arguments. Both hosts allow only the fixed 64-pixel light or dark node query. The QA adapter maps the approved logical origin to the disposable local service. The two browser avatar modules must be served beside `io.mjs` with JavaScript MIME types and same-origin module workers allowed.

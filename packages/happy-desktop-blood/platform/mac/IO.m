@@ -151,6 +151,7 @@ static uint32_t secretValue(uint32_t op, NSString *key, NSData *value, NSData **
 // snapshot. Only immutable values cross between them, never credentials or Blood buffers.
 enum { maxPreferences = 256, maxPreferenceBytes = 4 * MiB };
 static NSMutableDictionary<NSString *, NSData *> *preferences;
+static NSMutableDictionary<NSString *, NSData *> *preferenceNames, *savedNames;
 static NSUInteger preferenceBytes;
 static dispatch_queue_t preferenceQueue;
 static dispatch_group_t preferenceWork;
@@ -166,6 +167,7 @@ static void preloadPreferences(void) {
     DIR *dir = fdopendir(scan);
     if (!dir) { close(scan); return; }
     persisted = [NSMutableDictionary dictionary];
+    savedNames = [NSMutableDictionary dictionary];
     NSUInteger total = 0;
     for (unsigned i = 0; i < 1024 && persisted.count < maxPreferences; i++) {
         struct dirent *entry = readdir(dir);
@@ -174,10 +176,22 @@ static void preloadPreferences(void) {
         if (entry->d_namlen != 45 || strncmp(name, "v-", 2) ||
             strspn(name + 2, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_") != 43) continue;
         NSData *value = nil;
-        if (readValue(preferenceDir, name, MIN(maxValue, maxPreferenceBytes - total), &value) == 1) {
-            persisted[@(name)] = value;
-            total += value.length;
+        NSUInteger budget = MIN(maxValue, maxPreferenceBytes - total);
+        if (readValue(preferenceDir, name, budget + 1027, &value) != 1) continue;
+        // Legacy values are raw UTF-8. A leading 0xff unambiguously identifies
+        // a record with its private logical name and value written together.
+        const uint8_t *bytes = value.bytes;
+        if (value.length >= 3 && bytes[0] == 0xff) {
+            NSUInteger n = ((NSUInteger)bytes[1] << 8) | bytes[2];
+            if (!n || n > 1024 || 3 + n > value.length || value.length - n - 3 > budget) continue;
+            NSData *key = [value subdataWithRange:NSMakeRange(3, n)];
+            if (![[@"v-" stringByAppendingString:base64url(sha256(key))] isEqualToString:@(name)]) continue;
+            savedNames[@(name)] = key;
+            value = [value subdataWithRange:NSMakeRange(3 + n, value.length - n - 3)];
         }
+        if (value.length > budget) continue;
+        persisted[@(name)] = value;
+        total += value.length;
     }
     closedir(dir);
 }
@@ -189,9 +203,10 @@ void hb_preferences_preload(void (^ready)(void)) {
         dispatch_group_enter(preferenceWork);
         dispatch_async(preferenceQueue, ^{
             preloadPreferences();
-            NSMutableDictionary *values = [persisted mutableCopy];
+            NSMutableDictionary *values = [persisted mutableCopy], *names = [savedNames mutableCopy];
             dispatch_async(dispatch_get_main_queue(), ^{
                 preferences = values;
+                preferenceNames = names;
                 for (NSData *data in values.allValues) preferenceBytes += data.length;
                 dispatch_group_leave(preferenceWork);
             });
@@ -204,16 +219,26 @@ static void savePreferences(void) {
     if (saving || !changed) return;
     saving = YES;
     changed = NO;
-    NSDictionary<NSString *, NSData *> *snapshot = [preferences copy];
+    NSDictionary<NSString *, NSData *> *snapshot = [preferences copy], *names = [preferenceNames copy];
     dispatch_group_enter(preferenceWork);
     dispatch_async(preferenceQueue, ^{
         for (NSString *name in persisted.allKeys) {
-            if (!snapshot[name] && replaceValue(preferenceDir, name.UTF8String, nil)) [persisted removeObjectForKey:name];
+            if (!snapshot[name] && replaceValue(preferenceDir, name.UTF8String, nil)) {
+                [persisted removeObjectForKey:name];
+                [savedNames removeObjectForKey:name];
+            }
         }
         for (NSString *name in snapshot) {
             NSData *data = snapshot[name];
-            if (![data isEqualToData:persisted[name]] && replaceValue(preferenceDir, name.UTF8String, data)) {
+            NSData *key = names[name];
+            if (!key || (savedNames[name] && [data isEqualToData:persisted[name]])) continue;
+            const uint8_t header[] = {0xff, (uint8_t)(key.length >> 8), (uint8_t)key.length};
+            NSMutableData *record = [NSMutableData dataWithBytes:header length:sizeof(header)];
+            [record appendData:key];
+            [record appendData:data];
+            if (replaceValue(preferenceDir, name.UTF8String, record)) {
                 persisted[name] = data;
+                savedNames[name] = key;
             }
         }
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -250,6 +275,10 @@ uint32_t hb_load(uint32_t secret, const uint8_t *key, size_t n, uint8_t *out, si
     NSString *name = preferenceKey(secret, key, n);
     if (!name) return 0;
     NSData *data = preferences[name];
+    if (data && !preferenceNames[name]) {
+        preferenceNames[name] = [NSData dataWithBytes:key length:n];
+        markPreferencesChanged();
+    }
     if (data.length <= capacity && data.length && out) memcpy(out, data.bytes, data.length);
     return (uint32_t)data.length;
 }
@@ -258,23 +287,36 @@ uint32_t hb_store(uint32_t secret, const uint8_t *key, size_t n, const uint8_t *
     NSString *name = preferenceKey(secret, key, n);
     if (!name || length > maxValue || (length && !value)) return 0;
     NSData *old = preferences[name];
-    if (old && old.length == length && (!length || !memcmp(old.bytes, value, length))) return 1;
+    if (old && preferenceNames[name] && old.length == length && (!length || !memcmp(old.bytes, value, length))) return 1;
     if ((!old && preferences.count >= maxPreferences) || preferenceBytes - old.length + length > maxPreferenceBytes) return 0;
     preferenceBytes = preferenceBytes - old.length + length;
+    preferenceNames[name] = [NSData dataWithBytes:key length:n];
     preferences[name] = [NSData dataWithBytes:value length:length];
     markPreferencesChanged();
     return 1;
 }
 
-uint32_t hb_remove(uint32_t secret, const uint8_t *key, size_t n) {
-    NSString *name = preferenceKey(secret, key, n);
-    if (!name) return 0;
+static void removePreference(NSString *name) {
     NSData *old = preferences[name];
-    if (old) {
-        preferenceBytes -= old.length;
-        [preferences removeObjectForKey:name];
-        markPreferencesChanged();
+    if (!old) return;
+    preferenceBytes -= old.length;
+    [preferences removeObjectForKey:name];
+    [preferenceNames removeObjectForKey:name];
+    markPreferencesChanged();
+}
+
+uint32_t hb_remove(uint32_t mode, const uint8_t *key, size_t n) {
+    if (mode == 3) {
+        if (!preferences || !n || !string(key, n, 1024)) return 0;
+        for (NSString *name in preferenceNames.allKeys) {
+            NSData *raw = preferenceNames[name];
+            if (raw.length >= n && !memcmp(raw.bytes, key, n)) removePreference(name);
+        }
+        return 1;
     }
+    NSString *name = preferenceKey(mode, key, n);
+    if (!name) return 0;
+    removePreference(name);
     return 1;
 }
 
@@ -312,6 +354,8 @@ uint32_t hb_open(const uint8_t *p, size_t n) {
 @property uint32_t number, kind, status;
 @property (nonatomic, strong) NSURLSessionDataTask *task;
 @property (nonatomic, copy) NSString *callback;
+@property (nonatomic, copy) NSString *localAccount, *localScope, *committedRevision;
+@property (atomic) BOOL localCanceled;
 @property (nonatomic, strong) NSTimer *timeout;
 @property (nonatomic, strong) NSMutableData *data;
 @property NSUInteger offset, start, line;
@@ -343,6 +387,7 @@ static void finish(HBOperation *op, uint32_t status, NSData *data) {
 void hb_cancel(uint32_t number) {
     HBOperation *op = pending[@(number)];
     [pending removeObjectForKey:@(number)];
+    op.localCanceled = YES;
     [op.timeout invalidate];
     [op.task cancel];
 #if !HB_QA
@@ -353,7 +398,7 @@ void hb_cancel(uint32_t number) {
 uint32_t hb_secret(uint32_t action, const uint8_t *key, size_t n, const uint8_t *value, size_t length) {
     static NSUInteger queued;
     NSString *name = string(key, n, 1024);
-    if (action > 2 || !name.length || length > maxValue || queued >= 32) return 0;
+    if (action > 2 || !name.length || length > maxValue || (length && (!value || action != 1)) || queued >= 32) return 0;
     HBOperation *op = begin(Secret);
     if (!op) return 0;
     NSData *input = [NSData dataWithBytes:value length:length];
@@ -362,11 +407,17 @@ uint32_t hb_secret(uint32_t action, const uint8_t *key, size_t n, const uint8_t 
     // Mutations run to completion in request order. Canceling only suppresses delivery,
     // so an older write cannot resurrect a credential after a later sign-out.
     queued++;
+    dispatch_group_t mutations = action ? preferenceWork : nil;
+    if (mutations) dispatch_group_enter(mutations);
     dispatch_async(queue, ^{
         NSData *output = nil;
         uint32_t result = secretValue(action, name, input, &output);
         if (action != 0) output = nil;
-        dispatch_async(dispatch_get_main_queue(), ^{ queued--; finish(op, result, output); });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            queued--;
+            finish(op, result, output);
+            if (mutations) dispatch_group_leave(mutations);
+        });
     });
     return op.number;
 }
@@ -590,6 +641,8 @@ static NSURL *fixture(NSURL *url) {
 }
 #endif
 
+static void avatarRevoke(NSString *account, NSString *scope);
+#include "Local.h"
 #include "Avatar.h"
 
 uint32_t hb_request(uint32_t mode, const uint8_t *mp, size_t mn, const uint8_t *up, size_t un,
@@ -618,6 +671,46 @@ uint32_t hb_request(uint32_t mode, const uint8_t *mp, size_t mn, const uint8_t *
     if (!get) [request setValue:mode == 1 ? @"application/x-www-form-urlencoded" : @"application/json"
         forHTTPHeaderField:@"Content-Type"];
     return startRequest(request, mode == 2 ? Stream : Http, nil);
+}
+
+// The sole conditional write allowed by this ABI. No caller-provided method,
+// arbitrary headers, alternate origin or redirect destination is accepted.
+static NSMutableURLRequest *profilePatch(NSString *input, NSString *token, NSString *version, NSData *body) {
+    if (!input || !version || !token.length || !body.length || body.length > 65536 ||
+        [input rangeOfString:@"\\Ahttps://(?!api\\.)[a-z0-9][a-z0-9-]{1,30}[a-z0-9]\\.happy-clusters\\.com/v0/profile\\z"
+                      options:NSRegularExpressionSearch].location == NSNotFound ||
+        [version rangeOfString:@"\\A[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}\\z"
+                        options:NSRegularExpressionSearch].location == NSNotFound) return nil;
+    for (NSUInteger i = 0; i < token.length; i++) {
+        unichar c = [token characterAtIndex:i];
+        if (c < 33 || c > 126) return nil;
+    }
+    NSDictionary *object = [NSJSONSerialization JSONObjectWithData:body options:0 error:nil];
+    if (![object isKindOfClass:NSDictionary.class] || !object.count) return nil;
+    NSURL *url = secureURL(input);
+    if (!url) return nil;
+#if HB_QA
+    url = fixture(url);
+    if (!url) return nil;
+#else
+    if (isolated()) return nil;
+#endif
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:url];
+    request.HTTPMethod = @"PATCH";
+    request.HTTPBody = body;
+    [request setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+    [request setValue:version forHTTPHeaderField:@"If-Match"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Accept"];
+    [request setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+    return request;
+}
+
+uint32_t hb_profile_patch(const uint8_t *up, size_t un, const uint8_t *tp, size_t tn,
+                          const uint8_t *vp, size_t vn, const uint8_t *bp, size_t bn) {
+    if (!bp || !bn || bn > 65536 || !string(bp, bn, 65536)) return 0;
+    NSMutableURLRequest *request = profilePatch(string(up, un, 1024), string(tp, tn, 65536), string(vp, vn, 36),
+                                        [NSData dataWithBytes:bp length:bn]);
+    return request ? startRequest(request, Http, nil) : 0;
 }
 
 uint32_t hb_authorize(const uint8_t *p, size_t n, const uint8_t *cp, size_t cn) {

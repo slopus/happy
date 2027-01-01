@@ -1,3 +1,4 @@
+import {createLocal} from './local.mjs';
 import {createAvatars} from './avatar.mjs';
 
 const MiB = 1024 * 1024;
@@ -5,16 +6,19 @@ const maxValue = MiB, maxBody = 16 * MiB, maxFrame = 2 * MiB;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 const prefix = 'engineering.happy.desktop.blood.';
-const signalPrefix = prefix + 'signal.';
+const sessionSignalKey = prefix + 'signal.session';
+const logoutKey = prefix + 'cloud.logout';
 const maxPreferences = 256, maxPreferenceBytes = 4 * MiB;
 
 // Load our namespace once before the first Wasm event. The Web Storage API is
 // synchronous, so defer writes until after input and coalesce by changed key.
 function createPreferences(storageName, valueCap, countCap, byteCap) {
     const cache = new Map(), saved = new Map(), dirty = new Set();
+    const immediate = key => storageName === 'localStorage' && (key === sessionSignalKey || key === logoutKey);
     let store, timer, size = 0;
 
     function accept(key, value) {
+        if (immediate(key)) return;
         if (dirty.has(key)) return;
         const old = cache.get(key);
         if (old) {
@@ -33,10 +37,17 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         for (const key of cache.keys()) accept(key, null);
         try {
             store = globalThis[storageName];
+            if (storageName === 'sessionStorage') {
+                // Pending login or picker state must survive a crowded tab.
+                for (const key of [arrivalKey, prefix + 'cloud.login']) {
+                    const value = store.getItem(key);
+                    if (value != null) accept(key, value);
+                }
+            }
             const count = Math.min(1024, store.length);
             for (let i = 0; i < count && cache.size < countCap; i++) {
                 const key = store.key(i);
-                if (!key?.startsWith(prefix) || key.length > prefix.length + 1024) continue;
+                if (!key?.startsWith(prefix) || immediate(key) || key.length > prefix.length + 1024) continue;
                 accept(key, store.getItem(key));
             }
         } catch { store = null; }
@@ -51,7 +62,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         const name = key.slice(prefix.length);
         if (!name || encoder.encode(name).length > 1024) return '';
         accept(key, event.newValue);
-        return key === signalPrefix + 'session' ? name : '';
+        return key === sessionSignalKey ? name : '';
     }
 
     function flush() {
@@ -76,7 +87,7 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         if (!store) return 0;
         // Marker writes occur only at a session boundary. Persist before navigation
         // or return to the caller, without draining or delaying ordinary layout work.
-        if (storageName === 'sessionStorage' || key === signalPrefix + 'session') {
+        if (storageName === 'sessionStorage' || immediate(key)) {
             if (value !== undefined && (value.length > 1024 || encoder.encode(value).length > 1024)) return 0;
             if (storageName === 'sessionStorage' && value !== undefined && !cache.has(key) && cache.size >= countCap) return 0;
             if (value === undefined) store.removeItem(key);
@@ -102,7 +113,26 @@ function createPreferences(storageName, valueCap, countCap, byteCap) {
         if (timer === undefined && dirty.size) timer = setTimeout(flush, 100);
         return 1;
     }
-    return {read: key => cache.get(key)?.data, update, flush, reload, peerChange};
+    function removePrefix(match) {
+        if (!store || match.length <= prefix.length) return 0;
+        for (const key of cache.keys()) {
+            if (key.startsWith(match)) update(key, undefined);
+        }
+        return 1;
+    }
+    function read(key) {
+        if (!immediate(key)) return cache.get(key)?.data;
+        // A different tab may already have committed a newer session while its
+        // storage event is still queued. Read these two boundary markers live.
+        try {
+            const value = store.getItem(key);
+            if (value === null) return undefined;
+            const data = value.length <= 1024 ? encoder.encode(value) : null;
+            if (data && data.length <= 1024) return data;
+        } catch { /* Denied storage must never reuse a previous identity. */ }
+        return encoder.encode('invalid');
+    }
+    return {read, available:() => !!store, update, flush, reload, peerChange, removePrefix};
 }
 
 function hostedURL(input) {
@@ -172,18 +202,50 @@ async function readBody(reader) {
     }
 }
 
-export function createIO({memory, receive, context, invalidate}) {
+const arrivalKey = prefix + 'cloud.pick.arrival';
+const workspaceRoot = /^https:\/\/([a-z0-9][a-z0-9-]{1,30}[a-z0-9])\.happybases\.com\/$/;
+const pickerFragment = /^#pick=\d{13}\.[a-f0-9]{32}\.[A-Za-z0-9_-]{43}$/;
+
+export function pickerDestination(origin, dest) {
+    if (origin !== 'https://happybases.com') return null;
+    const i = dest.indexOf('#');
+    if (i < 0) return null;
+    const hash = dest.slice(i);
+    if (!pickerFragment.test(hash)) return null;
+    const root = workspaceRoot.exec(dest.slice(0, i));
+    return root && {slug:root[1], hash};
+}
+
+// Keep an interrupted selection quarantined before the first session read.
+// Blood verifies expiry and the account binding, then removes the marker.
+function capturePicker(tab, origin) {
+    if (!workspaceRoot.test(origin + '/')) return false;
+    if (!tab.available()) return true;
+    if (!location.hash?.startsWith('#pick')) return false;
+    const marker = location.pathname === '/' && !location.search && pickerFragment.test(location.hash)
+        ? location.hash.slice(6) : 'invalid';
+    try {
+        if (!tab.update(arrivalKey, marker) || sessionStorage.getItem(arrivalKey) !== marker) return true;
+        history.replaceState(history.state, '', location.pathname + location.search);
+        return false;
+    } catch { return true; }
+}
+
+export function createIO({memory, receive, context, invalidate, storageWorker}, hostOrigin = globalThis.location?.origin) {
     const pending = new Map();
+    const {revoke, ...avatars} = createAvatars({context, invalidate}, text);
     const preferences = createPreferences('localStorage', maxValue, maxPreferences, maxPreferenceBytes);
     const tab = createPreferences('sessionStorage', 1024, 16, 16 * 1024);
+    let blockedArrival = capturePicker(tab, hostOrigin);
     globalThis.addEventListener?.('storage', event => {
         const key = preferences.peerChange(event);
-        if (key) receive(16, 0, 0, key);
+        if (key) { revoke(); receive(16, 0, 0, key); }
     });
     globalThis.addEventListener?.('pageshow', event => {
         if (!event.persisted) return;
         preferences.reload();
         tab.reload();
+        blockedArrival = capturePicker(tab, hostOrigin);
         receive(17, 0, 0, '');
     });
     let sequence = 0;
@@ -226,9 +288,33 @@ export function createIO({memory, receive, context, invalidate}) {
         });
         return id;
     }
+    function send(method, url, headers, body, sse) {
+        return begin(sse ? 13 : 9, async (control, emit) => {
+            const {signal} = control;
+            let timer;
+            function activity() {
+                clearTimeout(timer);
+                timer = setTimeout(() => control.abort(), sse ? 45000 : 30000);
+            }
+            activity();
+            try {
+                const res = await fetch(url, {method, headers, body: body || undefined, signal, mode: 'same-origin',
+                    cache: 'no-store', redirect: 'error', credentials: 'same-origin', referrerPolicy: 'same-origin'});
+                if (signal.aborted || res.redirected || (res.status >= 300 && res.status < 400)) return [0];
+                if (!sse) return [res.status, await readBody(res.body?.getReader())];
+                if (res.status >= 400) return [res.status];
+                if (res.status !== 200 || !/^text\/event-stream(?:;|$)/i.test(res.headers.get('Content-Type'))) return [0];
+                emit(200);
+                await stream(res.body.getReader(), activity, emit, signal);
+                return [0];
+            } finally { clearTimeout(timer); }
+        });
+    }
+    const {hb_local, cancelLocal} = createLocal({begin, bytes, text, storageWorker, onClear:revoke});
     return {
-        ...createAvatars({context, invalidate}, text),
-        hb_cancel: cancel,
+        hb_local,
+        ...avatars,
+        hb_cancel(id) { cancelLocal(id >>> 0); cancel(id); },
         hb_flush_preferences() {
             const local = preferences.flush();
             const session = tab.flush();
@@ -236,7 +322,8 @@ export function createIO({memory, receive, context, invalidate}) {
         },
         hb_load(mode, p, n, out, capacity) {
             try {
-                const data = preferenceStore(mode).read(preferenceKey(p, n));
+                const key = preferenceKey(p, n);
+                const data = mode === 2 && key === arrivalKey && blockedArrival ? encoder.encode('invalid') : preferenceStore(mode).read(key);
                 if (!data) return 0;
                 if (data.length <= capacity) bytes(out, data.length).set(data);
                 return data.length;
@@ -249,6 +336,7 @@ export function createIO({memory, receive, context, invalidate}) {
         },
         hb_remove(mode, p, n) {
             try {
+                if (mode === 3) return preferences.removePrefix(preferenceKey(p, n));
                 return preferenceStore(mode).update(preferenceKey(p, n), undefined);
             } catch { return 0; }
         },
@@ -288,11 +376,21 @@ export function createIO({memory, receive, context, invalidate}) {
         hb_navigate(p, n) {
             try {
                 const dest = text(p, n, 16384);
-                // Only the hosted picker can change origins, and only to a bare server root.
-                const server = location.origin === 'https://happybases.com' &&
-                    /^https:\/\/[a-z0-9][a-z0-9-]{1,30}[a-z0-9]\.happybases\.com\/$/.test(dest);
+                const server = pickerDestination(location.origin, dest);
                 location.assign(server ? dest : hostedURL(dest).href);
                 return 1;
+            } catch { return 0; }
+        },
+        hb_profile_patch(up, un, tp, tn, vp, vn, bp, bn) {
+            try {
+                const path = '/v0/profile', input = text(up, un, 1024), version = text(vp, vn, 36);
+                if (tn || input !== path && input !== location.origin + path || !workspaceRoot.test(hostOrigin + '/') ||
+                    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(version)) return 0;
+                const body = text(bp, bn, 65536);
+                const value = JSON.parse(body);
+                if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.keys(value).length) return 0;
+                return send('PATCH', hostedURL(path), {Accept:'application/json', 'Content-Type':'application/json',
+                    'If-Match':version}, body, false);
             } catch { return 0; }
         },
         hb_request(mode, mp, mn, up, un, tp, tn, bp, bn) {
@@ -307,26 +405,7 @@ export function createIO({memory, receive, context, invalidate}) {
                 const headers = {Accept: sse ? 'text/event-stream' : 'application/json'};
                 if (imageRefs) headers['X-Happy-Image-Refs'] = '1';
                 if (method !== 'GET') headers['Content-Type'] = mode === 1 ? 'application/x-www-form-urlencoded' : 'application/json';
-                return begin(sse ? 13 : 9, async (control, emit) => {
-                    const {signal} = control;
-                    let timer;
-                    function activity() {
-                        clearTimeout(timer);
-                        timer = setTimeout(() => control.abort(), sse ? 45000 : 30000);
-                    }
-                    activity();
-                    try {
-                        const res = await fetch(url, {method, headers, body: body || undefined, signal, mode: 'same-origin',
-                            cache: 'no-store', redirect: 'error', credentials: 'same-origin', referrerPolicy: 'same-origin'});
-                        if (signal.aborted || res.redirected || (res.status >= 300 && res.status < 400)) return [0];
-                        if (!sse) return [res.status, await readBody(res.body?.getReader())];
-                        if (res.status >= 400) return [res.status];
-                        if (res.status !== 200 || !/^text\/event-stream(?:;|$)/i.test(res.headers.get('Content-Type'))) return [0];
-                        emit(200);
-                        await stream(res.body.getReader(), activity, emit, signal);
-                        return [0];
-                    } finally { clearTimeout(timer); }
-                });
+                return send(method, url, headers, body, sse);
             } catch { return 0; }
         },
     };
