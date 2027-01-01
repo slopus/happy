@@ -45,3 +45,12 @@ test "provider hit targets remain centered when resized" {
     }
     assert view_hit(.SignedOut, e) == 0
 }
+
+test "a failed sign-in can return without suggesting an active account" {
+    let s = new()
+    s.phase = .Failed
+    assert view_label(s, 1) == "Try again"
+    assert view_label(s, 2) == "Back"
+    s.phase = .NoServer
+    assert view_label(s, 2) == "Sign out"
+}
