@@ -43,6 +43,33 @@ priv fn draw_route(screen: Route, phase: happy.auth.Phase) -> str {
     }
 }
 
+// Observe only the current rail entry. Do not expose URLs, versions, account
+// credentials, cached image bytes or implementation handle values.
+priv fn rail_picture_info(app: Application) -> str needs { Platform } {
+    let info = "{\"paused\":${app.session.active.paused},\"dark\":${app.rail.dark},\"restored\":${app.store.restored}"
+    let node = !app.store.node_avatar_revision.is_empty()
+    info.push(",\"node\":$node")
+    for i in app.rail.start..std.num.min(app.rail.end, app.store.servers.len()) {
+        let server = app.store.servers[i]
+        if server.id != app.store.server_id { continue }
+        let directory = !server.image_version.is_empty()
+        let state = happy.ui.avatar_state(server.avatar_handle)
+        info.push(",\"index\":$i,\"directory\":$directory,\"state\":$state")
+        for image in app.rail.images {
+            if image.server != server.id { continue }
+            let selected_node = image.epoch != 0
+            let retained = happy.ui.avatar_state(image.handle)
+            let assigned = image.handle == server.avatar_handle
+            let current = same_image(image, server, app.session.active, app.store.node_avatar_revision, app.rail.dark)
+            info.push(",\"selectedNode\":$selected_node,\"retainedState\":$retained,\"assigned\":$assigned,\"current\":$current")
+            break
+        }
+        break
+    }
+    info.push("}")
+    info
+}
+
 // Collect synthetic IDs only on an explicit QA run, after the actual view has
 // drawn. Timed workloads use the aggregate counters and one final projection.
 priv fn record_frame(mut app: Application) needs { Platform } {
@@ -62,6 +89,8 @@ priv fn record_frame(mut app: Application) needs { Platform } {
         frame.push(",\"switchTarget\":$target")
     }
     if workspace {
+        let picture = rail_picture_info(app)
+        frame.push(",\"railPicture\":$picture")
         frame.push(",\"linkedCount\":${app.store.servers.len()},\"directoryCount\":${app.store.server_directory.len()}")
         let account = std.json.encode(app.store.account_id)
         let server = std.json.encode(app.store.server_id)
