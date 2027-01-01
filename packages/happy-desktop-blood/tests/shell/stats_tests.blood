@@ -7,3 +7,14 @@ test "checkout totals round as the original dense count at every boundary" {
     assert compact_count(5300) == "5k" && compact_count(12800) == "13k"
     assert compact_count(110000) == "110k"
 }
+
+test "title marks follow explicit privacy for the task and no child inherits a lock" {
+    let row = happy.workspace.shell_fixture_row("x", .Quest, 0, "", .Other)
+    assert privacy_icon(row).is_empty()
+    row.privacy = .Private
+    assert privacy_icon(row) == "lock"
+    row.privacy = .Shared
+    assert privacy_icon(row) == "users"
+    row.kind = .Agent
+    assert privacy_icon(row).is_empty()
+}

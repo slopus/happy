@@ -1,0 +1,19 @@
+namespace happy.shell
+
+/// SidebarItem.mark is supplied by the task privacy projection. Its 16pt cell
+/// and 6pt gap follow the name and precede change counts or activity.
+priv fn privacy_icon(row: happy.workspace.Row) -> str {
+    if !task_family(row.kind) { return "" }
+    match row.privacy { .Public => "", .Private => "lock", .Shared => "users" }
+}
+
+priv fn privacy_end(row: happy.workspace.Row, left: f64, right: f64, cy: f64, weight: u32, p: happy.controls.Palette) -> f64 needs { happy.Platform } {
+    let icon = privacy_icon(row)
+    if icon.is_empty() || right - left < 22.0 { return right }
+    let clip = right - 22.0
+    let width = happy.ui.measure(row.title, 14.0, weight, 0)
+    let end = std.num.min(clip, left + width)
+    happy.controls.icon(icon, end + 14.0, cy, 12.0, p.secondary)
+    // A short title should not fade simply because it has a privacy mark.
+    if left + width <= clip { right } else { clip }
+}
