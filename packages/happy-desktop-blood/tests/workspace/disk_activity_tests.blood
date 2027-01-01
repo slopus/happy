@@ -1,0 +1,27 @@
+namespace happy.workspace
+
+test "compact replay restores active child counts and clears a superseded question or wait" {
+    let s = with_test_rows()
+    let base = with_test_rows()
+    let r = DiskRead { header: .Some(disk_header(s)) }
+    std.mem.swap(mut base.rows, mut r.pages.rows)
+    assert offline_bind(mut r.pages, offline_scope(s))
+    s.rows[0].active_subagents = 2
+    s.rows[1].running = true
+    s.rows[1].awaiting_input = true
+    s.rows[2].running = true
+    s.rows[2].waiting = true
+    for i in 0..3 { disk_row(mut s, i) }
+    assert disk_merge_updates(mut r, 0, disk_updates(s, 0))
+    assert r.pages.rows == s.rows
+    for i in 0..3 {
+        s.rows[i].running = false
+        s.rows[i].awaiting_input = false
+        s.rows[i].waiting = false
+        s.rows[i].active_subagents = 0
+    }
+    let idle = disk_updates(s, 1)
+    assert !idle.contains("delegated")
+    assert disk_merge_updates(mut r, 1, idle)
+    assert r.pages.rows == s.rows
+}

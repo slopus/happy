@@ -88,6 +88,9 @@ priv struct Delta {
     priv title: Option<str> = .None,
     priv updated_at: Option<u64> = .None,
     priv running: Option<bool> = .None,
+    priv waiting: Option<bool> = .None,
+    priv awaiting_input: Option<bool> = .None,
+    priv active_subagents: Option<u64> = .None,
     priv marker: Option<bool> = .None,
     priv count: u64 = 0,
     priv channel_count: u64 = 0,
@@ -97,6 +100,12 @@ priv struct Delta {
     priv settings: str = "",
     priv channel: ChannelPatch = ChannelPatch {},
     priv children: Option<Vec<str>> = .None,
+}
+
+// The agent status describes the current execution stage. A standalone
+// message also emits run.finished, so run events cannot drive this flag.
+priv fn agent_running(status: str) -> bool {
+    status == "thinking" || status == "working" || status == "generating_tools" || status == "running_tools" || status == "running"
 }
 
 priv fn decode_patch(mut d: Delta, p: std.json.Cursor, task: bool) fails { std.json.Bad } {
@@ -117,7 +126,14 @@ priv fn decode_patch(mut d: Delta, p: std.json.Cursor, task: bool) fails { std.j
             d.children = .Some(subtask_ids(tree)?)
         }
         d.title = changes.opt_str("title")?
-        if changes.opt_str("status")? is .Some(status) { d.running = .Some(status == "running") }
+        if changes.opt_str("status")? is .Some(status) { d.running = .Some(agent_running(status)) }
+        if changes.get_field("wait")? is .Some(wait) { d.waiting = .Some(wait.kind()? != .Null) }
+        if changes.get_field("pendingQuestionId")? is .Some(question) {
+            d.awaiting_input = .Some(question.kind()? != .Null)
+        }
+        if changes.get_field("subagents")? is .Some(counts) {
+            d.active_subagents = .Some(if counts.kind()? == .Null { 0 } else { counts.field("running")?.as_u64()? })
+        }
         if changes.get_field("unread")? is .Some(unread) { d.marker = .Some(unread.kind()? != .Null) }
     }
     d.updated_at = changes.opt_u64("updatedAt")?

@@ -1,0 +1,19 @@
+namespace happy.workspace
+
+test "Title shimmer persists for this member and never becomes a remote setting" {
+    let s = Store { restored: true, server_id: "server", user_id: "member", instance_id: "instance", account_id: "account" }
+    assert s.settings.title_shimmer == s.actions.local.title_shimmer
+    s.actions.local.title_shimmer = false
+    preferences_publish(mut s)
+    assert !s.settings.title_shimmer && s.actions.preferences.edits.is_empty()
+    let bytes = actions_encode(s)
+    let .Some(record) = decode_actions(s, bytes) else { assert false; return }
+    let next = Store {}
+    assert restore_actions(mut next, move record)
+    assert !next.settings.title_shimmer && !next.settings.saving && !next.settings.pending_sync
+    s.user_id = "different"
+    assert decode_actions(s, bytes).is_none()
+    let prior = next.revision
+    preferences_publish(mut next)
+    assert prior == next.revision
+}

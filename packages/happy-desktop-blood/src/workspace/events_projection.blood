@@ -173,6 +173,18 @@ priv fn patch_row(mut row: Row, d: Delta) -> bool {
                 changed = true
             }
         }
+        if d.waiting is .Some(waiting) && row.waiting != waiting {
+            row.waiting = waiting
+            changed = true
+        }
+        if d.awaiting_input is .Some(question) && row.awaiting_input != question {
+            row.awaiting_input = question
+            changed = true
+        }
+        if d.active_subagents is .Some(count) && row.active_subagents != count {
+            row.active_subagents = count
+            changed = true
+        }
         if d.running is .Some(running) {
             if row.running != running {
                 row.running = running
@@ -225,6 +237,26 @@ priv fn patch_index(mut rows: Vec<Row>, mut dirty: Dirty, index: Map<str, Vec<u6
     }
 }
 
+// A collapsed descendant can affect its visible ancestors in every space.
+// Repaint those placements without persisting an unchanged parent row.
+priv fn activity_parents(rows: Vec<Row>, index: RowIndex, mut dirty: Dirty, start: u64, now: u64) {
+    let at = start
+    while rows[at].kind == .Agent && !dirty.all {
+        let child = rows[at]
+        let positions = if child.parent_kind == .Agent { index.agents.get_view(child.parent_id) }
+            else { index.tasks.get_view(child.parent_id) }
+        let .Some(parents) = positions else { return }
+        let next = at
+        for parent in parents {
+            if rows[parent].kind != child.parent_kind { continue }
+            mark_row(mut dirty, parent, now)
+            if parent < next { next = parent }
+        }
+        if next == at { return }
+        at = next
+    }
+}
+
 priv fn project_delta(mut s: Store, d: Delta, now: u64) {
     let spoke = server_unread(s)
     match d.change {
@@ -270,8 +302,10 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
         },
         .Layout | .Settings | .MemberRemoved | .Profile | .Config | .Sidebar | .Card | .Ignore => (),
     }
-    if d.children is .Some(children) {
-        if !reorder_subtasks(mut s, d.id, children) && s.restored { sidebar_fallback(mut s, now) }
+    if d.change == .Agent && !s.dirty.changed.is_empty() && (d.running.is_some() || d.waiting.is_some() ||
+        d.awaiting_input.is_some() || d.active_subagents.is_some()) {
+        let at = s.dirty.changed[0]
+        activity_parents(s.rows, s.index, mut s.dirty, at, now)
     }
     project_directory_conversation(mut s, d, now)
     if s.restored {
@@ -292,6 +326,9 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
     }
     s.dirty.unread.clear()
     s.dirty.changed.clear()
+    if d.children is .Some(children) {
+        if !reorder_subtasks(mut s, d.id, children) && s.restored { sidebar_fallback(mut s, now) }
+    }
 }
 
 priv fn same_structure(a: Row, b: Row) -> bool {

@@ -63,10 +63,6 @@ function populate(sidebar, tasks, userId, nested) {
     shared: false, avatar: null, items: pairs.slice(0, 2).map(e => e.item) });
   sidebar.splits.push({ id: splitId, spaceId: 'home', ratio: 0.5, items: pairs.slice(2).map(e => e.item) });
   sidebar.entries.splice(top, 4, { ...pairs[0], item: `folder:${folderId}` }, { ...pairs[2], item: `split:${splitId}` });
-  const parent = tasks[top].agent;
-  parent.subtasks = [{ ...parent, id: 'a10000000000000000999999', parentAgentId: parent.id,
-    title: 'Check keyboard shortcuts', status: 'running', subtasks: [], subtask: true,
-    managedByAnotherAgent: true, subtaskOrderKey: 'a0', creatorUserId: userId }];
 }
 
 export function createModel(server, {
@@ -155,6 +151,13 @@ export function createModel(server, {
       const task = addTask(title, now - (minutes[i] ?? 180 + i) * 60000, supplied);
       if (rich && i < groups.length && i % 3 !== 1) {
         task.avatar = { kind: 'emoji', emoji: ['🎨', '🌱', '📐', '📅', '📌', '💬', '📚'][i % 7] };
+      }
+      if (rich && studio && i === groups.length) {
+        const parent = task.agent;
+        parent.subtasks = [{ ...parent, id: 'a10000000000000000999999', parentAgentId: parent.id,
+          title: 'Check keyboard shortcuts', status: 'running', subtasks: [], subtask: true,
+          managedByAnotherAgent: true, subtaskOrderKey: 'a0', creatorUserId: userId }];
+        agents.set(parent.subtasks[0].id, parent.subtasks[0]);
       }
       if (owners) {
         if (i % 2 === 1) task.ownerUserId = task.agent.creatorUserId = sam.id;

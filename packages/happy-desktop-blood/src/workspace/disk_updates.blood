@@ -3,6 +3,13 @@ namespace happy.workspace
 // Event updates change content at an existing position. The identity, parent,
 // order and section stay in the base pages. A structural change replaces those
 // pages and deletes the log in the very same transaction.
+@derive(Copy, std.Json)
+priv struct DiskActivity {
+    priv waiting: bool,
+    priv awaiting: bool,
+    priv delegated: u64,
+}
+
 @derive(std.Json)
 priv struct DiskRowUpdate {
     priv position: u64,
@@ -24,6 +31,8 @@ priv struct DiskRowUpdate {
     priv fence: str = "",
     priv marker: bool,
     priv running: bool,
+    @std.Json(omit_empty)
+    priv activity: Option<DiskActivity> = .None,
 }
 
 @derive(std.Json)
@@ -41,8 +50,13 @@ priv fn disk_updates(s: Store, batch: u64) -> str {
     for position in s.disk.dirty.positions {
         if position >= s.rows.len() { return "" }
         let row = s.rows[position]
+        let activity: Option<DiskActivity> = if row.waiting || row.awaiting_input || row.active_subagents != 0 {
+            .Some(DiskActivity {
+                waiting: row.waiting, awaiting: row.awaiting_input, delegated: row.active_subagents,
+            })
+        } else { .None }
         updates.rows.push(DiskRowUpdate {
-            position, id: row.id.clone(), title: row.title.clone(), subtitle: row.subtitle.clone(),
+            position, activity, id: row.id.clone(), title: row.title.clone(), subtitle: row.subtitle.clone(),
             owner: .Some(row.owner_name.clone()),
             avatar: row.avatar.clone(), emoji: row.emoji.clone(), icon: row.icon.clone(),
             time: row.updated_at, unread: row.unread, mentions: row.mentions,
@@ -84,6 +98,17 @@ priv fn disk_apply_row(mut row: Row, item: DiskRowUpdate) {
     row.mention_cursor = item.fence.clone()
     row.unread_marker = item.marker
     row.running = item.running
+    // Absence means all three flags cleared. A final idle event must cancel
+    // a question, wait or child count still present in the base page.
+    if item.activity is .Some(activity) {
+        row.waiting = activity.waiting
+        row.awaiting_input = activity.awaiting
+        row.active_subagents = activity.delegated
+    } else {
+        row.waiting = false
+        row.awaiting_input = false
+        row.active_subagents = 0
+    }
 }
 
 // The cap bounds both startup work and log growth. Only pages reached by
