@@ -1,0 +1,109 @@
+namespace happy.workspace
+
+priv fn subtask_store() -> Store {
+    Store {
+        restored: true, sidebar_revision: 20, space_id: "home",
+        spaces: [Space { id: "home", row_end: 7 }],
+        rows: [
+            Row { kind: .Task, id: "t", agent_id: "root", item: "task:t" },
+            Row { kind: .Agent, id: "a", agent_id: "a", parent_id: "t", parent_kind: .Task, depth: 1 },
+            Row { kind: .Agent, id: "nested", agent_id: "nested", parent_id: "a", parent_kind: .Agent, depth: 2 },
+            Row { kind: .Agent, id: "b", agent_id: "b", parent_id: "t", parent_kind: .Task, depth: 1 },
+            Row { kind: .Agent, id: "c", agent_id: "c", parent_id: "t", parent_kind: .Task, depth: 1 },
+            Row { kind: .Task, id: "other", item: "task:other" },
+            Row { kind: .Agent, id: "wrong", agent_id: "wrong", parent_id: "other", parent_kind: .Task, depth: 1 },
+        ],
+    }
+}
+
+test "A sibling reorder moves one subtree and requires an active sibling in the same parent" {
+    let s = subtask_store()
+    let intent = SidebarDrop { kind: .Subtask, space: "home", revision: 20, item: "a", target: "t", after: "c" }
+    let .Send(cmd) = drop_plan(s, intent) else { assert false; return }
+    assert sidebar_path(cmd) == "/v0/agents/a/subtask-reorder"
+    let body = std.json.Cursor.new(sidebar_body(cmd, "m"))
+    assert body.field("afterId")?.as_str()? == "c" && body.opt_field("spaceId")?.is_none()
+    assert body.field("mutationId")?.as_str()? == "m" && body.opt_field("item")?.is_none()
+    let view = drop_preview(mut s, intent)
+    assert sidebar_row(view, 1) == 3 && sidebar_row(view, 2) == 4
+    assert sidebar_row(view, 3) == 1 && sidebar_row(view, 4) == 2 && sidebar_row(view, 5) == 5
+    assert sidebar_depth(view, 4, 2) == 2
+    let record = saved_placement(s)
+    let reopened = subtask_store()
+    assert restore_placement(mut reopened, record) && placement_current(mut reopened)
+    assert sidebar_row(sidebar_view(reopened, reopened.spaces[0]), 3) == 1
+    s.sidebar_edit.saving = false
+    for after in ["a", "nested", "wrong", "unknown", ""] {
+        intent.after = after.clone()
+        assert !sidebar_can_drop(s, intent)
+    }
+    intent.item = "b"
+    intent.after = ""
+    let .Send(first) = drop_plan(s, intent) else { assert false; return }
+    assert std.json.Cursor.new(sidebar_body(first, "m")).field("afterId")?.kind()? == .Null
+    s.rows[3].archived = true
+    assert !sidebar_can_drop(s, intent)
+}
+
+test "A matching sibling order settles once and a deleted member rolls back" {
+    let s = subtask_store()
+    let intent = SidebarDrop { kind: .Subtask, space: "home", revision: 20, item: "c", target: "t", after: "a" }
+    let _ = drop_preview(mut s, intent)
+    sibling_observed(mut s)
+    assert s.sidebar_edit.saving
+    let replaced = s.rows[3].clone()
+    s.rows[3] = s.rows[4].clone()
+    s.rows[4] = move replaced
+    sibling_observed(mut s)
+    assert !s.sidebar_edit.saving && s.sidebar_edit.error.is_empty()
+    let revision = s.revision
+    sibling_observed(mut s)
+    assert s.revision == revision
+    let other = subtask_store()
+    let _ = drop_preview(mut other, intent)
+    other.rows[4].archived = true
+    sibling_observed(mut other)
+    assert !other.sidebar_edit.saving && !other.sidebar_edit.error.is_empty()
+    assert sibling_parent(r#"{"agent":{"id":"c","parentAgentId":"root"}}"#, "c")? == "root"
+    assert sibling_parent(r#"{"agent":{"id":"x","parentAgentId":"wrong"}}"#, "c")?.is_empty()
+}
+
+test "An explicit new section keeps its requested predecessor and projected item" {
+    let s = drop_store()
+    let intent = SidebarDrop { kind: .Section, style: .Icons, space: "home", revision: 31, item: "task:b", after: "small" }
+    let .Send(cmd) = drop_plan(s, intent) else { assert false; return }
+    assert sidebar_path(cmd) == "/v0/sidebar/spaces/home/widgets"
+    let body = std.json.Cursor.new(sidebar_body(cmd, "id"))
+    assert body.field("afterWidgetId")?.as_str()? == "small" && body.field("kind")?.as_str()? == "icons"
+    let view = drop_preview(mut s, intent)
+    assert view.widgets.len() == 4 && view.widgets[1].kind == "icons" && view.widgets[1].row_start == 1
+    assert sidebar_row(view, 1) == 3 && sidebar_depth(view, 1, 1) == 0 && sidebar_row(view, 2) == 1
+    assert view.recents_start == 3 && view.row_end == 11
+    s.sidebar_edit.saving = false
+    intent.after = "missing"
+    assert !sidebar_can_drop(s, intent)
+    intent.after = ""
+    let .Send(front) = drop_plan(s, intent) else { assert false; return }
+    assert std.json.Cursor.new(sidebar_body(front, "id")).field("afterWidgetId")?.kind()? == .Null
+}
+
+test "Lifting either split member carries only that member's hidden descendants" {
+    let s = drop_store()
+    s.rows[6].id = "d"
+    s.rows[7].id = "e"
+    s.rows[8] = Row { kind: .Agent, id: "left", parent_id: "d", parent_kind: .Task, depth: 2 }
+    s.rows[9] = Row { kind: .Agent, id: "right", parent_id: "e", parent_kind: .Task, depth: 2 }
+    s.rows[10] = Row { kind: .Agent, id: "deep", parent_id: "right", parent_kind: .Agent, depth: 3 }
+    let intent = SidebarDrop { space: "home", revision: 31, item: "task:d", widget: "list" }
+    let view = drop_preview(mut s, intent)
+    assert view.row_end == 10 && view.recents_start == 4
+    assert sidebar_row(view, 1) == 6 && sidebar_row(view, 2) == 8 && sidebar_depth(view, 2, 2) == 1
+    assert sidebar_row(view, 7) == 7 && sidebar_row(view, 8) == 9 && sidebar_row(view, 9) == 10
+    assert sidebar_depth(view, 7, 1) == 0 && sidebar_depth(view, 9, 3) == 2
+    s.sidebar_edit.saving = false
+    intent.item = "task:e"
+    let other = drop_preview(mut s, intent)
+    assert other.row_end == 10 && other.recents_start == 5
+    assert sidebar_row(other, 1) == 7 && sidebar_row(other, 2) == 9 && sidebar_row(other, 3) == 10
+    assert sidebar_row(other, 8) == 6 && sidebar_row(other, 9) == 8 && sidebar_depth(other, 9, 2) == 1
+}
