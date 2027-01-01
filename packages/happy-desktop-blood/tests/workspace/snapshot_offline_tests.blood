@@ -48,6 +48,7 @@ test "restore preserves every placement and index plus pending reads without old
     assert s.space_id == "work" && s.member_count == 2 && s.sidebar_revision == 1
     assert s.account_name == source.account_name && s.server_name == "Studio" && s.email == source.email
     assert s.avatar == "self" && s.node_avatar_revision == "node" && s.task_drafts
+    assert s.node_emoji.is_empty()
     assert s.rows[3].mentions == 3 && s.rows[3].unread_marker
     assert s.index.tasks.get("same")?.len() == 2 && s.index.agents.get("root")?[1] == 12
     assert s.index.channels.get("room")?[0] == 8 && s.index.directory_channels.get("dm")? == 3
@@ -56,6 +57,22 @@ test "restore preserves every placement and index plus pending reads without old
     assert s.engine.mentions.after == "root" && s.engine.mentions.floor == source.engine.mentions.floor
     assert s.engine.sidebar.due == 1 && s.engine.sidebar.id == 0 && s.engine.sidebar_target == 2
     assert s.engine.cards.due == 1 && s.engine.cards.cursor.is_empty() && s.engine.config.due == 0
+}
+
+test "server emoji survives saved metadata and older records backfill an empty emoji" {
+    let source = offline_test_store()
+    let previous = offline_meta(source)
+    assert !previous.contains("node_emoji")
+    source.node_avatar_revision = ""
+    source.node_emoji = "🧑🏽‍💻"
+    let restored = offline_test_identity()
+    let pages = offline_test_pages(source)
+    assert offline_install(mut restored, move pages, source.rows.len(), source.directory.len())
+    assert restored.node_emoji == source.node_emoji && restored.node_avatar_revision.is_empty()
+    let old = offline_test_store()
+    let original = offline_test_pages(old)
+    assert offline_install(mut restored, move original, old.rows.len(), old.directory.len())
+    assert restored.node_emoji.is_empty() && restored.node_avatar_revision == "node"
 }
 
 test "the second page alone changes when a long multibyte title changes at row 64" {
