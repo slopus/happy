@@ -1,7 +1,7 @@
 namespace happy.shell
 
 @derive(Copy, Eq)
-priv enum RowCommand { PinLarge, PinSmall, PinList, Unpin, Remove, MarkRead }
+priv enum RowCommand { PinLarge, PinSmall, PinList, Unpin, Remove, MarkRead, Separate, Swap, CloseSide }
 
 priv struct RowMenu {
     priv source: Pickup = Pickup {}
@@ -10,6 +10,7 @@ priv struct RowMenu {
     priv y: f64 = 0.0
     priv index: u64 = 0
     priv opened: u64 = 0
+    priv pair: Option<happy.workspace.SplitEdit> = .None
 }
 
 priv fn row_command(command: RowCommand, p: Pickup) -> happy.workspace.SidebarDrop {
@@ -19,21 +20,47 @@ priv fn row_command(command: RowCommand, p: Pickup) -> happy.workspace.SidebarDr
         .PinSmall => { intent.kind = .Pin; intent.style = .Icons },
         .PinList => { intent.kind = .Pin; intent.style = .List },
         .Unpin => { intent.kind = .Move },
-        .Remove => { intent.kind = .Hide },
-        .MarkRead => {},
+        .Remove | .CloseSide => { intent.kind = .Hide },
+        .MarkRead | .Swap | .Separate => {},
     }
     intent
 }
 
 priv fn command_label(command: RowCommand) -> str {
     match command {
-        .PinLarge => "Pin Large", .PinSmall => "Pin Small", .PinList => "Pin as Row",
-        .Unpin => "Unpin", .Remove => "Remove from Sidebar", .MarkRead => "Mark as Read",
+        .PinLarge => "Pin as large avatar", .PinSmall => "Pin as icon", .PinList => "Pin",
+        .Unpin => "Unpin", .Remove => "Remove from sidebar", .MarkRead => "Mark as read",
+        .Separate => "Separate tabs", .Swap => "Swap sides", .CloseSide => "Close this side",
     }
 }
 
 priv fn command_icon(command: RowCommand) -> str {
-    match command { .MarkRead => "check-circle", .Remove => "close", .Unpin => "pin", _ => "oct:pin" }
+    match command { .MarkRead => "check-circle", .Remove | .CloseSide => "close", .Unpin => "pin", .Separate => "unlink", .Swap => "swap", _ => "oct:pin" }
+}
+
+/// Either half can operate on the pair, even when a different tab is active.
+/// A pending join has two faces but has no server split ID yet.
+priv fn menu_pair(slot: Slot, store: happy.workspace.Store) -> Option<happy.workspace.SplitEdit> {
+    if !slot.split || !store.restored || store.sidebar_edit.saving || slot.row >= store.rows.len() ||
+        slot.first_face >= store.rows.len() || slot.second_face >= store.rows.len() { return .None }
+    let row = store.rows[slot.row]
+    let a = store.rows[slot.first_face]
+    let b = store.rows[slot.second_face]
+    if row.kind != .Split || row.id.is_empty() || row.archived || row.space_id != store.space_id ||
+        a.parent_kind != .Split || b.parent_kind != .Split || a.parent_id != row.id || b.parent_id != row.id ||
+        a.archived || b.archived || a.item.is_empty() || b.item.is_empty() || a.item == b.item ||
+        !held_entry(store, a) || !held_entry(store, b) { return .None }
+    .Some(happy.workspace.SplitEdit { space: store.space_id.clone(), revision: store.sidebar_revision,
+        id: row.id.clone(), leading: a.item.clone(), trailing: b.item.clone(), ratio: row.split_ratio })
+}
+
+priv fn menu_pair_edit(menu: RowMenu, side: Sidebar, store: happy.workspace.Store, command: RowCommand) -> Option<happy.workspace.SplitEdit> {
+    if !(command is .Swap | .Separate) || !same_pickup(menu.source, side, store) { return .None }
+    let .Some(held) = menu.pair else { return .None }
+    let .Some(current) = menu_pair(side.slots[menu.source.slot], store) else { return .None }
+    if held.id != current.id || held.leading != current.leading || held.trailing != current.trailing { return .None }
+    current.kind = if command == .Swap { .Swap } else { .Separate }
+    .Some(current)
 }
 
 priv fn mark_available(store: happy.workspace.Store, source: Pickup) -> bool {
@@ -61,8 +88,15 @@ priv fn open_row_menu(mut s: State, store: happy.workspace.Store, down: Target, 
             if happy.workspace.sidebar_can_drop(store, row_command(command, source)) { menu.items.push(command) }
         }
     }
-    if slot.split && can_remove(store, slot, store.rows[source.row]) && happy.workspace.sidebar_can_drop(store, row_command(.Remove, source)) {
-        menu.items.push(.Remove)
+    if slot.split {
+        menu.pair = menu_pair(slot, store)
+        if menu.pair.is_some() {
+            menu.items.push(.Separate)
+            menu.items.push(.Swap)
+            if can_remove(store, slot, store.rows[source.row]) && happy.workspace.sidebar_can_drop(store, row_command(.CloseSide, source)) {
+                menu.items.push(.CloseSide)
+            }
+        }
     }
     if menu.items.is_empty() { return }
     menu.source = move source
@@ -78,7 +112,12 @@ priv fn do_command(mut s: State, mut store: happy.workspace.Store, index: u64) n
     let menu = std.mem.replace(mut s.commands, RowMenu {})
     if index >= menu.items.len() || !same_pickup(menu.source, s.side, store) { return }
     let command = menu.items[index]
-    if command == .MarkRead {
+    if command is .Swap | .Separate {
+        if menu_pair_edit(menu, s.side, store, command) is .Some(edit) {
+            let accepted = happy.workspace.split_update(mut store, edit)
+            s.gesture.result = if accepted { .Accepted } else { .Unchanged }
+        }
+    } else if command == .MarkRead {
         if mark_available(store, menu.source) {
             let id = store.rows[menu.source.row].id.clone()
             happy.workspace.task_mark_read(mut store, id)
@@ -143,7 +182,7 @@ priv fn paint_commands(menu: RowMenu, e: happy.ui.Event, p: happy.controls.Palet
         if menu.index == i { happy.ui.rect(menu.x + 4.0, y, 204.0, 32.0, 6.0, p.selected) }
         let command = menu.items[i]
         happy.controls.icon(command_icon(command), menu.x + 20.0, y + 16.0, 16.0, p.secondary)
-        happy.ui.text(command_label(command), menu.x + 36.0, y + 16.0, 13.0, 500, p.text, 0)
+        happy.controls.label(happy.controls.tr(e.locale, command_label(command)), menu.x + 36.0, y + 16.0, 168.0, 13.0, 500, p.text)
     }
     happy.ui.restore()
 }
