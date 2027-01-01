@@ -212,10 +212,25 @@ export function checkPicker({ controller, profile, avery, mina, pickerOrigin, st
             if (failure === 'wrong digest') marker = marker.slice(0, 47) + 'A'.repeat(43);
             if (failure === 'denied') saved.sessions.authorize('deny');
             if (['malformed', 'expired', 'future'].includes(failure)) {
+                const { cookie, signal, descriptor, removals } = saved;
                 const page = open(saved, new Map([[arrival, marker]]));
                 assert.equal(page.settle(), 'failed');
                 covered(page);
                 assert.deepEqual(page.calls, []);
+                assert.equal(page.binding(), 'none');
+                page.action('retry');
+                covered(page);
+                assert.deepEqual(page.calls, ['returnPicker']);
+                assert.ok(page.tab.get(arrival) === marker, 'Invalid picker marker was silently discarded');
+                assert.equal(saved.signals, count);
+                assert.ok(saved.descriptor === descriptor && saved.signal === signal, 'Retry changed local authority');
+                assert.ok(saved.cookie === cookie, 'Retry changed the prior cookie');
+                assert.equal(saved.removals, removals);
+                assert.equal(page.binding(), 'none');
+                const reopened = open(saved, page.tab);
+                assert.equal(reopened.settle(), 'failed');
+                covered(reopened);
+                assert.deepEqual(reopened.calls, []);
                 return;
             }
             const tab = start(saved, marker);
