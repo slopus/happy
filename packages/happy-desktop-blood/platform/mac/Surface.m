@@ -40,7 +40,8 @@ static BOOL insideBlood, requested, dragRequested, capturing;
 static BOOL animationRequested, preparingFrame, fullDamage;
 // Keep disjoint regions separate until AppKit applies its display clip. Bound
 // storage and collapse excess requests, including repeated animation damage.
-static NSRect damageRects[8];
+// A full set of 32 animated tiles can coexist with eight other changes.
+static NSRect damageRects[40];
 static NSUInteger damageCount;
 static uint32_t cursor;
 static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
@@ -92,6 +93,8 @@ static uint32_t flags(void) {
     return (scale << 8) | 4 | (darkAppearance() ? 1 : 0) | (reduced ? 2 : 0) |
            (surface.window.styleMask & NSWindowStyleMaskFullScreen ? 128 : 0);
 }
+
+#include "Generated.h"
 
 static void deliver(uint32_t kind, double dx, double dy, uint32_t mods, uint32_t identifier,
                     uint32_t status, const uint8_t *bytes, size_t length) {
@@ -279,13 +282,14 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     checkExport();
     while (clipDepth) hb_restore();
     // An undamaged image remains visible even when the app skips its draw call.
-    if (previousImages.count || grainActive) {
+    if (previousImages.count || grainActive || faceEnabled || faceVisible.count) {
         const NSRect *regions = NULL;
         NSInteger count = 0;
         [self getRectsBeingDrawn:&regions count:&count];
         BOOL full = count <= 1 && NSContainsRect(dirtyRect, self.bounds);
         if (!full && previousImages.count) retainUndamagedImages();
         finishGrain(full);
+        finishFaces(full);
     }
     finishImages();
     canvas = NULL;
@@ -546,6 +550,7 @@ static void installMenus(void) {
 }
 - (void)windowDidResize:(NSNotification *)note {
     alignControls();
+    if ([note.name isEqual:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification]) refreshFaceMotion(NO);
     hb_receive(Resize, 0, 0, NULL, 0);
 }
 - (void)windowDidChangeBackingProperties:(NSNotification *)note { [self windowDidResize:note]; }
@@ -557,13 +562,15 @@ static void installMenus(void) {
     hb_receive(Blur, 0, 0, NULL, 0);
 }
 - (void)applicationDidResignActive:(NSNotification *)note { [surface cancelPress]; }
-- (void)windowWillClose:(NSNotification *)note { [surface cancelPress]; releaseGrain(); }
+- (void)windowWillClose:(NSNotification *)note { [surface cancelPress]; releaseGrain(); releaseFaces(); }
 - (void)windowDidChangeOcclusionState:(NSNotification *)note {
+    faceVisibilityChanged();
     if (requested || animationRequested) scheduleFrame();
 }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)app {
     if (!_terminating) {
         _terminating = YES;
+        releaseFaces();
         [NSNotificationCenter.defaultCenter removeObserver:self name:NSCurrentLocaleDidChangeNotification object:nil];
         [surface cancelPress];
         if (_window) hb_receive(Blur, 0, 0, NULL, 0);
