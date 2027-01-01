@@ -121,7 +121,7 @@ test "drop landing resolves a stable item after reorder and forgets a removed de
     assert (settle_position(s, store) ?? 999) == first
     let id = store.rows[3].id.clone()
     store.rows[3].id = store.rows[4].id.clone()
-    store.rows[4].id = id.clone()
+    store.rows[4].id = id
     reindex(mut s.side, store)
     assert (settle_position(s, store) ?? 999) == first + 1
     store.rows[4].id = "replaced"
