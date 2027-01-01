@@ -207,6 +207,9 @@ priv fn view_button(s: State, phase: Phase, x: f64, y: f64, row: u64, ink: u32, 
 
 priv fn view_copy(s: State, phase: Phase, x: f64, y: f64, ink: u32, locale: str) -> f64 needs { happy.Platform } {
     if phase is .SignedOut {
+        if s.phase is .SignedOut && discarded(s) {
+            return view_paragraph(status_text(locale, "Your session ended. Unsynced changes were discarded. Sign in to make them again."), x, y, ink)
+        }
         let original = "A hardened, high-performance control plane for your agents, hosted by Happy."
         let copy = happy.controls.tr(locale, original)
         if copy == original && x >= 206.0 {
