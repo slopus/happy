@@ -48,7 +48,7 @@ static CADisplayLink *displayLink API_AVAILABLE(macos(14.0));
 static NSTimer *frameTimer, *alarmTimer;
 static double alarmTime;
 
-enum { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Resize = 11, PointerCancel = 19, Frame = 20, LocaleChanged = 21 };
+enum { Tick, Move, Down, Up, Scroll, Key, Text, Focus, Blur, Resize = 11, PointerCancel = 19, Frame = 20, LocaleChanged = 21, ClipboardResult = 22 };
 typedef NS_ENUM(uint8_t, HBPress) { NoPress, PrimaryPress, CapturedPress };
 
 @interface HBSurface : NSView <NSTextInputClient>
@@ -231,6 +231,21 @@ uint32_t hb_clipboard(const uint8_t *text, size_t len) {
     NSPasteboard *board = NSPasteboard.generalPasteboard;
     [board clearContents];
     return [board setString:utf8(text, len) forType:NSPasteboardTypeString];
+}
+
+uint32_t hb_clipboard_request(const uint8_t *text, size_t length, uint32_t identifier) {
+    if (!started || !identifier || !text || !length) return 0;
+    // The FFI buffer belongs to this call. Validate and retain an immutable
+    // copy until AppKit writes it after the current event has unwound.
+    NSString *value = [[NSString alloc] initWithBytes:text length:length encoding:NSUTF8StringEncoding];
+    if (!value) return 0;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSPasteboard *board = NSPasteboard.generalPasteboard;
+        [board clearContents];
+        BOOL success = [board setString:value forType:NSPasteboardTypeString];
+        hb_receive(ClipboardResult, identifier, success ? 1 : 0, NULL, 0);
+    });
+    return 1;
 }
 
 @implementation HBSurface
