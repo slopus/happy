@@ -1,0 +1,79 @@
+namespace happy.workspace
+
+// Optional pages never block restoration, catch-up or stream delivery. A
+// failed continuation retries twice, independently of the workspace phase.
+priv struct MentionPages {
+    priv after: str = "",
+    priv floor: str = "",
+    priv id: u32 = 0,
+    priv credential: u64 = 0,
+    priv pages: u64 = 0,
+    priv expires: u64 = 0,
+    priv retry_at: u64 = 0,
+    priv failures: u64 = 0,
+}
+
+priv fn mention_retry(mut m: MentionPages, now: u64) {
+    if m.failures >= 2 {
+        m = MentionPages {}
+        return
+    }
+    m.id = 0
+    m.expires = 0
+    m.failures += 1
+    m.retry_at = now + 1000 * m.failures
+}
+
+priv fn mention_dispatch(mut s: Store, c: happy.session.Connection, now: u64) needs { happy.Platform } {
+    if s.engine.mentions.after.is_empty() || s.engine.mentions.id != 0 || s.engine.mentions.retry_at > now { return }
+    let url = "${c.base_url}/v0/conversation-reads?mentionsOnly=true&after=${s.engine.mentions.after}"
+    let id = happy.io.http("GET", url, c.token, "")
+    if id == 0 { mention_retry(mut s.engine.mentions, now) }
+    else {
+        s.engine.mentions.id = id
+        s.engine.mentions.credential = c.credential_revision
+        s.engine.mentions.expires = now + 30000
+        s.engine.mentions.retry_at = 0
+    }
+}
+
+priv fn mention_result(mut s: Store, e: happy.ui.Event) needs { happy.Platform } {
+    s.engine.mentions.id = 0
+    s.engine.mentions.expires = 0
+    if e.status == 401 {
+        if s.engine.mentions.credential == s.engine.credential { unauthorized(mut s) }
+        return
+    }
+    if e.status != 200 {
+        mention_retry(mut s.engine.mentions, e.now_ms)
+        return
+    }
+    let .Some(page) = mentions_decode(e.text, s.user_id, s.engine.mentions.after) else {
+        mention_retry(mut s.engine.mentions, e.now_ms)
+        return
+    }
+    if page.cursor < s.engine.mentions.floor {
+        mention_retry(mut s.engine.mentions, e.now_ms)
+        return
+    }
+    // Only the rows named on the page get this cursor. Advancing the stream
+    // cursor here would drop unrelated updates that are still in flight.
+    for read in page.reads {
+        if s.index.agents.contains(read.agent_id) {
+            let delta = Delta {
+                cursor: page.cursor.clone(), change: .Mentions,
+                id: read.agent_id.clone(), count: read.mentions,
+            }
+            project_live(mut s, delta, e.now_ms)
+            if s.engine.mentions.after.is_empty() { return }
+        }
+    }
+    s.engine.mentions.pages += 1
+    if page.complete || s.engine.mentions.pages >= 128 {
+        s.engine.mentions = MentionPages {}
+    } else {
+        s.engine.mentions.after = page.reads[page.reads.len() - 1].agent_id.clone()
+        s.engine.mentions.floor = page.cursor.clone()
+        s.engine.mentions.failures = 0
+    }
+}

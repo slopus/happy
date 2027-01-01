@@ -7,6 +7,7 @@ priv struct RowIndex {
     priv agents: Map<str, Vec<u64>> = Map.new(),
     priv channels: Map<str, Vec<u64>> = Map.new(),
     priv directory_channels: Map<str, u64> = Map.new(),
+    priv mention_cursors: Map<str, str> = Map.new(),
     priv inbox_rows: Vec<u64> = [],
     priv feed_rows: Vec<u64> = [],
 }
@@ -139,7 +140,13 @@ priv fn patch_index(mut rows: Vec<Row>, mut dirty: Dirty, index: Map<str, Vec<u6
 priv fn project_delta(mut s: Store, d: Delta, now: u64) {
     match d.change {
         .Task | .Membership => patch_index(mut s.rows, mut s.dirty, s.index.tasks, d, now),
-        .Agent | .Mentions => patch_index(mut s.rows, mut s.dirty, s.index.agents, d, now),
+        .Agent => patch_index(mut s.rows, mut s.dirty, s.index.agents, d, now),
+        .Mentions => {
+            if !s.index.agents.contains(d.id) { return }
+            if s.index.mention_cursors.get_view(d.id) is .Some(at) && d.cursor <= at { return }
+            s.index.mention_cursors.insert(d.id.clone(), d.cursor.clone())
+            patch_index(mut s.rows, mut s.dirty, s.index.agents, d, now)
+        },
         .ChannelRead => patch_index(mut s.rows, mut s.dirty, s.index.channels, d, now),
         .Channel => {
             if s.index.directory_channels.lookup(d.id) is .Some(at) {

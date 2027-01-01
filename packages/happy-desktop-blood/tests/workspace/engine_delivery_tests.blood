@@ -20,10 +20,10 @@ test "an inbox creation is applied once over a delayed snapshot, bounded by 99" 
     }
     assert s.inbox_unread == 5 && s.rows[0].unread == 5
     let before = Store { inbox_unread: 4 }
-    let _ = replay_overlay(mut before, r, "00000000-0001-7000-8000-000000000000", 3)
+    replay_overlay(mut before, r, "00000000-0001-7000-8000-000000000000", 3)
     assert before.inbox_unread == 5
     let covered = Store { inbox_unread: 5 }
-    let _ = replay_overlay(mut covered, r, d.cursor, 3)
+    replay_overlay(mut covered, r, d.cursor, 3)
     assert covered.inbox_unread == 5
     for _ in 0..110 { project_delta(mut s, d, 4) }
     assert s.inbox_unread == 99 && s.rows[0].unread == 99
@@ -63,4 +63,29 @@ test "removal identifies an account, not its scoped member" {
     let removed = example_delta("member.removed", r#"{"accountId":"account"}"#)?
     assert removed.change == .MemberRemoved && removed.id == "account"
     assert (try example_delta("member.removed", r#"{"userId":"member"}"#)).is_err()
+}
+
+test "a delayed mention page cannot overwrite a later stream change" {
+    let s = indexed_store()
+    s.event_cursor = "stream-position"
+    project_delta(mut s, Delta { cursor: "d", change: .Mentions, id: "a", count: 0 }, 2)
+    project_delta(mut s, Delta { cursor: "c", change: .Mentions, id: "a", count: 4 }, 3)
+    assert s.rows[0].unread == 0 && s.rows[2].unread == 0 && s.dirty.due == 0
+    project_delta(mut s, Delta { cursor: "e", change: .Mentions, id: "a", count: 2 }, 4)
+    assert s.rows[0].unread == 2 && cursor(s) == "stream-position"
+    project_delta(mut s, Delta { cursor: "f", change: .Mentions, id: "unknown", count: 1 }, 5)
+    assert s.index.mention_cursors.len() == 1
+}
+
+test "continuation errors use bounded retries independent of stream health" {
+    let s = Store { restored: true, phase: .Ready }
+    s.engine.read = Read {}
+    s.engine.mentions = MentionPages { after: "a", id: 2, expires: 30000 }
+    mention_retry(mut s.engine.mentions, 5)
+    assert next_wake(s, false) == 1005 && next_wake(s, true) == 0
+    mention_retry(mut s.engine.mentions, 1010)
+    assert next_wake(s, false) == 3010
+    mention_retry(mut s.engine.mentions, 3020)
+    assert next_wake(s, false) == 0 && s.engine.mentions.after.is_empty()
+    assert s.phase == .Ready && s.restored && s.revision == 0
 }
