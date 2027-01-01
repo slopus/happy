@@ -255,6 +255,33 @@ test "the instance comes from authenticated health metadata even on first visit"
     assert snapshot_decode(text.replace("\"health\"", "\"missing\""), "").is_none()
 }
 
+test "profile edit metadata belongs to this member and keeps a cleared Git email empty" {
+    let profile = "\"version\":\"v34\",\"saved\":true,\"updatedAt\":321,\"email\":null"
+    let text = sidebar_example().replace("\"email\":\"avery@example.test\"", profile)
+    let .Some(s) = snapshot_decode(text, "avery") else { assert false; return }
+    assert s.account_name == "Avery Chen" && s.email.is_empty()
+    assert s.profile_saved && s.profile_version == "v34" && s.profile_updated_at == 321
+    assert snapshot_decode(text, "sam").is_none()
+    let .Some(fresh) = snapshot_decode(sidebar_example(), "avery") else { assert false; return }
+    assert !fresh.profile_saved && fresh.profile_version.is_empty() && fresh.profile_updated_at == 0
+}
+
+test "a profile refresh cannot change the member or accept an unsaved version" {
+    let text = """
+    {"profile":{"userId":"avery","name":"Avery","email":null,"version":"v2","saved":true,
+      "updatedAt":240,"photo":{"thumbhash":"face"},"status":{"emoji":"🌿","text":"Lunch","updatedAt":200}}}
+    """
+    let .Some(s) = sidebar_profile_decode(text, "avery") else { assert false; return }
+    assert s.user_id == "avery" && s.account_name == "Avery" && s.email.is_empty() && s.avatar == "face"
+    assert s.profile_version == "v2" && s.profile_updated_at == 240 && s.profile_saved
+    assert s.status_emoji == "🌿" && s.status_text == "Lunch" && s.status_updated_at == 200
+    assert sidebar_profile_decode(text, "").is_none()
+    assert sidebar_profile_decode(text, "sam").is_none()
+    assert sidebar_profile_decode(text.replace("true", "false"), "avery").is_none()
+    assert sidebar_profile_decode(text.replace("version", "missing"), "avery").is_none()
+    assert sidebar_profile_decode(text.replace("\"userId\":\"avery\"", "\"userId\":null"), "avery").is_none()
+}
+
 test "only the active node image supplies the avatar revision" {
     let text = sidebar_example()
     let .Some(plain) = snapshot_decode(text, "avery") else { assert false; return }

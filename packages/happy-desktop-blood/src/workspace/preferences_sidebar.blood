@@ -6,7 +6,7 @@ namespace happy.workspace
 pub enum PinKind { List, Icons, Avatars }
 
 @derive(Copy, Eq)
-priv enum SidebarOperation { Move, Hide, Reorder, Pin, Create, MarkRead }
+priv enum SidebarOperation { Move, Hide, Reorder, Pin, Create, Folder, SplitLeading, SplitTrailing, MarkRead }
 
 priv struct SidebarCommand {
     priv op: SidebarOperation = .Move,
@@ -14,6 +14,7 @@ priv struct SidebarCommand {
     priv item: str = "",
     priv widget: str = "",
     priv after: str = "",
+    priv target: str = "",
     priv style: PinKind = .List,
     priv revision: u64 = 0,
 }
@@ -49,13 +50,15 @@ priv fn sidebar_order(space: Space, cmd: SidebarCommand) -> SidebarPlan {
     .Send(cmd.clone())
 }
 
-// A drop is planned once on release. Only the active space is consulted.
-// A nested entry can belong to a shared folder. Moving it would change that
-// folder for other members, so this action accepts only top-level entries.
+// Revalidate the exact placement, including the authorized parent of a child.
 priv fn sidebar_entry(rows: Vec<Row>, space: Space, move cmd: SidebarCommand) -> SidebarPlan {
     if space.row_end > rows.len() || cmd.item.is_empty() || cmd.item.len() > 512 || cmd.item == cmd.after {
         return .Refused("That item has changed.")
     }
+    let .Some(source) = sidebar_source(rows, space, cmd.item) else { return .Refused("That item has changed.") }
+    if cmd.op == .Hide { return .Send(move cmd) }
+    if cmd.op == .Folder { return sidebar_folder(rows, space, source, move cmd) }
+    if cmd.op == .SplitLeading || cmd.op == .SplitTrailing { return sidebar_split(rows, space, source, move cmd) }
     let dest = ""
     for widget in space.widgets {
         if (cmd.op == .Pin && widget.kind == pin_name(cmd.style)) || (cmd.op == .Move && widget.id == cmd.widget) {
@@ -69,31 +72,31 @@ priv fn sidebar_entry(rows: Vec<Row>, space: Space, move cmd: SidebarCommand) ->
     }
     let creating = cmd.op == .Pin && dest.is_empty()
     if creating { dest = pin_name(cmd.style) }
+    let row = rows[source]
+    if (row.kind == .Folder || row.kind == .Split) && (dest == "icons" || dest == "avatars") {
+        return .Refused("Folders and splits need a list or Recents.")
+    }
     let anchor = cmd.after.is_empty()
-    let found = false
     let previous = ""
     let count: u64 = 0
-    for i in space.row_start..space.row_end {
-        let row = rows[i]
-        if row.depth != 0 || row.item.is_empty() { continue }
-        let there = !creating && row.section == cmd.widget
-        if row.item == cmd.item {
-            if cmd.op == .Hide { return .Send(move cmd) }
-            if there && (cmd.op == .Pin || previous == cmd.after) { return .Unchanged }
-            if (row.kind == .Folder || row.kind == .Split) && (dest == "icons" || dest == "avatars") {
-                return .Refused("Folders and splits need a list or Recents.")
+    if !creating {
+        for i in space.row_start..space.row_end {
+            let other = rows[i]
+            if other.depth != 0 || other.item.is_empty() || other.section != cmd.widget { continue }
+            if source == i {
+                if cmd.op == .Pin || previous == cmd.after { return .Unchanged }
+                continue
             }
-            found = true
-        } else if there {
-            if row.item == cmd.after { anchor = true }
-            previous = row.item.clone()
+            if other.item == cmd.after { anchor = true }
+            previous = other.item.clone()
             count += 1
+            if other.kind == .Split && !(row.parent_kind == .Split && row.parent_id == other.id) { count += 1 }
+            if dest.is_empty() && anchor && i > source { break }
         }
-        if found && anchor && (creating || dest.is_empty()) { break }
     }
-    if !found || !anchor { return .Refused("That item or its position has changed.") }
+    if !anchor { return .Refused("That item or its position has changed.") }
     if dest == "avatars" && count >= 3 { return .Refused("Large pins are limited to three per section.") }
-    if !dest.is_empty() && count >= 96 { return .Refused("That pin section is full.") }
+    if !dest.is_empty() && (count >= 96 || (row.kind == .Split && count >= 95)) { return .Refused("That pin section is full.") }
     if creating {
         if space.widgets.len() >= 16 || !sidebar_segment(space.id) { return .Refused("Cannot add another pin section.") }
         cmd.op = .Create
@@ -118,9 +121,14 @@ priv fn sidebar_plan(s: Store, move cmd: SidebarCommand) -> SidebarPlan {
 }
 
 priv fn sidebar_submit(mut s: Store, move cmd: SidebarCommand) needs { happy.Platform } {
-    match sidebar_plan(s, move cmd) {
-        .Unchanged => {},
-        .Refused(reason) => sidebar_finish(mut s, reason),
+    let plan = sidebar_plan(s, move cmd)
+    let _ = sidebar_apply(mut s, move plan)
+}
+
+priv fn sidebar_apply(mut s: Store, move plan: SidebarPlan) -> bool needs { happy.Platform } {
+    match plan {
+        .Unchanged => false,
+        .Refused(reason) => { sidebar_finish(mut s, reason); false },
         .Send(command) => {
             if command.op != .MarkRead { s.rows_revision += 1 }
             s.actions.layout.command = move command
@@ -128,6 +136,7 @@ priv fn sidebar_submit(mut s: Store, move cmd: SidebarCommand) needs { happy.Pla
             placement_stage(mut s)
             s.revision += 1
             happy.ui.wake(1)
+            s.sidebar_edit.saving
         },
     }
 }

@@ -32,6 +32,7 @@ priv struct Engine {
     priv stream: Stream = Stream {},
     priv mentions: MentionPages = MentionPages {},
     priv config: OptionalRead = OptionalRead {},
+    priv profile: OptionalRead = OptionalRead {},
     priv cards: OptionalRead = OptionalRead {},
     priv sidebar: OptionalRead = OptionalRead {},
     priv sidebar_target: u64 = 0,

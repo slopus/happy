@@ -16,6 +16,8 @@ const routes = new Map([
   ['GET /v0/events/stream', 'stream'],
   ['GET /v0/events', 'events'],
   ['GET /v0/me/devices', 'devices'],
+  ['GET /v0/profile', 'profile'],
+  ['PATCH /v0/profile', 'profileWrite'],
   ['PUT /v0/profile/status', 'status'],
   ['DELETE /v0/profile/status', 'status'],
   ['POST /v0/search', 'search'],
@@ -54,6 +56,7 @@ function createServer(name, options, pause) {
   const responses = new Set();
   const lostAcks = new Set();
   const mutations = new Map();
+  const creations = new Map();
   let disconnected = false;
   const streams = new Set();
   const stamps = new WeakMap();
@@ -152,7 +155,7 @@ function createServer(name, options, pause) {
   }
 
   function loseNextAck(operation) {
-    if (!['write', 'layout', 'status', 'read'].includes(operation)) throw Error('Expected a write operation');
+    if (!['write', 'layout', 'status', 'profileWrite', 'read'].includes(operation)) throw Error('Expected a write operation');
     lostAcks.add(operation);
   }
 
@@ -323,7 +326,7 @@ function createServer(name, options, pause) {
     const invalid = () => send(400, { code: 'invalid_request' });
     if (!operation) return send(404, { code: 'not_found' });
     let body;
-    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+    if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || (action && req.method === 'DELETE')) {
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
@@ -361,7 +364,12 @@ function createServer(name, options, pause) {
       case 'sidebar': return send(200, snapshot().sidebar);
       case 'layout': {
         const { cursor: _, ...sidebar } = snapshot().sidebar;
-        const result = layout.editLayout(sidebar, action, pathname, body);
+        const id = body.mutationId;
+        if (id != null && (typeof id !== 'string' || !id || Buffer.byteLength(id) > 256)) return invalid();
+        const retry = id && ['create', 'folder', 'split'].includes(action)
+          ? createHash('sha256').update(`${key}:${id}`).digest('hex') : null;
+        if (retry && creations.has(retry)) return send(200, { ...sidebar, ...creations.get(retry) });
+        const result = layout.editLayout(sidebar, action, pathname, body, (options.tenant ?? scopes[name]).userId);
         if (!result) return invalid();
         if (result.changed) {
           savedLayout = sidebar;
@@ -369,7 +377,12 @@ function createServer(name, options, pause) {
           if (body.mutationId) payload.mutationId = body.mutationId;
           commit(envelope(sequence + 1, 'sidebar.updated', payload));
         }
-        return send(200, result.created ? { ...sidebar, widgetId: result.created } : sidebar);
+        const { changed, ...ids } = result;
+        if (changed && retry) {
+          if (creations.size >= 4096) creations.delete(creations.keys().next().value);
+          creations.set(retry, ids);
+        }
+        return send(200, { ...sidebar, ...ids });
       }
       case 'config': return send(200, { config: config() });
       case 'avatar':
@@ -417,6 +430,25 @@ function createServer(name, options, pause) {
         if (typeof q !== 'string' || !q.trim() || [...q].length > 256 ||
             (types !== undefined && !Array.isArray(types)) || !Number.isInteger(limit) || limit < 1 || limit > 100) return invalid();
         return send(200, model().search(body));
+      }
+      case 'profile': return send(200, { profile: model().profile() });
+      case 'profileWrite': {
+        const profile = model().profile();
+        const expected = req.headers?.['if-match']?.trim().replace(/^"|"$/g, '');
+        if (expected !== undefined) {
+          if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(expected)) return invalid();
+          if (expected !== profile.version) return send(409, { code: 'conflict', currentVersion: profile.version, profile });
+        }
+        const { name = profile.name, email = profile.email, mutationId } = body;
+        if (typeof name !== 'string' || !name.trim() || [...name.trim()].length > 256 ||
+            (email !== null && (typeof email !== 'string' || [...email.trim()].length > 320))) return invalid();
+        const nextName = name.trim();
+        const nextEmail = email?.trim() || null;
+        if (nextName !== profile.name || nextEmail !== profile.email) {
+          model().setProfile(nextName, nextEmail, cursor(sequence + 1));
+          commit(envelope(sequence + 1, 'profile.updated', { userId: profile.userId, mutationId }));
+        }
+        return send(200, { profile: model().profile() });
       }
       case 'status': {
         let status = null;

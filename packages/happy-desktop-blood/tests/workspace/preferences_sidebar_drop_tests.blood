@@ -1,0 +1,139 @@
+namespace happy.workspace
+
+priv fn drop_store() -> Store {
+    Store {
+        restored: true, sidebar_revision: 31, space_id: "home", account_id: "account", server_id: "server", instance_id: "realm", user_id: "u",
+        spaces: [Space { id: "home", row_start: 0, row_end: 11, recents_start: 2, widgets: [
+            Widget { id: "small", kind: "icons", row_start: 0, row_end: 1 },
+            Widget { id: "list", kind: "list", row_start: 1, row_end: 2 },
+            Widget { id: "empty", kind: "avatars", row_start: 2, row_end: 2 },
+        ] }],
+        rows: [
+            Row { kind: .Task, item: "task:a", section: "small" },
+            Row { kind: .Link, item: "nav:files", section: "list" },
+            Row { kind: .Folder, id: "f", item: "folder:f" },
+            Row { kind: .Task, item: "task:b", parent_kind: .Folder, parent_id: "f", depth: 1 },
+            Row { kind: .Task, item: "task:c", parent_kind: .Folder, parent_id: "f", depth: 1 },
+            Row { kind: .Split, id: "s", item: "split:s" },
+            Row { kind: .Task, item: "task:d", parent_kind: .Split, parent_id: "s", depth: 1 },
+            Row { kind: .Task, item: "task:e", parent_kind: .Split, parent_id: "s", depth: 1 },
+            Row { kind: .Task, item: "task:g" },
+            Row { kind: .Task, item: "task:nested", parent_kind: .Task, parent_id: "g", depth: 1 },
+            Row { kind: .Link, item: "link:private" },
+        ],
+    }
+}
+
+priv fn drop_preview(mut s: Store, intent: SidebarDrop) -> SidebarView {
+    let .Send(cmd) = drop_plan(s, intent) else { return SidebarView {} }
+    s.sidebar_edit = SidebarEdit { saving: true }
+    s.actions.layout.command = move cmd
+    s.actions.layout.mutation = "12345678123456781234567812345678"
+    sidebar_view(s, s.spaces[0])
+}
+
+test "Drop validation is pure and refuses stale, absent, unchanged and nested task positions" {
+    let s = drop_store()
+    let intent = SidebarDrop { space: "home", revision: 31, item: "task:a", widget: "empty" }
+    for _ in 0..100 { assert sidebar_can_drop(s, intent) }
+    assert s.revision == 0 && !s.sidebar_edit.saving && s.actions.journal.layout == 0
+    intent.widget = "small"
+    assert !sidebar_can_drop(s, intent)
+    intent.item = "task:nested"
+    assert !sidebar_can_drop(s, intent)
+    intent.item = "task:d"
+    assert sidebar_can_drop(s, intent)
+    intent.revision = 30
+    assert !sidebar_can_drop(s, intent)
+    intent.revision = 31
+    intent.space = "elsewhere"
+    assert !sidebar_can_drop(s, intent)
+    intent.space = "home"
+    s.rows[6].item = "task:changed"
+    assert !sidebar_can_drop(s, intent)
+}
+
+test "Nesting and reordering use explicit member anchors and preserve task subtrees" {
+    let s = drop_store()
+    let intent = SidebarDrop { space: "home", revision: 31, kind: .Folder, item: "task:c", target: "f", after: "task:b" }
+    assert !sidebar_can_drop(s, intent)
+    intent.after = "task:d"
+    assert !sidebar_can_drop(s, intent)
+    intent.after = ""
+    let .Send(cmd) = drop_plan(s, intent) else { assert false; return }
+    assert sidebar_path(cmd) == "/v0/sidebar/folders/f/items/move"
+    let body = std.json.Cursor.new(sidebar_body(cmd, "m"))
+    assert body.field("afterItem")?.kind()? == .Null && body.field("spaceId")?.as_str()? == "home"
+    assert body.opt_field("widgetId")?.is_none() && body.field("item")?.as_str()? == "task:c"
+    intent.item = "split:s"
+    assert !sidebar_can_drop(s, intent)
+    intent.item = "folder:f"
+    assert !sidebar_can_drop(s, intent)
+    intent.item = "task:g"
+    intent.after = "task:b"
+    let view = drop_preview(mut s, intent)
+    assert view.row_end == 11 && sidebar_row(view, 4) == 8 && sidebar_row(view, 5) == 9
+    assert sidebar_depth(view, 4, 0) == 1 && sidebar_depth(view, 5, 1) == 2
+    assert sidebar_row(view, 6) == 4 && sidebar_row(view, 7) == 5
+    assert !sidebar_can_drop(s, intent)
+    sidebar_finish(mut s, "No longer permitted")
+    assert sidebar_row(sidebar_view(s, s.spaces[0]), 4) == 4 && s.rows[8].depth == 0
+}
+
+test "Lifting a split half promotes its peer and moves just the requested face" {
+    let s = drop_store()
+    let intent = SidebarDrop { space: "home", revision: 31, item: "task:d", widget: "empty" }
+    let view = drop_preview(mut s, intent)
+    assert view.row_end == 10 && view.recents_start == 3 && view.widgets[2].row_end == 3
+    assert sidebar_row(view, 2) == 6 && sidebar_depth(view, 2, 1) == 0
+    assert sidebar_row(view, 3) == 2 && sidebar_row(view, 6) == 7 && sidebar_depth(view, 6, 1) == 0
+    assert sidebar_row(view, 7) == 8 && sidebar_row(view, 9) == 10
+    s.sidebar_edit.saving = false
+    intent.item = "task:c"
+    let lifted = drop_preview(mut s, intent)
+    assert lifted.row_end == 11 && sidebar_row(lifted, 2) == 4 && sidebar_depth(lifted, 2, 1) == 0
+    assert sidebar_row(lifted, 3) == 2 && sidebar_row(lifted, 4) == 3 && sidebar_row(lifted, 5) == 5
+}
+
+test "Split sides use the occupied item slot and both physical member IDs" {
+    let s = drop_store()
+    let intent = SidebarDrop { space: "home", revision: 31, kind: .SplitLeading, item: "task:d", target: "nav:files" }
+    let .Send(cmd) = drop_plan(s, intent) else { assert false; return }
+    assert sidebar_path(cmd) == "/v0/sidebar/splits"
+    let body = std.json.Cursor.new(sidebar_body(cmd, "m"))
+    assert body.field("side")?.as_str()? == "leading" && body.field("onto")?.as_str()? == "nav:files"
+    assert body.opt_field("afterItem")?.is_none() && body.opt_field("widgetId")?.is_none()
+    for target in ["task:d", "task:e", "link:private", "folder:f", "split:s", "task:a", "task:b"] {
+        intent.target = target.clone()
+        assert !sidebar_can_drop(s, intent)
+    }
+    intent.target = "nav:files"
+    let view = drop_preview(mut s, intent)
+    let .Some(pair) = sidebar_pair(view, 1) else { assert false; return }
+    assert pair.leading == 6 && pair.trailing == 1 && sidebar_depth(view, 1, 1) == 0
+    assert view.row_end == 9 && view.recents_start == 2 && sidebar_row(view, 5) == 7 && sidebar_depth(view, 5, 1) == 0
+    s.sidebar_edit.saving = false
+    intent.kind = .SplitTrailing
+    intent.item = "task:a"
+    intent.target = "task:g"
+    let later = drop_preview(mut s, intent)
+    let .Some(second) = sidebar_pair(later, 7) else { assert false; return }
+    assert second.leading == 8 && second.trailing == 0 && later.row_end == 9 && sidebar_row(later, 8) == 10
+}
+
+test "Restored group placements retain their identity and stop on concurrent changes" {
+    for kind in [DropKind.Folder, DropKind.SplitTrailing] {
+        let s = drop_store()
+        let intent = SidebarDrop { space: "home", revision: 31, kind, item: "task:a", target: if kind == .Folder { "f" } else { "task:g" } }
+        let preview = drop_preview(mut s, intent)
+        let saved = saved_placement(s)
+        let restored = drop_store()
+        assert restore_placement(mut restored, saved)
+        let reopened = sidebar_view(restored, restored.spaces[0])
+        assert reopened.row_end == preview.row_end && reopened.recents_start == preview.recents_start
+        assert placement_current(mut restored) && restored.actions.layout.mutation == saved.mutation
+        restored.sidebar_revision += 1
+        assert !placement_current(mut restored) && !restored.sidebar_edit.saving && !restored.sidebar_edit.error.is_empty()
+        assert sidebar_row(sidebar_view(restored, restored.spaces[0]), 0) == 0
+    }
+}

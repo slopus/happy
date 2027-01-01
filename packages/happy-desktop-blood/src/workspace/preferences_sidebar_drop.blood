@@ -1,0 +1,131 @@
+namespace happy.workspace
+
+@derive(Copy, Eq)
+pub enum DropKind { Move, Hide, Reorder, Pin, Folder, SplitLeading, SplitTrailing }
+
+/// Capture space and revision at pickup. Entries and anchors are canonical
+/// item keys, except for a section reorder which uses widget IDs. Folder
+/// targets are bare folder IDs. A split target is the other item's key.
+@derive(Eq)
+pub struct SidebarDrop {
+    pub kind: DropKind = .Move,
+    pub space: str = "",
+    pub revision: u64 = 0,
+    pub item: str = "",
+    pub widget: str = "",
+    pub after: str = "",
+    pub target: str = "",
+    pub style: PinKind = .List,
+}
+
+priv fn drop_plan(s: Store, intent: SidebarDrop) -> SidebarPlan {
+    if s.sidebar_edit.saving || !s.restored { return .Unchanged }
+    if s.space_id != intent.space || s.sidebar_revision != intent.revision {
+        return .Refused("Your sidebar changed. Try again.")
+    }
+    let op: SidebarOperation = match intent.kind {
+        .Move => .Move, .Hide => .Hide, .Reorder => .Reorder, .Pin => .Pin,
+        .Folder => .Folder, .SplitLeading => .SplitLeading, .SplitTrailing => .SplitTrailing,
+    }
+    let grouped = op == .Folder || op == .SplitLeading || op == .SplitTrailing
+    if grouped != !intent.target.is_empty() || (op != .Move && op != .Reorder && !intent.widget.is_empty()) ||
+        (op != .Move && op != .Reorder && op != .Folder && !intent.after.is_empty()) ||
+        (op == .Reorder && !intent.item.is_empty()) {
+        return .Refused("That position is unavailable.")
+    }
+    sidebar_plan(s, SidebarCommand {
+        op, item: intent.item.clone(), widget: intent.widget.clone(), after: intent.after.clone(),
+        target: intent.target.clone(), style: intent.style,
+    })
+}
+
+/// Only a changed placement counts as an active target. Hover is read-only.
+pub fn sidebar_can_drop(s: Store, intent: SidebarDrop) -> bool {
+    drop_plan(s, intent) is .Send(_)
+}
+
+pub fn sidebar_drop(mut s: Store, intent: SidebarDrop) -> bool needs { happy.Platform } {
+    let plan = drop_plan(s, intent)
+    sidebar_apply(mut s, move plan)
+}
+
+// Subtasks are a visual hierarchy, never placements. A direct child of a
+// real folder or split is movable in its own right and keeps its typed key.
+priv fn sidebar_source(rows: Vec<Row>, space: Space, item: str) -> Option<u64> {
+    let root = space.row_end
+    for i in space.row_start..space.row_end {
+        if rows[i].depth == 0 { root = i }
+        if rows[i].item != item { continue }
+        if root == i { return .Some(i) }
+        if rows[i].depth != 1 || root == space.row_end || rows[i].parent_id.is_empty() { continue }
+        if (rows[i].parent_kind == .Folder || rows[i].parent_kind == .Split) &&
+            rows[root].kind == rows[i].parent_kind && rows[root].id == rows[i].parent_id {
+            return .Some(i)
+        }
+    }
+    .None
+}
+
+priv fn sidebar_folder(rows: Vec<Row>, space: Space, source: u64, move cmd: SidebarCommand) -> SidebarPlan {
+    if !sidebar_segment(cmd.target) || rows[source].kind == .Folder || rows[source].kind == .Split {
+        return .Refused("A folder cannot contain folders or splits.")
+    }
+    let previous = ""
+    let count: u64 = 0
+    let anchored = cmd.after.is_empty()
+    let found = false
+    for i in space.row_start..space.row_end {
+        let row = rows[i]
+        if row.depth == 0 {
+            if found { break }
+            found = row.kind == .Folder && row.id == cmd.target && !row.item.is_empty()
+            continue
+        }
+        if !found || row.depth != 1 || row.parent_kind != .Folder || row.parent_id != cmd.target || row.item.is_empty() { continue }
+        if i == source {
+            if previous == cmd.after { return .Unchanged }
+            continue
+        }
+        if row.item == cmd.after { anchored = true }
+        count += 1
+        previous = row.item.clone()
+    }
+    if !found || !anchored { return .Refused("That folder or position has changed.") }
+    if count >= 96 { return .Refused("That folder is full.") }
+    .Send(move cmd)
+}
+
+priv fn split_member(row: Row) -> bool {
+    row.kind != .Split && row.kind != .Folder && !row.item.starts_with("link:")
+}
+
+priv fn sidebar_split(rows: Vec<Row>, space: Space, source: u64, move cmd: SidebarCommand) -> SidebarPlan {
+    if cmd.target.is_empty() || cmd.target == cmd.item || cmd.target.len() > 512 || !split_member(rows[source]) {
+        return .Refused("Choose two different items for a split.")
+    }
+    let .Some(index) = sidebar_source(rows, space, cmd.target) else { return .Refused("That item has changed.") }
+    let onto = rows[index]
+    if onto.depth != 0 || !split_member(onto) { return .Refused("Choose an item outside a folder or split.") }
+    if onto.section.is_empty() { return .Send(move cmd) }
+    for widget in space.widgets {
+        if widget.id != onto.section { continue }
+        if widget.kind != "list" { break }
+        let count = sidebar_weight(rows, space, widget.id, source)
+        if count >= 96 { return .Refused("That pin section is full.") }
+        return .Send(move cmd)
+    }
+    .Refused("A split needs a list or Recents.")
+}
+
+// A split counts as two items and a folder counts as one. Moving either
+// split member out frees a single slot. Rows below tasks cost no slots.
+priv fn sidebar_weight(rows: Vec<Row>, space: Space, widget: str, source: u64) -> u64 {
+    let count: u64 = 0
+    for i in space.row_start..space.row_end {
+        let row = rows[i]
+        if i == source || row.depth != 0 || row.item.is_empty() || row.section != widget { continue }
+        count += 1
+        if row.kind == .Split && !(rows[source].parent_kind == .Split && rows[source].parent_id == row.id) { count += 1 }
+    }
+    count
+}
