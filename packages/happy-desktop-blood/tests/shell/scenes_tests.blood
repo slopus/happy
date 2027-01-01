@@ -1,0 +1,50 @@
+namespace happy.shell
+
+test "source scene plays once and has no timer while hidden offscreen or reduced" {
+    let s = new()
+    let store = long_store(100)
+    store.rows[4].kind = .Quest
+    store.rows[4].content_kind = "quest"
+    reindex(mut s.side, store)
+    let e = pointer(0.0, 0.0)
+    e.now_ms = 10
+    let scenes = scene_set(s, store, e)
+    assert scenes.visible.len() == 1 && scene_frame(scenes, store.rows[4]) == 0
+    assert scene_step(mut scenes, 10) == 125 && scene_step(mut scenes, 136) == 124
+    assert scene_frame(scenes, store.rows[4]) == 1
+    assert scene_step(mut scenes, 3010) == 0 && scenes.due == 0
+    assert scene_frame(scenes, store.rows[4]) == 24
+    e.now_ms = 4011
+    s.scenes = move scenes
+    assert scene_set(s, store, e).visible.is_empty()
+    s.scenes = Scenes {}
+    e.reduced_motion = true
+    assert scene_set(s, store, e).visible.is_empty()
+    e.reduced_motion = false
+    s.hidden = true
+    assert scene_set(s, store, e).visible.is_empty()
+    s.hidden = false
+    scroll_list(mut s.side, 1700.0, viewport(e))
+    assert scene_set(s, store, e).visible.is_empty()
+}
+
+test "a static pending question and hidden work never schedule spinner frames" {
+    let s = new()
+    let store = long_store(100)
+    let e = pointer(0.0, 0.0)
+    reindex(mut s.side, store)
+    store.rows[4].item = "task:task-4"
+    store.rows[4].running = true
+    assert visible_activity(s, store, e).active.len() == 1
+    store.rows[4].awaiting_input = true
+    assert visible_activity(s, store, e).active.is_empty()
+    store.rows[4].awaiting_input = false
+    store.rows[4].waiting = true
+    assert visible_activity(s, store, e).active.is_empty()
+    store.rows[4].waiting = false
+    scroll_list(mut s.side, 1700.0, viewport(e))
+    assert visible_activity(s, store, e).active.is_empty()
+    scroll_list(mut s.side, -1700.0, viewport(e))
+    store.rows[4].running = false
+    assert visible_activity(s, store, e).active.is_empty()
+}

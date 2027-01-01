@@ -52,6 +52,7 @@ priv fn visible_activity(s: State, store: happy.workspace.Store, e: happy.ui.Eve
 }
 
 priv fn motion_update(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    scenes_update(mut s, store, e)
     let live = !s.hidden && s.surface == .Workspace && happy.workspace.activity_current(store)
     if !live {
         if s.working.live { s.working = Working {} }
