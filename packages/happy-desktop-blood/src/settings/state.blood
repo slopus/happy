@@ -26,6 +26,7 @@ pub struct State {
     priv form: Layout = Layout {}
     priv menu: bool = false
     priv server: u64 = 0
+    priv server_target: str = ""
     priv first_server: u64 = 0
     priv pressed_server: str = ""
 }
@@ -34,6 +35,15 @@ pub fn new() -> State { State {} }
 
 pub fn open(mut s: State, page: Page) {
     s = State { page: page, focus: .Category(page) }
+}
+
+/// Shell calls this on every transition, including exits through the rail.
+pub fn visibility(mut s: State, mut store: happy.workspace.Store, shown: bool, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) needs { happy.Platform } {
+    if shown {
+        prepare(mut s, store, frame(e, rail_width, sidebar_width), e.native)
+    } else {
+        s = new()
+    }
 }
 
 priv fn search(mut s: State) {
@@ -90,6 +100,7 @@ priv fn focus_step(mut s: State, store: happy.workspace.Store, backwards: bool, 
     let index: u64 = 0
     for i in 0..order.len() { if order[i] == s.focus { index = i } }
     s.focus = order[step(index, order.len(), backwards)]
+    if s.focus == .Search && !s.filtering { search(mut s) }
     reveal_focus(mut s, h)
 }
 
@@ -131,12 +142,7 @@ priv fn activate(mut s: State, mut store: happy.workspace.Store, hit: Hit) -> Ac
         .Item(.SignOut) => return .SignOut,
         .Item(.SwitchServer) => {
             if s.form.native || store.servers.len() < 2 { return .None }
-            s.menu = true
-            s.first_server = 0
-            s.server = 0
-            for i in 0..store.servers.len() {
-                if store.servers[i].id == store.server_id { s.server = i }
-            }
+            begin_server_menu(mut s, store)
         },
         .Item(.Preference(pref)) => {
             let choice = hit.choice ?? step(value(store, pref), choice_count(pref), false)
