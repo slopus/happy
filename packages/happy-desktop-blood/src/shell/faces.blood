@@ -14,11 +14,56 @@ priv fn tile_number(seed: str) -> u32 {
 
 pub fn tile_path(seed: str) -> str { "avatars/${tile_number(seed)}.png" }
 
-/// Match the sidebar placeholder for task and bot suggestions. Authorized
-/// directory data is optional, and the canonical entity ID is the fallback.
-pub fn entity_face(hit: happy.workspace.Hit, cx: f64, cy: f64, size: f64, p: Palette) needs { happy.Platform } {
-    if hit.kind == .Task || hit.kind == .Agent || hit.kind == .Bot || hit.kind == .User {
+/// Match the authorized picture cache. The presence of a task image does not
+/// depend on a user photo ID, which is a different source and revision.
+pub fn hit_picture_key(hit: happy.workspace.Hit) -> str {
+    if hit.id.is_empty() { return "" }
+    match hit.kind {
+        .Task => "task:${hit.id}", .Bot => "bot:${hit.id}", .Channel => "channel:${hit.id}",
+        .Folder => "folder:${hit.id}", .User => "user:${hit.id}", .Space => "space:${hit.id}",
+        .Automaton => "automaton:${hit.id}", .Document => "task:${hit.id}", .Quest => "task:${hit.id}",
+        .Artifact => "task:${hit.id}", _ => "",
+    }
+}
+
+pub fn face_radius(size: f64, person: bool) -> f64 {
+    if person { return size * 0.5 }
+    if size <= 16.0 { 5.0 } else if size <= 20.0 { 6.0 } else if size <= 28.0 { 7.0 } else if size <= 36.0 { 9.0 } else { 10.0 }
+}
+
+pub fn generated_face(seed: str, cx: f64, cy: f64, size: f64, person: bool) needs { happy.Platform } {
+    if seed.is_empty() { return }
+    let left = cx - size * 0.5
+    let top = cy - size * 0.5
+    happy.ui.round_clip(left, top, size, size, face_radius(size, person))
+    happy.ui.image(tile_path(seed), left, top, size, size, 1.0)
+    happy.ui.restore()
+}
+
+pub fn emoji_face(value: str, cx: f64, cy: f64, size: f64, p: Palette) needs { happy.Platform } {
+    happy.ui.rect(cx - size * 0.5, cy - size * 0.5, size, size, face_radius(size, false), p.inset)
+    center(value, cx, cy, size * 2.0 / 3.0, 400, p.text)
+}
+
+pub fn entity_picture(hit: happy.workspace.Hit, handle: u32, cx: f64, cy: f64, size: f64, p: Palette) needs { happy.Platform } {
+    let person = hit.kind == .User || (hit.kind == .Channel && !hit.avatar_user_id.is_empty())
+    if !hit.emoji.is_empty() && !person { emoji_face(hit.emoji, cx, cy, size, p); return }
+    if handle != 0 && happy.ui.avatar(handle, cx - size * 0.5, cy - size * 0.5, size, face_radius(size, person)) { return }
+    if hit.kind == .Channel && !hit.avatar_user_id.is_empty() {
+        generated_face(hit.avatar_user_id, cx, cy, size, true)
+    } else if hit.kind == .Task || hit.kind == .Agent || hit.kind == .Bot || hit.kind == .User {
         let seed = if hit.kind == .Task && !hit.owner_id.is_empty() { hit.owner_id } else { hit.id }
-        happy.ui.image(tile_path(seed), cx - size / 2.0, cy - size / 2.0, size, size, 1.0)
-    } else { icon(if hit.kind == .Channel { "hash" } else { "doc" }, cx, cy, size * 0.8, p.secondary) }
+        generated_face(seed, cx, cy, size, person)
+    } else {
+        let name = match hit.kind {
+            .Space => "space", .Automaton => "zap", .Folder => "folder", .Quest => "folder", .Artifact => "spark",
+            .Channel => if hit.channel_kind == "group_dm" { "users" } else if hit.channel_visibility == "private" { "lock" } else { "hash" },
+            _ => "doc",
+        }
+        icon(name, cx, cy, size * 0.8, p.secondary)
+    }
+}
+
+pub fn entity_face(hit: happy.workspace.Hit, cx: f64, cy: f64, size: f64, p: Palette) needs { happy.Platform } {
+    entity_picture(hit, 0, cx, cy, size, p)
 }
