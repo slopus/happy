@@ -6,6 +6,7 @@ pub struct Palette {
     pub ground: u32 = 0xfafafaff
     pub background: u32 = 0xfafafaff
     pub surface: u32 = 0xffffffff
+    pub highest: u32 = 0xf3f3f3ff
     pub raised: u32 = 0xf3f3f3ff
     pub inset: u32 = 0xf5f5f5ff
     pub divider: u32 = 0xe6e6e6ff
@@ -27,6 +28,7 @@ pub struct Palette {
     pub button_secondary_tint: u32 = 0x5f5f5fff
     pub switch_inactive: u32 = 0x8a8a8aff
     pub shadow_elevated: u32 = 0x00000080
+    pub shadow_activity: u32 = 0x00000012
     pub focus: u32 = 0x0066d6ff
 }
 
@@ -35,7 +37,8 @@ pub fn palette(theme: happy.workspace.Theme, system_dark: bool) -> Palette {
     let p = Palette {
         button_secondary_tint: 0x8e8e93ff, switch_inactive: 0x3a393fff,
         dark: true, ground: 0x1a1a1aff, background: 0x1e1e1eff, surface: 0x212121ff,
-        raised: 0x171717ff, inset: 0x303030ff, divider: 0x292929ff,
+        raised: 0x171717ff, highest: 0x292929ff, inset: 0x303030ff, divider: 0x292929ff,
+        shadow_activity: 0x00000080,
         text: 0xffffffff, secondary: 0xcac4d0ff, tertiary: 0x8e8e93ff,
         accent: 0x2bacccff, info: 0x0a84ffff, success: 0x32d74bff,
         warning: 0xff9f0aff, danger: 0xff453aff, hover: 0x2c2c2eff,
@@ -51,6 +54,7 @@ pub fn palette(theme: happy.workspace.Theme, system_dark: bool) -> Palette {
         p.shadow_elevated = 0x000000b3
         p.background = 0x0b0b0bff
         p.surface = 0x121212ff
+        p.highest = 0x1c1c1cff
         p.raised = 0x0d0d0dff
         p.inset = 0x1a1a1aff
         p.divider = 0x1f1f1fff
