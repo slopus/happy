@@ -55,7 +55,7 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
     }
     let right = x + w - 10.0
     if slot.children {
-        let arrow = if s.side.folded.contains(row.id) { "chevron-right" } else { "chevron-down" }
+        let arrow = if s.side.folded.contains(row_key(row)) { "chevron-right" } else { "chevron-down" }
         happy.controls.icon(arrow, right - 6.0, cy, 14.0, p.secondary)
         right -= 22.0
     }

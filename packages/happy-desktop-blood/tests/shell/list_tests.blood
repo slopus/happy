@@ -5,7 +5,11 @@ priv fn long_store(count: u64) -> happy.workspace.Store {
     store.space_id = "inbox"
     store.spaces.push(happy.workspace.Space { id: "inbox", name: "Inbox", row_end: count })
     for i in 0..count {
-        store.rows.push(happy.workspace.Row { id: "task-$i", kind: .Task, title: "Task $i", space_id: "inbox", pinned: i == 0 })
+        let row = happy.workspace.shell_fixture_row("task-$i", .Task, 0, "", .Other)
+        row.title = "Task $i"
+        row.space_id = "inbox"
+        row.pinned = i == 0
+        store.rows.push(move row)
     }
     store
 }
@@ -38,10 +42,10 @@ test "layout follows measured 40px rows and keeps the viewport floor on disclosu
 test "subtask filtering retains folder children but hides nested task families" {
     let store = happy.workspace.new()
     store.rows = [
-        happy.workspace.Row { id: "folder", kind: .Folder },
-        happy.workspace.Row { id: "parent", kind: .Task, depth: 1, parent_id: "folder", parent_kind: .Folder },
-        happy.workspace.Row { id: "child", kind: .Task, depth: 2, parent_id: "parent", parent_kind: .Task },
-        happy.workspace.Row { id: "leaf", kind: .Task, depth: 3, parent_id: "child", parent_kind: .Task },
+        happy.workspace.shell_fixture_row("folder", .Folder, 0, "", .Other),
+        happy.workspace.shell_fixture_row("parent", .Task, 1, "folder", .Folder),
+        happy.workspace.shell_fixture_row("child", .Task, 2, "parent", .Task),
+        happy.workspace.shell_fixture_row("leaf", .Task, 3, "child", .Task),
     ]
     let side = Sidebar {}
     reindex(mut side, store)
@@ -51,7 +55,7 @@ test "subtask filtering retains folder children but hides nested task families" 
     reindex(mut side, store)
     assert side.positions.len() == 2
     assert side.slots[2].children && !side.slots[3].children
-    let _ = side.folded.insert("folder")
+    let _ = side.folded.insert(entity_key(.Folder, "folder"))
     reindex(mut side, store)
     assert side.positions.len() == 1
 }

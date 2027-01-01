@@ -26,7 +26,7 @@ priv fn selected(tabs: Tabs, id: str, kind: happy.workspace.Kind) -> bool {
 }
 
 priv fn current_title(tab: Tab, side: Sidebar, store: happy.workspace.Store) -> str {
-    if side.identities.lookup(tab.id) is .Some(i) {
+    if side.identities.lookup(entity_key(tab.kind, tab.id)) is .Some(i) {
         if i < store.rows.len() && store.rows[i].kind == tab.kind { return store.rows[i].title.clone() }
     }
     tab.title.clone()
@@ -94,7 +94,7 @@ priv fn layout_tabs(mut tabs: Tabs, side: Sidebar, store: happy.workspace.Store,
     let x: f64 = 0.0
     let index: u64 = 0
     for item in mut tabs.items {
-        if side.identities.lookup(item.id) is .Some(i) {
+        if side.identities.lookup(entity_key(item.kind, item.id)) is .Some(i) {
             if store.rows[i].kind == item.kind && store.rows[i].title != item.title {
                 item.title = store.rows[i].title.clone()
                 item.width = 0.0

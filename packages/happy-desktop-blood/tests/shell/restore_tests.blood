@@ -1,0 +1,106 @@
+namespace happy.shell
+
+test "restoring resolves current identities, rejects stale titles and retains viewport displacement" {
+    let store = long_store(80)
+    let s = new()
+    s.session.scope = "alpha"
+    s.session.space = "inbox"
+    reindex(mut s.side, store)
+    open_tab(mut s.tabs, row_tab(store.rows[1]), 10)
+    open_tab(mut s.tabs, row_tab(store.rows[42]), 20)
+    s.focus = .Sidebar
+    focus_row(mut s.side, store, 45)
+    scroll_list(mut s.side, 1730.5, 680.0)
+    capture_anchor(mut s.side, store, 680.0)
+    let old = s.side.anchor.clone()
+    let dy = s.side.anchor_delta
+    let saved = std.json.encode(save_view(s))
+    assert !saved.contains("Task 42") && !saved.contains("Task 1")
+    store.rows[42].title = "New title"
+    store.rows[1].archived = true
+    let restored = new()
+    apply_view(mut restored, store, decode_view(saved, "alpha", "inbox"), 680.0)
+    assert restored.tabs.items.len() == 1 && restored.tabs.active == 0
+    assert restored.tabs.items[0].title == "New title"
+    assert restored.focus == .Sidebar && restored.side.focus_id == entity_key(.Task, "task-42")
+    assert restored.side.anchor == old && restored.side.anchor_delta == dy
+    assert restored.side.offset == 1730.5 - 42.0
+    assert decode_view(saved, "beta", "inbox").tabs.is_empty()
+    assert decode_view(saved, "alpha", "elsewhere").tabs.is_empty()
+}
+
+test "invalid, unknown-version and oversized state never restore a foreign selection" {
+    let bad = SavedView { scope: "one", space: "a", preferred: 0.0, hidden: true }
+    assert !decode_view(std.json.encode(bad), "one", "a").hidden
+    bad.preferred = 288.0
+    bad.version = 99
+    assert !decode_view(std.json.encode(bad), "one", "a").hidden
+    assert !decode_view("{not-json", "one", "a").hidden
+    bad.version = 1
+    for i in 0..257 { bad.tabs.push(SavedTab { id: "$i" }) }
+    assert !decode_view(std.json.encode(bad), "one", "a").hidden
+}
+
+test "inserting activity above the visible range preserves focus and fractional y" {
+    let store = long_store(100)
+    let side = Sidebar {}
+    reindex(mut side, store)
+    focus_row(mut side, store, 55)
+    scroll_list(mut side, 2031.25, 700.0)
+    capture_anchor(mut side, store, 700.0)
+    let anchor = side.anchor.clone()
+    let delta = side.anchor_delta
+    let added = happy.workspace.shell_fixture_row("task-52", .Channel, 0, "", .Other)
+    added.space_id = "inbox"
+    store.rows.insert(1, move added)?
+    store.spaces[0].row_end += 1
+    store.rows_revision += 1
+    reindex(mut side, store)
+    restore_anchor(mut side, 700.0)
+    capture_anchor(mut side, store, 700.0)
+    assert side.anchor == anchor && side.anchor_delta == delta && side.offset == 2073.25
+    assert side.focus == 56 && side.focus_id == entity_key(.Task, "task-52")
+    store.rows[53].archived = true
+    reindex(mut side, store)
+    assert side.focus_id == entity_key(.Task, "task-53")
+}
+
+test "length-prefixed identity scopes do not alias" {
+    let store = happy.workspace.new()
+    assert scope_key(store).is_empty()
+    store.account_id = "alpha.tenant"
+    store.user_id = "member"
+    store.server_id = "b"
+    let scope = scope_key(store)
+    store.account_id = "alpha"
+    store.server_id = "tenant.b"
+    assert scope_key(store) != scope
+    store.account_id = "alpha.tenant"
+    store.server_id = "b"
+    store.user_id = "other"
+    assert scope_key(store) != scope
+}
+
+test "removing the first painted row keeps the next survivor at its old y" {
+    let store = long_store(80)
+    let side = Sidebar {}
+    reindex(mut side, store)
+    scroll_list(mut side, 1521.5, 680.0)
+    capture_anchor(mut side, store, 680.0)
+    let removed = side.identities.get(side.anchor)?
+    let survivor = side.identities.get(side.alternate)?
+    let y = side.alternate_delta
+    store.rows[removed].archived = true
+    store.rows[2].archived = true
+    reindex(mut side, store)
+    restore_anchor(mut side, 680.0)
+    assert side.slots[side.positions.get(survivor)?].top - side.offset == y
+}
+
+test "saved state rejects long entity keys and deeply nested data" {
+    let key = ""
+    for i in 0..520 { key.push("x") }
+    let record = SavedView { scope: "mine", space: "home", hidden: true, tabs: [SavedTab { id: key }] }
+    assert !decode_view(std.json.encode(record), "mine", "home").hidden
+    assert !bounded_record("[[[[{}]]]]")
+}

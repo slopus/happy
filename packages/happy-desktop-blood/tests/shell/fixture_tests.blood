@@ -1,0 +1,6 @@
+namespace happy.workspace
+
+/// Test-only construction in the model namespace keeps transport internals private.
+pub fn shell_fixture_row(id: str, kind: Kind, depth: u64, parent: str, parent_kind: Kind) -> Row {
+    Row { id: id.clone(), kind: kind, depth: depth, parent_id: parent.clone(), parent_kind: parent_kind }
+}

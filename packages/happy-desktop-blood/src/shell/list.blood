@@ -28,6 +28,10 @@ priv struct Sidebar {
     priv extent: f64 = 0.0
     priv focus: u64 = 0
     priv focus_id: str = ""
+    priv anchor: str = ""
+    priv anchor_delta: f64 = 0.0
+    priv alternate: str = ""
+    priv alternate_delta: f64 = 0.0
     priv visited: u64 = 0
 }
 
@@ -57,7 +61,7 @@ priv fn focus_row(mut side: Sidebar, store: happy.workspace.Store, index: u64) {
     if index >= side.slots.len() { return }
     side.focus = index
     let slot = side.slots[index]
-    side.focus_id = if slot.kind == .Row { store.rows[slot.row].id.clone() } else { "" }
+    side.focus_id = if slot.kind == .Row { row_key(store.rows[slot.row]) } else { "" }
 }
 
 priv fn reveal_slot(mut side: Sidebar, index: u64, height: f64) {
@@ -119,7 +123,8 @@ priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
         side.visited += 1
         let row = store.rows[i]
         if row.archived || row.space_id != store.space_id { continue }
-        side.identities.insert(row.id.clone(), i)
+        let key = row_key(row)
+        side.identities.insert(key.clone(), i)
         if row.depth > hidden_depth { continue }
         hidden_depth = std.u64.MAX
         if side.hide_subtasks && (row.parent_kind == .Task || row.parent_kind == .Agent) {
@@ -139,10 +144,10 @@ priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
             y += 42.0
         }
         let children = i + 1 < end && store.rows[i + 1].depth > row.depth && !(side.hide_subtasks && (row.kind == .Task || row.kind == .Agent))
-        if children && side.folded.contains(row.id) { hidden_depth = row.depth }
+        if children && side.folded.contains(key) { hidden_depth = row.depth }
         let pos = side.slots.len()
         side.positions.insert(i, pos)
-        if row.id == side.focus_id { side.focus = pos }
+        if key == side.focus_id { side.focus = pos }
         side.slots.push(Slot { kind: .Row, top: y, row: i, children: children })
         y += 42.0
     }
@@ -153,4 +158,68 @@ priv fn reindex(mut side: Sidebar, store: happy.workspace.Store) {
     }
     side.extent = y + 4.0
     side.focus = std.num.min(side.focus, side.slots.len() - 1)
+    if !side.focus_id.is_empty() {
+        let current = side.focus
+        focus_row(mut side, store, current)
+    }
 }
+
+/// Save the first painted row and its fractional displacement while the old
+/// snapshot is valid. Never resolve an old row index in the incoming snapshot.
+priv fn capture_anchor(mut side: Sidebar, store: happy.workspace.Store, height: f64) {
+    side.alternate = ""
+    let i = first_visible(side)
+    while i < side.slots.len() {
+        let slot = side.slots[i]
+        if slot.top >= side.offset + height { break }
+        if slot.kind == .Row && slot.row < store.rows.len() {
+            side.anchor = row_key(store.rows[slot.row])
+            side.anchor_delta = slot.top - side.offset
+            for j in i+1..side.slots.len() {
+                let following = side.slots[j]
+                if following.top >= side.offset + height { break }
+                if following.kind == .Row && following.row < store.rows.len() {
+                    side.alternate = row_key(store.rows[following.row])
+                    side.alternate_delta = following.top - side.offset
+                    break
+                }
+            }
+            return
+        }
+        i += 1
+    }
+    side.anchor = ""
+    side.anchor_delta = 0.0
+}
+
+priv fn restore_anchor(mut side: Sidebar, height: f64) {
+    if side.anchor.is_empty() || side.anchor_delta >= height { return }
+    if side.identities.lookup(side.anchor) is .Some(index) {
+        if side.positions.lookup(index) is .Some(position) {
+            side.offset = std.num.max(0.0, side.slots[position].top - side.anchor_delta)
+            return
+        }
+    }
+    if side.identities.lookup(side.alternate) is .Some(index) {
+        if side.positions.lookup(index) is .Some(position) {
+            side.offset = std.num.max(0.0, side.slots[position].top - side.alternate_delta)
+            return
+        }
+    }
+    side.offset = happy.controls.scroll(side.offset, 0.0, side.extent, height)
+}
+
+/// Store.kind is an independent discriminator. Equal user-facing IDs in
+/// different entity families must never transfer a selection or a fold.
+priv fn entity_key(kind: happy.workspace.Kind, id: str) -> str {
+    let tag = match kind {
+        .Task => "task", .Agent => "agent", .Bot => "bot", .Automaton => "automation",
+        .Channel => "channel", .Folder => "folder", .Document => "document", .Quest => "quest",
+        .Link => "link", .Split => "split", .Space => "space", .User => "user", .Message => "message",
+        .Artifact => "artifact", .Page => "page", .Vault => "vault", .VaultFile => "vaultFile",
+        .VaultFolder => "vaultFolder", .Todo => "todo", .CalendarEvent => "event", .Tool => "tool", .Other => "other",
+    }
+    "$tag:$id"
+}
+
+priv fn row_key(row: happy.workspace.Row) -> str { entity_key(row.kind, row.id) }
