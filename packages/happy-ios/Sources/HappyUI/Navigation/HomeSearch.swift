@@ -309,13 +309,22 @@ final class HomeSearchHeader {
     private var isOnTop: Bool { host.navigationController?.topViewController === host }
 
     /// Where the header's buttons start, in `view`, wherever the bar has
-    /// gone (its centre and bounds are its own, not its transform's).
+    /// gone (its centre and bounds are its own, not its transform's). Read
+    /// from the title while it is in the bar: an open iPhone Duo's taller
+    /// bar starts its row a little under its own top.
     func top(in view: UIView) -> CGFloat? {
         guard let bar, let superview = bar.superview, view.window != nil else { return kept }
-        let top = view.convert(CGPoint(x: 0, y: bar.center.y - bar.bounds.height / 2), from: superview).y
+        if let title = host.navigationItem.titleView, title.isDescendant(of: bar), title.bounds.height > 0 {
+            inBar = title.convert(CGPoint(x: 0, y: title.bounds.midY), to: bar).y - bar.bounds.minY - HomeSearchLayout.Metrics.height / 2
+        } else if !isAway {
+            inBar = 0
+        }
+        let top = view.convert(CGPoint(x: 0, y: bar.center.y - bar.bounds.height / 2), from: superview).y + inBar
         kept = top
         return top
     }
+    /// How far under the bar's top its row stood when last in it.
+    private var inBar: CGFloat = 0
     private var kept: CGFloat?
 
     /// What the system draws over the ends of the header's row, in `view`:
