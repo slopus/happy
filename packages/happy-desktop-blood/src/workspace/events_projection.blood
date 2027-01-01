@@ -182,7 +182,8 @@ priv fn project_delta(mut s: Store, d: Delta, now: u64) {
 }
 
 priv fn same_structure(a: Row, b: Row) -> bool {
-    a.id == b.id && a.kind == b.kind && a.agent_id == b.agent_id && a.space_id == b.space_id &&
+    a.id == b.id && a.kind == b.kind && a.group_id == b.group_id && a.draft == b.draft &&
+        a.agent_id == b.agent_id && a.space_id == b.space_id &&
         a.section == b.section && a.widget_kind == b.widget_kind && a.parent_kind == b.parent_kind &&
         a.parent_id == b.parent_id && a.depth == b.depth && a.pinned == b.pinned && a.archived == b.archived
 }
