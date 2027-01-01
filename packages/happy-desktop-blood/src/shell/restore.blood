@@ -367,3 +367,15 @@ priv fn flush_pending(mut s: State, e: happy.ui.Event) needs { happy.Platform } 
     if e.kind != .Tick || s.session.due == 0 { return }
     if e.now_ms >= s.session.due { flush(mut s) } else { happy.ui.wake((s.session.due - e.now_ms).to_u32()) }
 }
+
+/// Call before purging an identity on logout, revocation or verified
+/// replacement. A late timer, page hide or final flush must stay inert.
+/// Ordinary workspace switches retain their own account-scoped view.
+pub fn revoke_view(mut s: State, account: str, server: str) {
+    if account.is_empty() || s.session.account != account { return }
+    if !server.is_empty() && s.session.server != server { return }
+    s.session.scope = ""
+    s.session.last = ""
+    s.session.dirty = false
+    s.session.due = 0
+}
