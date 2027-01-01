@@ -35,6 +35,7 @@ function start() {
         },
         hb_measure:(p,n,size)=>n*size*.5,
         hb_tracked_measure:(p,n,size)=>n*size*.5,
+        hb_ramp_text:(p,n)=>labels.push(text(p,n)),
         hb_text:(p,n)=>labels.push(text(p,n)),hb_tracked_text:(p,n)=>labels.push(text(p,n)),
     };
     for(const item of WebAssembly.Module.imports(module))env[item.name]??=()=>0;
