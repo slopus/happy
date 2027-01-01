@@ -90,3 +90,25 @@ test "Devices use the exact Desktop type glyph or the unknown device key" {
     assert device_icon("") == "ion:key-outline"
     assert device_icon("unknown") == "ion:key-outline"
 }
+
+
+test "Device descriptions use user-facing names, normalized platform and app version" {
+    let device = happy.workspace.Device { id: "private", kind: "desktop", name: "Office", model: "Mini", platform: "macos", os_version: "27.2", app_version: "1.2", account: true }
+    assert device_description(device) == "Mini · macOS 27.2 · Happy 1.2 · Account"
+    device.servers = [happy.session.Server { id: "private-1", name: "Studio" }, happy.session.Server { id: "private-2", name: "Orbit" }]
+    device.name = "Mini"
+    assert device_description(device) == "macOS 27.2 · Happy 1.2 · Studio, Orbit"
+    device.name = ""
+    assert device_name(device) == "Mini"
+    device.model = ""
+    assert device_name(device) == "Computer"
+    assert device_name(happy.workspace.Device {}) == "Unknown device"
+    assert device_description(happy.workspace.Device {}) == ""
+}
+
+test "Desktop device indigo and member orange use the tile theme roles" {
+    assert tone(.Devices, true) == 0x7d7affff
+    assert tone(.Devices, false) == 0x5856d6ff
+    assert tone(.Members, true) == 0xff9f0aff
+    assert tone(.Members, false) == 0xf08c00ff
+}

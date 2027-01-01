@@ -60,17 +60,46 @@ priv fn device_name(item: happy.workspace.Device) -> str {
     if !item.name.trim().is_empty() { return item.name.clone() }
     if !item.model.trim().is_empty() { return item.model.clone() }
     match item.kind {
-        "desktop" => "Desktop",
+        "desktop" => "Computer",
         "phone" => "Phone",
         "tablet" => "Tablet",
         "web" => "Browser",
-        _ => "Device",
+        _ => "Unknown device",
     }
+}
+
+priv fn device_description(item: happy.workspace.Device) -> str {
+    let detail = ""
+    if !item.name.is_empty() && item.name != item.model { detail = item.model.clone() }
+    if !item.platform.is_empty() {
+        let platform = match item.platform {
+            "macos" => "macOS",
+            "windows" => "Windows",
+            "linux" => "Linux",
+            "ios" => "iOS",
+            "android" => "Android",
+            _ => item.platform.clone(),
+        }
+        if !item.os_version.is_empty() { platform = "${platform} ${item.os_version}" }
+        detail = if detail.is_empty() { platform } else { "${detail} · ${platform}" }
+    }
+    if !item.app_version.is_empty() {
+        let app = "Happy ${item.app_version}"
+        detail = if detail.is_empty() { app } else { "${detail} · ${app}" }
+    }
+    let names = ""
+    for server in item.servers {
+        if server.name.is_empty() { continue }
+        names = if names.is_empty() { server.name.clone() } else { "${names}, ${server.name}" }
+    }
+    if names.is_empty() && item.account { names = "Account" }
+    if names.is_empty() { return detail }
+    if detail.is_empty() { names } else { "${detail} · ${names}" }
 }
 
 priv fn device_detail(item: happy.workspace.Device) -> str {
     if item.current { return "This device" }
-    if item.last_used_at.is_empty() { return item.platform.clone() }
+    if item.last_used_at.is_empty() { return "" }
     let parts = item.last_used_at.split("T")
     if parts.len() == 2 && parts[1].ends_with("Z") {
         let time = parts[1].split(":")
@@ -118,12 +147,25 @@ priv fn device_icon(kind: str) -> str {
 
 priv fn draw_device(item: happy.workspace.Device, cy: f64, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
     let detail = device_detail(item)
-    let green: u32 = if p.dark { 0x30d158ff } else { 0x34c759ff }
+    let green: u32 = if p.dark { 0x30d158ff } else { 0x28a745ff }
     let color = if item.current { green } else { tone(.General, p.dark) }
     happy.ui.rect(f.x + 16.0, cy - 14.0, 28.0, 28.0, 7.0, color)
     happy.controls.icon(device_icon(item.kind), f.x + 30.0, cy, 18.0, 0xffffffff)
-    happy.controls.label(device_name(item), f.x + 60.0, if detail.is_empty() { cy } else { cy - 9.0 }, f.w - 72.0, 13.0, 600, p.text)
-    if !detail.is_empty() { happy.controls.label(detail, f.x + 60.0, cy + 10.0, f.w - 72.0, 13.0, 400, p.secondary) }
+    let description = device_description(item)
+    let occupied = happy.ui.measure(detail, 13.0, 400, 0) + if item.current { 13.0 } else { 0.0 }
+    let room = f.w - 76.0
+    let stacked = room < occupied + 108.0
+    let width = if stacked || detail.is_empty() { room } else { room - occupied - 24.0 }
+    let single = description.is_empty() && !stacked
+    happy.controls.label(device_name(item), f.x + 60.0, if single { cy } else { cy - 9.0 }, width, 13.0, 600, p.text)
+    if !stacked && !description.is_empty() { happy.controls.label(description, f.x + 60.0, cy + 10.0, width, 12.0, 400, p.secondary) }
+    if !detail.is_empty() {
+        let left = if stacked { f.x + 60.0 } else { f.x + f.w - 16.0 - occupied }
+        let y = if stacked { cy + 10.0 } else { cy }
+        if item.current { happy.ui.rect(left, y - 3.5, 7.0, 7.0, 3.5, 0x34c759ff) }
+        let inset = if item.current { 13.0 } else { 0.0 }
+        happy.controls.label(detail, left + inset, y, std.num.min(occupied, room) - inset, 13.0, 400, p.secondary)
+    }
 }
 
 priv fn draw_directory(s: State, store: happy.workspace.Store, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
