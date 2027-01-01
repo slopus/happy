@@ -93,6 +93,22 @@ pub fn destination_available(kind: Kind, id: str) -> bool {
     return kind != .Link || id != "nav:pipelines"
 }
 
+// A personal link stays in its layout position while disabled. Display and
+// activation are separate. An unsupported target still has an archived row.
+priv fn sidebar_available(store: Store, kind: Kind, id: str, key: str) -> bool {
+    if kind != .Link { return true }
+    if id.starts_with("nav:") { return destination_available(kind, id) && key == id }
+    return store.links_offered && !id.is_empty() && key.starts_with("link:") && key[5..] == id
+}
+
+pub fn row_available(store: Store, row: Row) -> bool {
+    return sidebar_available(store, row.kind, row.id, row.item)
+}
+
+pub fn hit_available(store: Store, hit: Hit) -> bool {
+    return sidebar_available(store, hit.kind, hit.id, hit.key)
+}
+
 priv fn sidebar_discarded(item: str) -> bool {
     return !destination_available(.Link, item)
 }
