@@ -27,6 +27,7 @@ priv fn catalog_label(locale: str, english: str) -> str {
             _ => english.clone(),
         },
         3 => match english {
+            "Pin" => localized_label(locale, "Anheften", "Épingler", "Fijar", "Fissa", "Fixar", "Fixa", "Przypnij", "Закрепить", "ピン留め", "고정", "固定", "釘選", english),
             "You" => localized_label(locale, "Du", "Vous", "Tú", "Tu", "Você", "Tu", "Ty", "Вы", "あなた", "나", "你", "你", english),
             "Bot" => localized_label(locale, "Bot", "Bot", "Bot", "Bot", "Bot", "Bot", "Bot", "Бот", "ボット", "봇", "机器人", "機器人", english),
             "Off" => localized_label(locale, "Aus", "Désactivé", "Desactivado", "Disattivato", "Desativado", "Desactivat", "Wył.", "Выкл.", "オフ", "끔", "关", "關", english),
@@ -49,6 +50,8 @@ priv fn catalog_label(locale: str, english: str) -> str {
         5 => match english {
             "Voice" => localized_label(locale, "Sprachmodus", "Voix", "Voz", "Voce", "Voz", "Veu", "Głos", "Голос", "音声", "음성", "语音", "語音", english),
             "Quest" => localized_label(locale, "Quest", "Quête", "Misión", "Missione", "Missão", "Missió", "Misja", "Квест", "クエスト", "퀘스트", "征程", "征程", english),
+            "Large" => localized_label(locale, "Groß", "Grand", "Grande", "Grande", "Grande", "Gran", "Duży", "Большой", "大", "크게", "大", "大", english),
+            "Small" => localized_label(locale, "Klein", "Petit", "Pequeño", "Piccolo", "Pequeno", "Petit", "Mały", "Маленький", "小", "작게", "小", "小", english),
             "Cloud" => localized_label(locale, "Cloud", "Cloud", "Cloud", "Cloud", "Cloud", "Núvol", "Chmura", "Облако", "クラウド", "클라우드", "云端", "雲端", english),
             "Close" => localized_label(locale, "Schließen", "Fermer", "Cerrar", "Chiudi", "Fechar", "Tanca", "Zamknij", "Закрыть", "閉じる", "닫기", "关闭", "關閉", english),
             "Retry" => localized_label(locale, "Erneut versuchen", "Réessayer", "Reintentar", "Riprova", "Tentar de novo", "Torna-ho a provar", "Ponów", "Повторить", "再試行", "다시 시도", "重试", "重試", english),
@@ -151,12 +154,14 @@ priv fn catalog_label(locale: str, english: str) -> str {
             _ => english.clone(),
         },
         11 => match english {
+            "Pin as icon" => localized_label(locale, "Als Symbol anheften", "Épingler en icône", "Fijar como icono", "Fissa come icona", "Fixar como ícone", "Fixa com a icona", "Przypnij jako ikonę", "Закрепить как значок", "アイコンとしてピン留め", "아이콘으로 고정", "固定为图标", "釘選為圖示", english),
             "Add project" => localized_label(locale, "Projekt hinzufügen", "Ajouter un projet", "Añadir proyecto", "Aggiungi progetto", "Adicionar projeto", "Afegeix un projecte", "Dodaj projekt", "Добавить проект", "プロジェクトを追加", "프로젝트 추가", "添加项目", "加入專案", english),
             "This device" => localized_label(locale, "Dieses Gerät", "Cet appareil", "Este dispositivo", "Questo dispositivo", "Este dispositivo", "Aquest dispositiu", "To urządzenie", "Это устройство", "このデバイス", "이 기기", "此设备", "此裝置", english),
             "Automations" => localized_label(locale, "Automatisierungen", "Automatisations", "Automatizaciones", "Automazioni", "Automações", "Automatitzacions", "Automatyzacje", "Автоматизации", "オートメーション", "자동화", "自动化", "自動化", english),
             _ => english.clone(),
         },
         12 => match english {
+            "Mark as read" => localized_label(locale, "Als gelesen markieren", "Marquer comme lu", "Marcar como leído", "Segna come letto", "Marcar como lida", "Marca com a llegit", "Oznacz jako przeczytane", "Отметить как прочитанное", "既読にする", "읽음으로 표시", "标记为已读", "標示為已讀", english),
             "More results" => localized_label(locale, "Weitere Ergebnisse", "Plus de résultats", "Más resultados", "Altri risultati", "Mais resultados", "Més resultats", "Więcej wyników", "Ещё результаты", "さらに表示", "결과 더 보기", "更多结果", "更多結果", english),
             "Your servers" => localized_label(locale, "Deine Server", "Vos serveurs", "Tus servidores", "I tuoi server", "Seus servidores", "Els teus servidors", "Twoje serwery", "Ваши серверы", "あなたのサーバー", "내 서버", "你的服务器", "你的伺服器", english),
             "Repositories" => localized_label(locale, "Repositorys", "Dépôts", "Repositorios", "Repository", "Repositórios", "Repositoris", "Repozytoria", "Репозитории", "リポジトリ", "저장소", "仓库", "存放庫", english),
@@ -180,6 +185,7 @@ priv fn catalog_label(locale: str, english: str) -> str {
         },
         14 => match english {
             "Unknown device" => localized_label(locale, "Unbekanntes Gerät", "Appareil inconnu", "Dispositivo desconocido", "Dispositivo sconosciuto", "Dispositivo desconhecido", "Dispositiu desconegut", "Nieznane urządzenie", "Неизвестное устройство", "不明なデバイス", "알 수 없는 기기", "未知设备", "未知裝置", english),
+            "Mark as unread" => localized_label(locale, "Als ungelesen markieren", "Marquer comme non lu", "Marcar como no leído", "Segna come non letto", "Marcar como não lida", "Marca com a no llegit", "Oznacz jako nieprzeczytane", "Отметить как непрочитанное", "未読にする", "읽지 않음으로 표시", "标记为未读", "標示為未讀", english),
             "Always visible" => localized_label(locale, "Immer sichtbar", "Toujours visibles", "Siempre visibles", "Sempre visibili", "Sempre visíveis", "Sempre visibles", "Zawsze widoczne", "Всегда видны", "常に表示", "항상 표시", "始终显示", "永遠顯示", english),
             _ => english.clone(),
         },
@@ -206,10 +212,13 @@ priv fn catalog_label(locale: str, english: str) -> str {
         19 => match english {
             "Hide secondary pane" => localized_label(locale, "Zweiten Bereich ausblenden", "Masquer le volet secondaire", "Ocultar panel secundario", "Nascondi riquadro secondario", "Ocultar painel secundário", "Amaga el tauler secundari", "Ukryj panel dodatkowy", "Скрыть дополнительную панель", "セカンダリペインを非表示", "보조 패널 숨기기", "隐藏副窗格", "隱藏次要窗格", english),
             "Show secondary pane" => localized_label(locale, "Zweiten Bereich einblenden", "Afficher le volet secondaire", "Mostrar panel secundario", "Mostra riquadro secondario", "Mostrar painel secundário", "Mostra el tauler secundari", "Pokaż panel dodatkowy", "Показать дополнительную панель", "セカンダリペインを表示", "보조 패널 보기", "显示副窗格", "顯示次要窗格", english),
+            "Pin as large avatar" => localized_label(locale, "Als großen Avatar anheften", "Épingler en grand avatar", "Fijar como avatar grande", "Fissa come avatar grande", "Fixar como avatar grande", "Fixa com a avatar gran", "Przypnij jako duży awatar", "Закрепить как большой аватар", "大きいアバターとしてピン留め", "큰 아바타로 고정", "固定为大头像", "釘選為大頭貼", english),
+            "Remove from sidebar" => localized_label(locale, "Aus der Seitenleiste entfernen", "Retirer de la barre latérale", "Quitar de la barra lateral", "Rimuovi dalla barra laterale", "Remover da barra lateral", "Treu de la barra lateral", "Usuń z paska bocznego", "Убрать из бокового меню", "サイドバーから削除", "사이드바에서 제거", "从边栏中移除", "從側邊欄移除", english),
             "System ({language})" => localized_label(locale, "System ({language})", "Système ({language})", "Sistema ({language})", "Sistema ({language})", "Sistema ({language})", "Sistema ({language})", "Systemowy ({language})", "Системный ({language})", "システム（{language}）", "시스템({language})", "跟随系统（{language}）", "跟隨系統（{language}）", english),
             "Continue with email" => localized_label(locale, "Weiter mit E-Mail", "Continuer avec une adresse e-mail", "Continuar con correo electrónico", "Continua con l’email", "Continuar com e-mail", "Continua amb el correu", "Kontynuuj z e-mailem", "Продолжить с эл. почтой", "メールで続ける", "이메일로 계속하기", "通过邮箱继续", "使用電子郵件繼續", english),
             "Sign in with GitHub" => localized_label(locale, "Mit GitHub anmelden", "Se connecter avec GitHub", "Iniciar sesión con GitHub", "Accedi con GitHub", "Entrar com o GitHub", "Inicia la sessió amb GitHub", "Zaloguj się przez GitHub", "Войти через GitHub", "GitHub でサインイン", "GitHub로 로그인", "通过 GitHub 登录", "使用 GitHub 登入", english),
             "Private · only you" => localized_label(locale, "Privat · nur du", "Privé · vous seul", "Privado · solo tú", "Privato · solo tu", "Privado · só você", "Privat · només tu", "Prywatny · tylko ty", "Личный · только вы", "プライベート · 自分だけ", "비공개 · 나만", "私人 · 仅你自己", "私人 · 僅限你", english),
+            "No repositories yet" => localized_label(locale, "Noch keine Repositorys", "Aucun dépôt pour l’instant", "Aún no hay repositorios", "Ancora nessun repository", "Nenhum repositório ainda", "Encara no hi ha repositoris", "Brak repozytoriów", "Репозиториев пока нет", "リポジトリはまだありません", "아직 저장소 없음", "还没有仓库", "還沒有存放庫", english),
             "Devices unavailable" => localized_label(locale, "Geräte nicht verfügbar", "Appareils indisponibles", "Dispositivos no disponibles", "Dispositivi non disponibili", "Dispositivos indisponíveis", "Dispositius no disponibles", "Urządzenia niedostępne", "Устройства недоступны", "デバイスを取得できません", "기기 목록을 불러올 수 없음", "设备不可用", "無法取得裝置", english),
             "Only on this device" => localized_label(locale, "Nur auf diesem Gerät", "Sur cet appareil uniquement", "Solo en este dispositivo", "Solo su questo dispositivo", "Só neste dispositivo", "Només en aquest dispositiu", "Tylko na tym urządzeniu", "Только на этом устройстве", "このデバイスのみ", "이 기기에만 적용", "仅限此设备", "僅限此裝置", english),
             "What are you up to?" => localized_label(locale, "Was machst du gerade?", "Que faites-vous ?", "¿Qué estás haciendo?", "Cosa stai facendo?", "O que você está fazendo?", "Què estàs fent?", "Co teraz robisz?", "Чем вы заняты?", "いま何をしていますか？", "지금 무엇을 하고 있나요?", "你在做什么？", "你在做什麼？", english),
@@ -231,6 +240,10 @@ priv fn catalog_label(locale: str, english: str) -> str {
             "Unread dots on subtasks" => localized_label(locale, "Ungelesen-Punkte bei Unteraufgaben", "Points de non-lus sur les sous-tâches", "Puntos de no leídos en subtareas", "Pallini dei non letti sulle sottoattività", "Pontos de não lidas nas subtarefas", "Punts de no llegit a les subtasques", "Kropki nieprzeczytanych przy podzadaniach", "Точки непрочитанного у подзадач", "サブタスクの未読ドット", "하위 작업의 읽지 않음 점", "子任务未读圆点", "子任務未讀圓點", english),
             _ => english.clone(),
         },
+        24 => match english {
+            "Repositories unavailable" => localized_label(locale, "Repositorys nicht verfügbar", "Dépôts indisponibles", "Repositorios no disponibles", "Repository non disponibili", "Repositórios indisponíveis", "Els repositoris no estan disponibles", "Repozytoria niedostępne", "Репозитории недоступны", "リポジトリを利用できません", "저장소를 불러올 수 없음", "仓库不可用", "存放庫不可用", english),
+            _ => english.clone(),
+        },
         25 => match english {
             "In messages and documents" => localized_label(locale, "In Nachrichten und Dokumenten", "Dans les messages et documents", "En mensajes y documentos", "Nei messaggi e nei documenti", "Em mensagens e documentos", "En missatges i documents", "W wiadomościach i dokumentach", "В сообщениях и документах", "メッセージとドキュメント内", "메시지와 문서에서", "消息和文档中", "訊息和文件中", english),
             _ => english.clone(),
@@ -240,6 +253,7 @@ priv fn catalog_label(locale: str, english: str) -> str {
             _ => english.clone(),
         },
         27 => match english {
+            "Reading the repositories…" => localized_label(locale, "Repositorys werden geladen…", "Lecture des dépôts…", "Leyendo los repositorios…", "Lettura dei repository…", "Lendo os repositórios…", "S'estan llegint els repositoris…", "Odczytywanie repozytoriów…", "Чтение репозиториев…", "リポジトリを読み込んでいます…", "저장소 읽는 중…", "正在读取仓库…", "正在讀取存放庫…", english),
             "Join other people’s tasks" => localized_label(locale, "Aufgaben anderer beitreten", "Rejoindre les tâches des autres", "Unirse a tareas de otras personas", "Partecipa alle attività di altre persone", "Entrar em tarefas de outras pessoas", "Uneix-te a les tasques d'altres persones", "Dołączaj do zadań innych osób", "Присоединяться к чужим задачам", "ほかの人のタスクに参加", "다른 사람의 작업에 참여", "加入他人的任务", "加入他人的任務", english),
             _ => english.clone(),
         },
@@ -255,6 +269,10 @@ priv fn catalog_label(locale: str, english: str) -> str {
         },
         35 => match english {
             "Words, dates and numbers in the app" => localized_label(locale, "Texte, Datumsangaben und Zahlen in der App", "Textes, dates et nombres dans l’app", "Idioma de los textos, fechas y números de la app", "Lingua di testi, date e numeri nell'app", "Idioma dos textos, datas e números no app", "Idioma dels textos, les dates i els números de l'app", "Język tekstów, dat i liczb w aplikacji", "Язык интерфейса, дат и чисел", "アプリの文字・日付・数値の表示言語", "앱에 표시되는 텍스트, 날짜, 숫자", "应用中文字、日期和数字所用的语言", "應用程式中文字、日期和數字所用的語言", english),
+            _ => english.clone(),
+        },
+        37 => match english {
+            "The code this server's agents work on" => localized_label(locale, "Der Code, an dem die Agenten dieses Servers arbeiten", "Le code sur lequel travaillent les agents de ce serveur", "El código en el que trabajan los agentes de este servidor", "Il codice su cui lavorano gli agenti di questo server", "O código em que os agentes deste servidor trabalham", "El codi en què treballen els agents d'aquest servidor", "Kod, nad którym pracują agenci tego serwera", "Код, с которым работают агенты этого сервера", "このサーバーのエージェントが扱うコード", "이 서버의 에이전트가 작업하는 코드", "此服务器的智能体处理的代码", "此伺服器的代理程式處理的程式碼", english),
             _ => english.clone(),
         },
         39 => match english {
@@ -316,6 +334,7 @@ priv fn catalog_label(locale: str, english: str) -> str {
         },
         76 => match english {
             "A hardened, high-performance control plane for your agents, hosted by Happy." => localized_label(locale, "Eine gehärtete, leistungsstarke Control Plane für deine Agenten, gehostet von Happy.", "Un plan de contrôle renforcé et performant pour vos agents, hébergé par Happy.", "Un plano de control reforzado y de alto rendimiento para tus agentes, alojado por Happy.", "Un piano di controllo rinforzato e ad alte prestazioni per i tuoi agenti, ospitato da Happy.", "Um plano de controle reforçado e de alto desempenho para seus agentes, hospedado pelo Happy.", "Un pla de control robust i d'alt rendiment per als teus agents, allotjat per Happy.", "Wzmocniony, wydajny panel sterowania dla Twoich agentów, hostowany przez Happy.", "Защищённая высокопроизводительная панель управления для ваших агентов, размещённая в Happy.", "エージェントのための、堅牢で高性能なコントロールプレーン。Happy がホストします。", "Happy가 호스팅하는, 보안이 강화된 고성능 에이전트 컨트롤 플레인이에요.", "为你的智能体打造的强化、高性能控制平面，由 Happy 托管。", "為你的代理程式打造的強化、高效能控制平面，由 Happy 代管。", english),
+            "The code this server's agents work on. You can see them but not change them." => localized_label(locale, "Der Code, an dem die Agenten dieses Servers arbeiten. Du kannst sie sehen, aber nicht ändern.", "Le code sur lequel travaillent les agents de ce serveur. Vous pouvez les voir, mais pas les modifier.", "El código en el que trabajan los agentes de este servidor. Puedes verlos, pero no cambiarlos.", "Il codice su cui lavorano gli agenti di questo server. Puoi vederli ma non modificarli.", "O código em que os agentes deste servidor trabalham. Você pode vê-los, mas não alterá-los.", "El codi en què treballen els agents d'aquest servidor. Els pots veure però no canviar.", "Kod, nad którym pracują agenci tego serwera. Możesz je widzieć, ale nie zmieniać.", "Код, с которым работают агенты этого сервера. Вы можете видеть репозитории, но не изменять их.", "このサーバーのエージェントが作業するコード。閲覧はできますが、変更はできません。", "이 서버의 에이전트가 작업하는 코드예요. 볼 수는 있지만 변경할 수는 없어요.", "此服务器的智能体处理的代码。你可以查看，但不能更改。", "此伺服器的代理程式處理的程式碼。你可以查看，但不能更改。", english),
             _ => english.clone(),
         },
         137 => match english {
