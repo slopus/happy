@@ -366,9 +366,10 @@ uint32_t hb_open(const uint8_t *p, size_t n) {
 
 // The registry and all event delivery are confined to the application's main queue.
 static NSMutableDictionary<NSNumber *, HBOperation *> *pending;
+static NSUInteger validatingHTTP;
 static HBOperation *begin(uint32_t kind) {
     static uint32_t sequence;
-    if (pending.count >= 32) return nil;
+    if (pending.count >= 32 || (kind == Http && validatingHTTP >= 32)) return nil;
     if (!pending) pending = [NSMutableDictionary dictionary];
     do { sequence++; } while (!sequence || pending[@(sequence)]);
     HBOperation *op = [HBOperation new];
@@ -529,6 +530,55 @@ static HBOperation *lookup(NSURLSessionTask *task) {
     return op.task == task ? op : nil;
 }
 
+// Large UTF-8 bodies can take longer than an entire frame to validate. Keep
+// Foundation's strict decoder, but bound its temporary UTF-16 allocation and
+// check cancellation between slices. Never split a UTF-8 sequence.
+static BOOL validHTTP(HBOperation *op) {
+    NSData *data = op.data;
+    const uint8_t *p = data.bytes;
+    NSUInteger left = data.length;
+    if (left > maxBody) return NO;
+    while (left) {
+        if (op.localCanceled) return NO;
+        NSUInteger length = MIN(left, 128 * 1024);
+        if (length < left) {
+            const NSUInteger limit = length - 3;
+            while (length > limit && (p[length] & 0xc0) == 0x80) length--;
+            if ((p[length] & 0xc0) == 0x80) return NO;
+        }
+        @autoreleasepool { if (!string(p, length, length)) return NO; }
+        p += length;
+        left -= length;
+    }
+    return YES;
+}
+
+// Called after the last data callback. The receive buffer is now immutable.
+// Small responses can complete immediately only when nothing precedes them.
+// Serial validation and FIFO dispatch preserve terminal HTTP arrival order.
+static void finishHTTP(HBOperation *op, BOOL failed) {
+    if (!validatingHTTP && (failed || op.data.length < 128 * 1024)) {
+        if (failed || !validHTTP(op)) finish(op, 0, nil);
+        else finish(op, op.status, op.data);
+        return;
+    }
+    static dispatch_queue_t validation;
+    if (!validation) validation = dispatch_queue_create("engineering.happy.desktop.blood.http-validation",
+        dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, 0));
+    validatingHTTP++;
+    __weak HBOperation *ticket = op;
+    dispatch_async(validation, ^{
+        HBOperation *target = ticket;
+        BOOL valid = target && !failed && validHTTP(target);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            validatingHTTP--;
+            HBOperation *current = ticket;
+            if (!current || current.localCanceled || pending[@(current.number)] != current) return;
+            finish(current, valid ? current.status : 0, valid ? current.data : nil);
+        });
+    });
+}
+
 @implementation HBTransport
 - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task
     willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request
@@ -576,6 +626,8 @@ static HBOperation *lookup(NSURLSessionTask *task) {
     if (op.kind == Stream) {
         op.ended = YES;
         [op drain];
+    } else if (op.kind == Http) {
+        finishHTTP(op, error != nil);
     } else if (error || !string(op.data.bytes, op.data.length, maxBody)) {
         finish(op, 0, nil);
     } else if (op.kind == Auth) {
