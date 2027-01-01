@@ -13,20 +13,19 @@ final class CallBarOverSheetUITests: XCTestCase {
         add(shot)
     }
 
-    /// The sheet's card: the topmost element inset from the screen's sides
-    /// as a card is; an iPad's stands in the screen's middle.
+    /// The sheet's card: the topmost element as wide as the sheet's own
+    /// navigation bar, the lowest on the screen, and in line with it.
     @MainActor
     private func cardFrame(_ app: XCUIApplication) throws -> CGRect {
-        var found = CGRect.null
-        let pad = UIDevice.current.userInterfaceIdiom == .pad, middle = app.screen.frame.midX
+        let bar = try XCTUnwrap(app.navigationBars.allElementsBoundByIndex.map(\.frame).max { $0.minY < $1.minY })
+        var found = bar
         func walk(_ element: XCUIElementSnapshot) {
             let frame = element.frame
-            let inset = pad ? abs(frame.midX - middle) < 1 && frame.minX > 4 : frame.minX > 4 && frame.minX < 20
-            if inset, frame.width > 300, frame.minY > 1, found.isNull || frame.minY < found.minY { found = frame }
+            if abs(frame.minX - bar.minX) < 1, abs(frame.width - bar.width) < 1, frame.minY > 1, frame.minY < found.minY { found = frame }
             element.children.forEach(walk)
         }
         walk(try app.snapshot())
-        XCTAssertFalse(found.isNull, "no card found")
+        XCTAssertLessThan(found.minY, bar.minY, "no card around \(bar)")
         return found
     }
 
