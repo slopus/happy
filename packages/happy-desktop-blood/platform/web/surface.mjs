@@ -36,6 +36,7 @@ function color(value) {
 function drawing(ctx, read, invalidate) {
   const images = new Map()
   const used = new Set()
+  let preloading = new Set(), waiting = null
   const clips = []
   let spare = null, usedLayer = false
   const cursors = ['default', 'pointer', 'text', 'col-resize']
@@ -193,10 +194,45 @@ function drawing(ctx, read, invalidate) {
     cursor = 'default'
     for (const [path, entry] of images) {
       if (used.has(path)) continue
-      if (!entry.ready) entry.image.removeAttribute('src')
+      if (entry.state === 'pending') entry.image.removeAttribute('src')
       images.delete(path)
     }
     used.clear()
+    // Keep only a batch Blood actually waited for, until the next draw.
+    if (waiting === preloading) preloading = new Set()
+    else {
+      waiting = null
+      preloading.clear()
+    }
+  }
+
+  function settled(path, entry, state) {
+    entry.state = state
+    const observed = waiting?.delete(entry)
+    preloading.delete(entry)
+    if (images.get(path) !== entry) return
+    if (observed) {
+      if (waiting.size) return
+      waiting = null
+      invalidate()
+    } else if (entry.drawn && state === 'ready') invalidate()
+  }
+
+  function bundled(path) {
+    if (used.size >= 64 && !used.has(path)) return
+    let entry = images.get(path)
+    if (!entry) {
+      // Only bundled images. No absolute, escaped, or parent paths from Wasm.
+      if (!/^(?:[\w-]+\/)*[\w.-]+\.(?:png|webp)$/i.test(path)) return
+      const image = new Image()
+      entry = { image, state: 'pending' }
+      images.set(path, entry)
+      image.decoding = 'async'
+      image.src = new URL(path, assets)
+      image.decode().then(() => settled(path, entry, 'ready'), () => settled(path, entry, 'failed'))
+    }
+    used.add(path)
+    return entry
   }
 
   const imports = {
@@ -232,31 +268,23 @@ function drawing(ctx, read, invalidate) {
     hb_tracked_measure: measure,
     hb_preload(p, n, w, h, scale) {
       // The browser decodes the original once, independently of display scale.
-      if (w > 0 && h > 0 && scale > 0) imports.hb_image(p, n, 0, 0, w, h, 0)
+      if (w <= 0 || h <= 0 || scale <= 0) return
+      const entry = bundled(read(p, n))
+      if (entry?.state === 'pending') preloading.add(entry)
+    },
+    hb_preload_pending() {
+      waiting = preloading.size ? preloading : null
+      return preloading.size
     },
     hb_image(p, n, x, y, w, h, alpha) {
       const bounds = clips.at(-1)
       // A transparent call may explicitly preload a sprite for a later frame.
       if (alpha > 0 && (Math.max(x, bounds.left) >= Math.min(x + w, bounds.right) ||
                         Math.max(y, bounds.top) >= Math.min(y + h, bounds.bottom))) return
-      const path = read(p, n)
-      if (used.size >= 64 && !used.has(path)) return
-      let entry = images.get(path)
-      if (!entry) {
-        // Only bundled images. No absolute, escaped, or parent paths from Wasm.
-        if (!/^(?:[\w-]+\/)*[\w.-]+\.(?:png|webp)$/i.test(path)) return
-        const image = new Image()
-        entry = { image, ready: false }
-        images.set(path, entry)
-        image.decoding = 'async'
-        image.src = new URL(path, assets)
-        image.decode().then(() => {
-          entry.ready = true
-          if (images.get(path) === entry) invalidate()
-        }, () => {})
-      }
-      used.add(path)
-      if (!entry.ready || alpha <= 0) return
+      const entry = bundled(read(p, n))
+      if (!entry) return
+      entry.drawn = true
+      if (entry.state !== 'ready' || alpha <= 0) return
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
       ctx.drawImage(entry.image, x, y, w, h)
       ctx.globalAlpha = 1
