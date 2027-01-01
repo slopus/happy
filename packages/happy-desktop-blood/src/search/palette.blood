@@ -53,6 +53,7 @@ priv fn rebuild(mut s: State, store: happy.workspace.Store, e: happy.ui.Event, r
         let _ = sync_index(mut s.index, store, s.scope, s.text)
         if reset || !s.index.more.initialized || s.directory_revision != store.directory_revision {
             start_scan(mut s.index, store, s.scope, s.text)
+            if !reset { revalidate(mut s.index, store, s.results) }
         }
     } else { s.index.more = Scan {} }
     s.results = project(store, s.index, s.recent, s.hidden, e.native, s.text, s.scope)
