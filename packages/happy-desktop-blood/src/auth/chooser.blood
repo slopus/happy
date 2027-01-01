@@ -4,10 +4,11 @@ namespace happy.auth
 // authority. Both the session and this origin's directory are read as usual.
 priv const SWITCH_HINT: str = "cloud.switch"
 
-@derive(Copy)
 priv struct Chooser {
     active: bool = false
     focus: u64 = 1
+    server_id: str = ""
+    sign_out: bool = false
     hover: u64 = 0
     pressed: u64 = 0
     first: u64 = 0
@@ -15,6 +16,25 @@ priv struct Chooser {
     image_end: u64 = 0
     local_only: bool = false
     keyboard: bool = false
+}
+
+priv fn picker_start(roster: Vec<Membership>, local: bool) -> Chooser {
+    if roster.is_empty() { return Chooser {} }
+    Chooser { active: true, server_id: roster[0].id.clone(), local_only: local }
+}
+
+// A server at a numeric position can disappear or be replaced while a key
+// or pointer is held. Its old row must never become a different action.
+priv fn remember_focus(mut c: Chooser, roster: Vec<Membership>) {
+    c.sign_out = c.focus == roster.len() + 1 && !roster.is_empty()
+    if c.focus > 0 && c.focus <= roster.len() { c.server_id = roster[c.focus - 1].id.clone() }
+    else { c.server_id = "" }
+}
+
+priv fn focused_choice(c: Chooser, roster: Vec<Membership>, row: u64) -> bool {
+    if row == 0 || row != c.focus || roster.is_empty() { return false }
+    if c.sign_out { return row == roster.len() + 1 }
+    row <= roster.len() && !c.server_id.is_empty() && c.server_id == roster[row - 1].id
 }
 
 /// The workspace has no account-wide roster or picker credential. Use the
@@ -33,14 +53,14 @@ pub fn choosing_server(s: State) -> bool {
 
 priv fn show_chooser(mut s: State) -> bool needs { happy.Platform } {
     if s.native || s.origin != PICKER || happy.io.tab_get(SWITCH_HINT) != "1" { return false }
-    s.chooser = Chooser { active: true }
+    s.chooser = picker_start(s.roster, false)
     s.phase = .Boot
     happy.ui.invalidate()
     true
 }
 
 priv fn show_native_chooser(mut s: State) needs { happy.Platform } {
-    s.chooser = Chooser { active: true }
+    s.chooser = picker_start(s.roster, false)
     s.target = ""
     s.phase = .Boot
     // The account is already signed in. A quit before selecting a server
@@ -107,13 +127,15 @@ priv fn chooser_reveal(mut c: Chooser, count: u64, rows: u64) {
 }
 
 priv fn chooser_key(mut c: Chooser, count: u64, rows: u64, e: happy.ui.Event) -> u64 {
-    if e.cmd || e.ctrl || e.alt { return 0 }
+    if count == 0 || e.cmd || e.ctrl || e.alt { return 0 }
     if e.text == "Enter" || e.text == " " { return c.focus }
     if e.text == "Home" { c.focus = 1 }
     else if e.text == "End" { c.focus = count }
-    else if e.text == "ArrowUp" || (e.text == "Tab" && e.shift) {
+    else if e.text == "ArrowUp" { c.focus = if c.focus <= 1 { 1 } else { std.num.min(c.focus - 1, count) } }
+    else if e.text == "ArrowDown" { c.focus = if c.focus > count { 1 } else { std.num.min(c.focus + 1, count) } }
+    else if e.text == "Tab" && e.shift {
         c.focus = if c.focus == 1 { count + 1 } else { c.focus - 1 }
-    } else if e.text == "ArrowDown" || e.text == "Tab" {
+    } else if e.text == "Tab" {
         c.focus = if c.focus == count + 1 { 1 } else { c.focus + 1 }
     } else { return 0 }
     c.keyboard = true
@@ -128,6 +150,10 @@ priv fn chooser_update(mut s: State, e: happy.ui.Event) needs { happy.Platform }
     let action: u64 = 0
     if e.kind == .Key {
         action = chooser_key(mut s.chooser, count, rows, e)
+        if !e.cmd && !e.ctrl && !e.alt && (e.text == "Tab" || e.text == "Home" || e.text == "End" || e.text == "ArrowUp" || e.text == "ArrowDown") {
+            remember_focus(mut s.chooser, s.roster)
+        }
+        if s.chooser.sign_out && !s.chooser.keyboard { action = 0 }
     } else if e.kind == .Scroll || e.kind == .Resize {
         let end = count - rows
         s.chooser.first = std.num.min(s.chooser.first, end)
@@ -139,6 +165,7 @@ priv fn chooser_update(mut s: State, e: happy.ui.Event) needs { happy.Platform }
         if e.kind == .Scroll {
             s.chooser.keyboard = false
             s.chooser.focus = std.num.clamp(s.chooser.focus, s.chooser.first + 1, s.chooser.first + rows)
+            remember_focus(mut s.chooser, s.roster)
         }
     } else if e.kind == .Blur || e.kind == .Cancel {
         s.chooser.pressed = 0
@@ -150,12 +177,16 @@ priv fn chooser_update(mut s: State, e: happy.ui.Event) needs { happy.Platform }
         if e.kind == .Down {
             s.chooser.pressed = row
             s.chooser.keyboard = false
-            if row != 0 { s.chooser.focus = row }
+            if row != 0 {
+                s.chooser.focus = row
+                remember_focus(mut s.chooser, s.roster)
+            }
         } else if e.kind == .Up {
             if row == s.chooser.pressed { action = row }
             s.chooser.pressed = 0
         }
     } else { return }
+    if action != 0 && !focused_choice(s.chooser, s.roster, action) { action = 0 }
     if action == count + 1 {
         if !s.native { let _ = happy.io.tab_remove(SWITCH_HINT) }
         sign_out(mut s)
