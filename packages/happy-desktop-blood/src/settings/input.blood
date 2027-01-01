@@ -63,7 +63,7 @@ priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event
             }
         } else if row.entry is .Destination(_) | .Avatars {
             return Hit { target: .Item(row.entry) }
-        } else if row.entry != .Identity {
+        } else if !(row.entry is .Identity | .Photo) {
             let w = if row.entry == .Language { language_width(e.locale, e.language_preference, e.system_language) } else { entry_width(row.entry) }
             if happy.controls.hit(e, x + room - w, cy - 14.0, w, 28.0) { return Hit { target: .Item(row.entry) } }
         }
@@ -202,6 +202,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         if s.filtering { field_input(mut s, f, e) }
         s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h)
         if s.keyboard { reveal_focus(mut s, f.h) }
+        if s.form.photo_y >= 0.0 { prepare_photo(mut s, store, f.h) }
         return .None
     }
     if s.share.visible { share_input(mut s, store, f, e); return .None }

@@ -48,7 +48,9 @@ test "The active identity and drafts follow the workspace when linked rails and 
     reconcile_status(mut s, store)
     assert s.author.name.value == "Edited" && s.draft.text.value == "Working"
     assert entry_label(.Identity, store, true) == "Avery Chen"
-    assert entry_label(.SignOut, store, true) == "@Studio"
+    assert entry_label(.SignOut, store, true) == "Studio"
+    store.servers[1].slug = "studio-cloud"
+    assert entry_label(.SignOut, store, true) == "@studio-cloud"
     assert entries(store, .Account, false, false, "", "en", false)[0] == .SwitchServer
     assert entries(store, .Account, true, false, "", "en", false)[0] == .SignOut
     assert author_ready(s.author, store) && status_enabled(s.draft, store, .Save)

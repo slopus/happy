@@ -63,6 +63,7 @@ priv fn catalog_label(locale: str, english: str) -> str {
             "Board" => localized_label(locale, "Board", "Tableau", "Tablón", "Bacheca", "Mural", "Tauler", "Tablica", "Доска", "ボード", "게시판", "讨论板", "討論板", english),
             "Theme" => localized_label(locale, "Design", "Thème", "Tema", "Tema", "Tema", "Tema", "Motyw", "Тема", "テーマ", "테마", "主题", "主題", english),
             "Owner" => localized_label(locale, "Inhaber", "Propriétaire", "Propietario", "Proprietario", "Proprietário", "Propietari", "Właściciel", "Владелец", "オーナー", "소유자", "所有者", "擁有者", english),
+            "Photo" => localized_label(locale, "Foto", "Photo", "Foto", "Foto", "Foto", "Foto", "Zdjęcie", "Фото", "写真", "사진", "照片", "照片", english),
             "Files" => localized_label(locale, "Dateien", "Fichiers", "Archivos", "File", "Arquivos", "Fitxers", "Pliki", "Файлы", "ファイル", "파일", "文件", "檔案", english),
             "Teams" => localized_label(locale, "Teams", "Équipes", "Equipos", "Team", "Equipes", "Equips", "Zespoły", "Команды", "チーム", "팀", "团队", "團隊", english),
             "Light" => localized_label(locale, "Hell", "Clair", "Claro", "Chiaro", "Claro", "Clar", "Jasny", "Светлая", "ライト", "라이트", "浅色", "淺色", english),

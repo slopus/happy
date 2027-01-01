@@ -1,0 +1,47 @@
+namespace happy.settings
+
+/// Only a canonical active server slug is a handle. The authorized link
+/// order is independent of the workspace and can change on a different Mac.
+priv fn active_workspace_label(store: happy.workspace.Store) -> str {
+    if !store.server_id.is_empty() {
+        for server in store.servers {
+            if server.id == store.server_id && !server.slug.is_empty() { return "@${server.slug}" }
+        }
+    }
+    if store.server_name.is_empty() { "Happy Cloud" } else { store.server_name.clone() }
+}
+
+priv fn photo_visible(s: State, store: happy.workspace.Store, h: f64) -> bool {
+    if !store.restored || store.user_id.is_empty() || store.avatar.is_empty() || s.form.photo_y < 0.0 || h <= 0.0 { return false }
+    if s.bound is .Some(current) {
+        if !belongs(current, store) { return false }
+    } else { return false }
+    let y = s.form.photo_y - s.scroll
+    y + 22.0 > 0.0 && y - 22.0 < h
+}
+
+/// The profile carries its own server-authorized image revision. A member
+/// need not appear in the directory for the profile photo to be available.
+priv fn prepare_photo(mut s: State, store: happy.workspace.Store, h: f64) {
+    if !photo_visible(s, store, h) {
+        if !s.photo_revision.is_empty() { s.photo_revision = "" }
+        return
+    }
+    if s.photo_revision != store.avatar {
+        s.photo_revision = store.avatar.clone()
+        s.picture_revision += 1
+    }
+}
+
+priv fn photo_hit(store: happy.workspace.Store) -> happy.workspace.Hit {
+    happy.workspace.Hit { kind: .User, id: store.user_id.clone(), avatar: store.avatar.clone(), title: store.account_name.clone() }
+}
+
+priv fn profile_picture(s: State, store: happy.workspace.Store, pictures: Map<str, u32>, x: f64, y: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    if !s.photo_revision.is_empty() && s.photo_revision == store.avatar && !store.user_id.is_empty() {
+        let handle = pictures.get(happy.controls.hit_picture_key(photo_hit(store))) ?? 0
+        if handle != 0 && happy.ui.avatar(handle, x - 22.0, y - 22.0, 44.0, 22.0) { return }
+    }
+    let name = if has_author(store) { store.profile.name.clone() } else { store.account_name.clone() }
+    happy.controls.avatar(if name.trim().is_empty() { "?" } else { name }, x, y, 44.0, p)
+}

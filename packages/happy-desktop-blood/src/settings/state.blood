@@ -21,6 +21,7 @@ pub struct State {
     priv motion: ControlMotion = ControlMotion {}
     priv directory: Directory = Directory {}
     priv picture_revision: u64 = 0
+    priv photo_revision: str = ""
     priv watching_devices: bool = false
     priv watching_teams: bool = false
     priv watching_repositories: bool = false
@@ -167,6 +168,7 @@ priv fn prepare(mut s: State, mut store: happy.workspace.Store, f: Frame, native
         }
     }
     if directory_page(s) { prepare_directory(mut s, store, f) }
+    else if s.form.photo_y >= 0.0 || !s.photo_revision.is_empty() { prepare_photo(mut s, store, f.h) }
     if s.draft.loaded || s.page == .Account || s.filtering { reconcile_status(mut s, store) }
     if s.author.loaded || s.page == .Account || s.filtering { reconcile_author(mut s, store) }
 }
@@ -189,7 +191,7 @@ priv fn focus_step(mut s: State, store: happy.workspace.Store, backwards: bool, 
     if page_shareable(s, store) { order.push(.Share) }
     if skills_more_available(s, store) { order.push(.SkillsMore) }
     for row in s.form.rows {
-        if row.entry == .Identity { continue }
+        if row.entry is .Identity | .Photo { continue }
         if row.entry is .Preference(pref) && !available(store, pref) { continue }
         if row.entry is .AuthorName | .GitEmail {
             if author_ready(s.author, store) {
@@ -237,7 +239,7 @@ priv fn reveal_focus(mut s: State, h: f64) {
 
 priv fn first_match(mut s: State, store: happy.workspace.Store, h: f64) {
     for row in s.form.rows {
-        if row.entry is .Identity | .SignOut { continue }
+        if row.entry is .Identity | .Photo | .SignOut { continue }
         if row.entry is .Preference(pref) && !available(store, pref) { continue }
         if row.entry is .AuthorName | .GitEmail {
             if !author_ready(s.author, store) { continue }

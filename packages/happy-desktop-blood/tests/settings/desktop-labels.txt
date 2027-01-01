@@ -142,6 +142,7 @@ settingsGeneral.profile.email
 settingsGeneral.profile.emailDescription
 settingsGeneral.profile.nameDescription
 settingsGeneral.profile.namePlaceholder
+settingsGeneral.profile.photo
 settingsGeneral.profile.revert
 settingsGeneral.profile.status
 settingsGeneral.profile.statusClear

@@ -104,7 +104,7 @@ priv fn draw_heading(s: State, store: happy.workspace.Store, f: Frame, p: happy.
     }
 }
 
-priv fn draw_row(s: State, e: happy.ui.Event, store: happy.workspace.Store, form: Layout, row: Row, f: Frame, offset: f64, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn draw_row(s: State, e: happy.ui.Event, store: happy.workspace.Store, form: Layout, row: Row, f: Frame, offset: f64, p: happy.controls.Palette, pictures: Map<str, u32>) needs { happy.Platform } {
     let x = f.x + 16.0
     let room = f.w - 32.0
     let cy = row.cy + offset
@@ -133,8 +133,9 @@ priv fn draw_row(s: State, e: happy.ui.Event, store: happy.workspace.Store, form
         },
         .Identity => {
             happy.controls.label(store.email, x, top + 44.0, text_room, 12.0, 400, p.secondary)
-            happy.controls.avatar(label, x + room - 22.0, cy, 44.0, p)
+            profile_picture(s, store, pictures, x + room - 22.0, cy, p)
         },
+        .Photo => profile_picture(s, store, pictures, x + room - 22.0, cy, p),
         .AuthorName | .GitEmail => draw_author(s, store, f, row, offset, p),
         .Status => draw_status(s, store, status_geometry(f, cy, top + row.height), p),
         .Preference(pref) => draw_localized_control(s.motion, store, pref, x, cy, room, focused, p, f.locale),
@@ -165,7 +166,7 @@ priv fn draw_scrollbar(s: State, store: happy.workspace.Store, height: f64, scro
     }
 }
 
-priv fn draw_form(s: State, e: happy.ui.Event, store: happy.workspace.Store, form: Layout, f: Frame, p: happy.controls.Palette) needs { happy.Platform } {
+priv fn draw_form(s: State, e: happy.ui.Event, store: happy.workspace.Store, form: Layout, f: Frame, p: happy.controls.Palette, pictures: Map<str, u32>) needs { happy.Platform } {
     let offset = f.top - happy.controls.scroll(s.scroll, 0.0, form.height, f.h)
     happy.ui.clip(f.left, f.top, f.panel, f.h)
     let drawn: u64 = 0
@@ -192,7 +193,7 @@ priv fn draw_form(s: State, e: happy.ui.Event, store: happy.workspace.Store, for
                 let y = form.rows[i].top + offset
                 if y + form.rows[i].height + actions < f.top || y > f.top + f.h { continue }
                 if i > index { happy.ui.rect(f.x + 16.0, y - 1.0, f.w - 32.0, 1.0, 0.0, p.divider) }
-                draw_row(s, e, store, form, form.rows[i], f, offset, p)
+                draw_row(s, e, store, form, form.rows[i], f, offset, p, pictures)
                 drawn += 1
             }
         }
@@ -214,6 +215,7 @@ pub fn draw(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_widt
 
 pub fn draw_pictures(s: State, store: happy.workspace.Store, e: happy.ui.Event, rail_width: f64, sidebar_width: f64, pictures: Map<str, u32>) needs { happy.Platform } {
     if !store.restored { return }
+    if s.bound is .Some(owner) && !belongs(owner, store) { return }
     let f = frame(e, rail_width, sidebar_width)
     let p = happy.controls.palette(store.settings.theme, e.dark)
     happy.ui.rect(f.rail, 0.0, e.width - f.rail, e.height, 0.0, p.ground)
@@ -232,9 +234,9 @@ pub fn draw_pictures(s: State, store: happy.workspace.Store, e: happy.ui.Event, 
     } else if stale(s, store, f, e.native) {
         // Shell may draw the open frame before routing an input event here.
         let form = page_layout(s, store, f, e.native)
-        draw_form(s, e, store, form, f, p)
+        draw_form(s, e, store, form, f, p, pictures)
     } else {
-        draw_form(s, e, store, s.form, f, p)
+        draw_form(s, e, store, s.form, f, p, pictures)
     }
     happy.ui.restore()
     if page_shareable(s, store) { draw_share(s, f, p) }

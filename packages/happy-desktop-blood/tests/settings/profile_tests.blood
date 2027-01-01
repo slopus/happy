@@ -45,7 +45,7 @@ priv fn author_store() -> happy.workspace.Store {
 test "Profile fields require authorization and a saved member with a version" {
     let store = author_store()
     let fields = entries(store, .Account, true, false, "", "en", false)
-    assert fields[1] == .AuthorName && fields[2] == .GitEmail
+    assert fields[1] == .Photo && fields[2] == .AuthorName && fields[3] == .GitEmail
     assert entries(store, .General, true, true, "Git email", "en", false)[1] == .GitEmail
     store.profile.version = ""
     assert entries(store, .Account, true, false, "", "en", false)[1] == .Identity
