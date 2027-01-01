@@ -123,6 +123,8 @@ pub struct Row {
     pub system_key: str = "",
     @std.Json(omit_empty)
     pub content_kind: str = "",
+    @std.Json(omit_empty)
+    pub task_version: str = "",
     pub owner_left: bool = false,
     priv joined: bool = false,
     priv bot_tree: bool = false,
@@ -186,6 +188,8 @@ pub struct Hit {
     pub system_key: str = "",
     @std.Json(omit_empty)
     pub content_kind: str = "",
+    @std.Json(omit_empty)
+    pub task_version: str = "",
     pub owner_left: bool = false,
     pub joined: bool = false,
     pub bot_tree: bool = false,

@@ -4,6 +4,8 @@ priv struct StatusAction {
     priv id: u32 = 0,
     priv credential_revision: u64 = 0,
     priv deadline: u64 = 0,
+    priv backoff: u64 = 0,
+    priv verify: bool = false,
     priv updated_at: u64 = 0,
     priv mutation: str = "",
     priv confirmed_mutation: str = "",
@@ -72,6 +74,9 @@ priv fn status_finish(mut s: Store, message: str) {
         s.status.emoji = s.actions.status.confirmed_emoji.clone()
     }
     s.actions.status.overlay = false
+    s.actions.status.verify = false
+    s.actions.status.backoff = 0
+    s.actions.status.deadline = 0
     s.actions.journal.status = 0
     s.actions.status.id = 0
     s.actions.status.mutation = ""
@@ -138,21 +143,42 @@ priv fn status_body(action: StatusAction) -> str {
     body.finish().encode()
 }
 
+// Status writes have no conditional version. A lost response must be checked
+// against the member profile before the same choice may be submitted again.
+priv fn status_retry(mut a: StatusAction, now: u64) {
+    a.id = 0
+    a.backoff = std.num.min(30000, std.num.max(1000, a.backoff * 2))
+    a.deadline = now + a.backoff
+    a.verify = true
+}
+
 priv fn status_dispatch(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     if s.actions.status.id != 0 {
         if e.now_ms >= s.actions.status.deadline {
             happy.io.cancel(s.actions.status.id)
-            status_finish(mut s, "Saving your status timed out. Try again.")
+            status_retry(mut s.actions.status, e.now_ms)
+            happy.ui.wake(s.actions.status.backoff.to_u32())
         } else if e.kind == .Tick {
             happy.ui.wake((s.actions.status.deadline - e.now_ms).to_u32())
         }
+        return
+    }
+    if s.actions.status.verify {
+        s.actions.status.verify = false
+        profile_changed(mut s, e.now_ms)
+        return
+    }
+    if optional_pending(s.engine.profile) || s.engine.layout_due != 0 || s.engine.read.id != 0 { return }
+    if e.now_ms < s.actions.status.deadline {
+        if e.kind == .Tick || e.kind == .Http { happy.ui.wake((s.actions.status.deadline - e.now_ms).to_u32()) }
         return
     }
     let body = status_body(s.actions.status)
     let method = if body.is_empty() { "DELETE" } else { "PUT" }
     let id = happy.io.http(method, "${connection.base_url}/v0/profile/status", connection.token, body)
     if id == 0 {
-        status_finish(mut s, "Could not save your status. Try again.")
+        status_retry(mut s.actions.status, e.now_ms)
+        happy.ui.wake(s.actions.status.backoff.to_u32())
         return
     }
     s.actions.status.id = id
@@ -191,7 +217,12 @@ priv fn status_response(mut s: Store, e: happy.ui.Event, credential_revision: u6
     if e.kind != .Http || e.id == 0 || e.id != s.actions.status.id || !s.status.saving { return }
     s.actions.status.id = 0
     if e.status == 401 {
+        s.actions.status.deadline = 0
         if credential_revision == s.actions.status.credential_revision { unauthorized(mut s) }
+        return
+    }
+    if e.status == 0 || e.status == 408 || e.status == 429 || e.status >= 500 {
+        status_retry(mut s.actions.status, e.now_ms)
         return
     }
     if e.status == 200 && (status_ack(mut s, e.text) ?? false) {

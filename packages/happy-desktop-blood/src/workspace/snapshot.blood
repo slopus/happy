@@ -222,6 +222,7 @@ priv fn sidebar_root(mut items: SidebarItems, directory: Vec<Hit>, root: Sidebar
     let key = if bot { "bot:${root.id}" } else { "task:${root.id}" }
     let row = Row {
         id: root.id.clone(), title: root.name.clone(), updated_at: root.updated_at,
+        task_version: if bot { "" } else { root.version.clone() },
         group_id: root.id.clone(), draft: !bot && root.draft,
         owner_id: (root.owner_user_id ?? "").clone(),
         kind: if bot { .Bot } else { sidebar_task_kind(root.about) },

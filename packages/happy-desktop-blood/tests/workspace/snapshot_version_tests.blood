@@ -1,0 +1,29 @@
+namespace happy.workspace
+
+priv fn sidebar_versions() -> str {
+    let text = sidebar_example().replace("\"name\":\"Review\"", "\"name\":\"Review\",\"version\":\"task-version\"")
+    text = text.replace("\"id\":\"root\"", "\"id\":\"root\",\"version\":\"agent-version\"")
+    text = text.replace("\"name\":\"Helper bot\"", "\"name\":\"Helper bot\",\"version\":\"bot-version\"")
+    return text.replace("\"name\":\"Notes\"", "\"name\":\"Notes\",\"version\":\"notes-version\"")
+}
+
+test "each placement keeps its own task version independent of bot and agent versions" {
+    let .Some(snap) = snapshot_decode(sidebar_versions(), "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(snap)
+    assert saved.rows[1].kind == .Bot && saved.rows[1].task_version.is_empty()
+    assert saved.rows[3].task_version == "task-version" && saved.rows[11].task_version == "task-version"
+    assert saved.rows[4].kind == .Agent && saved.rows[4].task_version.is_empty()
+    assert saved.rows[9].agent_id.is_empty() && saved.rows[9].task_version == "notes-version"
+    let .Some(edit) = sidebar_reproject(saved.rows, sidebar_move_reply(), 0, 0) else { assert false; return }
+    assert sidebar_hit(edit.rows[0]).task_version == "task-version"
+    assert edit.rows[8].task_version == "notes-version"
+}
+
+test "off-layout search keeps the task version after offline restore" {
+    let text = sidebar_versions().replace("\"task:same\",\"link:guide\"", "\"link:guide\"").replace("\"item\":\"task:same\"", "\"item\":\"nav:files\"")
+    let .Some(snap) = snapshot_decode(text, "avery") else { assert false; return }
+    let saved = offline_faces_snapshot(snap)
+    let i = saved.index.directory_tasks.get("same")?
+    assert saved.directory[i].task_version == "task-version"
+    assert saved.directory[saved.index.directory_agents.get("child")?].task_version.is_empty()
+}

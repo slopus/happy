@@ -42,7 +42,11 @@ priv fn actions_retire(mut a: Actions) {
     }
     a.devices.id = 0
     a.profile.id = 0
-    a.status.id = 0
+    if a.status.id != 0 {
+        a.status.id = 0
+        a.status.deadline = 0
+        a.status.verify = true
+    }
     a.layout.id = 0
     if a.preferences.write.id != 0 {
         a.preferences.write.id = 0

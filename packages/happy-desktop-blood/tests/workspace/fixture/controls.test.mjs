@@ -419,7 +419,13 @@ test('the same live activity controls work for roots, nested rows and both pin s
       assert.equal(current().status, 'working');
       assert.ok(studio.snapshot().tasks.every(t => t.status === 'active'));
       assert.ok(stream.chunks.at(-1).includes('"status":"working"'));
+      studio.activity(key, 'running_tools', { waiting: true });
+      assert.equal(current().wait.dueAt - current().wait.startedAt, 60000);
+      studio.activity(key, 'running_tools', { waiting: false, question: true });
+      assert.equal(current().wait, null);
+      assert.ok(current().pendingQuestionId);
       const off = studio.activity(key, 'idle');
+      assert.equal(current().pendingQuestionId, null);
       assert.equal(current().version, off[0].cursor);
       const state = studio.snapshot();
       studio.replay(on);
@@ -429,4 +435,99 @@ test('the same live activity controls work for roots, nested rows and both pin s
     assert.deepEqual(rows().map(a => a.id), ids);
     assert.throws(() => studio.activity('root', 'paused'));
   }
+});
+
+
+test('the old task picture is frozen before the revision changes on the same route', async t => {
+  const { studio, request } = capture(t, { multiOwner: true, avatars: true });
+  const path = `tasks/${studio.snapshot().tasks[5].id}/avatar?size=64&theme=light`;
+  const original = (await request(path)).chunks[0];
+  const gate = studio.holdNext('taskAvatar');
+  const pending = request(path);
+  let latest;
+  try {
+    await gate.entered;
+    const node = (await request('node/avatar')).chunks[0];
+    studio.taskAvatar('replacement');
+    latest = (await request(path)).chunks[0];
+    assert.notDeepEqual(latest, original);
+    assert.deepEqual((await request('node/avatar')).chunks[0], node);
+  } finally { gate.release(); }
+  assert.deepEqual((await pending).chunks[0], original);
+  assert.deepEqual((await request(path)).chunks[0], latest);
+  const [, held, replacement] = studio.timings().filter(t => t.op === 'taskAvatar');
+  assert.ok(held.readyMs <= replacement.startedMs && replacement.doneMs <= held.sentMs);
+});
+
+test('two of 5,000 task photos stay current across duplicate, stale and expired cursors', async t => {
+  const { studio, request } = capture(t, { rows: 5000, taskPictures: { Studio: [6, 5000] } });
+  const rows = studio.snapshot().tasks;
+  assert.equal(rows.length, 5000);
+  assert.equal(rows.filter(t => t.avatar).length, 2);
+  const [visible, tail] = [rows[5], rows.at(-1)];
+  const path = task => `tasks/${task.id}/avatar?size=64&theme=dark`;
+  const start = (await request(path(visible))).chunks[0];
+  assert.deepEqual((await request(path(tail))).chunks[0], start);
+  assert.equal((await request(path(tail), scopes.Orbit)).status, 404);
+  const stream = await request('events/stream');
+  const early = studio.taskAvatar('replacement', 6);
+  assert.equal(early[0].payload.taskId, visible.id);
+  studio.replay(early);
+  assert.equal(studio.metrics().cursor, early[0].cursor);
+  assert.equal(studio.metrics().frames, 2);
+  assert.notDeepEqual((await request(path(visible))).chunks[0], start);
+  assert.deepEqual((await request(path(tail))).chunks[0], start);
+  const later = studio.taskAvatar('original', 6);
+  studio.replay(early);
+  const drift = studio.staleTaskAvatar(early);
+  assert.equal(drift[0].payload.version, early[0].payload.version);
+  assert.ok(drift[0].cursor > later[0].cursor);
+  const page = (await request(`events?after=${later[0].cursor}`)).json();
+  assert.deepEqual(page.events, drift);
+  assert.equal(page.cursor, drift[0].cursor);
+  const current = studio.snapshot().tasks[5];
+  assert.equal(current.version, later[0].payload.version);
+  assert.deepEqual(current.avatar, visible.avatar);
+  assert.deepEqual((await request(path(visible))).chunks[0], start);
+  let closed = false;
+  stream.once('close', () => { closed = true; });
+  const lost = studio.taskAvatar('replacement', 5000, { gap: true });
+  assert.equal(lost[0].payload.taskId, tail.id);
+  assert.equal(closed, true);
+  assert.equal(studio.metrics().activeStreams, 0);
+  assert.equal((await request(`events?after=${page.cursor}`)).status, 409);
+  assert.notDeepEqual((await request(path(tail))).chunks[0], start);
+  assert.equal(studio.snapshot().tasks.at(-1).version, lost[0].cursor);
+  assert.throws(() => studio.staleTaskAvatar(early));
+  assert.throws(() => studio.taskAvatar('missing', 23));
+});
+
+test('legacy navigation disappears independently of a same-name task, channel and saved URL', async t => {
+  const { studio, request } = capture(t, { pipelines: true });
+  const old = studio.snapshot();
+  const task = old.tasks.find(task => task.name === 'Pipelines');
+  const channel = old.messagingChannels.find(joined => joined.channel.name === 'Pipelines').channel;
+  const link = old.sidebar.links.find(link => link.title === 'Pipelines');
+  assert.equal(link.link.type, 'web');
+  const keep = [`task:${task.id}`, `channel:${channel.id}`, `link:${link.id}`];
+  const seo = old.tasks.find(task => task.name === 'SEO');
+  assert.deepEqual(old.sidebar.entries.slice(-5).map(e => e.item), [...keep, `task:${seo.id}`, 'nav:pipelines']);
+  const stream = await request('events/stream');
+  const removal = studio.pipelineNav(false);
+  assert.equal(removal[0].type, 'sidebar.updated');
+  assert.equal(studio.metrics().frames, 1);
+  const { entries, hidden, revision } = (await request('sidebar')).json();
+  assert.equal(revision, old.sidebar.revision + 1);
+  assert.deepEqual(entries, old.sidebar.entries.slice(0, -1));
+  assert.deepEqual(hidden, [{ spaceId: 'home', item: 'nav:pipelines' }]);
+  assert.deepEqual(studio.pipelineNav(false), []);
+  assert.deepEqual((await request(`events?after=${old.cursor}`)).json().events, removal);
+  const hits = (await request('search', scopes.Studio, { q: 'pipelines' })).json();
+  assert.deepEqual(hits.results.map(hit => hit.key), keep.slice(0, 2));
+  studio.pipelineNav(true);
+  studio.replay(removal);
+  assert.equal(stream.chunks.length, 4);
+  assert.equal(studio.snapshot().sidebar.entries.at(-1).item, 'nav:pipelines');
+  assert.deepEqual(studio.snapshot().sidebar.hidden, []);
+  assert.ok(old.sidebar.entries.some(entry => entry.item === 'nav:pipelines'));
 });

@@ -87,6 +87,7 @@ priv fn disk_install(mut s: Store, mut r: DiskRead, c: happy.session.Connection,
     if !offline_install(mut fresh, move pages, h.rows, h.hits) ||
         !actions_restore(mut fresh, r.actions, e.native) { return false }
     fresh.engine.layout_cursor = h.layout.clone()
+    fresh.engine.task_gaps = h.task_gaps.clone()
     fresh.engine.sidebar_target = h.target
     if h.profile { optional_request(mut fresh.engine.profile, h.cursor, 1) }
     if h.cards { optional_request(mut fresh.engine.cards, h.cursor, 1) }

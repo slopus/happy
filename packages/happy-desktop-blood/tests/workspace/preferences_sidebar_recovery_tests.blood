@@ -37,7 +37,8 @@ test "The server already applied this ordered split when a creation response was
     assert !placement_joined(s.rows, s.spaces[0], again)
     s.actions.layout.command = again.clone()
     assert placement_older(s, 30)
-    assert !placement_older(s, 31)
+    assert placement_older(s, 31)
+    assert !placement_older(s, 32)
 }
 
 test "Lost removal and move acknowledgements never replay across a newer order" {
@@ -85,4 +86,29 @@ test "A queued order hint fences first dispatch as well as a retry" {
     assert placement_waiting(s)
     s.engine.order.id = 0
     assert !placement_waiting(s)
+}
+
+test "A pin follows its confirmed section only while that section is still empty" {
+    let s = drop_store()
+    let intent = SidebarDrop { kind: .Section, style: .Avatars, space: "home", revision: 31, item: "task:a", after: "list" }
+    let _ = drop_preview(mut s, intent)
+    assert s.sidebar_edit.saving && s.actions.layout.command.op == .Section
+    assert !sidebar_follow_up(mut s, "unknown") && !sidebar_follow_up(mut s, "small")
+    s.spaces[0].widgets[2].row_end = 3
+    assert !sidebar_follow_up(mut s, "empty")
+    s.spaces[0].widgets[2].row_end = 2
+    s.sidebar_revision = 32
+    assert !placement_older(s, 32) && placement_older(s, 31)
+    assert sidebar_follow_up(mut s, "empty")
+    assert s.actions.layout.command.op == .Move && s.actions.layout.command.widget == "empty"
+    assert s.actions.layout.command.item == "task:a" && s.actions.layout.command.revision == 32
+    s.actions.layout.created = true
+    let saved = saved_placement(s)
+    let reopened = drop_store()
+    reopened.sidebar_revision = 32
+    assert restore_placement(mut reopened, saved) && placement_current(mut reopened)
+    assert reopened.actions.layout.created && reopened.actions.layout.command.op == .Move
+    reopened.sidebar_revision = 33
+    assert !placement_current(mut reopened) && reopened.sidebar_edit.error.starts_with("The section was created.")
+    assert !reopened.sidebar_edit.saving && reopened.spaces[0].widgets.len() == 3
 }

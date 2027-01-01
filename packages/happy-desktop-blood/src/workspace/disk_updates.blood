@@ -33,6 +33,8 @@ priv struct DiskRowUpdate {
     priv position: u64,
     priv id: str,
     priv title: str,
+    @std.Json(omit_empty)
+    priv version: str = "",
     priv owner: Option<str> = .None,
     priv picture: Option<DiskPicture> = .None,
     @std.Json(omit_empty)
@@ -76,7 +78,7 @@ priv fn disk_updates(s: Store, batch: u64) -> str {
         } else { .None }
         updates.rows.push(DiskRowUpdate {
             position, activity, id: row.id.clone(), title: row.title.clone(), subtitle: row.subtitle.clone(),
-            owner: .Some(row.owner_name.clone()),
+            version: row.task_version.clone(), owner: .Some(row.owner_name.clone()),
             picture: .Some(DiskPicture {
                 kind: row.avatar_kind.clone(), source: row.avatar_source.clone(),
                 user: row.avatar_user_id.clone(), color: row.avatar_color.clone(),
@@ -100,6 +102,7 @@ priv fn disk_merge_updates(mut r: DiskRead, batch: u64, text: str) -> bool {
     for item in data.rows {
         if item.position >= r.pages.rows.len() || !seen.insert(item.position) ||
             r.pages.rows[item.position].id != item.id ||
+            (!item.version.is_empty() && !valid_cursor(item.version)) ||
             (!item.fence.is_empty() && !valid_cursor(item.fence)) { return false }
         disk_apply_row(mut r.pages.rows[item.position], item)
         disk_mark(mut r.index.covered, disk_row_key(item.position / 64))
@@ -111,6 +114,7 @@ priv fn disk_merge_updates(mut r: DiskRead, batch: u64, text: str) -> bool {
 
 priv fn disk_apply_row(mut row: Row, item: DiskRowUpdate) {
     row.title = item.title.clone()
+    if !item.version.is_empty() { row.task_version = item.version.clone() }
     if item.owner is .Some(name) { row.owner_name = name.clone() }
     row.subtitle = item.subtitle.clone()
     row.avatar = item.avatar.clone()

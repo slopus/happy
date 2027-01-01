@@ -18,7 +18,10 @@ priv struct SidebarWrite {
 
 priv fn layout_echo(s: Store, mutation_id: str) -> bool {
     let write = s.actions.layout
-    !mutation_id.is_empty() && (mutation_id == write.mutation || mutation_id == write.confirmed || mutation_id == write.previous)
+    // Only a live request will deliver a matching reply. A replayed event
+    // after pause or restart must refresh the order before another POST.
+    !mutation_id.is_empty() && ((write.id != 0 && mutation_id == write.mutation) ||
+        mutation_id == write.confirmed || mutation_id == write.previous)
 }
 
 priv fn sidebar_nullable(value: str) -> std.json.Value {
@@ -200,18 +203,23 @@ priv fn sidebar_response(mut s: Store, e: happy.ui.Event, credential_revision: u
             return
         }
     }
-    if !layout_accept(mut s, e.text, e.now_ms) {
-        sidebar_finish(mut s, "Could not confirm your sidebar change.")
-        layout_changed(mut s, e.now_ms)
+    let creating = s.actions.layout.command.op == .Create || s.actions.layout.command.op == .Section
+    let widget_id = if creating { std.json.Cursor.new(e.text).str_or("widgetId", "") ?? "" } else { "" }
+    if (creating && !sidebar_segment(widget_id)) || !layout_accept(mut s, e.text, e.now_ms) {
+        // An abbreviated projection can omit details of a newly visible row.
+        // Check the authoritative order before abandoning or repeating a write.
+        if s.actions.layout.backoff == 0 { placement_retry(mut s, e.now_ms, true) }
+        else {
+            sidebar_finish(mut s, "Could not confirm your sidebar change.")
+            layout_changed(mut s, e.now_ms)
+        }
         return
     }
     s.actions.layout.previous = s.actions.layout.confirmed.clone()
     s.actions.layout.confirmed = s.actions.layout.mutation.clone()
     s.actions.layout.mutation = ""
-    if s.actions.layout.command.op == .Create || s.actions.layout.command.op == .Section {
+    if creating {
         s.actions.layout.created = true
-        let root = std.json.Cursor.new(e.text)
-        let widget_id = root.str_or("widgetId", "") ?? ""
         if sidebar_follow_up(mut s, widget_id) {
             placement_stage(mut s)
             s.revision += 1

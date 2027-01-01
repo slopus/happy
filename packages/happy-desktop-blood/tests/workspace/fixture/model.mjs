@@ -67,14 +67,16 @@ function populate(sidebar, tasks, userId, nested) {
 
 export function createModel(server, {
   rows = 5, now = Date.now(), mentionPageSize = 1000, extraMentions = 0,
-  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, taskPicture,
+  accountDevices = true, multiSpace = false, settings: seedSettings = {}, scale, tenant, populated = false, multiOwner = false, seedPicture, pipelines = false,
 } = {}) {
   const { userId } = tenant ?? scopes[server];
   let { name, email } = tenant ? (scale.account ?? avery) : scopes[server];
   const studio = server === 'Studio';
   const rich = populated && (studio || tenant);
   const owners = multiOwner && studio;
-  if (owners && rich) throw Error('Select one Studio layout');
+  const legacy = pipelines && studio;
+  if ((owners && rich) || (legacy && (owners || rich || multiSpace || rows !== 5))) throw Error('Select one Studio layout');
+  const channel = legacy ? { ...general, name: 'Pipelines', id: 'c22222222222222222222222' } : general;
   const serverName = tenant?.name ?? (server === 'MinaStudio' ? 'Studio' : server);
   const tasks = new Map();
   const agents = new Map();
@@ -147,7 +149,7 @@ export function createModel(server, {
     home.length = work.length = nextId = 0;
     for (let i = 0; i < count; i++) {
       const supplied = tenant ? scale.task(tenant, i + 1) : undefined;
-      const title = supplied?.title ?? titles[server][i] ?? (rich || owners ? sectionTasks[i - 5] : null) ?? `Workspace item ${i + 1}`;
+      const title = supplied?.title ?? (legacy ? ['Pipelines', 'SEO'][i - 3] : null) ?? titles[server][i] ?? (rich || owners ? sectionTasks[i - 5] : null) ?? `Workspace item ${i + 1}`;
       const task = addTask(title, now - (minutes[i] ?? 180 + i) * 60000, supplied);
       if (rich && i < groups.length && i % 3 !== 1) {
         task.avatar = { kind: 'emoji', emoji: ['🎨', '🌱', '📐', '📅', '📌', '💬', '📚'][i % 7] };
@@ -163,8 +165,8 @@ export function createModel(server, {
         if (i % 2 === 1) task.ownerUserId = task.agent.creatorUserId = sam.id;
         if (i === 1) branch(task.agent);
         if (i === 4) task.avatar = { kind: 'emoji', emoji: '🌱' };
-        if (i === 5) task.avatar = taskPicture;
       }
+      seedPicture?.(task, i + 1);
       home.push(task);
       if (studio && (i === 2 || i < extraMentions)) {
         const agentId = task.agent.id;
@@ -238,7 +240,7 @@ export function createModel(server, {
         kind: 'member', canLogIn: true, version: cursor(1), updatedAt: now, status: null, ...member,
       })),
       messagingChannels: studio ? [{
-        channel: { id: general.id, name: general.name, kind: general.kind, visibility: 'public',
+        channel: { id: channel.id, name: channel.name, kind: channel.kind, visibility: 'public',
           dmUserIds: null, updatedAt: now, archivedAt: null, avatar: null },
         membership: { role: 'member', hidden: false },
         read: { readSeq: 0, lastSeq: 0, unread: 0, mentions: 0, markedUnread: false, updatedAt: 0 },
@@ -255,6 +257,18 @@ export function createModel(server, {
       conversationMentions: page.reads, conversationMentionsComplete: page.complete,
     });
     if (rich) populate(result.sidebar, result.tasks, userId, studio);
+    if (legacy) {
+      // A built-in page from a pre-migration list is distinct from the member's
+      // URL, task and channel. Only the old navigation key should disappear.
+      const link = { id: 'l11111111111111111111111', title: 'Pipelines',
+        link: { type: 'web', url: 'https://pipelines.example.invalid/' } };
+      const { sidebar } = result;
+      sidebar.links.push(link);
+      const items = sidebar.entries.map(entry => entry.item);
+      items.splice(4, 0, `channel:${channel.id}`, `link:${link.id}`);
+      items.push('nav:pipelines');
+      sidebar.entries = items.map((item, index) => ({ spaceId: 'home', item, widgetId: 'pin', orderKey: key(index) }));
+    }
     function mark(agent) {
       agent.lastCursor = position;
       for (const child of agent.subtasks) mark(child);
@@ -325,7 +339,7 @@ export function createModel(server, {
       add('task', id('t', 999999), { taskId: id('t', 999999), agentId: id('a', 999999), title: 'Retire old preview',
         joined: false, left: false, archived: true, draft: false });
       add('user', sam.id, { userId: sam.id, name: sam.name, username: sam.username });
-      add('channel', general.id, { channelId: general.id, name: general.name, kind: general.kind, joined: true, archived: false });
+      add('channel', channel.id, { channelId: channel.id, name: channel.name, kind: channel.kind, joined: true, archived: false });
     }
     return { results: results.slice(0, limit), truncated: results.length > limit, partial: false };
   }
@@ -355,5 +369,5 @@ export function createModel(server, {
       createdAt: new Date(now - 86400000).toISOString(), lastUsedAt: new Date(now).toISOString(),
     }] };
   }
-  return { seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead, reorder };
+  return { pictureTask: id => tasks.get(id), seedTasks, insertActivity, removeActivity, orderedTasks, snapshot, mentions, apply, search, devices, profile, setProfile, setStatus, taskRead, reorder };
 }
