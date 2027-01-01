@@ -65,6 +65,7 @@ node tests/platform/io/tabs.mjs
 node tests/platform/io/picker.mjs
 node tests/platform/io/profile.mjs
 node tests/platform/io/session.mjs
+node tests/platform/io/renewal.mjs
 node tests/platform/io/avatar.mjs
 node tests/platform/io/thumb.mjs
 if [[ ${1:-} == --offline ]]; then exit 0; fi
