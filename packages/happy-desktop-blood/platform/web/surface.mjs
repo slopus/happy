@@ -5,6 +5,14 @@ const assets = new URL('./assets/', import.meta.url)
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
+async function cacheApp() {
+  if (!window.isSecureContext || window.happyBloodOffline === false || !navigator.serviceWorker) return
+  const root = new URL('./', import.meta.url)
+  if (location.origin !== root.origin ||
+      (location.pathname !== root.pathname && location.pathname !== root.pathname + 'index.html')) return
+  await navigator.serviceWorker.register(new URL('offline.js', root), { scope: root.href, updateViaCache: 'none' })
+}
+
 async function loadFont(family, index) {
   const weight = index === 0 ? '300 900' : index === 3 ? '100 800' : '400'
   const source = new URL(`fonts/${family}.ttf`, assets)
@@ -441,6 +449,9 @@ async function boot() {
     const text = e.clipboardData.getData('text/plain')
     if (text) send(6, e, text)
   })
+
+  // Browser storage may be unavailable. Online use must still work.
+  cacheApp().catch(() => {})
 }
 
 boot().catch(error => {
