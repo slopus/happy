@@ -76,7 +76,9 @@ static void capture(void) {
     fprintf(stderr, "AppKit %.0fx%.0f %.1fx visible=%d key=%d elapsed=%.1fms capture=%s\n",
             NSWidth(bounds), NSHeight(bounds), window.backingScaleFactor, window.visible, window.keyWindow, elapsed, ok ? "ok" : "failed");
     if (!ok) exit(EXIT_FAILURE);
-    [NSApp terminate:nil];
+    // NSTerminateLater runs a nested AppKit loop. Leave the main dispatch
+    // callback first so the preference flush can complete on that queue.
+    [NSApp performSelector:@selector(terminate:) withObject:nil afterDelay:0];
 }
 
 static void scheduleCapture(void) {
