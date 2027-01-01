@@ -89,3 +89,17 @@ test "continuation errors use bounded retries independent of stream health" {
     assert next_wake(s, false) == 0 && s.engine.mentions.after.is_empty()
     assert s.phase == .Ready && s.restored && s.revision == 0
 }
+
+
+test "repository access hints invalidate authority without turning a rename into a full layout change" {
+    let changed = example_delta("repository.updated", r#"{"repositoryId":"project"}"#)?
+    assert changed.repository_update && !changed.repository_access && changed.change == .Ignore
+    for event in ["repository.deleted", "policies.changed", "member.updated", "team.created", "team.updated", "team.removed", "role.updated"] {
+        let hint = example_delta(event, "{}")?
+        assert hint.repository_access && !hint.repository_update
+    }
+    let removed = example_delta("member.removed", r#"{"accountId":"prior"}"#)?
+    assert removed.repository_access && removed.change == .MemberRemoved
+    let unrelated = example_delta("inbox.updated", r#"{"unread":8}"#)?
+    assert !unrelated.repository_update && !unrelated.repository_access
+}

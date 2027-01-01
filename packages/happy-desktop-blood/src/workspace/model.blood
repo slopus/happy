@@ -354,6 +354,7 @@ pub struct Store {
     pub settings: Settings = Settings {},
     pub devices: DeviceDirectory = DeviceDirectory {},
     pub teams: TeamDirectory = TeamDirectory {},
+    pub repositories: RepositoryDirectory = RepositoryDirectory {},
     pub profile: Profile = Profile {},
     pub status: ProfileStatus = ProfileStatus {},
     priv engine: Engine = Engine {},
