@@ -98,3 +98,31 @@ test "A directory change refreshes presentation without changing the selected se
     s.roster = [member]
     assert directory_changed(s)
 }
+
+test "layout cleanup scopes the prefix to exactly one account or server" {
+    assert layout_prefix("", "studio") == ""
+    assert layout_prefix("a", "") == "shell.v1.1.a."
+    assert layout_prefix("a.b", "st.1") == "shell.v1.3.a.b.4.st.1."
+    assert !layout_prefix("a.b", "studio").starts_with(layout_prefix("a", ""))
+    assert !layout_prefix("a", "studios").starts_with(layout_prefix("a", "studio"))
+}
+
+test "A delayed tab cannot use the marker of a different verified account" {
+    let s = State { installed_signal: "first", request_signal: "later" }
+    assert !same_binding(s, "later", "")
+    assert same_binding(s, "first", "")
+    assert !same_binding(s, "first", "pending")
+    assert !same_binding(s, "first", "invalid")
+    assert !same_binding(s, "", "")
+    forget(mut s)
+    assert !same_binding(s, "first", "") && s.installed_signal.is_empty()
+}
+
+
+test "Local and online session bindings use exactly 16 bytes of lowercase hexadecimal" {
+    assert valid_signal("0123456789abcdef0123456789abcdef")
+    assert !valid_signal("0123456789abcdef0123456789abcdeF")
+    assert !valid_signal("0123456789abcdef0123456789abcde-")
+    assert !valid_signal("0123456789abcdef0123456789abcde")
+    assert !valid_signal("invalid")
+}

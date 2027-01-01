@@ -57,7 +57,9 @@ void hb_receive(uint32_t kind, uint32_t id, uint32_t status, const uint8_t *text
         report(9000);
         return;
     }
-    report(hb_test_event(kind, id, status, now, 1, text, length));
+    uint32_t value = hb_test_event(kind, id, status, now, 1, text, length);
+    // Detached cache-clear callbacks have no session phase of their own.
+    if (kind != 18) report(value);
 }
 
 static void command(uint32_t op) {
