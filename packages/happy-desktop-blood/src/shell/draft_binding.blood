@@ -11,7 +11,9 @@ priv fn may_start_draft(s: State, store: happy.workspace.Store, e: happy.ui.Even
     if e.secondary || !(e.kind is .Key | .Down | .Up) || !store.task_drafts || store.phase != .Ready || !owns_draft(s, store) { return false }
     let current = store.task_draft
     if s.side.draft_operation == 0 || s.side.draft_operation != current.operation { return true }
-    current.phase == .Failed || current.phase == .Idle || (current.phase == .Pending && current.dormant)
+    // A prior confirmation identifies a task, never its current emptiness.
+    // Only the service may re-use one on another explicit New Tab.
+    current.phase != .Pending || current.dormant
 }
 
 priv fn new_tab(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
@@ -48,4 +50,52 @@ priv fn update_draft_binding(mut side: Sidebar, store: happy.workspace.Store) {
 priv fn draft_echo(side: Sidebar, row: happy.workspace.Row, member: str) -> bool {
     side.local_draft && !side.draft_task.is_empty() && row.kind == .Task && row.draft &&
         row.id == side.draft_task && row.agent_id == side.draft_agent && (row.owner_id.is_empty() || row.owner_id == member)
+}
+
+
+/// Resolve only the answer to the exact submitted operation. In particular,
+/// no saved flag or display field may claim a different member's draft.
+@derive(Copy, Eq)
+priv enum DraftResult { Hold, Discard, Published(u64) }
+
+priv fn draft_result(side: Sidebar, store: happy.workspace.Store) -> DraftResult {
+    if !side.local_draft || side.draft_operation == 0 || side.draft_operation != store.task_draft.operation { return .Hold }
+    if store.task_draft.phase == .Failed { return .Discard }
+    if !draft_confirmed(side, store) { return .Hold }
+    let .Some(i) = side.draft_row else { return .Hold }
+    if i >= store.rows.len() { return .Hold }
+    let row = store.rows[i]
+    if row.kind != .Task || row.id != side.draft_task || row.space_id != side.space { return .Hold }
+    if row.archived || row.agent_id != side.draft_agent || (!row.owner_id.is_empty() && row.owner_id != store.user_id) { return .Discard }
+    if !row.draft { return .Published(i) }
+    .Hold
+}
+
+priv fn promote_draft(mut documents: Vec<Tab>, row: happy.workspace.Row) {
+    for i in 0..documents.len() {
+        if documents[i].id.is_empty() { documents[i] = row_tab(row) }
+    }
+}
+
+/// The user can have left this tab before the response. Rewrite the existing
+/// route and history in place, preserving selection, focus and the palette.
+priv fn resolve_draft(mut s: State, store: happy.workspace.Store, now: u64) -> bool {
+    let result = draft_result(s.side, store)
+    if result == .Hold { return false }
+    let focused = draft_focused(s.side)
+    if result is .Published(i) {
+        let row = store.rows[i]
+        promote_draft(mut s.tabs.items, row)
+        for j in 0..s.tabs.back.len() { promote_draft(mut s.tabs.back[j].documents, row) }
+        for j in 0..s.tabs.forward.len() { promote_draft(mut s.tabs.forward[j].documents, row) }
+        if focused { s.side.focus_id = row_key(row) }
+    } else {
+        discard_draft(mut s.tabs, now)
+        if focused && s.side.focus > 0 { s.side.focus -= 1 }
+    }
+    s.side.local_draft = false
+    s.side.draft_operation = 0
+    s.tabs.route_revision += 1
+    s.hover = Target {}
+    true
 }

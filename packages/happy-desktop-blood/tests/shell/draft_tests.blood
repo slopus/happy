@@ -219,3 +219,79 @@ test "a delayed private draft binds once by both IDs without selecting over anot
     assert restored.side.draft_task.is_empty() && restored.side.positions.contains(15)
     assert selected(restored.tabs, store.rows[7].id, .Agent)
 }
+
+
+test "an untitled edited draft is never reused from appearance or a saved confirmation" {
+    let store = draft_store()
+    store.restored = true
+    store.phase = .Ready
+    store.account_id = "account"
+    store.server_id = "server"
+    store.instance_id = "instance"
+    store.user_id = "member"
+    let s = new()
+    s.session = Session { loaded: true, scope: scope_key(store), space: "inbox", account: "account", server: "server", instance: "instance", member: "member" }
+    s.side.local_draft = true
+    s.side.draft_operation = 17
+    let draft_id = store.rows[16].id.clone()
+    store.rows[16].draft = true
+    store.rows[16].title = "New Tab"
+    store.rows[16].owner_id = "member"
+    store.rows[16].agent_id = "conversation"
+    store.rows[17].title = "New Tab"
+    store.rows[17].draft = true
+    store.task_draft.operation = 17
+    store.task_draft.phase = .Confirmed
+    store.task_draft.task_id = draft_id
+    store.task_draft.agent_id = "conversation"
+    reindex(mut s.side, store)
+    assert draft_result(s.side, store) == .Hold && s.side.positions.contains(17)
+    assert may_start_draft(s, store, pointer(217.0, 225.0))
+    store.rows[16].title = "Edited by the member"
+    assert may_start_draft(s, store, pointer(217.0, 225.0))
+    assert !may_start_draft(s, store, happy.ui.Event { kind: .Frame })
+    store.rows[16].owner_id = "other"
+    assert draft_result(s.side, store) == .Discard
+    store.rows[16].owner_id = "member"
+    store.rows[16].agent_id = "replacement"
+    assert draft_result(s.side, store) == .Discard
+    store.rows[16].agent_id = "conversation"
+    store.rows[16].archived = true
+    assert draft_result(s.side, store) == .Discard
+}
+
+test "publication upgrades the exact history entry and refusal only retires its own route" {
+    let store = draft_store()
+    let s = new()
+    s.side.local_draft = true
+    s.side.draft_operation = 11
+    store.task_draft.operation = 11
+    store.task_draft.phase = .Confirmed
+    store.task_draft.task_id = store.rows[15].id.clone()
+    store.task_draft.agent_id = "agent-15"
+    store.rows[15].agent_id = "agent-15"
+    store.rows[15].draft = true
+    reindex(mut s.side, store)
+    visit(mut s.tabs, Tab { title: "New Tab", id: "" }, 1)
+    visit(mut s.tabs, row_tab(store.rows[7]), 2)
+    s.searching = true
+    store.task_draft.operation = 12
+    store.task_draft.phase = .Failed
+    assert !resolve_draft(mut s, store, 3) && s.side.local_draft
+    store.task_draft.operation = 11
+    store.task_draft.phase = .Confirmed
+    store.rows[15].draft = false
+    assert resolve_draft(mut s, store, 4) && !s.side.local_draft
+    assert selected(s.tabs, store.rows[7].id, .Agent) && s.searching
+    assert history_step(mut s.tabs, false, 5) && selected(s.tabs, store.rows[15].id, .Task)
+    assert s.tabs.items[s.tabs.active].agent_id == "agent-15"
+    s.side.local_draft = true
+    s.side.draft_operation = 13
+    visit(mut s.tabs, Tab { title: "New Tab", id: "" }, 6)
+    visit(mut s.tabs, row_tab(store.rows[4]), 7)
+    store.task_draft.operation = 13
+    store.task_draft.phase = .Failed
+    assert resolve_draft(mut s, store, 8) && !s.side.local_draft && s.searching
+    assert selected(s.tabs, store.rows[4].id, .Agent)
+    assert history_step(mut s.tabs, false, 9) && selected(s.tabs, store.rows[15].id, .Task)
+}

@@ -247,6 +247,7 @@ priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView,
         s.side.focus = recent.first - (if saved.control == "create" && s.side.local_draft { 2 } else { 1 })
     }
     restore_tabs(mut s, store, saved)
+    if resolve_draft(mut s, store, 0) { reindex(mut s.side, store) }
     prune_projected(mut s.tabs, s.side)
     s.quest = QuestView { saved: saved.panels.clone() }
     let quest = active_quest(s.tabs)
