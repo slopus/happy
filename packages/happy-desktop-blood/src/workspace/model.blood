@@ -6,7 +6,8 @@ pub enum Phase { Idle, Loading, Ready, Reconnecting, Failed }
 @derive(Copy, Eq)
 pub enum Kind {
     Task, Agent, Bot, Automaton, Channel, Folder, Document, Quest, Link,
-    Split, Space, User, Message, Artifact, Vault, Tool, Other,
+    Split, Space, User, Message, Artifact, Page, Vault, VaultFile, VaultFolder,
+    Todo, CalendarEvent, Tool, Other,
 }
 
 @derive(Copy, Eq)
@@ -33,6 +34,8 @@ pub struct Row {
     pub kind: Kind = .Other,
     pub title: str = "",
     pub subtitle: str = "",
+    pub owner_name: str = "",
+    pub emoji: str = "",
     pub icon: str = "",
     pub avatar: str = "",
     pub space_id: str = "",
@@ -61,6 +64,10 @@ pub struct Hit {
     pub message_id: str = "",
     pub avatar: str = "",
     pub role: str = "",
+    pub owner_name: str = "",
+    pub path: str = "",
+    pub vault_id: str = "",
+    pub artifact_id: str = "",
     pub archived: bool = false,
 }
 
@@ -73,21 +80,46 @@ pub struct Search {
     pub results: Vec<Hit> = [],
     pub partial: bool = false,
     pub truncated: bool = false,
+    pub can_load_more: bool = false,
     pub error: str = "",
 }
 
 @derive(Eq)
 pub struct Settings {
     pub theme: Theme = .System,
+    pub theme_device_only: bool = false,
+    pub theme_device_available: bool = false,
     pub hide_subtasks: bool = false,
     pub auto_join_tasks: bool = true,
     pub auto_join_surfaces: bool = true,
     pub send_receipts: bool = true,
-    pub subtask_unread: bool = true,
-    pub status_bar_theme: bool = false,
+    pub subtask_unread: bool = false,
+    pub status_bar_theme: bool = true,
     pub scrollbars_always: bool = false,
     pub saving: bool = false,
     pub error: str = "",
+}
+
+pub struct Device {
+    pub id: str = "",
+    pub current: bool = false,
+    pub name: str = "",
+    pub kind: str = "",
+    pub platform: str = "",
+    pub model: str = "",
+    pub os_version: str = "",
+    pub app_version: str = "",
+    pub servers: Vec<happy.session.Server> = [],
+    pub account: bool = false,
+    pub created_at: str = "",
+    pub last_used_at: str = "",
+}
+
+pub struct DeviceDirectory {
+    pub available: bool = false,
+    pub phase: Phase = .Idle,
+    pub error: str = "",
+    pub items: Vec<Device> = [],
 }
 
 /// Account and server scoped view data. Requests use the active Connection directly.
@@ -111,12 +143,14 @@ pub struct Store {
     pub servers: Vec<happy.session.Server> = [],
     pub rows: Vec<Row> = [],
     pub directory: Vec<Hit> = [],
+    pub directory_revision: u64 = 0,
     pub spaces: Vec<Space> = [],
     pub space_id: str = "",
     pub inbox_unread: u64 = 0,
     pub feed_unread: u64 = 0,
     pub search: Search = Search {},
     pub settings: Settings = Settings {},
+    pub devices: DeviceDirectory = DeviceDirectory {},
     priv event_cursor: str = "",
     priv blocked: Access = .Allowed,
     priv pending: Access = .Allowed,
