@@ -34,6 +34,10 @@ function color(value) {
   return '#' + (value >>> 0).toString(16).padStart(8, '0')
 }
 
+function primaryLanguage() {
+  return navigator.languages?.[0] || navigator.language || ''
+}
+
 function drawing(ctx, read, invalidate) {
   const grain = createGrain()
   const images = new Map()
@@ -435,6 +439,14 @@ async function boot() {
       return slot
     },
     hb_wake: wake,
+    hb_language(out, capacity) {
+      const bytes = encoder.encode(primaryLanguage())
+      const p = out >>> 0
+      if (!p || !bytes.length || bytes.length > (capacity >>> 0) ||
+          p + bytes.length > wasm.memory.buffer.byteLength) return 0
+      new Uint8Array(wasm.memory.buffer, p, bytes.length).set(bytes)
+      return bytes.length
+    },
     hb_frame_next() {
       frameRequested = true
       scheduleFrame()
@@ -565,6 +577,13 @@ async function boot() {
   document.addEventListener('fullscreenchange', resize)
   dark.addEventListener('change', resize)
   reduced.addEventListener('change', resize)
+  let language = primaryLanguage()
+  window.addEventListener('languagechange', () => {
+    const next = primaryLanguage()
+    if (next === language) return
+    language = next
+    send(21)
+  })
   watchScale()
   resize()
 
