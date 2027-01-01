@@ -37,6 +37,17 @@ test "repeated disconnections back off without discarding visible rows or advanc
     assert next_wake(s, false) == 34039 && next_wake(s, true) == 0
 }
 
+test "a queued row publication tick cannot swallow the disconnect retry" {
+    let engine = Engine {}
+    assert wake_delay(mut engine, 1, 17, false) == 16
+    // The stream closes on the same deadline, before the host delivers its tick.
+    assert wake_delay(mut engine, 17, 517, false) == 500
+    assert wake_delay(mut engine, 17, 517, true) == 500
+    assert wake_delay(mut engine, 18, 517, false) == 0
+    assert wake_delay(mut engine, 20, 30, false) == 10
+    assert wake_delay(mut engine, 30, 0, true) == 0 && engine.wake_at == 0
+}
+
 test "catchup captures its upper cursor and opens the stream after the last page" {
     let s = new()
     s.engine.base_url = "https://example.test"
