@@ -50,19 +50,36 @@ priv fn sky_texture(dark: bool, scale: f64) -> str {
     }
 }
 
-/// A standalone sky for the server chooser. No scene artwork or animation clock.
-pub fn draw_sky(e: happy.ui.Event) needs { happy.Platform } {
-    // Keep the theme color behind the asynchronous image load. The opaque
-    // time-zero shader texture includes both fades and the original grain.
+priv fn grain_time(clock: LaunchClock) -> f64 {
+    // Desktop's grain runs at a third of the shared animation clock.
+    if clock.reduced { 0.0 } else { clock.elapsed_ms.to_f64() / 3000.0 }
+}
+
+priv fn sky_background(clock: LaunchClock, e: happy.ui.Event) needs { happy.Platform } {
+    if e.width <= 0.0 || e.height <= 0.0 { return }
+    let seconds = grain_time(clock)
+    // The host only accepts the bundled effect. It returns false until a
+    // matching viewport is ready or when this device needs the image path.
+    let rendered = if e.dark {
+        happy.ui.grain(e.width, e.height, e.scale, seconds, 0x06050f, 0x4338ca, 0x7c3aed, 0x1d4ed8, 0x2a00ff)
+    } else {
+        happy.ui.grain(e.width, e.height, e.scale, seconds, 0xf4f2ff, 0x818cf8, 0xc4b5fd, 0x93c5fd, 0xa78bfa)
+    }
+    if rendered { return }
     happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, if e.dark { 0x06050fff } else { 0xf4f2ffff })
     happy.ui.image(sky_texture(e.dark, e.scale), 0.0, 0.0, e.width, e.height, 1.0)
+    sky_drift(clock, e)
+}
+
+/// A standalone sky for the server chooser. No scene artwork or animation clock.
+pub fn draw_sky(e: happy.ui.Event) needs { happy.Platform } {
+    sky_background(LaunchClock { reduced: true }, e)
 }
 
 priv fn splash_draw(clock: LaunchClock, e: happy.ui.Event) needs { happy.Platform } {
     let w = e.width
     let h = e.height
-    draw_sky(e)
-    sky_drift(clock, e)
+    sky_background(clock, e)
     if w < 900.0 || h < 420.0 { return }
     if !clock.settled && clock.elapsed_ms >= scene_start(0) + 2800 && clock.elapsed_ms < scene_start(0) + 3000 {
         // Warm the shared rest poses only when the first scene is finishing.
