@@ -8,6 +8,8 @@ The native production variant with a profile override disables network access, b
 
 The browser adapter reserves storage mode 2 for nonsecret markers in `sessionStorage` with a 1 KiB value limit. The app's `signal.session` localStorage key and these tab markers save immediately. Only a peer change to `signal.session` emits a storage notification, carrying just the logical key. Restoring a page from browser history reloads both caches before notifying Blood. The offline suite checks these behaviors with simulated browser events.
 
+On a top-level workspace root the adapter sets `cloud.return` to `pending` before profile lookup if browser navigation reports a redirect or the same origin's login or handoff route referred the page. The tab stores only that word. Blood must verify the session before permitting cached restore and then remove the marker. A missing marker cannot establish who is signed in. The browser may suppress the redirect count and referrer, especially for cross-origin visits. `node tests/platform/io/picker.mjs` checks this adapter behavior without a browser. A separate browser test must verify the first visible owner with an actual delayed session response.
+
 The loopback tests exercise UTF-8, bounded storage, request cancellation, PKCE, blocked redirects, errors, oversized decompressed bodies and frames, and delivery of 10,000 ordered events. The web test in this script uses Node's implementation of Fetch with synthetic Wasm memory.
 
 ## Browser session check
