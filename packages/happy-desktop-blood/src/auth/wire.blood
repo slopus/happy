@@ -92,17 +92,17 @@ priv fn token_subject(token: str, audience: str) -> Option<str> {
     if token.len() > 32768 { return .None }
     let parts = token.split(".")
     if parts.len() != 3 || !url_safe(parts[0]) || !url_safe(parts[2]) { return .None }
-    let payload = std.enc.base64_decode_vec(parts[1], .UrlNoPad) catch { _ => return .None }
+    let payload = std.enc.base64_decode_vec(parts[1], .UrlNoPad) catch { std.Malformed { .. } => return .None }
     let claims = std.json.Cursor.new(payload)
-    let aud = claims.field("aud") catch { _ => return .None }
-    let kind = aud.kind() catch { _ => return .None }
+    let aud = claims.field("aud") catch { std.json.Bad { .. } => return .None }
+    let kind = aud.kind() catch { std.json.Bad { .. } => return .None }
     if kind == .Str {
         if (aud.as_str() ?? "") != audience { return .None }
     } else {
-        let values = aud.decode<Vec<str>>() catch { _ => return .None }
+        let values = aud.decode<Vec<str>>() catch { std.json.Bad { .. } => return .None }
         if !values.contains(audience) { return .None }
     }
-    let sub = claims.str_or("sub", "") catch { _ => return .None }
+    let sub = claims.str_or("sub", "") catch { std.json.Bad { .. } => return .None }
     if audience != "happy" && (sub.is_empty() || sub.len() > 256) { return .None }
     .Some(sub)
 }
@@ -111,4 +111,12 @@ priv fn valid_grant(grant: Grant, audience: str, account_id: str) -> bool {
     if grant.refresh_token.is_empty() || grant.refresh_token.len() > 8192 || grant.expires_in == 0 || grant.expires_in > 86400 { return false }
     let .Some(subject) = token_subject(grant.access_token, audience) else { return false }
     account_id.is_empty() || account_id == subject
+}
+
+priv fn workspace_host(origin: str) -> Option<str> {
+    let pieces = origin.split(".")
+    if pieces.len() != 3 || !pieces[0].starts_with("https://") { return .None }
+    let name = pieces[0][8..pieces[0].len()].clone()
+    if !server_slug(name) || web_origin(name) != origin { return .None }
+    .Some(name)
 }

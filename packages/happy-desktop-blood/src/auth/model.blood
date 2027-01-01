@@ -27,6 +27,27 @@ pub struct State {
     pub native: bool = false
     pub view: ViewState = ViewState {}
     priv epoch: u64 = 0
+    priv initialized: bool = false
+    priv now_ms: u64 = 0
+    priv splash_until: u64 = 0
+    priv operation: Operation = .Idle
+    priv request: u32 = 0
+    priv request_epoch: u64 = 0
+    priv deadline: u64 = 0
+    priv after_save: Operation = .Idle
+    priv previous: Operation = .Idle
+    priv provider: Provider = .Cloud
+    priv state: str = ""
+    priv verifier: str = ""
+    priv origin: str = ""
+    priv profile: Account = Account {}
+    priv roster: Vec<Membership> = []
+    priv target: str = ""
+    priv saved: Saved = Saved {}
+    priv recovery: bool = false
+    priv refresh_at: u64 = 0
+    priv last_refresh: u64 = 0
+    priv attempts: u32 = 0
     pub active: happy.session.Connection = happy.session.Connection {}
 }
 
@@ -35,4 +56,73 @@ pub fn new() -> State { State {} }
 pub fn connection(s: State) -> Option<happy.session.Connection> {
     if s.phase != .Ready { return .None }
     .Some(s.active.clone())
+}
+
+@derive(Copy, Eq)
+priv enum Operation {
+    Idle
+    Splash
+    Load
+    Digest
+    Authorize
+    Identity
+    Session
+    Directory
+    Issue
+    RefreshAccount
+    RefreshServer
+    Save
+    Erase
+    WebSession
+    WebRefresh
+    WebLogout
+    Navigation
+    Backoff
+}
+
+// Store one atomic record. Only the active server has a retained grant.
+@derive(std.Json)
+priv struct Saved {
+    account_id: str = ""
+    account: Grant = Grant {}
+    account_expires: u64 = 0
+    server_id: str = ""
+    server_name: str = ""
+    server: Grant = Grant {}
+    server_expires: u64 = 0
+}
+
+priv fn advance(mut s: State) {
+    s.epoch += 1
+    s.active = happy.session.Connection {}
+    s.refresh_at = 0
+    s.operation = .Idle
+    s.deadline = 0
+    s.request = 0
+    s.verifier = ""
+    s.state = ""
+    s.error = ""
+}
+
+priv fn forget(mut s: State) {
+    advance(mut s)
+    s.profile = Account {}
+    s.roster.clear()
+    s.saved = Saved {}
+    s.target = ""
+    s.recovery = false
+    s.last_refresh = 0
+    s.attempts = 0
+    s.previous = .Idle
+}
+
+priv fn response_matches(s: State, e: happy.ui.Event) -> bool {
+    if s.request == 0 || s.request != e.id || s.request_epoch != s.epoch { return false }
+    match s.operation {
+        .Load | .Save | .Erase => e.kind == .Secret
+        .Digest => e.kind == .Digest
+        .Authorize => e.kind == .Auth
+        .Splash | .Navigation | .Idle | .Backoff => false
+        _ => e.kind == .Http
+    }
 }
