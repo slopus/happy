@@ -29,7 +29,6 @@ pub struct State {
     priv epoch: u64 = 0
     priv initialized: bool = false
     priv now_ms: u64 = 0
-    priv splash_until: u64 = 0
     priv operation: Operation = .Idle
     priv request: u32 = 0
     priv request_epoch: u64 = 0
@@ -61,7 +60,6 @@ pub fn connection(s: State) -> Option<happy.session.Connection> {
 @derive(Copy, Eq)
 priv enum Operation {
     Idle
-    Splash
     Load
     Digest
     Authorize
@@ -122,7 +120,7 @@ priv fn response_matches(s: State, e: happy.ui.Event) -> bool {
         .Load | .Save | .Erase => e.kind == .Secret
         .Digest => e.kind == .Digest
         .Authorize => e.kind == .Auth
-        .Splash | .Navigation | .Idle | .Backoff => false
+        .Navigation | .Idle | .Backoff => false
         _ => e.kind == .Http
     }
 }

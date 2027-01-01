@@ -27,18 +27,17 @@ priv fn wait_for(mut s: State, op: Operation, id: u32) needs { happy.Platform } 
     happy.ui.wake(timeout)
 }
 
-priv fn signed_out(mut s: State) needs { happy.Platform } {
+priv fn reset_login(mut s: State) {
     forget(mut s)
-    if s.now_ms < s.splash_until {
-        s.phase = .Boot
-        s.operation = .Splash
-        s.deadline = s.splash_until
-        happy.ui.wake((s.deadline - s.now_ms).to_u32())
-    } else {
-        s.phase = .SignedOut
-    }
+    s.phase = .SignedOut
+}
+
+priv fn signed_out(mut s: State) needs { happy.Platform } {
+    reset_login(mut s)
     happy.ui.invalidate()
 }
+
+priv fn accepts_login(s: State) -> bool { s.phase == .SignedOut && s.operation == .Idle }
 
 priv fn restore(mut s: State) needs { happy.Platform } {
     if s.native {
@@ -58,7 +57,7 @@ priv fn navigate(mut s: State, url: str) needs { happy.Platform } {
 }
 
 pub fn begin(mut s: State, provider: Provider) needs { happy.Platform } {
-    if s.phase != .SignedOut || s.operation != .Idle { return }
+    if !accepts_login(s) { return }
     forget(mut s)
     s.provider = provider
     s.phase = .Authorizing

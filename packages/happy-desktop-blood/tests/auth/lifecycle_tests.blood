@@ -52,3 +52,13 @@ test "A pre-login failure has no account to sign out" {
     s.saved.account_id = "second"
     assert can_sign_out(s)
 }
+
+test "A completed account lookup accepts login on the same frame" {
+    let s = State { operation: .Load, initialized: true, started_ms: 10, now_ms: 10 }
+    assert !accepts_login(s)
+    reset_login(mut s)
+    assert s.phase == .SignedOut && accepts_login(s)
+    assert s.deadline == 0 && s.now_ms == s.started_ms
+    s.phase = .Authorizing
+    assert !accepts_login(s)
+}
