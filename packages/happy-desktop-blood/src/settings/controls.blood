@@ -1,0 +1,57 @@
+namespace happy.settings
+
+/// Intrinsic widths of equal columns in Desktop's small segmented controls.
+pub fn width(pref: Preference) -> f64 {
+    match pref {
+        .Theme => 312.875,
+        .Scrollbars => 214.96875,
+        _ => 28.0,
+    }
+}
+
+/// Return the value the press would request. Both the palette and this page use
+/// the same trailing box, even if a narrow window has shrunk the segments.
+pub fn control_hit(store: happy.workspace.Store, pref: Preference, x: f64, cy: f64, w: f64, e: happy.ui.Event) -> Option<u64> {
+    let size = std.num.min(w, width(pref))
+    let left = x + w - size
+    if !available(store, pref) || !happy.controls.hit(e, left, cy - 14.0, size, 28.0) { return .None }
+    if !segmented(pref) { return .Some(1 - value(store, pref)) }
+    if size <= 2.0 { return .None }
+    let step = (size - 2.0) / choice_count(pref).to_f64()
+    let slot = (std.num.max(0.0, e.x - left - 1.0) / step).to_u64()
+    .Some(std.num.min(choice_count(pref) - 1, slot))
+}
+
+pub fn draw_control(store: happy.workspace.Store, pref: Preference, x: f64, cy: f64, w: f64, focused: bool, p: happy.controls.Palette) needs { happy.Platform } {
+    let size = std.num.min(w, width(pref))
+    if size <= 10.0 { return }
+    let left = x + w - size
+    let current = value(store, pref)
+    let enabled = available(store, pref)
+    if segmented(pref) {
+        let count = choice_count(pref)
+        let step = (size - 2.0) / count.to_f64()
+        happy.ui.rect(left, cy - 14.0, size, 28.0, 8.0, p.selected)
+        for i in 0..count {
+            let start = left + 2.0 + step * i.to_f64()
+            let selected = i == current
+            if selected {
+                happy.ui.rect(start, cy - 12.0, step - 2.0, 24.0, 6.0, p.surface)
+                happy.ui.stroke(start + 0.5, cy - 11.5, step - 3.0, 23.0, 5.5, 1.0, p.modal_border)
+                if focused { happy.ui.stroke(start, cy - 12.0, step - 2.0, 24.0, 6.0, 2.0, p.focus) }
+            }
+            let ink = if !enabled { p.tertiary } else if selected { p.text } else { p.secondary }
+            happy.controls.center(choice_label(pref, i), start + step * 0.5 - 1.0, cy, 12.0, 600, ink)
+        }
+        return
+    }
+    let on = current == 1
+    let inactive: u32 = if p.dark { 0x3a393fff } else { 0x8a8a8aff }
+    let active: u32 = if p.dark { 0x1976d2ff } else { p.accent }
+    let track = if !enabled { p.divider } else if on { active } else { inactive }
+    happy.ui.rect(left, cy - 8.0, 28.0, 16.0, 8.0, track)
+    if !on { happy.ui.stroke(left + 0.5, cy - 7.5, 27.0, 15.0, 7.5, 1.0, p.divider) }
+    let thumb = if on { left + 14.0 } else { left + 2.0 }
+    happy.ui.rect(thumb, cy - 6.0, 12.0, 12.0, 6.0, 0xffffffff)
+    if focused { happy.ui.stroke(left - 3.0, cy - 11.0, 34.0, 22.0, 11.0, 2.0, p.focus) }
+}
