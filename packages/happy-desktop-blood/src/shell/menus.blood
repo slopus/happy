@@ -82,10 +82,28 @@ priv fn open_menu(mut s: State, menu: Menu) {
     s.hover = Target {}
 }
 
+priv fn open_account(mut s: State, store: happy.workspace.Store) {
+    open_menu(mut s, .Account)
+    s.menu_roster = store.roster_revision
+    s.menu_servers = []
+    for server in store.server_directory { s.menu_servers.push(server.id.clone()) }
+}
+
+/// Compare only at a directory revision boundary. A label or photo refresh
+/// must not dismiss the chooser or discard the user's keyboard position.
+priv fn current_directory(mut s: State, store: happy.workspace.Store) -> bool {
+    if s.menu != .Account || s.menu_roster == store.roster_revision { return true }
+    if s.menu_servers.len() != store.server_directory.len() { return false }
+    for i in 0..s.menu_servers.len() {
+        if s.menu_servers[i] != store.server_directory[i].id { return false }
+    }
+    s.menu_roster = store.roster_revision
+    true
+}
+
 priv fn menu_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
-    // A menu choice belongs to the displayed directory, not its index in a
-    // newer roster. Close on replacement before consuming an activation.
-    if s.menu == .Account && s.menu_roster != store.roster_revision {
+    // Never dispatch the previous index into a reordered membership list.
+    if !current_directory(mut s, store) {
         s.menu = .None
         s.hover = Target {}
         happy.ui.invalidate()

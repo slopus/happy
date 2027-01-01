@@ -9,7 +9,7 @@ test "plus offers every authorized membership independent of linked order" {
     assert rail_target(s, store, pointer(32.0, 100.0)).control == .Add
     assert menu_count(.Account, store) == 4 && menu_label(.Account, 0, store) == "Available"
     assert menu_label(.Account, 1, store) == "Linked" && menu_label(.Account, 2, store) == "Account settings"
-    open_menu(mut s, .Account)
+    open_account(mut s, store)
     assert take_switch_server(mut s).is_empty()
     select_server_id(mut s, store, store.server_directory[0].id.clone())
     assert take_switch_server(mut s) == "two" && take_switch_server(mut s).is_empty()
@@ -40,4 +40,22 @@ test "stable rail press crosses four points then the adjacent midpoint and cance
     assert menu_count(.Account, store) == 19 && menu_label(.Account, 16, store) == "Workspace 16"
     select_server_id(mut s, store, store.server_directory[16].id)
     assert take_switch_server(mut s) == "s-16"
+}
+
+
+test "chooser keeps its last membership through a cosmetic refresh and rejects ID replacement" {
+    let s = new()
+    let store = long_store(3)
+    for i in 0..17 { store.server_directory.push(happy.session.Server { id: "s-$i", name: "Twin" }) }
+    store.servers = [store.server_directory[3].clone()]
+    open_account(mut s, store)
+    s.menu_index = 16
+    s.menu_offset = 96.0
+    store.roster_revision += 1
+    store.server_directory[16].name = "Renamed"
+    assert current_directory(mut s, store) && is_add_open(s)
+    assert s.menu_index == 16 && s.menu_offset == 96.0 && menu_label(s.menu, s.menu_index, store) == "Renamed"
+    store.roster_revision += 1
+    store.server_directory[16].id = "different"
+    assert !current_directory(mut s, store) && take_switch_server(mut s).is_empty()
 }

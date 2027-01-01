@@ -37,6 +37,7 @@ pub struct State {
     priv project_visible: bool = false
     priv menu: Menu = .None
     priv menu_roster: u64 = 0
+    priv menu_servers: Vec<str> = []
     priv menu_index: u64 = 0
     priv menu_offset: f64 = 0.0
     priv focus: Focus = .Content
