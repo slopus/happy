@@ -212,6 +212,7 @@ priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView,
         s.side.focus = recent.first - 1
     }
     restore_tabs(mut s, store, saved)
+    prune_unavailable(mut s.tabs)
     s.side.anchor = saved.anchor.clone()
     s.side.anchor_delta = saved.delta
     s.side.alternate = saved.alternate.clone()

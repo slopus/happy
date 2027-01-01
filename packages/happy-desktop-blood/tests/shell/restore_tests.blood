@@ -182,3 +182,33 @@ test "a serialized previous Cloud profile ignores the obsolete disclosure and ke
     assert s.tabs.items.len() == 1 && selected(s.tabs, "task-4", .Task)
     assert s.tabs.back.is_empty() && !std.json.encode(save_view(s)).contains("projects_closed")
 }
+
+test "obsolete built-in alias cannot hide valid same-title tasks channels and personal links" {
+    let store = long_store(9)
+    store.rows[3].kind = .Link
+    store.rows[3].id = "nav:pipelines"
+    store.rows[3].item = "nav:pipelines"
+    store.rows[4].kind = .Task
+    store.rows[5].kind = .Channel
+    store.rows[6].kind = .Link
+    store.rows[6].id = "l-personal"
+    store.rows[6].item = "link:l-personal"
+    for i in 3..7 { store.rows[i].title = "Pipelines" }
+    let s = new()
+    reindex(mut s.side, store)
+    assert !s.side.positions.contains(3) && !s.side.identities.contains(row_key(store.rows[3]))
+    for i in 4..7 { assert s.side.positions.contains(i) && s.side.identities.contains(row_key(store.rows[i])) }
+    let old = row_tab(store.rows[3])
+    s.tabs.items = [old.clone()]
+    s.tabs.visits = [old.clone(), row_tab(store.rows[4])]
+    s.tabs.back = [Route { documents: [row_tab(store.rows[5])] }, Route { documents: [old.clone()] }]
+    s.tabs.forward = [Route { documents: [old.clone()] }]
+    focus_row(mut s.side, store, s.side.positions.get(6)?)
+    prune_unavailable(mut s.tabs)
+    assert s.tabs.items.is_empty() && s.tabs.forward.is_empty() && s.tabs.back.len() == 1
+    assert s.tabs.visits.len() == 1 && s.tabs.visits[0].kind == .Task
+    assert s.side.focus_id == row_key(store.rows[6])
+    visit(mut s.tabs, move old, 99)
+    assert s.tabs.items.is_empty() && history_step(mut s.tabs, false, 111)
+    assert selected(s.tabs, store.rows[5].id, .Channel)
+}

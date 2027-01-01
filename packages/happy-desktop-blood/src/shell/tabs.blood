@@ -73,6 +73,7 @@ priv fn search_visits(tabs: Tabs, side: Sidebar, store: happy.workspace.Store) -
     while n > 0 && others < 50 {
         n -= 1
         let visit = tabs.visits[n]
+        if !allowed_tab(visit) { continue }
         let active = selected(tabs, visit.id, visit.kind)
         if !active { others += 1 }
         result.push(happy.search.Recent {
@@ -100,6 +101,7 @@ priv fn select_tab(mut tabs: Tabs, index: u64, now: u64) {
 }
 
 priv fn open_tab(mut tabs: Tabs, move item: Tab, now: u64) {
+    if !allowed_tab(item) { return }
     for i in 0..tabs.items.len() {
         if same(tabs.items[i], item.id, item.kind) {
             if item.destination is .Some(hit) { tabs.items[i].destination = .Some(hit.clone()) }

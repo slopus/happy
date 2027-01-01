@@ -3,6 +3,7 @@ namespace happy.shell
 priv fn reconcile(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     let structural = needs_index(s.side, store)
     if structural {
+        prune_unavailable(mut s.tabs)
         refresh_index(mut s, store)
         restore_anchor(mut s.side, viewport(e))
         capture_anchor(mut s.side, store, viewport(e))
