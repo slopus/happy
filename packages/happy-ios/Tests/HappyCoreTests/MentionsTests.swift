@@ -115,6 +115,7 @@ final class MentionsTests: XCTestCase {
 
     func testComputersThenRepositoriesComeAfterEveryOtherGroup() {
         var references = References()
+        references.writesComputeLinks = true
         references.surfaces = ["v1": .init(id: "v1", type: "vault", name: "Core designs")]
         references.computers = ["c-1": .init(name: "core", os: "macos", status: .offline)]
         references.repositories = ["r1": .init(id: "r1", name: "core-lib", host: "github.com", path: "acme/core-lib"), "r2": .init(id: "r2", name: "web")]
@@ -128,8 +129,21 @@ final class MentionsTests: XCTestCase {
         XCTAssertEqual(Mentions.shown(rows[2]).text, "@core")
     }
 
+    /// Without `computeLinks` neither is offered; a link to one still reads and opens.
+    func testOnlyAServerWithComputeLinksOffersThem() {
+        var references = References()
+        references.computers = ["c-1": .init(name: "core", status: .online)]
+        references.repositories = ["r1": .init(id: "r1", name: "core-lib")]
+        XCTAssertTrue(Mentions.places("@core", in: Mentions.Places(rows: [], references: references)).isEmpty)
+        XCTAssertEqual(references.view(.init(kind: "computer", id: "c-1")), .link("core"))
+        XCTAssertEqual(ChatLinks.kind("happy://repositories/r1", references: references), .here(HappyLink("happy://repositories/r1")!, busy: false))
+        references.writesComputeLinks = true
+        XCTAssertEqual(Mentions.places("@core", in: Mentions.Places(rows: [], references: references)).map(\.id), ["c-1", "r1"])
+    }
+
     func testAtMostFiveComputersAndFiveRepositoriesInNameOrder() {
         var references = References()
+        references.writesComputeLinks = true
         references.computers = Dictionary(uniqueKeysWithValues: (1...8).map { ("c\($0)", .init(name: "box \(11 - $0)", status: .online)) })
         references.repositories = Dictionary(uniqueKeysWithValues: (1...8).map { ("r\($0)", .init(id: "r\($0)", name: "box-\($0)")) })
         let found = Mentions.places("@box", in: Mentions.Places(rows: [], references: references))
@@ -138,6 +152,7 @@ final class MentionsTests: XCTestCase {
 
     func testListsNotReadOrRefusedOfferNothing() {
         var references = References()
+        references.writesComputeLinks = true
         references.computers = nil
         XCTAssertTrue(Mentions.places("@", in: Mentions.Places(rows: [], references: references)).isEmpty)
     }

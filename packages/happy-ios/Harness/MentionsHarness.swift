@@ -36,7 +36,7 @@ private struct MentionsServer: AgentTransport {
 
     static var bootstrap: String {
         #"""
-        {"cursor":"cursor-1","profile":{"userId":"steve","name":"Steve"},"userSettings":[],"health":{"ok":true,"capabilities":{"spaces":true}},
+        {"cursor":"cursor-1","profile":{"userId":"steve","name":"Steve"},"userSettings":[],"health":{"ok":true,"capabilities":{"spaces":true,"computeLinks":\#(Self.computeLinks)}},
          "projects":[],"workspaces":[],
          "bots":[{"id":"scout","name":"Scout","agent":{"id":"scout-agent","workspaceId":"w3","status":"idle"}}],
          "tasks":[{"id":"launch","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"launch-agent","workspaceId":"w1","status":"idle"}},
@@ -75,6 +75,9 @@ private struct MentionsServer: AgentTransport {
         let channels = (try? JSONEncoder().encode(list)).map { String(decoding: $0, as: UTF8.self) } ?? "[]"
         return Data(#"{"channels":\#(channels)}"#.utf8)
     }
+
+    /// `-noComputeLinks`: an `@` offers neither; a link to one still reads and opens.
+    static let computeLinks = !ProcessInfo.processInfo.arguments.contains("-noComputeLinks")
 
     static let computers = [("c-linux", "acme-builder", "linux", "online"), ("c-mac", "acme-mac-mini", "macos", "offline")].map { id, name, os, status in
         #"{"id":"\#(id)","name":"\#(name)","os":"\#(os)","status":"\#(status)","access":"shared","concurrency":0,"agents":[],"boundary":{"available":true,"reason":null}}"#
@@ -125,7 +128,7 @@ private struct MentionsServer: AgentTransport {
         if path == "/v0/repositories" {
             return ok(#"{"repositories":[{"id":"repo-app","name":"acme-app","host":"github.com","path":"acme/acme-app"},{"id":"repo-web","name":"acme-web","host":"gitlab.com","path":"acme/web"}]}"#)
         }
-        if path == "/v0/health" { return ok(#"{"ok":true,"capabilities":{"spaces":true}}"#) }
+        if path == "/v0/health" { return ok(#"{"ok":true,"capabilities":{"spaces":true,"computeLinks":\#(Self.computeLinks)}}"#) }
         if path.hasPrefix("/v0/artifacts?") {
             return ok(#"""
             {"artifacts":[{"id":"art-plan","type":"markdown","title":"Launch plan","latestVersion":2,"createdAt":1000,"updatedAt":3000},

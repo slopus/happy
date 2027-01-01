@@ -83,6 +83,8 @@ final class ServerListsTests: XCTestCase {
 
     func testARefusalOrAMissingRouteIsNone() async throws {
         open()
+        await store.externalOpened(missedBefore: nil)
+        try await eventually("nothing read yet") { $0.computers == nil && $0.repositories == nil }
         await server.set("/v0/computers", 403, #"{"error":"no","code":"forbidden"}"#)
         await store.read([.computers, .repositories])
         try await eventually("none of either") { $0.computers == [:] && $0.repositories == [:] }
@@ -105,7 +107,7 @@ final class ServerListsTests: XCTestCase {
         open()
         await server.set("/v0/computers", 200, #"{"computers":[\#(Self.computer("c1", "core"))]}"#)
         await store.read([.computers])
-        try await eventually("the computer") { $0.computers != nil }
+        try await eventually("the computer") { $0.computers?["c1"]?.name == "core" }
         await server.set("/v0/computers", 200, #"{"computers":[\#(Self.computer("c1", "core-2"))]}"#)
         for type in ["runners.updated", "compute.nodes.updated", "repository.updated"] {
             await store.externalEvent(.object(["type": .string(type), "payload": .object([:])]))
@@ -114,6 +116,23 @@ final class ServerListsTests: XCTestCase {
         let asked = await server.asked
         XCTAssertEqual(asked.filter { $0.hasSuffix("/v0/computers") }.count, 2, "the news came together: one read")
         XCTAssertFalse(asked.contains("GET /v0/repositories"))
+    }
+
+    /// `capabilities.computeLinks` gates the `@`, not what a link reads as.
+    func testTheServerSaysWhetherAnAtOffersThem() async throws {
+        open()
+        await server.set("/v0/computers", 200, #"{"computers":[\#(Self.computer("c1", "core"))]}"#)
+        await server.set("/v0/repositories", 200, Self.repositories)
+        await store.read([.computers, .repositories])
+        try await eventually("both") { $0.computers?["c1"] != nil && $0.repositories?["r1"] != nil }
+        for (said, offered) in [(#"{"computeLinks":true}"#, ["computer-c1", "repository-r1"]), (#"{"computeLinks":false}"#, []), (#"{"computeLinks":true}"#, ["computer-c1", "repository-r1"]), ("{}", [])] {
+            await store.externalCapabilities(try JSONDecoder().decode(AgentWire.Health.Capabilities.self, from: Data(said.utf8)))
+            try await eventually(said) { $0.writesComputeLinks == !offered.isEmpty }
+            let references = await published.references
+            XCTAssertEqual(Mentions.suggestions("@", in: [], me: nil, places: .init(rows: [], references: references)).map(\.key), offered, said)
+            XCTAssertEqual(references.view(.init(kind: "computer", id: "c1")), .link("core"), said)
+            XCTAssertEqual(references.view(.init(kind: "repository", id: "r1")), .link("happy"), said)
+        }
     }
 
     func testAHappyAgentHasNeitherAndIsNotAsked() async throws {

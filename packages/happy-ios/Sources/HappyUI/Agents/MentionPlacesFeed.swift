@@ -37,6 +37,7 @@ final class MentionPlacesFeed {
         ]
         let (engine, client, store, cloud) = (session.engine, session.client, session.store, session.isCloud)
         let spaces = session.mentionSpaces
+        let compute = session.snapshot.references.writesComputeLinks
         reading = Task { [weak self] in
             await withTaskGroup(of: Void.self) { group in
                 group.addTask {
@@ -54,9 +55,11 @@ final class MentionPlacesFeed {
                         self?.changed()
                     }
                 }
-                if cloud {
+                if compute {
                     // They come with the references (`session.watch`).
                     group.addTask { await store.read(Set(ServerList.allCases), olderThan: .seconds(60)) }
+                }
+                if cloud {
                     group.addTask {
                         await engine.messaging.readPublic()
                         let channels = MessagingRules.mentionable(await engine.messaging.current)

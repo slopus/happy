@@ -66,7 +66,8 @@ public struct MentionPlace: Equatable, Sendable {
 /// the reader's teammates, from the bootstrap's `teammates`, whose names
 /// hold what follows the `@`, those already there first, then in the
 /// team's name order; then the reader's conversations, artifacts, Spaces
-/// and Surfaces; then, on Happy Cloud, the computers and repositories the
+/// and Surfaces; then, on a Happy Cloud server with
+/// `computeLinks`, the computers and repositories the
 /// server lists to them, five at most of each. A pick writes the person
 /// as the Happy link that names them, `[Name](happy://users/<id>)`, which
 /// a message reads as "@" and their live name and Happy Agent reads as a
@@ -169,14 +170,16 @@ public enum Mentions {
             }
             let surfaces = references.surfaces.values.filter { SurfaceKinds.shown($0.type) }.sorted { byName(($0.name, $0.id), ($1.name, $1.id)) }
                 .map { MentionPlace(kind: references.writesVaultLinks ? .vault : .surface(type: $0.type), id: $0.id, name: $0.name) }
+            // Read for links whatever the server says, offered only where it says so.
+            let (computers, repositories) = references.writesComputeLinks ? (references.computers ?? [:], references.repositories ?? [:]) : ([:], [:])
             self.init(
                 tasks: tasks, bots: bots, chats: chats,
                 artifacts: artifacts.filter { !$0.deleted }.map { MentionPlace(kind: .artifact(type: $0.type), id: $0.id, name: $0.title) },
                 spaces: spaces.map { MentionPlace(kind: .space, id: $0.id, name: $0.title) },
                 surfaces: surfaces,
-                computers: (references.computers ?? [:]).sorted { byName(($0.value.name, $0.key), ($1.value.name, $1.key)) }
+                computers: computers.sorted { byName(($0.value.name, $0.key), ($1.value.name, $1.key)) }
                     .map { MentionPlace(kind: .computer, id: $0.key, name: $0.value.name, detail: $0.value.detail) },
-                repositories: (references.repositories ?? [:]).values.sorted { byName(($0.name, $0.id), ($1.name, $1.id)) }
+                repositories: repositories.values.sorted { byName(($0.name, $0.id), ($1.name, $1.id)) }
                     .map { MentionPlace(kind: .repository, id: $0.id, name: $0.name, detail: $0.detail) },
                 channels: channels, current: current
             )
