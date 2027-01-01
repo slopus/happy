@@ -60,3 +60,21 @@ test "in-flight reconciliation has both a count and a byte bound" {
     assert !record_overlay(mut r, Delta { cursor: "a", change: .Task, id: "t", title: .Some(move title) })
     assert r.overlay.is_empty()
 }
+
+test "short hello loops retain backoff but traffic on an established stream resets the delay" {
+    let s = new()
+    let now: u64 = 1
+    for i in 0..6 {
+        s.engine.stream = Stream { id: 1, hello: true, connected_at: now }
+        stream_progress(mut s.engine, now + 50)
+        let waiting = s.engine.delay
+        backoff(mut s, now + 100)
+        assert s.engine.retry_at == now + 100 + waiting
+        now = s.engine.retry_at
+    }
+    assert s.engine.delay == 30000
+    s.engine.stream = Stream { id: 1, hello: true, connected_at: now }
+    stream_progress(mut s.engine, now + 5000)
+    backoff(mut s, now + 6000)
+    assert s.engine.retry_at == now + 6500
+}

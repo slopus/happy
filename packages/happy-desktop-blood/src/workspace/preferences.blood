@@ -25,15 +25,39 @@ priv fn actions_begin(mut s: Store, native: bool) needs { happy.Platform } {
     }
 }
 
-priv fn actions_reset(mut s: Store) needs { happy.Platform } {
+// Cookies can change in another tab while a request is in flight. Retire all
+// ids before consuming any callbacks. The engine resumes only after verifying
+// the same identity, or resets the store if the account or server changed.
+priv fn actions_pause(mut s: Store) needs { happy.Platform } {
     happy.io.cancel(s.actions.search.id)
     happy.io.cancel(s.actions.devices.id)
     happy.io.cancel(s.actions.preferences.write.id)
+    actions_retire(mut s.actions)
+}
+
+priv fn actions_retire(mut a: Actions) {
+    if a.search.id != 0 {
+        a.search.id = 0
+        a.search.deadline = 0
+    }
+    a.devices.id = 0
+    if a.preferences.write.id != 0 {
+        a.preferences.write.id = 0
+        a.preferences.write.deadline = 0
+    }
+}
+
+priv fn actions_reset(mut s: Store) needs { happy.Platform } {
+    actions_pause(mut s)
     s.actions = Actions {}
 }
 
 priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
     s.actions.now_ms = e.now_ms
+    if connection.paused {
+        actions_pause(mut s)
+        return
+    }
     if e.kind == .Http && e.id != 0 {
         if e.id == s.actions.search.id {
             search_response(mut s, e, connection.credential_revision)
@@ -43,7 +67,7 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
             devices_response(mut s, e, connection.credential_revision)
         }
     }
-    if connection.paused || s.blocked != .Allowed { return }
+    if s.blocked != .Allowed { return }
     if s.search.phase == .Loading { search_dispatch(mut s, connection, e) }
     if s.settings.saving { preference_dispatch(mut s, connection, e) }
     if s.devices.phase == .Loading { devices_dispatch(mut s, connection, e) }

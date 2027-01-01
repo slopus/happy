@@ -111,3 +111,33 @@ test "A stale authorization failure retains the search without expiring renewed 
     assert s.actions.search.id == 0 && s.actions.search.deadline == 0
     assert s.search.query == "design" && s.search.phase == .Loading
 }
+
+test "Search trims Unicode whitespace and keeps nullable display fields out of navigation" {
+    assert workspace_trim(" 　\t") == ""
+    assert workspace_trim(" 　design 🌱 review　") == "design 🌱 review"
+    let rows = """
+        {"partial":false,"truncated":false,"results":[
+            {"type":"channel","key":"channel:c","channelId":"c","name":null},
+            {"type":"bot","key":"bot:b","botId":"b","agentId":null,"name":"Notes","username":null},
+            {"type":"message","key":"message:c/m","channelId":"c","messageId":"m","agentId":null,"role":null,"snippet":null}
+        ]}
+        """
+    let page = search_page(rows, .Everything, 50) ?? SearchPage {}
+    assert page.results.len() == 3 && page.results[0].channel_id == "c"
+    assert page.results[1].kind == .Bot && page.results[1].agent_id.is_empty()
+    assert page.results[2].role.is_empty() && page.results[2].message_id == "m"
+}
+
+test "Late replies cannot repopulate the palette after closing or retyping the same query" {
+    let s = Store { search: Search { phase: .Loading, query: "design" } }
+    s.actions.search = SearchRequest { id: 17 }
+    let old = """
+        {"partial":false,"truncated":false,"results":[{"type":"user","key":"user:old","userId":"old","name":"Old result"}]}
+        """
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 15, status: 200, text: old.clone() }, 1)
+    assert s.search.phase == .Loading && s.search.results.is_empty() && s.revision == 0
+    s.search = Search {}
+    s.actions.search = SearchRequest {}
+    search_response(mut s, happy.ui.Event { kind: .Http, id: 17, status: 200, text: old }, 1)
+    assert s.search.phase == .Idle && s.search.results.is_empty() && s.revision == 0
+}

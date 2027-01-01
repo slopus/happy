@@ -18,7 +18,14 @@ cp -R src/{platform.blood,io,session,ui,workspace} tests/workspace/load/probe.bl
 ' package.blood
     blood build happy --target wasm32-unknown-unknown --emit cdylib --release --opt 2 -o "$WORKSPACE_TEST_BUILD/store.wasm"
 )
-"$BLOOD_CC" -fobjc-arc -DHB_QA=1 -O2 -I "$WORKSPACE_TEST_BUILD" "$HERE/native.m" platform/mac/IO.m \
+# IO.m includes ../happy.h. Keep the application entry and its ABI out of this test binary.
+mkdir -p "$WORKSPACE_TEST_BUILD/mac"
+cp platform/mac/IO.m "$WORKSPACE_TEST_BUILD/mac/IO.m"
+cat > "$WORKSPACE_TEST_BUILD/happy.h" <<'HEADER'
+#include "store.h"
+void hb_receive(uint32_t kind, uint32_t id, uint32_t status, const uint8_t *text, size_t len);
+HEADER
+"$BLOOD_CC" -fobjc-arc -DHB_QA=1 -O2 -I "$WORKSPACE_TEST_BUILD" "$HERE/native.m" "$WORKSPACE_TEST_BUILD/mac/IO.m" \
     "$WORKSPACE_TEST_BUILD/store.a" -framework Foundation -framework AppKit -framework AuthenticationServices \
     -framework Security -o "$WORKSPACE_TEST_BUILD/store"
 export HOME="$TMPDIR/home"
