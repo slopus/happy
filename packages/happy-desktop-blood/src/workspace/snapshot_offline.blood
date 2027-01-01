@@ -55,6 +55,7 @@ priv struct OfflineSpan {
 }
 
 priv struct OfflineProgress {
+    priv discarded: bool = false,
     priv spans: Vec<OfflineSpan> = [],
     priv span: u64 = 0,
     priv depth: u64 = 0,

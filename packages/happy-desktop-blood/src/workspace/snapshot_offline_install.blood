@@ -96,6 +96,7 @@ priv fn offline_position(mut scan: OfflineProgress, mut index: RowIndex, rows: V
     }
     scan.ancestors[row.depth] = i
     scan.depth = row.depth + 1
+    if sidebar_discarded(row.item) { scan.discarded = true }
     if !offline_item(row) { return false }
     if row.item.starts_with("task:") { index.tasks.push_entry(row.id.clone(), i) }
     if row.kind == .Bot { index.bots.push_entry(row.id.clone(), i) }
@@ -130,7 +131,9 @@ priv fn offline_item(row: Row) -> bool {
         .Channel => row.item == "channel:${row.id}",
         .Folder => row.item == "folder:${row.id}",
         .Split => row.item == "split:${row.id}",
-        .Link => row.item == "link:${row.id}" || (row.item.starts_with("nav:") && row.item == row.id && sidebar_extra(row.item).is_some()),
+        // Accept the exact saved page identity until compact replay finishes.
+        // The migration then removes unavailable destinations before display.
+        .Link => row.item == "link:${row.id}" || (row.item.starts_with("nav:") && row.item == row.id && (sidebar_discarded(row.item) || sidebar_extra(row.item).is_some())),
         .Automaton => row.item == "automaton:${row.id}",
         .Space => row.item == "space:${row.id}",
         .Widget => row.item == "widget:${row.id}",

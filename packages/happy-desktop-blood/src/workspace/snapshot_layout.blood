@@ -85,16 +85,45 @@ priv fn sidebar_section(mut result: Snapshot, items: SidebarItems, layout: Sideb
     return true
 }
 
+/// Older server layouts include Pipelines even when the client has no
+/// Pipelines session. Saved web links have their own bare IDs and titles.
+pub fn destination_available(kind: Kind, id: str) -> bool {
+    return kind != .Link || id != "nav:pipelines"
+}
+
+priv fn sidebar_discarded(item: str) -> bool {
+    return !destination_available(.Link, item)
+}
+
+priv fn sidebar_face_visible(items: SidebarItems, hidden: Set<str>, space: str, key: str) -> bool {
+    if sidebar_discarded(key) || hidden.contains("$space:$key") { return false }
+    // An edit can introduce a new entity. Require the usual authenticated
+    // refresh when it has no template, as for a standalone placement.
+    if items.editing && !key.starts_with("nav:") { return true }
+    return items.rows.contains(key) || sidebar_extra(key).is_some()
+}
+
 priv fn sidebar_place(mut result: Snapshot, items: SidebarItems, hidden: Set<str>, section: SidebarSection, key: str, parent_id: str, parent_kind: Kind, depth: u64) -> bool {
-    if hidden.contains("${section.space}:$key") { return true }
+    if sidebar_discarded(key) || hidden.contains("${section.space}:$key") { return true }
     if depth > 34 || result.rows.len() >= 100000 { return false }
     let row = if items.rows.lookup(key) is .Some(template) {
         template
     } else {
-        let .Some(extra) = sidebar_extra(key) else { return !items.editing }
+        let .Some(extra) = sidebar_extra(key) else { return !items.editing || key.starts_with("nav:") }
         extra
     }
-    if row.kind == .Split && row.space_id != section.space { return false }
+    if row.kind == .Split {
+        if row.space_id != section.space { return false }
+        let .Some(faces) = items.children.get_view(key) else { return false }
+        let leading = sidebar_face_visible(items, hidden, section.space, faces[0])
+        let trailing = sidebar_face_visible(items, hidden, section.space, faces[1])
+        if !leading && !trailing { return true }
+        if !leading || !trailing {
+            // The one available face stands in the split's original place.
+            let survivor = if leading { faces[0].clone() } else { faces[1].clone() }
+            return sidebar_place(mut result, items, hidden, section, survivor, parent_id, parent_kind, depth)
+        }
+    }
     row.item = key.clone()
     row.space_id = section.space.clone()
     row.widget_kind = section.kind.clone()
@@ -159,7 +188,6 @@ priv fn sidebar_extra(key: str) -> Option<Row> {
             "handbook" => "Handbook",
             "inbox" => "Inbox",
             "memory" => "Memory",
-            "pipelines" => "Pipelines",
             "plugins" => "Plugins",
             "quests" => "Quests",
             "spaces" => "Spaces",
