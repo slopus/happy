@@ -20,8 +20,10 @@ priv fn input(raw: u32, flags: u32) -> happy.ui.Event {
     let native = flags & 4u32 != 0
     let fullscreen = flags & 128u32 != 0
     let inset = native && !fullscreen
+    let scale = (flags >> 8u32) & 255u32
     happy.ui.Event {
         kind: happy.ui.kind(raw),
+        scale: if scale == 0 { 1.0 } else { scale.to_f64() / 16.0 },
         dark: flags & 1u32 != 0,
         reduced_motion: flags & 2u32 != 0,
         native,
@@ -79,6 +81,8 @@ pub fn draw() needs { Platform } {
 }
 
 test "only a windowed Mac reserves traffic light space" {
+    assert input(11, 4).scale == 1.0
+    assert input(11, 8196).scale == 2.0
     assert input(11, 4).traffic_width == 84.0
     assert input(11, 132).traffic_width == 0.0
     assert input(11, 0).titlebar_height == 0.0
