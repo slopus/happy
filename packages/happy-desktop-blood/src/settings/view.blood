@@ -32,7 +32,10 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
     }
     happy.controls.icon("search", f.rail + 22.0, f.top + 26.0, 16.0, p.secondary)
     if s.filtering {
-        happy.controls.field_draw(s.query, "Search settings", f.rail + 40.0, f.top + 26.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, p)
+        if s.focus == .Search { happy.ui.stroke(x + 0.5, f.top + 6.5, w - 1.0, 39.0, 5.5, 1.0, p.divider) }
+        let field_ink = p.clone()
+        field_ink.tertiary = p.secondary
+        happy.controls.field_draw(s.query, "Search settings", f.rail + 40.0, f.top + 26.0, f.sidebar - 80.0, 28.0, 14.0, 400, s.focus == .Search, field_ink)
     } else {
         happy.ui.text("Search settings", f.rail + 40.0, f.top + 26.0, 14.0, 400, p.secondary, 0)
     }
@@ -52,9 +55,15 @@ priv fn draw_navigation(s: State, store: happy.workspace.Store, e: happy.ui.Even
     happy.ui.work(list.len(), list.len(), 0)
 }
 
+// A local commit can still be cleared by signing out or a rejected renewal.
+priv fn pending_notice(store: happy.workspace.Store, committed: bool) -> str {
+    if store.restored && committed && store.phase != .Ready { "On this device · Sync pending" } else { "" }
+}
+
 priv fn notice(store: happy.workspace.Store) -> str {
     if !store.settings.error.is_empty() { return store.settings.error.clone() }
-    if store.restored && store.settings.pending_sync && store.phase != .Ready { return "Saved locally. Waiting to sync." }
+    let pending = pending_notice(store, store.settings.pending_sync)
+    if !pending.is_empty() { return pending }
     if store.settings.saving { return "Saving…" }
     match store.phase {
         .Ready => "",

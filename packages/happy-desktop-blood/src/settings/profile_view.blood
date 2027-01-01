@@ -59,8 +59,7 @@ priv fn author_message(d: AuthorDraft, store: happy.workspace.Store) -> str {
     if author_conflict(d, store.profile) { return "This profile changed elsewhere. Review before saving." }
     if !d.validation.is_empty() { return d.validation.clone() }
     if !store.profile.error.is_empty() { return store.profile.error.clone() }
-    if store.profile.pending_sync && store.phase != .Ready { return "Saved locally. Waiting to sync." }
-    ""
+    pending_notice(store, store.profile.pending_sync)
 }
 
 priv fn draw_author(s: State, store: happy.workspace.Store, f: Frame, row: Row, offset: f64, p: happy.controls.Palette) needs { happy.Platform } {
@@ -81,7 +80,7 @@ priv fn draw_author(s: State, store: happy.workspace.Store, f: Frame, row: Row, 
         let (left, width) = author_button(g, part, store.profile.saving || author_conflict(s.author, store.profile))
         let allowed = author_enabled(s.author, store, part)
         let over = s.hover.target == .Author(part) && allowed
-        let label = if part == .Revert { "Revert" } else if store.profile.saving { "Saving…" }
+        let label = if part == .Revert { "Revert" } else if store.profile.saving && pending_notice(store, store.profile.pending_sync).is_empty() { "Saving…" }
             else if author_conflict(s.author, store.profile) { "Review" } else { "Save" }
         action_button(label, part == .Save, allowed, over, focus(s, .Author(part)), left, g.buttons, width, p)
     }

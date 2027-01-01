@@ -102,7 +102,7 @@ test "Loading, reconnecting, unsaved errors and pending saves remain distinguish
     store.settings.saving = true
     assert notice(store) == "Saving…"
     store.settings.pending_sync = true
-    assert notice(store) == "Saved locally. Waiting to sync."
+    assert notice(store) == "On this device · Sync pending"
     store.settings.pending_sync = false
     store.settings.saving = false
     store.phase = .Ready
@@ -202,7 +202,7 @@ test "A local write is only marked saved while its committed edit is pending" {
     store.settings.saving = true
     assert notice(store) == "Saving…"
     store.settings.pending_sync = true
-    assert notice(store) == "Saved locally. Waiting to sync."
+    assert notice(store) == "On this device · Sync pending"
     store.settings.pending_sync = false
     assert notice(store) == "Saving…"
     store.settings.error = "The change was rejected."
@@ -210,7 +210,7 @@ test "A local write is only marked saved while its committed edit is pending" {
     store.settings.error = ""
     store.settings.pending_sync = true
     store.restored = false
-    assert notice(store) != "Saved locally. Waiting to sync."
+    assert notice(store) != "On this device · Sync pending"
 }
 
 
@@ -234,4 +234,28 @@ test "Origin-bound web settings begin at the left edge and Mac keeps the rail" {
     assert pick(state, store, web, e).target == .Search
     e.y = 92.0
     assert pick(state, store, web, e).target == .Category(.General)
+}
+
+
+test "Saving and locally committed notices do not promise server delivery after access loss" {
+    let store = happy.workspace.new()
+    store.restored = true
+    store.phase = .Reconnecting
+    store.profile.saved = true
+    store.profile.available = true
+    store.profile.version = "first"
+    let author = read_author(store)
+    store.profile.saving = true
+    assert author_message(author, store).is_empty()
+    store.profile.pending_sync = true
+    assert author_message(author, store) == "On this device · Sync pending"
+    store.profile.error = "Profile update refused"
+    assert author_message(author, store) == store.profile.error
+    store.profile.error = ""
+    store.phase = .Ready
+    assert author_message(author, store).is_empty()
+    store.phase = .Failed
+    store.restored = false
+    assert author_message(author, store).is_empty()
+    assert pending_notice(store, true).is_empty()
 }
