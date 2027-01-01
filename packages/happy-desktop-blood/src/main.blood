@@ -117,7 +117,10 @@ pub fn event(raw: u32, width: f64, height: f64, x: f64, y: f64, dx: f64, dy: f64
         if app.session.phase == .Ready { update_workspace(mut app, e, revision) }
         if app.session.phase != .Ready || !same_workspace(app.session.active, app.store) { clear_workspace(mut app) }
         let screen = route(app.session, app.store, app.store.restored)
-        if resize || app.session.phase != previous || e.kind == .Resize || app.screen != screen { happy.ui.invalidate() }
+        // Navigation, tab selection and text editing are local view changes.
+        // They must request a frame even when the server revision stays put.
+        let local_input = screen == .Workspace && (e.kind == .Down || e.kind == .Up || e.kind == .Key || e.kind == .Text)
+        if local_input || resize || app.session.phase != previous || e.kind == .Resize || app.screen != screen { happy.ui.invalidate() }
         app.screen = screen
         if screen != .Workspace { app.workspace_drawn = false }
         record(mut app.monitor, raw, revision, app.store.revision)
