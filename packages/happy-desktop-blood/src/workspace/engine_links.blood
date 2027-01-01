@@ -1,0 +1,41 @@
+namespace happy.workspace
+
+// Disk records carry presentation and target kinds only. A verified hello can
+// recover all missing destinations with one member-scoped sidebar request.
+@derive(Copy, Eq)
+priv enum LinkRefresh { Unchecked, Requested, Current }
+
+priv fn index_links(mut s: Store) {
+    s.index.links.clear()
+    for i in 0..s.rows.len() {
+        if s.rows[i].kind == .Link { s.index.links.push_entry(s.rows[i].id.clone(), i) }
+    }
+}
+
+priv fn forget_links(mut s: Store) {
+    if !s.web_links.is_empty() { s.revision += 1 }
+    s.web_links.clear()
+    s.engine.link_refresh = .Unchecked
+}
+
+priv fn install_links(mut s: Store, mut snap: Snapshot) -> bool {
+    index_links(mut s)
+    let changed = !s.web_links.is_empty() || !snap.web_links.is_empty()
+    std.mem.swap(mut s.web_links, mut snap.web_links)
+    s.engine.link_refresh = .Current
+    changed
+}
+
+priv fn links_schedule(mut s: Store, now: u64) {
+    if !s.engine.stream.hello || !s.links_offered || s.engine.link_refresh != .Unchecked { return }
+    // HTTP-only links legitimately have no URL in the live map. Checking the
+    // lifecycle instead of map emptiness avoids a repeat on each reconnect.
+    s.engine.link_refresh = .Current
+    for row in s.rows {
+        if row.kind != .Link || !row.item.starts_with("link:") { continue }
+        if row.link_target != .Web && row.link_target != .Unknown { continue }
+        s.engine.link_refresh = .Requested
+        if !optional_pending(s.engine.sidebar) { optional_request(mut s.engine.sidebar, s.event_cursor, now) }
+        return
+    }
+}

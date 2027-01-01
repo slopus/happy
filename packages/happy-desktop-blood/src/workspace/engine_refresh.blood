@@ -90,6 +90,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
         s.task_drafts = snap.task_drafts
         changed = true
     }
+    let previous_links = s.links_offered
     if snap.cursor >= s.engine.config.cursor {
         happy.io.cancel(s.engine.config.id)
         s.engine.config = OptionalRead {}
@@ -106,7 +107,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
             changed = true
         }
     }
-    if !same_layout(s, fresh.rows, snap.spaces) { s.rows_revision += 1 }
+    if previous_links != s.links_offered || !same_layout(s, fresh.rows, snap.spaces) { s.rows_revision += 1 }
     s.member_count = fresh.member_count
     if s.directory != fresh.directory {
         s.directory_revision += 1
@@ -117,6 +118,7 @@ priv fn apply_snapshot(mut s: Store, move snap: Snapshot, items: Vec<PreferenceV
     if s.rows != fresh.rows || s.spaces != snap.spaces || s.space_id != space { changed = true }
     std.mem.swap(mut s.rows, mut fresh.rows)
     std.mem.swap(mut s.index, mut fresh.index)
+    if install_links(mut s, mut snap) { changed = true }
     std.mem.swap(mut s.spaces, mut snap.spaces)
     s.space_id = move space
     s.inbox_unread = fresh.inbox_unread

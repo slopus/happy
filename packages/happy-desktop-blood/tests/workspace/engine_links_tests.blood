@@ -1,0 +1,44 @@
+namespace happy.workspace
+
+test "restored web links share one sidebar read after the server handshake" {
+    let s = Store { phase: .Ready, restored: true, sidebar_revision: 7, event_cursor: "c7",
+        account_id: "a", server_id: "s", user_id: "u", instance_id: "i", space_id: "home",
+        rows: [Row { kind: .Link, item: "nav:inbox", id: "nav:inbox" },
+            Row { kind: .Link, item: "link:w", id: "w", link_target: .Web, space_id: "home" }],
+    }
+    index_links(mut s)
+    assert search_row_index(s, .Link, "w") == .Some(1)
+    assert web_link(s, s.rows[1]).is_none()
+    links_schedule(mut s, 1)
+    s.engine.stream.hello = true
+    links_schedule(mut s, 2)
+    assert !optional_pending(s.engine.sidebar)
+    s.links_offered = true
+    links_schedule(mut s, 3)
+    links_schedule(mut s, 4)
+    assert s.engine.sidebar.due == 3 && s.engine.link_refresh == .Requested
+    let snap = Snapshot {}
+    snap.web_links.insert("w", "https://example.org/guide")
+    assert install_links(mut s, mut snap)
+    s.engine.sidebar = OptionalRead {}
+    assert web_link(s, s.rows[1]) == .Some("https://example.org/guide")
+    links_schedule(mut s, 5)
+    assert !optional_pending(s.engine.sidebar)
+    forget_links(mut s)
+    assert web_link(s, s.rows[1]).is_none()
+    s.engine.sidebar.id = 19
+    links_schedule(mut s, 6)
+    assert s.engine.sidebar.id == 19 && s.engine.sidebar.due == 0
+    assert !install_links(mut s, mut snap)
+    s.engine.sidebar = OptionalRead {}
+    links_schedule(mut s, 7)
+    assert !optional_pending(s.engine.sidebar)
+}
+
+test "computer and built-in destinations do not request private web addresses" {
+    let s = Store { links_offered: true, rows: [Row { kind: .Link, item: "nav:inbox" },
+        Row { kind: .Link, item: "link:c", link_target: .Computer }] }
+    s.engine.stream.hello = true
+    links_schedule(mut s, 100)
+    assert !optional_pending(s.engine.sidebar)
+}
