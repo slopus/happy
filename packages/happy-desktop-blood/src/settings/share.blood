@@ -16,6 +16,7 @@ priv fn page_link(page: Page) -> str {
 
 priv struct Share {
     priv visible: bool = false
+    priv request: u32 = 0
     priv over: bool = false
     priv pressed: bool = false
     priv until: u64 = 0
@@ -62,10 +63,23 @@ priv fn share_gesture(mut item: Share, e: happy.ui.Event, over: bool) -> bool {
     false
 }
 
-priv fn copy_feedback(ok: bool, native: bool) -> str {
-    if !ok { return "Couldn’t copy link" }
-    // Web exposes only initiation until the asynchronous result arrives.
-    if native { "Copied" } else { "" }
+/// An accepted clipboard request is not yet a confirmed write. Host IDs
+/// survive view recreation, while a pending ID belongs only to this page.
+priv fn copy_request(id: u32, accepted: bool, now: u64) -> Share {
+    if id != 0 && accepted { return Share { request: id } }
+    Share { feedback: "Couldn’t copy link", until: now + 1600 }
+}
+
+priv fn copy_result(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) -> bool {
+    if e.kind != .ClipboardResult || e.id == 0 || e.id != s.share.request { return false }
+    s.share = Share {}
+    if !page_shareable(s, store) { return false }
+    if s.bound is .Some(current) {
+        if !belongs(current, store) { return false }
+    } else { return false }
+    s.share.feedback = if e.status == 1 { "Copied" } else { "Couldn’t copy link" }
+    s.share.until = e.now_ms + 1600
+    true
 }
 
 priv fn share_input(mut s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event) needs { happy.Platform } {
@@ -78,12 +92,10 @@ priv fn share_input(mut s: State, store: happy.workspace.Store, f: Frame, e: hap
     if e.kind == .Key { s.keyboard = true }
     if e.kind == .Down { s.keyboard = false }
     if share_gesture(mut s.share, e, over) && page_shareable(s, store) {
-        let copied = happy.io.clipboard_write(page_link(s.page))
-        s.share = Share { feedback: copy_feedback(copied, e.native) }
-        if !s.share.feedback.is_empty() {
-            s.share.until = e.now_ms + 1600
-            happy.ui.wake(1600)
-        }
+        let id = happy.io.clipboard_id()
+        let accepted = happy.io.clipboard_request(page_link(s.page), id)
+        s.share = copy_request(id, accepted, e.now_ms)
+        if s.share.until != 0 { happy.ui.wake(1600) }
     }
     if !s.share.visible {
         s.hover = Hit {}
