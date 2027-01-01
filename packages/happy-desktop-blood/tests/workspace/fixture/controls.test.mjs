@@ -532,6 +532,16 @@ test('legacy navigation disappears independently of a same-name task, channel an
   assert.ok(old.sidebar.entries.some(entry => entry.item === 'nav:pipelines'));
 });
 
+test('membership proof can change once without changing any saved identity', async t => {
+  const { studio, request } = capture(t);
+  const owner = studio.snapshot().profile;
+  studio.mismatchNext('profile');
+  assert.deepEqual((await request('bootstrap/desktop?view=sidebar')).json().profile, owner);
+  assert.notEqual((await request('profile')).json().profile.userId, owner.userId);
+  assert.deepEqual((await request('profile')).json().profile, owner);
+  assert.deepEqual(studio.snapshot().profile, owner);
+});
+
 test('the links feature changes only Studio config while the saved Pipelines link stays inert', async t => {
   const options = { pipelines: true, now: Date.UTC(2027, 0, 1, 3, 38) };
   const baseline = capture(t, options);

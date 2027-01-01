@@ -396,7 +396,7 @@ function createServer(name, options, pause) {
   }
 
   function mismatchNext(kind) {
-    if (!['health', 'instance', 'member'].includes(kind)) throw Error('Unknown mismatch');
+    if (!['health', 'instance', 'member', 'profile'].includes(kind)) throw Error('Unknown mismatch');
     mismatches.add(kind);
   }
 
@@ -615,7 +615,11 @@ function createServer(name, options, pause) {
             (types !== undefined && !Array.isArray(types)) || !Number.isInteger(limit) || limit < 1 || limit > 100) return invalid();
         return send(200, model().search(body));
       }
-      case 'profile': return send(200, { profile: model().profile() });
+      case 'profile': {
+        const profile = model().profile();
+        if (mismatches.delete('profile')) profile.userId = scopes[other].userId;
+        return send(200, { profile });
+      }
       case 'profileWrite': {
         const profile = model().profile();
         const expected = req.headers?.['if-match']?.trim().replace(/^"|"$/g, '');
