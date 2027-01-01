@@ -6,7 +6,7 @@ namespace happy.workspace
 pub enum PinKind { List, Icons, Avatars }
 
 @derive(Copy, Eq)
-priv enum SidebarOperation { Move, Hide, Reorder, Pin, Create }
+priv enum SidebarOperation { Move, Hide, Reorder, Pin, Create, MarkRead }
 
 priv struct SidebarCommand {
     priv op: SidebarOperation = .Move,
@@ -111,6 +111,7 @@ priv fn sidebar_plan(s: Store, move cmd: SidebarCommand) -> SidebarPlan {
     for space in s.spaces {
         if space.id != cmd.space { continue }
         if cmd.op == .Reorder { return sidebar_order(space, cmd) }
+        if cmd.op == .MarkRead { return task_read_plan(s.rows, space, move cmd) }
         return sidebar_entry(s.rows, space, move cmd)
     }
     .Refused("That space has changed.")

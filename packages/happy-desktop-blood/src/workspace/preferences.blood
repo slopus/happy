@@ -36,6 +36,7 @@ priv fn actions_pause(mut s: Store) needs { happy.Platform } {
     happy.io.cancel(s.actions.status.id)
     happy.io.cancel(s.actions.layout.id)
     happy.io.cancel(s.actions.preferences.write.id)
+    task_read_interrupt(mut s)
     actions_retire(mut s.actions)
 }
 
@@ -77,7 +78,10 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
             sidebar_response(mut s, e, connection.credential_revision)
         }
     }
-    if s.blocked != .Allowed { return }
+    if s.blocked != .Allowed {
+        if s.actions.layout.id == 0 { task_read_interrupt(mut s) }
+        return
+    }
     if s.search.phase == .Loading { search_dispatch(mut s, connection, e) }
     if s.settings.saving { preference_dispatch(mut s, connection, e) }
     if s.devices.phase == .Loading { devices_dispatch(mut s, connection, e) }

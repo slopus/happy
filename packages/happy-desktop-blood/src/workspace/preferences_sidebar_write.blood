@@ -36,6 +36,7 @@ priv fn sidebar_body(cmd: SidebarCommand, mutation: str) -> str {
         },
         .Reorder => { body.push("afterWidgetId", sidebar_nullable(cmd.after)) },
         .Create => { body.push("kind", .Str(pin_name(cmd.style))) },
+        .MarkRead => {},
         .Pin => return "",
     }
     body.finish().encode()
@@ -47,6 +48,7 @@ priv fn sidebar_path(cmd: SidebarCommand) -> str {
         .Hide => "/v0/sidebar/entries/remove",
         .Reorder => "/v0/sidebar/widgets/${cmd.widget}",
         .Create => "/v0/sidebar/spaces/${cmd.space}/widgets",
+        .MarkRead => "/v0/tasks/${cmd.item}/read",
         .Pin => "",
     }
 }
@@ -67,6 +69,10 @@ priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: 
     if s.actions.layout.id != 0 {
         if e.now_ms >= s.actions.layout.deadline {
             happy.io.cancel(s.actions.layout.id)
+            if s.actions.layout.command.op == .MarkRead {
+                sidebar_finish(mut s, "Could not confirm the read mark. Try again.")
+                return
+            }
             sidebar_finish(mut s, "Saving your sidebar timed out.")
             layout_changed(mut s, e.now_ms)
         } else if e.kind == .Tick {
@@ -77,6 +83,10 @@ priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: 
     let cmd = s.actions.layout.command
     if !s.restored || cmd.space != s.space_id || cmd.revision != s.sidebar_revision {
         sidebar_finish(mut s, "Your sidebar changed. Try again.")
+        return
+    }
+    if cmd.op == .MarkRead && (s.blocked != .Allowed || s.phase != .Ready) {
+        sidebar_finish(mut s, "Reconnect before marking this task as read.")
         return
     }
     if s.actions.layout.mutation.is_empty() { s.actions.layout.mutation = happy.io.random_hex(16) }
@@ -123,6 +133,10 @@ priv fn sidebar_follow_up(mut s: Store, id: str) -> bool {
 priv fn sidebar_response(mut s: Store, e: happy.ui.Event, credential_revision: u64) needs { happy.Platform } {
     if !s.sidebar_edit.saving || e.id == 0 || e.id != s.actions.layout.id { return }
     s.actions.layout.id = 0
+    if s.actions.layout.command.op == .MarkRead {
+        task_read_response(mut s, e, credential_revision)
+        return
+    }
     if e.status == 401 {
         if credential_revision == s.actions.layout.credential_revision { unauthorized(mut s) }
         return
