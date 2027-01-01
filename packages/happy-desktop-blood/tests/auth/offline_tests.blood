@@ -1,5 +1,20 @@
 namespace happy.auth
 
+test "Member loss retires a selected scope even before its first grant exists" {
+    let s = sample_directory()
+    s.target = "one"
+    assert !saved_membership(s)
+    s.saved.local = snapshot_profile(s)
+    assert s.saved.server_id.is_empty() && saved_membership(s)
+    s.target = "missing"
+    assert !saved_membership(s)
+    s.choice_write = 7
+    assert saved_membership(s)
+    s.choice_write = 0
+    s.saved.server_id = "missing"
+    assert saved_membership(s)
+}
+
 test "Only the first local frame of the current restored workspace can start confirmation" {
     let s = State { phase: .Ready, local_wait: true, epoch: 7 }
     s.active = happy.session.Connection { account_id: "saved", server_id: "one", epoch: 7, paused: true }
