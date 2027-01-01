@@ -22,6 +22,7 @@ pub struct Palette {
     pub scrim: u32 = 0x0f0f0fbf
     pub soft_scrim: u32 = 0x0f0f0f1f
     pub modal_border: u32 = 0x0000001a
+    pub button_primary_background: u32 = 0x000000ff
     pub button_primary_tint: u32 = 0xffffffff
     pub button_secondary_tint: u32 = 0x5f5f5fff
     pub switch_inactive: u32 = 0x8a8a8aff
@@ -43,6 +44,7 @@ pub fn palette(theme: happy.workspace.Theme, system_dark: bool) -> Palette {
     }
     if theme == .Midnight {
         p.ground = 0x050505ff
+        p.button_primary_background = 0xecececff
         p.button_primary_tint = 0x0b0b0bff
         p.button_secondary_tint = 0x8f8f8fff
         p.switch_inactive = 0x2a2a2aff
