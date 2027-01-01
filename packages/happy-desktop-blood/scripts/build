@@ -24,8 +24,10 @@ if [[ $qa == 1 ]]; then
 fi
 compile_both "$src" "$TMPDIR/native"
 cp platform/web/{index.html,surface.mjs,grain.mjs,io.mjs,avatar.mjs,avatar-worker.mjs,local.mjs,local-worker.mjs} "$TMPDIR/web/"
+cp platform/web/{generated.mjs,generated-worker.mjs} "$TMPDIR/web/"
 cp "$TMPDIR/native/happy.wasm" "$TMPDIR/web/"
 cp -R assets "$TMPDIR/web/"
+python3 scripts/avatar-module.py "$TMPDIR/web"
 if [[ -f platform/web/offline.js ]]; then
     python3 scripts/asset-manifest.py "$TMPDIR/web" platform/web/offline.js
 fi

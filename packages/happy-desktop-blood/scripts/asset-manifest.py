@@ -22,6 +22,7 @@ def manifest(root, source):
             digest = hashlib.sha256(file.read_bytes()).digest()
             assets[name] = 'sha256-' + base64.b64encode(digest).decode('ascii')
     if not {'index.html', 'happy.wasm', 'io.mjs', 'surface.mjs', 'grain.mjs',
+            'generated.mjs', 'generated-worker.mjs', 'generated-data.mjs',
             'avatar.mjs', 'avatar-worker.mjs', 'local.mjs', 'local-worker.mjs'} <= assets.keys():
         raise ValueError('Incomplete static app')
     data = json.dumps(assets, sort_keys=True, separators=(',', ':'))
