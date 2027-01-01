@@ -1,0 +1,46 @@
+namespace happy.shell
+
+priv fn current_slot(s: State) -> Option<u64> {
+    if s.hidden || s.surface != .Workspace || s.tabs.active >= s.tabs.items.len() { return .None }
+    let tab = s.tabs.items[s.tabs.active]
+    if tab.id.is_empty() {
+        if s.side.bands.is_empty() { return .None }
+        let first = s.side.bands[s.side.bands.len() - 1].first
+        if first == 0 { return .None }
+        return .Some(first - 1)
+    }
+    let .Some(row) = s.side.identities.lookup(entity_key(tab.kind, tab.id)) else { return .None }
+    s.side.positions.lookup(row)
+}
+
+priv fn arrow_y(s: State, e: happy.ui.Event) -> f64 {
+    let .Some(i) = current_slot(s) else { return 0.0 }
+    let slot = s.side.slots[i]
+    let top = slot_top(s.side, slot) - s.side.offset
+    if top + slot.height <= 0.0 { return 76.0 }
+    if top >= viewport(e) { return e.height - 68.0 }
+    0.0
+}
+
+priv fn reveal_target(side: Sidebar, i: u64, height: f64) -> f64 {
+    let slot = side.slots[i]
+    let top = slot_top(side, slot)
+    let bottom = top + slot.height
+    if top >= side.offset && bottom <= side.offset + height { return side.offset }
+    let margin = (slot.height + 2.0) * 5.0
+    let y = if height < slot.height + margin * 2.0 { top - (height - slot.height) / 2.0 }
+        else if top < side.offset { top - margin } else { bottom - height + margin }
+    happy.controls.scroll(0.0, y, side.extent, height)
+}
+
+priv fn draw_arrow(s: State, e: happy.ui.Event, p: happy.controls.Palette) needs { happy.Platform } {
+    let y = arrow_y(s, e)
+    if y <= 0.0 { return }
+    let x = (56.0 + pane_x(s, e)) / 2.0
+    let hot = s.hover.control == .Reveal
+    happy.ui.rect(x - 17.0, y - 15.0, 34.0, 34.0, 17.0, p.soft_scrim)
+    happy.ui.rect(x - 16.0, y - 16.0, 32.0, 32.0, 16.0, if hot { p.selected } else { p.raised })
+    let focus = s.focus == .Reveal && s.keyboard && !s.searching
+    happy.ui.stroke(x - 16.0, y - 16.0, 32.0, 32.0, 16.0, 1.0, if focus { p.focus } else { p.divider })
+    happy.controls.icon(if y == 76.0 { "arrow-up" } else { "arrow-down" }, x, y, 16.0, p.text)
+}

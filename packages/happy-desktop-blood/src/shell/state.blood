@@ -1,7 +1,7 @@
 namespace happy.shell
 
 @derive(Copy, Eq)
-priv enum Focus { Content, Rail, Toggle, Sidebar, Tabs, Footer }
+priv enum Focus { Content, Rail, Toggle, Sidebar, Projects, Reveal, Tabs, Footer }
 
 @derive(Copy, Eq)
 priv enum Surface { Workspace, Settings }
@@ -10,7 +10,7 @@ priv enum Surface { Workspace, Settings }
 priv enum Menu { None, Theme, Account }
 
 @derive(Copy, Eq)
-priv enum Control { None, Server, Add, Toggle, Back, Forward, Search, Create, Row, Fold, Projects, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
+priv enum Control { None, Server, Add, Toggle, Back, Forward, Search, Create, Row, Fold, Projects, Reveal, Resize, Feedback, Theme, Settings, Tab, Close, MenuItem, Drag }
 
 @derive(Copy, Eq)
 priv struct Target {
@@ -133,7 +133,7 @@ pub fn store_visible(s: State, store: happy.workspace.Store, e: happy.ui.Event, 
 
 priv fn toggle_sidebar(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     s.hidden = !s.hidden
-    if s.hidden && (s.focus == .Sidebar || s.focus == .Footer) { s.focus = .Toggle }
+    if s.hidden && (s.focus == .Sidebar || s.focus == .Projects || s.focus == .Reveal || s.focus == .Footer) { s.focus = .Toggle }
     s.hover = Target {}
     geometry_changed(mut s, store, e)
 }
@@ -190,7 +190,7 @@ priv fn search_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui
         .Close => {},
         .Open(item) => {
             activate_tab(mut s, store, e, hit_tab(item))
-            reveal_destination(mut s, store, e)
+            s.focus = if arrow_y(s, e) != 0.0 { .Reveal } else { .Content }
         },
         .Page(id) => activate_tab(mut s, store, e, Tab { id: id.clone(), title: page_title(id), kind: .Page }),
         .Settings(page) => show_settings(mut s, page),
