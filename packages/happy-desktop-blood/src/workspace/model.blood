@@ -102,6 +102,15 @@ pub struct Settings {
     pub error: str = "",
 }
 
+@derive(Eq)
+pub struct ProfileStatus {
+    pub available: bool = false,
+    pub emoji: str = "",
+    pub text: str = "",
+    pub saving: bool = false,
+    pub error: str = "",
+}
+
 pub struct Device {
     pub id: str = "",
     pub current: bool = false,
@@ -156,6 +165,7 @@ pub struct Store {
     pub search: Search = Search {},
     pub settings: Settings = Settings {},
     pub devices: DeviceDirectory = DeviceDirectory {},
+    pub status: ProfileStatus = ProfileStatus {},
     priv engine: Engine = Engine {},
     priv actions: Actions = Actions {},
     priv index: RowIndex = RowIndex {},
