@@ -157,7 +157,11 @@ priv fn split_edit(s: State, store: happy.workspace.Store, ratio: f64) -> Option
 priv fn pair_event(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event) -> bool needs { happy.Platform } {
     if !s.pair.live || s.surface != .Workspace || s.searching || s.menu != .None || s.resizing || s.gesture.held ||
         s.project_visible || !s.commands.items.is_empty() || !s.rail_press.id.is_empty() { return false }
-    if !(e.kind is .Down | .Up | .Move | .Key | .Text | .Tick | .Cancel | .Blur | .Resize) { return false }
+    if !(e.kind is .Down | .Up | .Move | .Scroll | .Key | .Text | .Tick | .Cancel | .Blur | .Resize) { return false }
+    if e.kind == .Scroll {
+        let left = if s.hidden { 8.0 } else { pane_x(s, e) }
+        if !happy.controls.hit(e, left, 8.0, e.width - left - 8.0, e.height - 16.0) { return false }
+    }
     if (e.kind is .Text | .Tick) && s.focus != .Content { return false }
     if e.kind == .Down && (e.x < pane_x(s, e) + 2.0 && (!s.hidden || e.y < 48.0)) { cancel_pair(mut s); return false }
     if e.kind == .Key && s.focus != .Content && !s.pair.pressed && !((e.cmd || e.ctrl) && e.text == "j") { return false }
