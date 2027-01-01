@@ -1,0 +1,64 @@
+namespace happy.auth
+
+// Only visible time counts. Input, resizing and late frames all sample the
+// same clock, so skipping a display frame never queues catch-up work.
+@derive(Copy)
+priv struct LaunchClock {
+    initialized: bool = false
+    paused: bool = false
+    reduced: bool = false
+    settled: bool = false
+    previous_ms: u64 = 0
+    elapsed_ms: u64 = 0
+}
+
+priv fn advance_clock(mut clock: LaunchClock, e: happy.ui.Event) {
+    let resume = e.kind == .Focus || e.kind == .Resume
+    if clock.initialized && !clock.paused && !clock.reduced && !resume && e.now_ms > clock.previous_ms {
+        clock.elapsed_ms += e.now_ms - clock.previous_ms
+    }
+    clock.initialized = true
+    clock.previous_ms = e.now_ms
+    if e.kind == .Blur { clock.paused = true }
+    if resume { clock.paused = false }
+    clock.reduced = e.reduced_motion
+    if clock.reduced { clock.settled = true }
+}
+
+// Desktop picks an appearance between 200 and 2400 ms, and starts the
+// individual play 1 to 6 seconds after that. Keep the same scatter and
+// delays throughout a launch, including theme changes and resizes.
+priv fn scene_appear(slot: u64) -> u64 {
+    match slot {
+        0 => 320,
+        1 => 1270,
+        2 => 2060,
+        3 => 1680,
+        4 => 530,
+        _ => 920,
+    }
+}
+
+priv fn scene_start(slot: u64) -> u64 {
+    match slot {
+        0 => 1640,
+        1 => 3490,
+        2 => 6120,
+        3 => 4460,
+        4 => 2530,
+        _ => 5270,
+    }
+}
+
+priv fn scene_pose(slot: u64, elapsed: u64, still: bool) -> u64 {
+    let start = scene_start(slot)
+    if still { return REST_FRAME }
+    if elapsed <= start { return 0 }
+    splash_frame(elapsed - start, false)
+}
+
+priv fn scene_opacity(slot: u64, elapsed: u64, still: bool) -> f64 {
+    if still { return 0.9 }
+    let t = happy.controls.progress(scene_appear(slot), 1600, elapsed, false)
+    0.9 * happy.controls.ease(.EaseOut, t)
+}
