@@ -39,3 +39,11 @@ pub fn tr(locale: str, english: str) -> str {
     if locale == "en" || locale.is_empty() || english.is_empty() { return english.clone() }
     catalog_label(locale, english)
 }
+
+pub fn avatars_animated_read() -> bool needs { happy.Platform } {
+    happy.io.get("happy.avatars-animated.v1") != "false"
+}
+
+pub fn avatars_animated_save(value: bool) -> bool needs { happy.Platform } {
+    happy.io.set("happy.avatars-animated.v1", if value { "true" } else { "false" })
+}

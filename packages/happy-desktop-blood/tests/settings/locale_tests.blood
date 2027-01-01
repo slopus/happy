@@ -22,3 +22,21 @@ test "The shared catalog translates interface labels with a stable English fallb
     assert happy.controls.tr("ja", "Unmapped") == "Unmapped"
     assert happy.controls.language_name("zh-Hant") == "繁體中文"
 }
+
+test "The language picker reveals its existing choice and emits only a change" {
+    let s = new()
+    language_open(mut s, "zh-Hant")
+    assert s.language.visible && s.language.first == 6 && s.language.index == 13
+    language_commit(mut s.language, "zh-Hant")
+    assert take_language(mut s).is_empty()
+    language_open(mut s, "system")
+    language_change(mut s.language, 13)
+    assert s.language.first == 6
+    language_change(mut s.language, 3)
+    assert s.language.first == 3
+    language_commit(mut s.language, "system")
+    assert take_language(mut s) == "fr"
+    assert take_language(mut s).is_empty()
+    assert take_avatars(mut s).is_none()
+    assert language_label(0, happy.ui.Event { system_language: "de" }) == "System (Deutsch)"
+}

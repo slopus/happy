@@ -4,6 +4,7 @@ namespace happy.settings
 /// to the scrollable body. Retain the scrollbar lane when the viewport grows.
 priv struct Frame {
     priv rail: f64
+    priv locale: str = "en"
     priv sidebar: f64
     priv back: f64
     priv left: f64
@@ -21,7 +22,7 @@ priv fn frame(e: happy.ui.Event, rail: f64, sidebar: f64) -> Frame {
     let lane = std.num.max(0.0, panel - 8.0)
     let column = std.num.min(960.0, lane)
     Frame {
-        rail: rail, sidebar: sidebar,
+        rail: rail, locale: e.locale.clone(), sidebar: sidebar,
         back: std.num.max(rail + 12.0, e.traffic_width + 8.0),
         left: left, panel: panel,
         x: left + (lane - column) / 2.0 + 16.0,
@@ -30,13 +31,14 @@ priv fn frame(e: happy.ui.Event, rail: f64, sidebar: f64) -> Frame {
 }
 
 @derive(Copy, Eq)
-priv enum Entry { Preference(Preference), Identity, AuthorName, GitEmail, Status, SwitchServer, SignOut, Destination(Page) }
+priv enum Entry { Language, Preference(Preference), Identity, AuthorName, GitEmail, Status, SwitchServer, SignOut, Destination(Page) }
 
 @derive(Copy, Eq)
 priv enum Group { Appearance, Notifications, Cloud, Profile, Status, Connection, More }
 
 priv fn group(entry: Entry) -> Group {
     match entry {
+        .Language => .Appearance,
         .Preference(.UnreadDots) => .Notifications,
         .Preference(.JoinTasks) => .Connection,
         .Preference(_) => .Appearance,
@@ -60,6 +62,7 @@ priv fn group_title(group: Group, store: happy.workspace.Store) -> str {
 
 priv fn entry_width(entry: Entry) -> f64 {
     match entry {
+        .Language => 202.0,
         .Preference(pref) => width(pref),
         .Identity => 44.0,
         .AuthorName | .GitEmail | .Status => 260.0,
@@ -71,6 +74,7 @@ priv fn entry_width(entry: Entry) -> f64 {
 
 priv fn entry_description(entry: Entry, native: bool) -> str {
     match entry {
+        .Language => "Words, dates and numbers in the app",
         .Preference(pref) => description(pref),
         .Identity => "",
         .AuthorName => "Shown on work this machine authors",
@@ -84,6 +88,7 @@ priv fn entry_description(entry: Entry, native: bool) -> str {
 
 priv fn entry_label(entry: Entry, store: happy.workspace.Store, native: bool) -> str {
     match entry {
+        .Language => "Language",
         .Preference(pref) => preference_label(pref),
         .Destination(page) => title(page),
         .Status => "Status",
@@ -98,6 +103,7 @@ priv fn entry_label(entry: Entry, store: happy.workspace.Store, native: bool) ->
 priv fn matches(entry: Entry, words: Vec<str>, native: bool) -> bool {
     if words.is_empty() { return true }
     let text = match entry {
+        .Language => "Language system locale appearance",
         .Identity => "Account profile name email",
         .AuthorName => "Account profile name",
         .GitEmail => "Account profile Git email commit author",
@@ -139,6 +145,7 @@ priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filterin
             } else if matches(.Identity, words, native) { items.push(.Identity) }
             if store.status.available && matches(.Status, words, native) { items.push(.Status) }
         } else {
+            if category == .General && matches(.Language, words, native) { items.push(.Language) }
             for pref in preferences() {
                 if preference_page(pref) == category && offered(store, pref) && matches(.Preference(pref), words, native) {
                     items.push(.Preference(pref))
@@ -151,6 +158,7 @@ priv fn entries(store: happy.workspace.Store, page: Page, native: bool, filterin
 
 priv fn entry_page(entry: Entry) -> Page {
     match entry {
+        .Language => .General,
         .Preference(pref) => preference_page(pref),
         .Identity | .AuthorName | .GitEmail | .SwitchServer | .SignOut | .Status => .Account,
         .Destination(page) => page,
@@ -168,6 +176,7 @@ priv struct Row {
 }
 
 priv struct Layout {
+    priv locale: str = "en"
     priv rows: Vec<Row> = []
     priv height: f64 = 0.0
     priv w: f64 = -1.0
@@ -198,8 +207,8 @@ priv fn lines(text: str, room: f64) -> Vec<str> needs { happy.Platform } {
     result
 }
 
-priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: bool, filtering: bool) -> Layout needs { happy.Platform } {
-    let result = Layout { w: w, native: native, author: has_author(store), status: store.status.available, devices: store.devices.available, device: store.settings.theme_device_available }
+priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: bool, filtering: bool, locale: str) -> Layout needs { happy.Platform } {
+    let result = Layout { locale: locale.clone(), w: w, native: native, author: has_author(store), status: store.status.available, devices: store.devices.available, device: store.settings.theme_device_available }
     let room = std.num.max(1.0, w - 32.0)
     let y: f64 = 8.0
     let previous: Option<Group> = .None
@@ -219,7 +228,7 @@ priv fn layout(items: Vec<Entry>, store: happy.workspace.Store, w: f64, native: 
         }
         let max_text = room - entry_width(entry) - 24.0
         let stacked = entry != .Identity && max_text < 180.0
-        let intro = entry_description(entry, native)
+        let intro = happy.controls.tr(locale, entry_description(entry, native))
         let detail = lines(intro, if stacked { room } else { max_text })
         let text_h: f64 = if entry == .Identity { 44.0 } else if detail.is_empty() { 20.0 } else { 24.0 + 16.0 * detail.len().to_f64() }
         let control_h: f64 = if entry is .Preference(pref) && !segmented(pref) { 16.0 } else if entry == .Status { 32.0 } else if entry is .AuthorName | .GitEmail { 36.0 } else { 28.0 }

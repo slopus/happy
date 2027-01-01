@@ -58,7 +58,7 @@ priv fn pick(s: State, store: happy.workspace.Store, f: Frame, e: happy.ui.Event
         } else if row.entry is .Destination(_) {
             return Hit { target: .Item(row.entry) }
         } else if row.entry != .Identity {
-            let w = entry_width(row.entry)
+            let w = if row.entry == .Language { language_width(e.locale, e.language_preference, e.system_language) } else { entry_width(row.entry) }
             if happy.controls.hit(e, x + room - w, cy - 14.0, w, 28.0) { return Hit { target: .Item(row.entry) } }
         }
     }
@@ -167,6 +167,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         return .None
     }
     if e.kind == .Blur || e.kind == .Cancel || e.kind == .Resize {
+        s.language.visible = false
         s.draft.picker = false
         s.motion = ControlMotion {}
         if s.draft.loaded { status_field(mut s, f, happy.ui.Event { kind: .Blur }) }
@@ -188,6 +189,7 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         if s.keyboard { reveal_focus(mut s, f.h) }
         return .None
     }
+    if s.language.visible { language_input(mut s, e, f); return .None }
     if s.draft.picker { return picker_input(mut s, e, f) }
     let action: Action = match e.kind {
         .Key => key(mut s, mut store, e, f),

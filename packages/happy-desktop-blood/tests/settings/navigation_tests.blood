@@ -4,10 +4,10 @@ test "General filters only supported controls and rejects unavailable search hit
     let store = happy.workspace.new()
     store.restored = true
     let rows = entries(store, .General, true, false, "")
-    assert rows.len() == 6
-    assert rows[0] == .Preference(.Theme)
-    assert rows[3] == .Preference(.TitleShimmer)
-    assert rows[5] == .Preference(.UnreadDots)
+    assert rows.len() == 7
+    assert rows[0] == .Language && rows[1] == .Preference(.Theme)
+    assert rows[4] == .Preference(.TitleShimmer)
+    assert rows[6] == .Preference(.UnreadDots)
     assert entries(store, .General, false, true, "only device").is_empty()
     store.settings.theme_device_available = true
     assert entries(store, .General, false, true, "only device")[0] == .Preference(.DeviceTheme)
@@ -157,7 +157,7 @@ test "Default Settings starts in search while an explicit page remains selected"
     assert state.filtering && state.focus == .Search && state.query.value.is_empty()
     assert !state.watching_devices && !directory_page(state)
     let first = entries(store, state.page, true, true, "")[0]
-    assert entry_page(first) == .General && first == .Preference(.Theme)
+    assert entry_page(first) == .General && first == .Language
     open(mut state, .General)
     assert !state.filtering && state.focus == .Category(.General)
     open(mut state, .Account)
