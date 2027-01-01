@@ -1,12 +1,13 @@
 import {createIO} from './io.mjs';
+import {controllerPorts} from './ports.mjs';
 
 let wasm;
 window.seen = [];
 window.signals = 0;
+window.localWrites = 0;
 window.resumed = false;
 window.addEventListener('pagehide', () => { window.seen = []; });
 window.addEventListener('pageshow', event => { window.resumed = event.persisted; });
-let slot = 0n;
 let now = 1;
 const encoder = new TextEncoder();
 function receive(kind, id, status, text = '') {
@@ -16,17 +17,14 @@ function receive(kind, id, status, text = '') {
         if (bytes.length) new Uint8Array(wasm.memory.buffer, p, bytes.length).set(bytes);
         wasm.hb_test_event(kind, id, status, now, 0, p, bytes.length);
         if (kind === 16) window.signals++;
+        if (kind === 18 && status === 1 && !bytes.length) window.localWrites++;
         if (window.seen.length < 100) window.seen.push(wasm.hb_test_owner());
     } finally {
         if (bytes.length) wasm.blood_free(p, bytes.length);
     }
 }
 
-const env = {
-    ...createIO({memory: () => wasm.memory, receive}),
-    hb_slot(value) { if (value !== 0n) slot = value; return slot; },
-    hb_drag() {}, hb_wake() {}, hb_invalidate() {},
-};
+const env = controllerPorts(createIO, {memory: () => wasm.memory, receive});
 const {instance} = await WebAssembly.instantiateStreaming(fetch('/happy.wasm'), {env});
 wasm = instance.exports;
 wasm.__wasm_call_ctors?.();
