@@ -11,6 +11,7 @@ priv struct SidebarWrite {
     priv confirmed: str = "",
     priv previous: str = "",
     priv created: bool = false,
+    priv validate: bool = false,
 }
 
 priv fn layout_echo(s: Store, mutation_id: str) -> bool {
@@ -56,13 +57,18 @@ priv fn sidebar_path(cmd: SidebarCommand) -> str {
 priv fn sidebar_finish(mut s: Store, message: str) {
     if !s.sidebar_edit.saving && s.sidebar_edit.error == message { return }
     let partial = s.actions.layout.created && !message.is_empty()
+    let persist = s.sidebar_edit.saving && s.actions.layout.command.op != .MarkRead
+    s.actions.journal.layout = 0
+    s.actions.layout.validate = false
     s.actions.layout.command = SidebarCommand {}
     s.actions.layout.created = false
     s.actions.layout.mutation = ""
     s.actions.layout.id = 0
     s.sidebar_edit.saving = false
+    s.sidebar_edit.pending_sync = false
     s.sidebar_edit.error = if partial { "The section was created. Could not confirm the pin." } else { message.clone() }
     s.revision += 1
+    if persist { let _ = disk_actions(mut s) }
 }
 
 priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
@@ -80,8 +86,9 @@ priv fn sidebar_dispatch(mut s: Store, connection: happy.session.Connection, e: 
         }
         return
     }
+    if s.actions.layout.validate && !placement_current(mut s) { return }
     let cmd = s.actions.layout.command
-    if !s.restored || cmd.space != s.space_id || cmd.revision != s.sidebar_revision {
+    if !s.restored || cmd.space != s.space_id || (cmd.op != .Create && cmd.revision != s.sidebar_revision) {
         sidebar_finish(mut s, "Your sidebar changed. Try again.")
         return
     }
@@ -160,7 +167,12 @@ priv fn sidebar_response(mut s: Store, e: happy.ui.Event, credential_revision: u
         s.actions.layout.created = true
         let root = std.json.Cursor.new(e.text)
         let widget_id = root.str_or("widgetId", "") ?? ""
-        if sidebar_follow_up(mut s, widget_id) { return }
+        if sidebar_follow_up(mut s, widget_id) {
+            placement_stage(mut s)
+            s.revision += 1
+            happy.ui.wake(1)
+            return
+        }
         sidebar_finish(mut s, "Could not pin this item.")
         return
     }

@@ -1,6 +1,8 @@
 namespace happy.workspace
 
 priv struct DeviceRead {
+    priv known: bool = false,
+    priv refresh: bool = false,
     priv watching: bool = false,
     priv id: u32 = 0,
     priv deadline: u64 = 0,
@@ -25,16 +27,21 @@ pub fn devices_watch(mut s: Store, visible: bool) needs { happy.Platform } {
     if !visible {
         happy.io.cancel(s.actions.devices.id)
         s.actions.devices.id = 0
-        if s.devices.phase == .Ready && s.actions.now_ms < s.actions.devices.cache_until {
+        s.actions.devices.refresh = false
+        if s.actions.devices.known {
             std.mem.swap(mut s.actions.devices.cache, mut s.devices.items)
         } else {
             s.actions.devices.cache_until = 0
             s.actions.devices.cache.clear()
         }
         s.devices = DeviceDirectory { available: true, revision: s.devices.revision + 1 }
-    } else if s.actions.now_ms < s.actions.devices.cache_until {
+    } else if s.actions.devices.known {
         std.mem.swap(mut s.actions.devices.cache, mut s.devices.items)
         s.devices.phase = .Ready
+        if s.actions.now_ms >= s.actions.devices.cache_until {
+            s.actions.devices.refresh = true
+            happy.ui.wake(1)
+        }
         s.devices.revision += 1
     } else {
         s.actions.devices.cache.clear()
@@ -46,13 +53,14 @@ pub fn devices_watch(mut s: Store, visible: bool) needs { happy.Platform } {
 
 priv fn devices_failure(mut s: Store, reason: str) {
     s.actions.devices.id = 0
-    s.devices.phase = .Failed
+    s.actions.devices.refresh = false
+    s.devices.phase = if s.actions.devices.known { .Ready } else { .Failed }
     s.devices.error = reason.clone()
     s.revision += 1
 }
 
 priv fn devices_dispatch(mut s: Store, connection: happy.session.Connection, e: happy.ui.Event) needs { happy.Platform } {
-    if !s.actions.devices.watching || s.devices.phase != .Loading { return }
+    if !s.actions.devices.watching || (s.devices.phase != .Loading && !s.actions.devices.refresh) { return }
     if s.actions.devices.id != 0 {
         if e.now_ms >= s.actions.devices.deadline {
             happy.io.cancel(s.actions.devices.id)
@@ -81,6 +89,11 @@ priv fn devices_response(mut s: Store, e: happy.ui.Event, credential_revision: u
         return
     }
     if e.status != 200 {
+        if e.status == 403 {
+            s.actions.devices.known = false
+            s.devices.items.clear()
+            let _ = disk_actions(mut s)
+        }
         devices_failure(mut s, "Could not load your devices.")
         return
     }
@@ -88,12 +101,15 @@ priv fn devices_response(mut s: Store, e: happy.ui.Event, credential_revision: u
         devices_failure(mut s, "Could not read the device list.")
         return
     }
+    s.actions.devices.refresh = false
+    s.actions.devices.cache_until = e.now_ms + 30000
+    s.actions.devices.known = true
     s.devices.items = move devices
     s.devices.phase = .Ready
     s.devices.error = ""
     s.devices.revision += 1
     s.revision += 1
-    s.actions.devices.cache_until = e.now_ms + 30000
+    let _ = disk_actions(mut s)
 }
 
 priv fn devices_decode(text: str) -> Option<Vec<Device>> {

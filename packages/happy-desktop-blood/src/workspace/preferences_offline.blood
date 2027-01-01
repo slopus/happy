@@ -1,0 +1,89 @@
+namespace happy.workspace
+
+// Each fence is the disk sequence that must land before this class of edits
+// may be sent. Zero means that no outstanding local commit blocks dispatch.
+@derive(Copy)
+priv struct ActionJournal {
+    priv settings: u64 = 0,
+    priv status: u64 = 0,
+    priv layout: u64 = 0,
+}
+
+priv fn local_save_error() -> str { "Could not save changes on this device. Retrying." }
+
+priv fn action_save_failed(mut s: Store, revision: u64) {
+    if s.actions.journal.settings != 0 && s.actions.journal.settings <= revision {
+        s.actions.preferences.error = local_save_error()
+        preferences_publish(mut s)
+    }
+    if s.actions.journal.status != 0 && s.actions.journal.status <= revision && s.status.error != local_save_error() {
+        s.status.error = local_save_error()
+        s.revision += 1
+    }
+    if s.actions.journal.layout != 0 && s.actions.journal.layout <= revision && s.sidebar_edit.error != local_save_error() {
+        s.sidebar_edit.error = local_save_error()
+        s.revision += 1
+    }
+}
+
+priv fn actions_failed(mut s: Store, revision: u64) needs { happy.Platform } {
+    action_save_failed(mut s, revision)
+}
+
+priv fn action_commit(mut s: Store, revision: u64) -> bool {
+    let released = false
+    if s.actions.journal.settings != 0 && s.actions.journal.settings <= revision {
+        s.actions.journal.settings = 0
+        if s.actions.preferences.error == local_save_error() { s.actions.preferences.error = "" }
+        preferences_publish(mut s)
+        released = s.settings.saving
+    }
+    if s.actions.journal.status != 0 && s.actions.journal.status <= revision {
+        s.actions.journal.status = 0
+        if s.status.error == local_save_error() { s.status.error = "" }
+        if s.status.saving {
+            s.status.pending_sync = true
+            s.revision += 1
+            released = true
+        }
+    }
+    if s.actions.journal.layout != 0 && s.actions.journal.layout <= revision {
+        s.actions.journal.layout = 0
+        if s.sidebar_edit.error == local_save_error() { s.sidebar_edit.error = "" }
+        if s.sidebar_edit.saving {
+            s.sidebar_edit.pending_sync = true
+            s.revision += 1
+            released = true
+        }
+    }
+    released
+}
+
+priv fn actions_durable(mut s: Store, revision: u64) needs { happy.Platform } {
+    if action_commit(mut s, revision) && s.phase == .Ready { happy.ui.wake(1) }
+}
+
+// Allocate identities at edit time, including edits made without a connection.
+// A reply to a previous value cannot replace a more recent local choice.
+priv fn preference_stamp(mut p: Preferences) -> bool needs { happy.Platform } {
+    if p.edits.is_empty() { return true }
+    let ok = true
+    let i: u64 = 0
+    while i < p.edits.len() {
+        if p.edits[i].version.is_empty() {
+            let mutation = happy.io.random_hex(16)
+            if mutation.is_empty() {
+                let _ = p.edits.try_remove(i)
+                ok = false
+                continue
+            }
+            let prior = p.edits[i].updated_at
+            let stamp = happy.io.wall_ms().to_i64()
+            if prior >= stamp { stamp = prior + 1 }
+            p.edits[i].updated_at = stamp
+            p.edits[i].version = move mutation
+        }
+        i += 1
+    }
+    ok
+}

@@ -1,6 +1,7 @@
 namespace happy.workspace
 
 priv struct Actions {
+    priv journal: ActionJournal = ActionJournal {},
     priv now_ms: u64 = 0,
     priv native: bool = false,
     priv search: SearchRequest = SearchRequest {},
@@ -15,16 +16,6 @@ priv struct Actions {
 priv fn actions_begin(mut s: Store, native: bool) needs { happy.Platform } {
     s.actions.native = native
     s.actions.storage_key = preference_storage_key(s)
-    if !s.actions.storage_key.is_empty() {
-        let data = happy.io.get(s.actions.storage_key)
-        if !data.is_empty() {
-            if device_preferences(data) is .Some(saved) {
-                s.actions.local = saved
-            } else {
-                s.actions.preferences.error = "Could not read settings on this device."
-            }
-        }
-    }
 }
 
 // Cookies can change in another tab while a request is in flight. Retire all
@@ -82,11 +73,12 @@ priv fn actions_update(mut s: Store, connection: happy.session.Connection, e: ha
         if s.actions.layout.id == 0 { task_read_interrupt(mut s) }
         return
     }
+    if !s.local_checked || !s.restored || s.phase != .Ready { return }
     if s.search.phase == .Loading { search_dispatch(mut s, connection, e) }
-    if s.settings.saving { preference_dispatch(mut s, connection, e) }
-    if s.devices.phase == .Loading { devices_dispatch(mut s, connection, e) }
-    if s.status.saving { status_dispatch(mut s, connection, e) }
-    if s.sidebar_edit.saving { sidebar_dispatch(mut s, connection, e) }
+    if s.settings.saving && s.actions.journal.settings == 0 { preference_dispatch(mut s, connection, e) }
+    if s.devices.phase == .Loading || s.actions.devices.refresh { devices_dispatch(mut s, connection, e) }
+    if s.status.saving && s.actions.journal.status == 0 { status_dispatch(mut s, connection, e) }
+    if s.sidebar_edit.saving && s.actions.journal.layout == 0 { sidebar_dispatch(mut s, connection, e) }
 }
 
 priv fn actions_snapshot(mut s: Store, items: Vec<PreferenceValue>, account_devices: bool) needs { happy.Platform } {
@@ -101,7 +93,10 @@ priv fn preferences_install(mut s: Store, items: Vec<PreferenceValue>) {
 
 priv fn actions_event(mut s: Store, text: str) needs { happy.Platform } {
     let .Some(value) = preference_event(text) else { return }
-    if preference_accept(mut s.actions.preferences, value) { preferences_publish(mut s) }
+    if preference_accept(mut s.actions.preferences, value) {
+        let _ = disk_actions(mut s)
+        preferences_publish(mut s)
+    }
 }
 
 priv fn preferences_publish(mut s: Store) {
@@ -119,7 +114,8 @@ priv fn preferences_publish(mut s: Store) {
         subtask_unread: local.subtask_unread,
         status_bar_theme: local.status_bar_theme,
         scrollbars_always: local.scrollbars_always,
-        saving: !p.edits.is_empty(),
+        saving: !p.edits.is_empty() || s.actions.journal.settings != 0,
+        pending_sync: !p.edits.is_empty() && s.actions.journal.settings == 0,
         error: p.error.clone(),
     }
     if s.settings == next { return }
@@ -129,8 +125,13 @@ priv fn preferences_publish(mut s: Store) {
 
 priv fn preference_changed(mut s: Store) needs { happy.Platform } {
     s.actions.preferences.error = ""
+    if !preference_stamp(mut s.actions.preferences) {
+        s.actions.preferences.error = "Could not queue that setting. Try again."
+    }
+    let seq = disk_actions(mut s)
+    s.actions.journal.settings = seq
     preferences_publish(mut s)
-    if s.settings.saving && s.actions.preferences.write.id == 0 { happy.ui.wake(1) }
+    happy.ui.wake(1)
 }
 
 priv fn preference_toggle(mut s: Store, key: PreferenceKey, value: bool) needs { happy.Platform } {

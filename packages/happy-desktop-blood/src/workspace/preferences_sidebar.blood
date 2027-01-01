@@ -124,6 +124,7 @@ priv fn sidebar_submit(mut s: Store, move cmd: SidebarCommand) needs { happy.Pla
         .Send(command) => {
             s.actions.layout.command = move command
             s.sidebar_edit = SidebarEdit { saving: true }
+            placement_stage(mut s)
             s.revision += 1
             happy.ui.wake(1)
         },

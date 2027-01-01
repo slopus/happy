@@ -73,6 +73,7 @@ priv fn preference_queue(mut p: Preferences, key: PreferenceKey, value: std.json
             let _ = p.edits.try_remove(i)
         } else {
             p.edits[i].value = value.clone()
+            p.edits[i].version = ""
         }
         return
     }
@@ -84,11 +85,10 @@ priv fn preference_accept(mut p: Preferences, item: PreferenceValue) -> bool {
         if old.key != item.key { continue }
         if old.version == item.version || old.updated_at > item.updated_at { return false }
         if old.updated_at == item.updated_at && old.version > item.version { return false }
-        let changed = old.value != item.value
         old.value = item.value.clone()
         old.updated_at = item.updated_at
         old.version = item.version.clone()
-        return changed
+        return true
     }
     p.saved.push(item.clone())
     true

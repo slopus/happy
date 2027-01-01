@@ -1,0 +1,69 @@
+namespace happy.workspace
+
+@derive(std.Json)
+priv struct SavedServerName {
+    priv id: str,
+    priv name: str,
+}
+
+@derive(std.Json)
+priv struct SavedDevice {
+    priv id: str,
+    priv current: bool,
+    priv name: str,
+    priv kind: str,
+    priv platform: str,
+    priv model: str,
+    priv os_version: str,
+    priv app_version: str,
+    priv servers: Vec<SavedServerName>,
+    priv account: bool,
+    priv created_at: str,
+    priv last_used_at: str,
+}
+
+@derive(std.Json)
+priv struct SavedDevices {
+    priv available: bool,
+    priv known: bool,
+    priv items: Vec<SavedDevice>,
+}
+
+priv fn saved_devices(s: Store) -> SavedDevices {
+    let result = SavedDevices { available: s.devices.available, known: s.actions.devices.known, items: [] }
+    if !result.available || !result.known { return result }
+    let devices = if s.actions.devices.watching { s.devices.items } else { s.actions.devices.cache }
+    for device in devices {
+        let servers: Vec<SavedServerName> = []
+        for entry in device.servers { servers.push(SavedServerName { id: entry.id.clone(), name: entry.name.clone() }) }
+        result.items.push(SavedDevice {
+            id: device.id.clone(), current: device.current, name: device.name.clone(), kind: device.kind.clone(),
+            platform: device.platform.clone(), model: device.model.clone(), os_version: device.os_version.clone(),
+            app_version: device.app_version.clone(), servers: move servers, account: device.account,
+            created_at: device.created_at.clone(), last_used_at: device.last_used_at.clone(),
+        })
+    }
+    result
+}
+
+priv fn restore_devices(mut s: Store, devices: SavedDevices) -> bool {
+    if devices.items.len() > 256 || (!devices.known && !devices.items.is_empty()) || (devices.known && !devices.available) { return false }
+    let ids: Set<str> = Set.new()
+    for device in devices.items {
+        if device.id.is_empty() || device.id.len() > 512 || !ids.insert(device.id.clone()) || device.servers.len() > 256 { return false }
+        let servers: Vec<happy.session.Server> = []
+        for entry in device.servers {
+            if entry.id.is_empty() { return false }
+            servers.push(happy.session.Server { id: entry.id.clone(), name: entry.name.clone() })
+        }
+        s.actions.devices.cache.push(Device {
+            id: device.id.clone(), current: device.current, name: device.name.clone(), kind: device.kind.clone(),
+            platform: device.platform.clone(), model: device.model.clone(), os_version: device.os_version.clone(),
+            app_version: device.app_version.clone(), servers: move servers, account: device.account,
+            created_at: device.created_at.clone(), last_used_at: device.last_used_at.clone(),
+        })
+    }
+    s.devices.available = devices.available
+    s.actions.devices.known = devices.known
+    true
+}
