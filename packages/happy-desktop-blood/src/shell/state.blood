@@ -21,6 +21,8 @@ priv struct Target {
 
 pub struct State {
     pub pictures: Map<str, u32> = Map.new()
+    priv scale: f64 = 1.0
+    priv working: Working = Working {}
     priv visible_version: u64 = 0
     priv side: Sidebar = Sidebar {}
     priv tabs: Tabs = Tabs {}

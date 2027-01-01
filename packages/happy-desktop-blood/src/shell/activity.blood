@@ -1,0 +1,153 @@
+namespace happy.shell
+
+/// Retain the motion epoch of a still-visible conversation across label changes,
+/// reordering and focus. No activity lookup touches a row outside this viewport.
+@derive(Copy)
+priv struct MotionMark {
+    priv state: happy.workspace.SidebarActivity = .Idle
+    priv started: u64 = 0
+    priv slot: u64 = 0
+}
+
+priv struct Working {
+    priv origins: Map<str, u64> = Map.new()
+    priv marks: Map<u64, MotionMark> = Map.new()
+    priv active: Vec<u64> = []
+    priv now: u64 = 0
+    priv reduced: bool = false
+    priv live: bool = false
+    priv version: u64 = 0
+    priv revision: u64 = 0
+}
+
+priv fn collect_mark(mut next: Working, old: Working, store: happy.workspace.Store, row: u64, slot: u64, tile: bool) {
+    let status = happy.workspace.sidebar_activity(store.rows, row)
+    if status == .Idle { return }
+    let start = next.now
+    if status == .Running {
+        let key = row_key(store.rows[row])
+        start = old.origins.get(key) ?? start
+        next.origins.insert(move key, start)
+        if !next.reduced || !tile { next.active.push(slot) }
+    }
+    next.marks.insert(row, MotionMark { state: status, started: start, slot: slot })
+}
+
+priv fn visible_activity(s: State, store: happy.workspace.Store, e: happy.ui.Event) -> Working {
+    let next = Working { now: e.now_ms, reduced: e.reduced_motion, live: true, version: s.visible_version, revision: store.revision }
+    let i = first_visible(s.side)
+    let end = s.side.offset + viewport(e)
+    while i < s.side.slots.len() {
+        let slot = s.side.slots[i]
+        if slot_top(s.side, slot) >= end { break }
+        if slot.kind == .Row {
+            if slot.split {
+                collect_mark(mut next, s.working, store, slot.first_face, i, false)
+                collect_mark(mut next, s.working, store, slot.second_face, i, false)
+            } else { collect_mark(mut next, s.working, store, slot.row, i, slot.tile != .None) }
+        }
+        i += 1
+    }
+    next
+}
+
+priv fn motion_update(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
+    let live = !s.hidden && s.surface == .Workspace && happy.workspace.activity_current(store)
+    if !live {
+        if s.working.live { s.working = Working {} }
+        return
+    }
+    let refresh = !s.working.live || s.working.version != s.visible_version || s.working.reduced != e.reduced_motion || e.kind == .Resize ||
+        (s.working.revision != store.revision && store_visible(s, store, e, s.working.revision))
+    if refresh { s.working = visible_activity(s, store, e) }
+    s.working.revision = store.revision
+    s.working.now = e.now_ms
+    if s.working.active.is_empty() || (!refresh && e.kind != .Frame) { return }
+    if e.kind == .Frame {
+        for i in s.working.active {
+            if i >= s.side.slots.len() { continue }
+            let slot = s.side.slots[i]
+            let y = body_top(e) + slot_top(s.side, slot) - s.side.offset
+            happy.ui.damage(rail_width(e) + 6.0, y, sidebar_width(s.preferred, e) - 12.0, slot.height)
+        }
+    }
+    happy.ui.frame()
+}
+
+/// Spinner.tsx's braille-2 cell. The dim dot travels down the left side and
+/// up the right. Each 100 ms step fades for 60 ms and holds for 40 ms.
+priv fn dot_opacity(elapsed_ms: u64, dot: u64, reduced: bool) -> f64 {
+    let elapsed = if reduced { elapsed_ms / 2 } else { elapsed_ms }
+    let phase = (elapsed % 800 + 800 - dot * 100) % 800
+    if phase < 60 { return 1.0 - 0.82 * phase.to_f64() / 60.0 }
+    if phase < 100 { return 0.18 }
+    if phase < 160 { return 0.18 + 0.82 * (phase - 100).to_f64() / 60.0 }
+    1.0
+}
+
+priv fn mark_age(working: Working, mark: MotionMark) -> u64 {
+    if working.now > mark.started { working.now - mark.started } else { 0 }
+}
+
+priv fn working_mark(working: Working, mark: MotionMark, cx: f64, cy: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    if mark.state == .AwaitingInput { happy.controls.icon("question", cx, cy, 14.0, p.accent); return }
+    if mark.state == .Waiting { happy.controls.icon("clock", cx, cy, 14.0, p.secondary); return }
+    if mark.state != .Running { return }
+    let elapsed_ms = mark_age(working, mark)
+    for i in 0..8 {
+        let alpha = (dot_opacity(elapsed_ms, i, working.reduced) * 255.0 + 0.5).to_u32()
+        let x = if i < 4 { cx - 3.0 } else { cx + 1.0 }
+        let y = cy - 7.0 + (if i < 4 { i } else { 7 - i }).to_f64() * 4.0
+        happy.ui.rect(x, y, 2.0, 2.0, 1.0, (p.secondary & 0xffffff00) | alpha)
+    }
+}
+
+/// The ramp is three run widths long and travels two widths. Its visible
+/// highlight spans 40–60% of that ramp. The inherited rest color is opaque.
+priv fn sheen_x(left: f64, run: f64, age: u64) -> f64 {
+    let width = std.num.max(0.0, run - 2.0)
+    let t = (age % 1600).to_f64() / 1600.0
+    left + 1.5 * width + (1.0 - t) * (-2.0 * width)
+}
+
+priv fn row_label(value: str, left: f64, cy: f64, right: f64, weight: u32, color: u32, surface: u32, working: Working, mark: MotionMark, shimmer: bool) needs { happy.Platform } {
+    if right <= left { return }
+    let center = 0.0
+    let radius = 0.0
+    let highlight = color
+    if mark.state == .Running && shimmer && !working.reduced {
+        let run = happy.ui.measure(value, 14.0, weight, 0)
+        center = sheen_x(left, run, mark_age(working, mark))
+        radius = std.num.max(0.0, (run - 2.0) * 0.3)
+        highlight = happy.controls.mix_color(color, surface, 0.85)
+    }
+    happy.ui.clip(left, cy - 12.0, right - left, 24.0)
+    happy.ui.ramp_text(value, left, cy - 0.4, 14.0, weight, color, 0, center, radius, highlight, right - 14.0, right)
+    happy.ui.restore()
+}
+
+/// The tile sheen is independent of the title preference. Its 110 degree
+/// gradient spans three tile widths and the centre travels by two widths.
+priv fn tile_center(x: f64, width: f64, age: u64) -> f64 {
+    x + width * (2.0 * (age % 1800).to_f64() / 1800.0 - 0.5)
+}
+
+priv fn tile_activity(working: Working, row: u64, x: f64, y: f64, width: f64, height: f64, radius: f64, p: happy.controls.Palette) needs { happy.Platform } {
+    let mark = working.marks.get(row) ?? MotionMark {}
+    if mark.state != .Running { return }
+    if working.reduced {
+        happy.ui.stroke(x + 0.5, y + 0.5, width - 1.0, height - 1.0, radius, 1.0, p.secondary)
+        return
+    }
+    let cx = tile_center(x, width, mark_age(working, mark))
+    let cy = y + 0.5 * height
+    let reach = 0.15 * (3.0 * width * 0.9396926207859084 + height * 0.3420201433256687)
+    let dx = 0.9396926207859084 * reach
+    let dy = 0.3420201433256687 * reach
+    if cx + dx + height * 0.19 < x || cx - dx - height * 0.19 > x + width { return }
+    let peak = (p.text & 0xffffff00) | 0x2e
+    let edge = p.text & 0xffffff00
+    happy.ui.round_clip(x, y, width, height, radius)
+    happy.ui.sweep(x, y, width, height, cx - dx, cy - dy, cx + dx, cy + dy, edge, peak)
+    happy.ui.restore()
+}

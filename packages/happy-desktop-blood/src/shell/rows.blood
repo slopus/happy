@@ -56,8 +56,9 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
         happy.ui.rect(cx + 6.0, cy - 13.0, 7.0, 7.0, 3.5, if p.dark { 0x36b0caff } else { 0x1a7f99ff })
     }
     let right = x + w - 10.0
-    if row.running {
-        happy.controls.icon("ion:contrast-outline", right - 6.0, cy + 0.5, 12.0, p.secondary)
+    let mark = s.working.marks.get(slot.row) ?? MotionMark {}
+    if mark.state != .Idle {
+        working_mark(s.working, mark, right - 6.0, cy - 0.6, p)
         right -= 23.0
     }
     if !unread && row.updated_at != 0 && row.kind != .Task && row.kind != .Agent {
@@ -68,14 +69,7 @@ priv fn row_draw(s: State, store: happy.workspace.Store, slot: Slot, x: f64, cy:
     }
     let left = cx + 18.0
     let weight: u32 = if unread { 700 } else if active { 600 } else { 500 }
-    if right > left {
-        happy.ui.clip(left, cy - 12.0, right - left, 24.0)
-        if row.kind == .Split {
-            let title = happy.workspace.sidebar_split_title(store.rows, slot.row)
-            happy.ui.text(title, left, cy - 0.4, 14.0, weight, color, 0)
-        } else { happy.ui.text(row.title, left, cy - 0.4, 14.0, weight, color, 0) }
-        happy.ui.restore()
-    }
+    row_label(row.title, left, cy, right, weight, color, p.surface, s.working, mark, store.settings.title_shimmer)
 }
 
 priv fn slot_draw(s: State, store: happy.workspace.Store, index: u64, x: f64, y: f64, w: f64, now: u64, p: happy.controls.Palette) needs { happy.Platform } {
