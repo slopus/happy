@@ -153,6 +153,7 @@ pub fn clone_draw(d: CloneDialog, e: happy.ui.Event, p: Palette) needs { happy.P
     if animating { happy.ui.layer(0.0, 0.0, 1.0, sample(d.backdrop, e.now_ms)) }
     happy.ui.rect(0.0, 0.0, e.width, e.height, 0.0, p.scrim)
     if animating { happy.ui.layer(b.x + b.w * 0.5, y, sample(d.scale, e.now_ms), sample(d.card, e.now_ms)) }
+    happy.ui.shadow(b.x, y, b.w, 245.0, 14.0, 0.0, 24.0, 64.0, p.shadow_elevated)
     happy.ui.rect(b.x, y, b.w, 245.0, 14.0, p.surface)
     happy.ui.stroke(b.x + 0.5, y + 0.5, b.w - 1.0, 244.0, 13.5, 1.0, p.modal_border)
     happy.ui.rect(x, y + 17.0, 28.0, 28.0, 7.0, p.selected)
@@ -171,9 +172,12 @@ pub fn clone_draw(d: CloneDialog, e: happy.ui.Event, p: Palette) needs { happy.P
     happy.ui.rect(b.x, y + 175.0, b.w, 1.0, 0.0, p.divider)
     if d.hover == .Cancel { happy.ui.rect(right - 215.0, y + 192.0, 73.0, 36.0, 18.0, p.hover) }
     if d.focus == .Cancel { happy.ui.stroke(right - 215.0, y + 192.0, 73.0, 36.0, 18.0, 2.0, p.focus) }
-    center("Cancel", right - 178.5, y + 210.0, 13.0, 700, p.secondary)
-    happy.ui.rect(right - 134.0, y + 192.0, 113.0, 36.0, 18.0, p.divider)
-    center("Clone project", right - 77.5, y + 210.0, 13.0, 700, 0xffffffff)
+    center("Cancel", right - 178.5, y + 210.0, 13.0, 700, p.button_secondary_tint)
+    // Desktop applies the disabled opacity to the entire button as one layer.
+    happy.ui.layer(0.0, 0.0, 1.0, 0.48)
+    happy.ui.rect(right - 134.0, y + 192.0, 113.0, 36.0, 18.0, 0xc0c0c0ff)
+    center("Clone project", right - 77.5, y + 210.0, 13.0, 700, p.button_primary_tint)
+    happy.ui.restore()
     if animating {
         happy.ui.restore()
         happy.ui.restore()
