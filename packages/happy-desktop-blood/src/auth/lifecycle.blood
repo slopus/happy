@@ -214,7 +214,7 @@ priv fn remove_target(mut s: State) needs { happy.Platform } {
     if selected(s.roster, s.target) is .Some(server) && server.id == s.target {
         clear_member(s, server.id, server.name)
     }
-    if !s.native { clear_web_profile(); no_server(mut s); return }
+    if !s.native { retire_web_profile(); no_server(mut s); return }
     let revoked = s.target == s.saved.server_id && !s.saved.server_id.is_empty()
     s.roster = s.roster.filter { server => server.id != s.target }
     prune_recent(mut s, happy.io.wall_ms())
