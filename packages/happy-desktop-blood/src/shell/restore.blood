@@ -16,11 +16,19 @@ priv struct SavedView {
     priv preferred: f64 = 288.0
     priv hidden: bool = false
     priv tabs: Vec<SavedTab> = []
+    priv back: Vec<str> = []
+    priv forward: Vec<str> = []
     priv active: u64 = 0
     priv focus: str = ""
     priv row: str = ""
+    priv control: str = ""
+    priv footer: u64 = 0
+    priv rail_focus: str = ""
+    priv keyboard: bool = false
     priv anchor: str = ""
     priv delta: f64 = 0.0
+    priv alternate: str = ""
+    priv alternate_delta: f64 = 0.0
     priv offset: f64 = 0.0
     priv projects_closed: bool = false
     priv folded: Vec<str> = []
@@ -29,18 +37,31 @@ priv struct SavedView {
 priv struct Session {
     priv scope: str = ""
     priv space: str = ""
+    priv instance: str = ""
     priv last: str = ""
     priv loaded: bool = false
     priv dirty: bool = false
     priv due: u64 = 0
 }
 
+/// Purge a whole account or one of its servers, including every previously
+/// authorized member, server instance and layout space. The separator matters
+/// when two IDs share a prefix. An empty principal is never a wildcard.
+pub fn saved_prefix(account: str, server: str) -> str {
+    if account.is_empty() { return "" }
+    let prefix = "shell.v1.${account.len()}.$account."
+    if server.is_empty() { return prefix }
+    "${prefix}${server.len()}.$server."
+}
+
 priv fn scope_key(store: happy.workspace.Store) -> str {
     let account = store.account_id
     let server = store.server_id
     let user = store.user_id
-    if account.is_empty() || server.is_empty() || user.is_empty() { return "" }
-    "shell.v1.${account.len()}.$account.${server.len()}.$server.${user.len()}.$user"
+    let instance = store.instance_id
+    if account.is_empty() || server.is_empty() || user.is_empty() || instance.is_empty() { return "" }
+    let prefix = saved_prefix(account, server)
+    "${prefix}${user.len()}.$user.${instance.len()}.$instance"
 }
 
 priv fn space_key(session: Session) -> str { "${session.scope}.space.${session.space.len()}.${session.space}" }
@@ -70,7 +91,7 @@ priv fn bounded_record(data: str) -> bool {
             if size > 2048 { return false }
         } else if c == 34 {
             strings += 1
-            if strings > 1650 { return false }
+            if strings > 1800 { return false }
             size = 0
             quoted = true
         } else if c == 123 || c == 91 {
@@ -91,6 +112,10 @@ priv fn decode_view(data: str, scope: str, space: str) -> SavedView {
     let view = std.json.decode<SavedView>(data) ?? empty.clone()
     if view.scope != scope || view.space != space || view.version != 1 || view.tabs.len() > 256 || view.folded.len() > 512 { return empty }
     if view.scope.len() > 1024 || view.space.len() > 256 || view.anchor.len() > 512 || view.row.len() > 512 { return empty }
+    if view.rail_focus.len() > 256 || view.alternate.len() > 512 || view.back.len() > 64 || view.forward.len() > 64 { return empty }
+    if !(view.alternate_delta >= -4096.0 && view.alternate_delta <= 4096.0) { return empty }
+    for key in view.back { if key.len() > 512 { return empty } }
+    for key in view.forward { if key.len() > 512 { return empty } }
     for tab in view.tabs { if tab.id.len() > 512 { return empty } }
     for key in view.folded { if key.len() > 512 { return empty } }
     if !(view.preferred >= 220.0 && view.preferred <= 480.0) || !(view.offset >= 0.0 && view.offset <= 100000000.0) { return empty }
@@ -98,12 +123,43 @@ priv fn decode_view(data: str, scope: str, space: str) -> SavedView {
     view
 }
 
+priv fn save_route(route: Route) -> str {
+    if route.active >= route.documents.len() { return "home" }
+    let item = route.documents[route.active]
+    if item.id.is_empty() { return "draft" }
+    entity_key(item.kind, item.id)
+}
+
+priv fn load_history(mut stack: Vec<Route>, keys: Vec<str>, side: Sidebar, store: happy.workspace.Store) {
+    for key in keys {
+        if key == "home" { stack.push(Route {}) }
+        else if key == "draft" { stack.push(Route { documents: [Tab { id: "", title: "New Tab" }] }) }
+        else if key.starts_with("page:") {
+            let id = key[5..key.len()].clone()
+            let title = page_title(id)
+            if title != id { stack.push(Route { documents: [Tab { id: id, kind: .Page, title: title }] }) }
+        } else if side.identities.lookup(key) is .Some(i) {
+            if i < store.rows.len() && store.rows[i].space_id == side.space {
+                stack.push(Route { documents: [row_tab(store.rows[i])] })
+            }
+        }
+    }
+}
+
 priv fn save_view(s: State) -> SavedView {
     let saved = SavedView {
         scope: s.session.scope.clone(), space: s.session.space.clone(), preferred: s.preferred,
         hidden: s.hidden, active: s.tabs.active, focus: focus_name(s.focus), row: s.side.focus_id.clone(),
+        keyboard: s.keyboard, footer: s.footer_index, rail_focus: s.rail_focus_id.clone(),
+        alternate: s.side.alternate.clone(), alternate_delta: s.side.alternate_delta,
         anchor: s.side.anchor.clone(), delta: s.side.anchor_delta, offset: s.side.offset, projects_closed: s.side.projects_closed,
     }
+    if s.side.focus < s.side.slots.len() {
+        let kind = s.side.slots[s.side.focus].kind
+        if kind == .Create { saved.control = "create" }
+    }
+    for entry in s.tabs.back { saved.back.push(save_route(entry)) }
+    for entry in s.tabs.forward { saved.forward.push(save_route(entry)) }
     let start = if s.tabs.active >= 256 { s.tabs.active - 255 } else { 0 }
     saved.active -= start
     for i in start..std.num.min(start + 256, s.tabs.items.len()) {
@@ -120,6 +176,8 @@ priv fn save_view(s: State) -> SavedView {
 
 priv fn restore_tabs(mut s: State, store: happy.workspace.Store, saved: SavedView) {
     s.tabs = Tabs {}
+    load_history(mut s.tabs.back, saved.back, s.side, store)
+    load_history(mut s.tabs.forward, saved.forward, s.side, store)
     for i in 0..saved.tabs.len() {
         let item = saved.tabs[i]
         if item.draft && item.id.is_empty() {
@@ -140,20 +198,30 @@ priv fn restore_tabs(mut s: State, store: happy.workspace.Store, saved: SavedVie
 priv fn apply_view(mut s: State, store: happy.workspace.Store, saved: SavedView, height: f64) {
     s.preferred = saved.preferred
     s.hidden = saved.hidden
+    s.keyboard = saved.keyboard
+    s.footer_index = std.num.min(saved.footer, 2)
+    if s.footer_index == 1 && !store.settings.status_bar_theme { s.footer_index = 2 }
+    s.rail_focus_id = saved.rail_focus.clone()
     s.focus = match saved.focus {
         "rail" => .Rail, "sidebar" => .Sidebar, "tabs" => .Tabs, "toggle" => .Toggle, "footer" => .Footer, _ => .Content,
     }
     s.side = Sidebar { space: store.space_id.clone(), projects_closed: saved.projects_closed, focus_id: saved.row.clone() }
     for id in saved.folded { let _ = s.side.folded.insert(id.clone()) }
     reindex(mut s.side, store)
+    if saved.control == "create" && !s.side.bands.is_empty() {
+        let recent = s.side.bands[s.side.bands.len() - 1]
+        s.side.focus = recent.first - 1
+    }
     restore_tabs(mut s, store, saved)
     s.side.anchor = saved.anchor.clone()
     s.side.anchor_delta = saved.delta
+    s.side.alternate = saved.alternate.clone()
+    s.side.alternate_delta = saved.alternate_delta
     s.side.offset = happy.controls.scroll(saved.offset, 0.0, s.side.extent, height)
     restore_anchor(mut s.side, height)
     capture_anchor(mut s.side, store, height)
     if s.hidden && (s.focus == .Sidebar || s.focus == .Rail || s.focus == .Footer) { s.focus = .Toggle }
-    if s.focus == .Tabs && s.tabs.items.is_empty() { s.focus = .Content }
+    if s.focus == .Tabs && !strip_visible(s.tabs) { s.focus = .Content }
 }
 
 priv fn load_view(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
@@ -174,6 +242,7 @@ priv fn load_view(mut s: State, store: happy.workspace.Store, e: happy.ui.Event)
 priv fn restore_session(mut s: State, store: happy.workspace.Store, e: happy.ui.Event) needs { happy.Platform } {
     if s.session.loaded { return }
     s.session.scope = scope_key(store)
+    s.session.instance = store.instance_id.clone()
     load_view(mut s, store, e)
     reveal_server(mut s, store, e)
 }
@@ -196,7 +265,6 @@ pub fn flush(mut s: State) needs { happy.Platform } {
 
 /// Track only the persisted scalars that input can change. Comparing them does
 /// not enumerate tabs, clone row strings, or encode preferences on a click.
-@derive(Copy)
 priv struct ViewStamp {
     priv route_revision: u64
     priv width: f64
@@ -205,6 +273,8 @@ priv struct ViewStamp {
     priv count: u64
     priv focus: Focus
     priv slot: u64
+    priv rail: u64
+    priv footer: u64
     priv offset: f64
     priv projects_closed: bool
     priv folded: u64
@@ -214,7 +284,8 @@ priv fn view_stamp(s: State) -> ViewStamp {
     ViewStamp {
         route_revision: s.tabs.route_revision,
         width: s.preferred, hidden: s.hidden, active: s.tabs.active, count: s.tabs.items.len(),
-        focus: s.focus, slot: s.side.focus, offset: s.side.offset, projects_closed: s.side.projects_closed,
+        focus: s.focus, slot: s.side.focus, rail: s.rail_index, footer: s.footer_index,
+        offset: s.side.offset, projects_closed: s.side.projects_closed,
         folded: s.side.folded.len(),
     }
 }
@@ -225,7 +296,8 @@ priv fn viewport_changed(before: ViewStamp, s: State) -> bool {
 
 priv fn view_changed(before: ViewStamp, s: State) -> bool {
     before.route_revision != s.tabs.route_revision || before.width != s.preferred || before.hidden != s.hidden || before.active != s.tabs.active ||
-    before.count != s.tabs.items.len() || before.focus != s.focus || before.slot != s.side.focus || viewport_changed(before, s)
+    before.count != s.tabs.items.len() || before.focus != s.focus || before.slot != s.side.focus ||
+    before.rail != s.rail_index || before.footer != s.footer_index || viewport_changed(before, s)
 }
 
 priv fn defer_save(mut session: Session, now_ms: u64) -> bool {
