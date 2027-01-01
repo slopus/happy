@@ -1,0 +1,84 @@
+namespace happy.workspace
+
+priv fn pair_fixture() -> Store {
+    let s = drop_store()
+    s.rows[5].split_ratio = 0.375
+    s.rows[6].id = "d"
+    s.rows[7].id = "e"
+    s.rows[8] = Row { kind: .Agent, depth: 2, parent_kind: .Task, parent_id: "d", id: "first" }
+    s.rows[9] = Row { kind: .Agent, depth: 2, parent_kind: .Task, parent_id: "e", id: "second" }
+    s
+}
+
+priv fn pair_edit(kind: SplitChange) -> SplitEdit {
+    SplitEdit { kind, space: "home", revision: 31, id: "s", leading: "task:d", trailing: "task:e" }
+}
+
+test "Split resizing uses the current pair and sends only changed rounded ratios" {
+    let s = pair_fixture()
+    let edit = pair_edit(.Resize)
+    edit.ratio = 0.3754
+    assert split_request(s, edit) is .Unchanged
+    edit.ratio = 0.19999
+    assert split_request(s, edit) is .Refused(_)
+    edit.ratio = 0.801
+    assert split_request(s, edit) is .Refused(_)
+    edit.ratio = 0.4376
+    let .Send(cmd) = split_request(s, edit) else { assert false; return }
+    assert cmd.share == 438 && sidebar_path(cmd) == "/v0/sidebar/splits/s"
+    let body = std.json.Cursor.new(sidebar_body(cmd, "operation"))
+    assert body.field("ratio")?.as_f64()? == 0.438
+    assert body.opt_field("items")?.is_none() && body.field("mutationId")?.as_str()? == "operation"
+    edit.revision = 30
+    assert split_request(s, edit) is .Refused(_)
+    edit.revision = 31
+    edit.leading = "task:missing"
+    assert split_request(s, edit) is .Refused(_)
+    assert !s.sidebar_edit.saving && s.disk.serial == 0
+}
+
+test "Restored swaps send the same ordered faces once and recognize a lost success" {
+    let s = pair_fixture()
+    let .Send(cmd) = split_request(s, pair_edit(.Swap)) else { assert false; return }
+    assert cmd.share == 625
+    let mutation = "0123456789abcdef0123456789abcdef"
+    let text = sidebar_body(cmd, mutation)
+    let body = std.json.Cursor.new(text)
+    assert body.field("ratio")?.as_f64()? == 0.625
+    let pair = body.field("items")?.decode<Vec<str>>()?
+    assert pair.len() == 2 && pair[0] == "task:e" && pair[1] == "task:d"
+    s.actions.layout = SidebarWrite { command: move cmd, mutation: mutation.clone() }
+    s.sidebar_edit = SidebarEdit { saving: true, pending_sync: true }
+    let .Some(pending) = split_pending(s, "s") else { assert false; return }
+    assert pending.ratio == 0.625 && pending.kind == .Swap && pending.leading == "task:d"
+    assert split_pending(s, "other").is_none()
+    let restored = pair_fixture()
+    let .Some(record) = decode_actions(restored, actions_encode(s)) else { assert false; return }
+    assert restore_actions(mut restored, move record) && placement_current(mut restored)
+    assert sidebar_body(restored.actions.layout.command, restored.actions.layout.mutation) == text
+    restored.sidebar_revision += 1
+    restored.rows[5].split_ratio = 0.625
+    restored.rows[6].item = "task:e"
+    restored.rows[7].item = "task:d"
+    assert !placement_current(mut restored) && !restored.sidebar_edit.saving && restored.sidebar_edit.error.is_empty()
+    s.sidebar_revision += 1
+    s.rows[5].split_ratio = 0.4
+    assert !placement_current(mut s) && !s.sidebar_edit.error.is_empty()
+}
+
+test "Separating two cards lifts each child tree and rolls back without losing a face" {
+    let s = pair_fixture()
+    let .Send(cmd) = split_request(s, pair_edit(.Separate)) else { assert false; return }
+    let body = std.json.Cursor.new(sidebar_body(cmd, "m"))
+    assert body.field("mutationId")?.as_str()? == "m" && body.opt_field("ratio")?.is_none() && body.opt_field("items")?.is_none()
+    s.actions.layout.command = move cmd
+    s.sidebar_edit.saving = true
+    let v = sidebar_view(s, s.spaces[0])
+    assert v.row_end == 10 && v.recents_start == 2
+    assert sidebar_row(v, 5) == 6 && sidebar_row(v, 6) == 8 && sidebar_row(v, 7) == 7 && sidebar_row(v, 8) == 9
+    assert sidebar_depth(v, 5, 1) == 0 && sidebar_depth(v, 6, 2) == 1
+    assert sidebar_depth(v, 7, 1) == 0 && sidebar_depth(v, 8, 2) == 1 && sidebar_row(v, 9) == 10
+    sidebar_finish(mut s, "Rejected")
+    assert sidebar_view(s, s.spaces[0]).row_end == 11 && s.rows[5].kind == .Split
+    assert s.rows[6].item == "task:d" && s.rows[7].item == "task:e" && s.rows[5].split_ratio == 0.375
+}

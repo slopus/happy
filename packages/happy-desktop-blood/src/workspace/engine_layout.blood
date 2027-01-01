@@ -24,10 +24,28 @@ priv fn sidebar_covered(mut s: Store) needs { happy.Platform } {
     s.engine.sidebar_target = 0
 }
 
+// Only split parents draw the divider. Keep an exact damage list when the
+// resize is the entire change. Any mixed update keeps the full redraw.
+priv fn resized_splits(previous: Vec<Row>, current: Vec<Row>) -> Vec<u64> {
+    let positions: Vec<u64> = []
+    if previous.len() != current.len() { return [] }
+    for i in 0..current.len() {
+        if current[i] == previous[i] { continue }
+        if current[i].kind != .Split || positions.len() == 128 { return [] }
+        let before = previous[i].clone()
+        before.split_ratio = current[i].split_ratio
+        if before != current[i] { return [] }
+        positions.push(i)
+    }
+    move positions
+}
+
 priv fn install_layout(mut s: Store, move snap: Snapshot) {
     let space = active_space(snap.spaces, s.space_id, snap.space_id)
-    let changed = s.rows != snap.rows || s.spaces != snap.spaces || s.space_id != space
-    if !same_layout(s, snap.rows, snap.spaces) { s.rows_revision += 1 }
+    let same_spaces = s.spaces == snap.spaces && s.space_id == space
+    let changed = !same_spaces || s.rows != snap.rows
+    let structural = !same_layout(s, snap.rows, snap.spaces)
+    if structural { s.rows_revision += 1 }
     std.mem.swap(mut s.rows, mut snap.rows)
     std.mem.swap(mut s.spaces, mut snap.spaces)
     std.mem.swap(mut s.index.widget_rows, mut snap.widget_rows)
@@ -45,8 +63,12 @@ priv fn install_layout(mut s: Store, move snap: Snapshot) {
         disk_layout_delta(mut s, snap.rows)
     } else { disk_meta(mut s) }
     if changed || links_changed {
-        s.dirty = Dirty {}
         s.revision += 1
+        if !structural && same_spaces && !links_changed && s.dirty.due == 0 {
+            s.changed_rows = resized_splits(snap.rows, s.rows)
+            s.changed_rows_revision = s.revision
+        }
+        s.dirty = Dirty {}
     }
 }
 

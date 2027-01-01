@@ -6,7 +6,7 @@ namespace happy.workspace
 pub enum PinKind { List, Icons, Avatars }
 
 @derive(Copy, Eq)
-priv enum SidebarOperation { Move, Hide, Reorder, Pin, Create, Folder, SplitLeading, SplitTrailing, Section, Subtask, MarkRead }
+priv enum SidebarOperation { Move, Hide, Reorder, Pin, Create, Folder, SplitLeading, SplitTrailing, Resize, Swap, Separate, Section, Subtask, MarkRead }
 
 priv struct SidebarCommand {
     priv op: SidebarOperation = .Move,
@@ -16,6 +16,7 @@ priv struct SidebarCommand {
     priv after: str = "",
     priv target: str = "",
     priv original: str = "",
+    priv share: u64 = 0,
     priv check_order: bool = false,
     priv style: PinKind = .List,
     priv revision: u64 = 0,

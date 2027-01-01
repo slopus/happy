@@ -133,7 +133,7 @@ priv fn offline_item(row: Row) -> bool {
         .Agent => row.item == "agent:${row.id}" && row.agent_id == row.id && !row.group_id.is_empty(),
         .Channel => row.item == "channel:${row.id}",
         .Folder => row.item == "folder:${row.id}",
-        .Split => row.item == "split:${row.id}",
+        .Split => row.item == "split:${row.id}" && sidebar_split_ratio_valid(row.split_ratio),
         // Accept the exact saved page identity until compact replay finishes.
         // The migration then removes unavailable destinations before display.
         .Link => row.item == "link:${row.id}" || (row.item.starts_with("nav:") && row.item == row.id && (sidebar_discarded(row.item) || sidebar_extra(row.item).is_some())),

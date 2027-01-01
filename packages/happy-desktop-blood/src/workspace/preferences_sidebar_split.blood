@@ -1,0 +1,117 @@
+namespace happy.workspace
+
+@derive(Copy, Eq)
+pub enum SplitChange { Resize, Swap, Separate }
+
+/// Capture both original canonical items and the layout revision at pickup.
+pub struct SplitEdit {
+    pub space: str = "",
+    pub revision: u64 = 0,
+    pub id: str = "",
+    pub leading: str = "",
+    pub trailing: str = "",
+    pub kind: SplitChange = .Resize,
+    pub ratio: f64 = 0.5,
+}
+
+priv fn split_operation(op: SidebarOperation) -> bool {
+    op == .Resize || op == .Swap || op == .Separate
+}
+
+// Persist the final fraction in thousandths. Replaying an explicit ordered
+// pair cannot reverse an already committed swap a second time.
+priv fn split_share(value: f64) -> u64 {
+    if !(value >= 0.2 && value <= 0.8) { return 0 }
+    (value * 1000.0 + 0.5).to_u64()
+}
+
+priv fn split_position(rows: Vec<Row>, space: Space, id: str) -> Option<u64> {
+    if space.row_end > rows.len() || !sidebar_segment(id) { return .None }
+    for i in space.row_start..space.row_end {
+        if rows[i].depth != 0 || rows[i].kind != .Split || rows[i].id != id { continue }
+        if rows[i].item != "split:${id}" || i + 2 >= space.row_end { return .None }
+        for j in (i + 1)..(i + 3) {
+            if rows[j].depth != 1 || rows[j].parent_kind != .Split || rows[j].parent_id != id { return .None }
+        }
+        return .Some(i)
+    }
+    .None
+}
+
+priv fn split_valid(cmd: SidebarCommand) -> bool {
+    if !sidebar_segment(cmd.item) || !cmd.widget.is_empty() || !cmd.after.is_empty() || cmd.target == cmd.original ||
+        cmd.target.is_empty() || cmd.target.len() > 512 || cmd.original.is_empty() || cmd.original.len() > 512 { return false }
+    if cmd.op == .Separate { return cmd.share == 0 }
+    cmd.share >= 200 && cmd.share <= 800
+}
+
+priv fn split_plan(rows: Vec<Row>, space: Space, move cmd: SidebarCommand) -> SidebarPlan {
+    if !split_valid(cmd) { return .Refused("That split has changed.") }
+    let .Some(i) = split_position(rows, space, cmd.item) else {
+        if cmd.op == .Separate && space.row_end <= rows.len() {
+            if sidebar_source(rows, space, cmd.target) is .Some(first) {
+                let next = subtree_end(rows, first, space.row_end)
+                if rows[first].depth == 0 && next < space.row_end && rows[next].depth == 0 &&
+                    rows[next].section == rows[first].section && rows[next].item == cmd.original { return .Unchanged }
+            }
+        }
+        return .Refused("That split is no longer available.")
+    }
+    let a = rows[i + 1].item
+    let b = rows[i + 2].item
+    let share = split_share(rows[i].split_ratio)
+    if cmd.op == .Swap && b == cmd.target && a == cmd.original && share == cmd.share { return .Unchanged }
+    if a != cmd.target || b != cmd.original || share == 0 { return .Refused("That split has changed.") }
+    if cmd.op == .Resize && share == cmd.share { return .Unchanged }
+    if cmd.op == .Swap && cmd.share != split_share(1.0 - rows[i].split_ratio) { return .Refused("That split has changed.") }
+    .Send(move cmd)
+}
+
+priv fn split_request(s: Store, edit: SplitEdit) -> SidebarPlan {
+    if s.sidebar_edit.saving || !s.restored { return .Unchanged }
+    if s.space_id != edit.space || edit.revision != s.sidebar_revision { return .Refused("That split has changed.") }
+    for space in s.spaces {
+        if space.id != edit.space { continue }
+        let .Some(i) = split_position(s.rows, space, edit.id) else { break }
+        let op: SidebarOperation = match edit.kind { .Resize => .Resize, .Swap => .Swap, .Separate => .Separate }
+        let share: u64 = match edit.kind {
+            .Resize => split_share(edit.ratio), .Swap => split_share(1.0 - s.rows[i].split_ratio), .Separate => 0,
+        }
+        return split_plan(s.rows, space, SidebarCommand {
+            op, share, item: edit.id.clone(), target: edit.leading.clone(), original: edit.trailing.clone(),
+            space: edit.space.clone(), revision: edit.revision,
+        })
+    }
+    .Refused("That split is no longer available.")
+}
+
+pub fn split_update(mut s: Store, edit: SplitEdit) -> bool needs { happy.Platform } {
+    let plan = split_request(s, edit)
+    sidebar_apply(mut s, move plan)
+}
+
+pub fn split_pending(s: Store, id: str) -> Option<SplitEdit> {
+    if !s.sidebar_edit.saving { return .None }
+    let cmd = s.actions.layout.command
+    if cmd.item != id || cmd.space != s.space_id || cmd.revision != s.sidebar_revision || !split_operation(cmd.op) { return .None }
+    .Some(SplitEdit {
+        id: id.clone(), space: cmd.space.clone(), revision: cmd.revision, leading: cmd.target.clone(), trailing: cmd.original.clone(),
+        kind: if cmd.op == .Resize { .Resize } else if cmd.op == .Swap { .Swap } else { .Separate },
+        ratio: if cmd.op == .Separate { 0.5 } else { cmd.share.to_f64() / 1000.0 },
+    })
+}
+
+@derive(std.Json)
+@std.Json(rename_all: "camelCase")
+priv struct SplitPatch {
+    priv mutation_id: str,
+    priv ratio: f64,
+    @std.Json(omit_empty)
+    priv items: Vec<str> = [],
+}
+
+priv fn split_body(cmd: SidebarCommand, mutation: str) -> str {
+    let patch = SplitPatch { mutation_id: mutation.clone(), ratio: cmd.share.to_f64() / 1000.0 }
+    if cmd.op == .Swap { patch.items = [cmd.original.clone(), cmd.target.clone()] }
+    std.json.encode(patch)
+}
