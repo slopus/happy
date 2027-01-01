@@ -1,0 +1,48 @@
+namespace happy.workspace
+
+test "real chat stages and static approval state survive pinning and offline restore" {
+    let body = sidebar_example().replace("\"status\":\"running\"", "\"status\":\"thinking\"")
+    body = body.replace("\"id\":\"botagent\",\"status\":\"idle\"", "\"id\":\"botagent\",\"status\":\"working\"")
+    body = body.replace("\"title\":\"Check\",\"status\":\"thinking\"", "\"title\":\"Check\",\"status\":\"running_tools\",\"pendingQuestionId\":\"approval\"")
+    let .Some(snap) = snapshot_decode(body, "avery") else { assert false; return }
+    let restored = offline_faces_snapshot(snap)
+    assert restored.rows[1].running && restored.rows[3].running && restored.rows[5].running
+    assert restored.rows[5].awaiting_input && !restored.rows[5].waiting
+    assert sidebar_activity(restored.rows, 1) == .Running
+    assert sidebar_activity(restored.rows, 2) == .Idle
+    for i in 3..=5 { assert sidebar_activity(restored.rows, i) == .AwaitingInput }
+    let .Some(edit) = sidebar_reproject(restored.rows, sidebar_move_reply(), 0, 0) else { assert false; return }
+    assert edit.rows[0].widget_kind == "avatars" && sidebar_activity(edit.rows, 0) == .AwaitingInput
+    edit.rows[2].awaiting_input = false
+    assert sidebar_activity(edit.rows, 0) == .Running
+    edit.rows[0].running = false
+    edit.rows[2].running = false
+    assert sidebar_activity(edit.rows, 0) == .Idle
+}
+
+test "visible waiting children count once and a hidden running delegate still animates" {
+    let body = sidebar_example().replace("\"status\":\"running\"", "\"status\":\"idle\"")
+    body = body.replace("\"id\":\"root\"", "\"id\":\"root\",\"subagents\":{\"running\":1,\"total\":2}")
+    body = body.replace("\"title\":\"Draft\",\"status\":\"idle\"", "\"title\":\"Draft\",\"status\":\"running_tools\",\"wait\":{\"startedAt\":2,\"dueAt\":8}")
+    let .Some(snap) = snapshot_decode(body, "avery") else { assert false; return }
+    let restored = offline_faces_snapshot(snap)
+    assert restored.rows[3].active_subagents == 1 && restored.rows[4].waiting
+    assert sidebar_activity(restored.rows, 4) == .Waiting && sidebar_activity(restored.rows, 3) == .Waiting
+    restored.rows[3].active_subagents = 2
+    assert sidebar_activity(restored.rows, 3) == .Running
+    restored.rows[3].active_subagents = 0
+    restored.rows[4].running = false
+    assert sidebar_activity(restored.rows, 3) == .Idle
+    assert sidebar_activity(restored.rows, restored.rows.len()) == .Idle
+}
+
+test "split activity stays with the correct face when both have descendants" {
+    let rows = sidebar_joined_rows()
+    rows[1].running = false
+    assert sidebar_activity(rows, 0) == .Idle && sidebar_activity(rows, 1) == .Running
+    rows[2] = Row { item: "bot:same", id: "same", kind: .Bot, depth: 1, parent_kind: .Split, parent_id: "joined" }
+    rows[5] = Row { item: "agent:helper", id: "helper", kind: .Agent, depth: 2, parent_kind: .Bot, parent_id: "same", awaiting_input: true }
+    assert sidebar_activity(rows, 1) == .Running && sidebar_activity(rows, 2) == .AwaitingInput
+    rows[4].running = false
+    assert sidebar_activity(rows, 1) == .Idle && sidebar_activity(rows, 2) == .AwaitingInput
+}
