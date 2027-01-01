@@ -168,6 +168,12 @@ priv fn refresh(mut s: State, account: bool) needs { happy.Platform } {
     cancel_directory_check(mut s)
     if !s.native {
         if displaced(mut s) { return }
+        // Refresh changes the browser's cookie, even if no peer notification
+        // is sent. Stop protected work until the owner is confirmed again.
+        if !s.active.paused && !bind_workspace(mut s, true) { return }
+        s.active.paused = true
+        s.reconciling = true
+        s.recovery = true
         wait_for(mut s, .WebRefresh, happy.io.http("POST", "${s.origin}/auth/refresh", "", ""))
         return
     }

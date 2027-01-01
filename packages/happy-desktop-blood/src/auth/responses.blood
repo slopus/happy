@@ -188,6 +188,10 @@ priv fn web_received(mut s: State, text: str) needs { happy.Platform } {
     if profile.id.is_empty() { show_error(mut s, BAD_RESPONSE); return }
     let expires = session.expiresAt ?? 0
     if expires > 9999999999 { show_error(mut s, BAD_RESPONSE); return }
+    if s.recovery && s.reconciling && expires * 1000 <= happy.io.wall_ms() {
+        lost_web_access(mut s)
+        return
+    }
     if match_pick(mut s, profile, expires * 1000) { return }
     let login = consume_login()
     accept_web(mut s, profile, expires * 1000, login)
