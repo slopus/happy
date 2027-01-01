@@ -98,6 +98,96 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             else other.ready(mina);
         });
     }
+    for (const changeTo of ['Mina', 'pending logout']) {
+        for (const trigger of ['unauthorized', 'unavailable', 'renewal', 'reconcile', 'signOut']) {
+            test(`${trigger} on a stale browser tab cannot change ${changeTo} before notification`, () => {
+                const first = initial();
+                first.settle();
+                const { saved } = first;
+                const old = open(saved);
+                old.deliver('localRead');
+                if (trigger !== 'reconcile') {
+                    old.action('reconcile');
+                    old.settle();
+                    old.ready();
+                }
+                if (changeTo === 'Mina') replace(first);
+                else {
+                    saved.offlineLogout = true;
+                    first.action('signOut');
+                }
+                const { descriptor, cookie, signal, signals, logout, removals } = saved;
+                const purgeCount = saved.purges.length;
+                const before = old.calls.length;
+                assert.equal(old.binding(), 'none');
+                if (trigger === 'renewal') old.advance(3570000);
+                else old.action(trigger);
+                function checkOwner() {
+                    assert.ok(saved.cookie === cookie, 'Stale action used the new cookie');
+                    assert.ok(saved.descriptor === descriptor, 'Stale action changed the new cached profile');
+                    assert.ok(saved.signal === signal && saved.logout === logout, 'Stale action changed the shared session');
+                    assert.equal(saved.signals, signals);
+                    assert.equal(saved.removals, removals);
+                    assert.equal(saved.purges.length, purgeCount);
+                    assert.ok(old.calls.slice(before).every(op => op === 'webSession'), 'Old tab dispatched an unsafe operation');
+                    assert.ok(!old.observe(8) || old.observe(3) || old.observe(4, mina.accountId), 'Old owner remained connected');
+                }
+                checkOwner();
+                old.settle();
+                checkOwner();
+                if (changeTo === 'pending logout') {
+                    assert.equal(old.snapshot(), 'signedOut');
+                    assert.equal(old.calls.length, before);
+                } else {
+                    assert.ok(old.calls.length <= before + 1, 'Repeated session lookup');
+                    old.ready(mina);
+                    assert.equal(old.binding(), 'online');
+                }
+            });
+        }
+    }
+    for (const trigger of ['resume', 'reconcile', 'recovery']) {
+        test(`an unannounced cookie change publishes only the verified account on ${trigger}`, () => {
+            const writer = initial();
+            const { saved } = writer;
+            const stale = saved.descriptor;
+            const page = open(saved);
+            page.deliver('localRead');
+            if (trigger === 'resume') {
+                page.action('reconcile');
+                page.settle();
+                page.ready();
+            }
+            // A different host login installed a cookie without broadcasting.
+            const silent = { ...profile(true), sessions: saved.sessions };
+            silent.sessions.select('harbor');
+            const login = open(silent);
+            login.settle();
+            login.action('begin');
+            saved.cookie = silent.cookie;
+            if (trigger === 'recovery') saved.sessions.expire('access');
+            if (trigger === 'resume') page.event({ kind: 17 });
+            else page.action('reconcile');
+            page.settle();
+            page.ready(mina);
+            assert.equal(saved.signals, 2);
+            assert.ok(saved.descriptor && JSON.parse(saved.descriptor).account.id === mina.accountId, 'Missing verified replacement after cookie change');
+            const next = open(saved);
+            next.deliver('localRead');
+            assert.equal(next.observe(4, mina.accountId), 1n);
+            saved.descriptor = stale;
+            writer.deliver('localWrite');
+            const reopened = open(saved);
+            reopened.deliver('localRead');
+            assert.equal(reopened.observe(8), 0n);
+            reopened.settle();
+            reopened.ready(mina);
+            const count = reopened.calls.length;
+            reopened.advance(500000);
+            assert.equal(reopened.calls.length, count);
+            assert.equal(saved.signals, 2);
+        });
+    }
     test('a pending browser logout prevents a stale profile from opening on restart', () => {
         const page = initial();
         const { saved } = page;
@@ -142,6 +232,7 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             const stale = writer.queue[0].commit;
             const page = open(saved);
             page.deliver('localRead');
+            assert.equal(page.binding(), 'local');
             const epoch = page.observe(1);
             saved.sessions.expire('access');
             page.action('reconcile');
@@ -166,6 +257,7 @@ export function checkProfiles({ controller, profile, avery, mina, studio, orbit,
             page.ready();
             page.settle();
             assert.equal(page.observe(1), epoch);
+            assert.equal(page.binding(), 'online');
             assert.equal(saved.removals, 0);
             assert.equal(saved.signals, 1);
             assert.equal(saved.purges.length, 0);

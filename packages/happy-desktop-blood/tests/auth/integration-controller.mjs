@@ -15,7 +15,7 @@ const studioOrigin = 'https://studio.happybases.com';
 const pickerOrigin = 'https://happybases.com';
 const api = 'https://api.happy-clusters.com';
 const phases = ['boot', 'signedOut', 'authorizing', 'connecting', 'noServer', 'failed', 'ready'];
-const actions = ['none', 'begin', 'cancel', 'retry', 'signOut', 'switch', 'unauthorized', 'unavailable', 'reconcile'];
+const actions = ['none', 'begin', 'cancel', 'retry', 'signOut', 'switch', 'unauthorized', 'unavailable', 'reconcile', 'picker'];
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 const clock = Date.now;
 before(() => { Date.now = () => 1700000000000; });
@@ -30,6 +30,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
     const origin = saved.origin ?? studioOrigin;
     const queue = [], calls = [], history = [], avatars = [];
     const revoked = new Set(), revocations = [], issued = new Map(), access = new Map();
+    let binding = '';
     let exports, slot = 0n, sequence = 0, now = 1, alarm = Infinity;
     const started = Date.now();
     const bytes = (p, n) => new Uint8Array(exports.memory.buffer, p >>> 0, n);
@@ -107,6 +108,15 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             if (request) request.canceled = true;
         },
         hb_request: http,
+        hb_bind_signal(p, n) {
+            binding = '';
+            const value = text(p, n);
+            if (!value) return 1;
+            assert.ok(!native && /^(?:local:)?[0-9a-f]{32}$/.test(value), 'Unexpected browser binding');
+            if (saved.logout || value.replace(/^local:/, '') !== saved.signal) return 0;
+            binding = value;
+            return 1;
+        },
         hb_avatar_prepare_scoped(p, n, tp, tn, ap, an, sp, sn, vp, vn, onlyLocal) {
             const url = new URL(text(p, n));
             const id = url.pathname.split('/')[3];
@@ -226,7 +236,12 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
         hb_navigate(p, n) {
             assert.ok(!native);
             const url = new URL(text(p, n));
-            if (origin === pickerOrigin && url.origin === studioOrigin) {
+            if (origin === studioOrigin && url.origin === pickerOrigin) {
+                assert.ok(text(p, n) === `${pickerOrigin}/`, 'Unexpected apex navigation');
+                calls.push('returnPicker');
+                return 1;
+            }
+            if (origin === pickerOrigin && url.origin === (saved.destination ?? studioOrigin)) {
                 assert.ok(url.pathname === '/' && !url.search && url.hash.startsWith('#pick='));
                 saved.intent = url.hash.slice(6);
                 calls.push('pick');
@@ -237,6 +252,7 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
             assert.equal(url.searchParams.get('return'), '/');
             if (tab.has('cloud.pick.arrival')) {
                 assert.ok(['?return=%2F', '?return=%2F&prompt=login'].includes(url.search));
+                assert.equal(saved.signal, '', 'Old identity survived until the login redirect');
                 calls.push(url.searchParams.has('prompt') ? 'pickRetry' : 'pickLogin');
             } else {
                 assert.equal(url.searchParams.get('provider'), 'github');
@@ -304,6 +320,9 @@ function controller({ saved = profile(), native = true, tab = new Map() } = {}) 
     event();
     return {
         queue, calls, history, saved, tab, action, deliver, event, settle, advance, observe, ready, snapshot,
+        binding: () => binding && !saved.logout && binding.replace(/^local:/, '') === saved.signal
+            ? binding.startsWith('local:') ? 'local' : 'online'
+            : 'none',
         avatars, revocations, revokedCount: () => revoked.size,
         verifyGrant(server) {
             const token = access.get(server.serverId);
