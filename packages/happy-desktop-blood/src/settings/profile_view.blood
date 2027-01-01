@@ -53,7 +53,7 @@ priv fn author_input(mut s: State, store: happy.workspace.Store, f: Frame, e: ha
 }
 
 priv fn author_message(d: AuthorDraft, store: happy.workspace.Store) -> str {
-    if !has_author(store) || d.epoch != store.epoch { return "" }
+    if !has_author(store) || !belongs(d.owner, store) { return "" }
     if author_conflict(d, store.profile) { return "This profile changed elsewhere. Review before saving." }
     if !d.validation.is_empty() { return d.validation.clone() }
     if !store.profile.error.is_empty() { return store.profile.error.clone() }
@@ -62,7 +62,7 @@ priv fn author_message(d: AuthorDraft, store: happy.workspace.Store) -> str {
 }
 
 priv fn draw_author(s: State, store: happy.workspace.Store, f: Frame, row: Row, offset: f64, p: happy.controls.Palette) needs { happy.Platform } {
-    if !has_author(store) || !s.author.loaded || s.author.epoch != store.epoch { return }
+    if !has_author(store) || !s.author.loaded || !belongs(s.author.owner, store) { return }
     let g = author_geometry(f, row, offset)
     let w = g.right - g.x
     let enabled = author_ready(s.author, store)

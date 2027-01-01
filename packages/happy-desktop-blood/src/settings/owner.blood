@@ -1,0 +1,34 @@
+namespace happy.settings
+
+/// A link can move within the rail without changing any of these fields.
+/// A replacement tenant or member invalidates even an unsubmitted draft.
+priv struct Owner {
+    priv epoch: u64 = 0
+    priv account: str = ""
+    priv server: str = ""
+    priv instance: str = ""
+    priv member: str = ""
+}
+
+priv fn owner(store: happy.workspace.Store) -> Owner {
+    Owner {
+        epoch: store.epoch, account: store.account_id.clone(), server: store.server_id.clone(),
+        instance: store.instance_id.clone(), member: store.user_id.clone(),
+    }
+}
+
+priv fn belongs(to: Owner, store: happy.workspace.Store) -> bool {
+    to.epoch == store.epoch && to.member == store.user_id && to.instance == store.instance_id &&
+        to.account == store.account_id && to.server == store.server_id
+}
+
+/// A pointer release over the replacement workspace must not complete an
+/// action started in the old one. The order of the links is immaterial.
+priv fn bind_view(mut s: State, store: happy.workspace.Store) {
+    if s.bound is .Some(current) {
+        if belongs(current, store) { return }
+        open_search(mut s)
+        s.watching_devices = false
+    }
+    s.bound = .Some(owner(store))
+}

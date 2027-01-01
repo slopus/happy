@@ -13,6 +13,7 @@ priv struct Hit {
 }
 
 pub struct State {
+    priv bound: Option<Owner> = .None
     priv page: Page = .General
     priv motion: ControlMotion = ControlMotion {}
     priv directory: Directory = Directory {}
@@ -84,6 +85,7 @@ priv fn guard_page(mut s: State, store: happy.workspace.Store) {
 }
 
 priv fn prepare(mut s: State, mut store: happy.workspace.Store, f: Frame, native: bool) needs { happy.Platform } {
+    bind_view(mut s, store)
     guard_page(mut s, store)
     let watching = s.page == .Devices && !s.filtering
     if s.watching_devices != watching {

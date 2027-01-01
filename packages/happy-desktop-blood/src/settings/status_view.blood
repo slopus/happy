@@ -73,7 +73,7 @@ priv fn draw_picker(s: State, f: Frame, p: happy.controls.Palette) needs { happy
 }
 
 priv fn draw_status(s: State, store: happy.workspace.Store, g: StatusGeometry, p: happy.controls.Palette) needs { happy.Platform } {
-    if !store.status.available || !s.draft.loaded || s.draft.epoch != store.epoch { return }
+    if !store.status.available || !s.draft.loaded || !belongs(s.draft.owner, store) { return }
     let field = s.focus == .Item(.Status)
     let x = g.x + 40.0
     let width = g.right - x

@@ -3,7 +3,7 @@ namespace happy.settings
 /// The workspace owns an ordered member range and device list. Keep only the
 /// first visible key, never a duplicate directory or a reverse index.
 priv struct Directory {
-    priv epoch: u64 = 0
+    priv owner: Owner = Owner {}
     priv revision: u64 = 0
     priv first: u64 = 0
     priv key: str = ""
@@ -31,9 +31,9 @@ priv fn prepare_directory(mut s: State, store: happy.workspace.Store, f: Frame) 
     let count = directory_count(s.page, store)
     let old = s.directory.first
     let changed = s.directory.revision != revision
-    if s.directory.epoch != store.epoch {
+    if !belongs(s.directory.owner, store) {
         s.scroll = 0.0
-        s.directory = Directory { epoch: store.epoch }
+        s.directory = Directory { owner: owner(store) }
     } else if changed && s.scroll > 34.0 && !s.directory.key.is_empty() && (old >= count || !same_key(s.page, store, old, s.directory.key)) {
         // A channel refresh or a status change keeps the key in place. Only
         // search the current range after the anchored row actually moved.

@@ -1,0 +1,78 @@
+namespace happy.settings
+
+priv fn linked_store() -> happy.workspace.Store {
+    let store = happy.workspace.new()
+    store.restored = true
+    store.epoch = 10
+    store.account_id = "first"
+    store.server_id = "studio"
+    store.instance_id = "installation"
+    store.user_id = "author"
+    store.server_name = "Studio"
+    store.account_name = "Avery Chen"
+    store.profile.available = true
+    store.profile.saved = true
+    store.profile.name = "Avery"
+    store.profile.version = "original"
+    store.status.available = true
+    store
+}
+
+test "Replacing a workspace cancels an active press and clears search and device state" {
+    let store = linked_store()
+    let s = new()
+    open(mut s, .Account)
+    bind_view(mut s, store)
+    s.pressed = Hit { target: .Item(.SignOut) }
+    s.query = happy.controls.field("Account")
+    s.watching_devices = true
+    store.servers = [happy.session.Server { id: "studio", name: "Studio" }]
+    bind_view(mut s, store)
+    assert s.pressed.target == .Item(.SignOut)
+    store.instance_id = "new tenant"
+    bind_view(mut s, store)
+    assert s.pressed.target == .None && s.query.value.is_empty()
+    assert s.focus == .Search && !s.watching_devices
+}
+
+test "The active identity and drafts follow the workspace when linked rails and membership orders differ" {
+    let store = linked_store()
+    let s = new()
+    s.author = read_author(store)
+    s.author.name = happy.controls.field("Edited")
+    s.draft = read_status(store)
+    s.draft.text = happy.controls.field("Working")
+    store.servers = [happy.session.Server { id: "orbit", name: "Orbit" }, happy.session.Server { id: "studio", name: "Studio" }]
+    store.server_directory = [happy.session.Server { id: "studio", name: "Studio" }, happy.session.Server { id: "third", name: "Other" }]
+    reconcile_author(mut s, store)
+    reconcile_status(mut s, store)
+    assert s.author.name.value == "Edited" && s.draft.text.value == "Working"
+    assert entry_label(.Identity, store, true) == "Avery Chen"
+    assert entry_label(.SignOut, store, true) == "@Studio"
+    assert entries(store, .Account, false, false, "")[0] == .SwitchServer
+    assert entries(store, .Account, true, false, "")[0] == .SignOut
+    assert author_ready(s.author, store) && status_enabled(s.draft, store, .Save)
+}
+
+test "A different member or workspace cannot see or submit the previous author and status drafts" {
+    for change in 0..5 {
+        let store = linked_store()
+        let s = new()
+        s.author = read_author(store)
+        s.author.name = happy.controls.field("Unsent")
+        s.draft = read_status(store)
+        s.draft.text = happy.controls.field("Unsent")
+        if change == 0 { store.epoch += 1 }
+        if change == 1 { store.account_id = "second" }
+        if change == 2 { store.server_id = "orbit" }
+        if change == 3 { store.instance_id = "replacement" }
+        if change == 4 { store.user_id = "new member" }
+        store.profile.name = "Taylor"
+        store.status.text = "Available"
+        assert !author_ready(s.author, store) && !status_enabled(s.draft, store, .Save)
+        reconcile_author(mut s, store)
+        reconcile_status(mut s, store)
+        assert s.author.name.value == "Taylor" && s.draft.text.value == "Available"
+        assert !author_changed(s.author) && !status_dirty(s.draft, store.status)
+    }
+}

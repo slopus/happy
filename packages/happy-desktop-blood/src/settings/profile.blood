@@ -7,7 +7,7 @@ priv enum AuthorPart { Name, Email, Revert, Save }
 /// server-scoped workspace owns confirmed data, durable writes and conflicts.
 priv struct AuthorDraft {
     priv loaded: bool = false
-    priv epoch: u64 = 0
+    priv owner: Owner = Owner {}
     priv name: happy.controls.Field = happy.controls.field("")
     priv email: happy.controls.Field = happy.controls.field("")
     priv original_name: str = ""
@@ -24,7 +24,7 @@ priv fn has_author(store: happy.workspace.Store) -> bool {
 priv fn read_author(store: happy.workspace.Store) -> AuthorDraft {
     if !has_author(store) { return AuthorDraft {} }
     AuthorDraft {
-        loaded: true, epoch: store.epoch, name: happy.controls.field(store.profile.name),
+        loaded: true, owner: owner(store), name: happy.controls.field(store.profile.name),
         email: happy.controls.field(store.profile.email), version: store.profile.version.clone(),
         original_name: store.profile.name.clone(), original_email: store.profile.email.clone(),
     }
@@ -42,7 +42,7 @@ priv fn author_conflict(d: AuthorDraft, profile: happy.workspace.Profile) -> boo
 priv fn author_field(target: Target) -> bool { target is .Author(.Name) | .Author(.Email) }
 
 priv fn author_ready(d: AuthorDraft, store: happy.workspace.Store) -> bool {
-    has_author(store) && d.loaded && d.epoch == store.epoch && !store.profile.saving && !store.status.saving
+    has_author(store) && d.loaded && belongs(d.owner, store) && !store.profile.saving && !store.status.saving
 }
 
 priv fn author_enabled(d: AuthorDraft, store: happy.workspace.Store, part: AuthorPart) -> bool {
@@ -78,7 +78,7 @@ priv fn reconcile_author(mut s: State, store: happy.workspace.Store) {
         if s.focus is .Author(_) { s.focus = if s.filtering { .Search } else { .Category(s.page) } }
         return
     }
-    if !s.author.loaded || s.author.epoch != store.epoch {
+    if !s.author.loaded || !belongs(s.author.owner, store) {
         s.author = read_author(store)
         return
     }
