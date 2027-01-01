@@ -113,6 +113,9 @@ priv fn pointer(mut s: State, mut store: happy.workspace.Store, f: Frame, e: hap
 }
 
 pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event, rail_width: f64, sidebar_width: f64) -> Action needs { happy.Platform } {
+    let f = frame(e, rail_width, sidebar_width)
+    prepare(mut s, store, f, e.native)
+    if s.menu { reconcile_server(mut s, store, 8) }
     if e.kind == .Tick {
         if s.scroll_until > 0 {
             if s.scroll_until > e.now_ms { happy.ui.wake((s.scroll_until - e.now_ms).to_u32()) }
@@ -123,18 +126,18 @@ pub fn update(mut s: State, mut store: happy.workspace.Store, e: happy.ui.Event,
         }
         return .None
     }
-    if e.kind == .Blur {
+    if e.kind == .Blur || e.kind == .Resize {
         s.menu = false
+        s.pressed_server = ""
         s.pressed = Hit {}
         s.hover = Hit {}
-        return .None
+        s.thumb_offset = 0.0
+        if s.filtering { field_input(mut s, f, happy.ui.Event { kind: .Blur }) }
+        if e.kind == .Blur { return .None }
     }
     if !(e.kind is .Move | .Down | .Up | .Key | .Text | .Scroll | .Resize) { return .None }
-    let f = frame(e, rail_width, sidebar_width)
-    prepare(mut s, store, f, e.native)
     if e.kind == .Resize {
-        s.hover = Hit {}
-        s.pressed = Hit {}
+        if s.filtering { field_input(mut s, f, e) }
         s.scroll = happy.controls.scroll(s.scroll, 0.0, s.form.height, f.h)
         if s.keyboard { reveal_focus(mut s, f.h) }
         return .None

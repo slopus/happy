@@ -84,3 +84,32 @@ test "Loading, reconnecting, unsaved errors and pending saves remain distinguish
     store.settings.error = "Could not save your preference."
     assert notice(store) == store.settings.error
 }
+
+test "Keyboard focus opens search before the first character is committed" {
+    let store = happy.workspace.new()
+    let state = new()
+    focus_step(mut state, store, true, 744.0)
+    assert state.focus == .Search
+    assert state.filtering
+    assert state.query.value.is_empty()
+}
+
+test "A long server menu follows its selection by identity or safely closes" {
+    let store = happy.workspace.new()
+    store.server_id = "ten"
+    for name in ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"] {
+        store.servers.push(happy.session.Server { id: name.clone() })
+    }
+    let state = new()
+    begin_server_menu(mut state, store)
+    assert state.first_server == 2
+    assert state.server == 9
+    show_server(mut state, store, 8, 8)
+    store.servers = [happy.session.Server { id: "nine" }, happy.session.Server { id: "other" }]
+    reconcile_server(mut state, store, 8)
+    assert state.menu && state.server == 0 && state.first_server == 0
+    assert state.server_target == "nine"
+    store.servers = [happy.session.Server { id: "one" }, happy.session.Server { id: "two" }]
+    reconcile_server(mut state, store, 8)
+    assert !state.menu
+}

@@ -22,6 +22,37 @@ priv fn server_menu(s: State, store: happy.workspace.Store, f: Frame) -> Menu {
     Menu { x: f.x + f.w - w - 16.0, y: y, w: w, count: count }
 }
 
+priv fn begin_server_menu(mut s: State, store: happy.workspace.Store) {
+    s.menu = true
+    s.server = 0
+    s.first_server = 0
+    s.server_target = store.server_id.clone()
+    reconcile_server(mut s, store, 8)
+}
+
+priv fn show_server(mut s: State, store: happy.workspace.Store, index: u64, visible: u64) {
+    if index >= store.servers.len() || visible == 0 { return }
+    s.server = index
+    s.server_target = store.servers[index].id.clone()
+    if index < s.first_server { s.first_server = index }
+    if index >= s.first_server + visible { s.first_server = index + 1 - visible }
+}
+
+/// A server can change position while the menu is open. Never use that old
+/// position as the identity when confirming a keyboard selection.
+priv fn reconcile_server(mut s: State, store: happy.workspace.Store, visible: u64) {
+    if !s.menu { return }
+    if s.server < store.servers.len() && store.servers[s.server].id == s.server_target { return }
+    for i in 0..store.servers.len() {
+        if store.servers[i].id == s.server_target {
+            show_server(mut s, store, i, visible)
+            return
+        }
+    }
+    s.menu = false
+    s.pressed_server = ""
+}
+
 priv fn server_selected(mut s: State, store: happy.workspace.Store, i: u64) -> Action {
     s.menu = false
     s.hover = Hit {}
@@ -38,6 +69,8 @@ priv fn menu_input(mut s: State, store: happy.workspace.Store, e: happy.ui.Event
         s.menu = false
         return .None
     }
+    reconcile_server(mut s, store, m.count)
+    if !s.menu { return .None }
     s.first_server = std.num.min(s.first_server, count - m.count)
     if e.kind == .Key {
         s.keyboard = true
@@ -45,13 +78,12 @@ priv fn menu_input(mut s: State, store: happy.workspace.Store, e: happy.ui.Event
             s.menu = false
             s.hover = Hit {}
         } else if e.text == "ArrowDown" || e.text == "ArrowUp" || e.text == "Home" || e.text == "End" {
-            s.server = match e.text {
+            let index: u64 = match e.text {
                 "Home" => 0,
                 "End" => count - 1,
                 _ => step(s.server, count, e.text == "ArrowUp"),
             }
-            if s.server < s.first_server { s.first_server = s.server }
-            if s.server >= s.first_server + m.count { s.first_server = s.server + 1 - m.count }
+            show_server(mut s, store, index, m.count)
         } else if e.text == "Enter" || e.text == " " {
             let current = s.server
             return server_selected(mut s, store, current)
@@ -74,7 +106,7 @@ priv fn menu_input(mut s: State, store: happy.workspace.Store, e: happy.ui.Event
     let index = s.first_server + ((e.y - m.y - 6.0) / 32.0).to_u64()
     if index >= count { return .None }
     if e.kind == .Move && s.server != index {
-        s.server = index
+        show_server(mut s, store, index, m.count)
         s.keyboard = false
         happy.ui.invalidate()
     } else if e.kind == .Down {
