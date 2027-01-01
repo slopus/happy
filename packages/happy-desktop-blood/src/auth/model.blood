@@ -27,6 +27,8 @@ pub struct State {
     pub native: bool = false
     pub view: ViewState = ViewState {}
     priv epoch: u64 = 0
+    priv denied_epoch: u64 = 0
+    priv lost_changes: bool = false
     priv checking_account: bool = false
     priv check_again: bool = false
     priv local_wait: bool = false
@@ -127,6 +129,8 @@ priv struct Saved {
 
 priv fn advance(mut s: State) {
     s.epoch += 1
+    s.denied_epoch = 0
+    s.lost_changes = false
     s.checking_account = false
     s.check_again = false
     s.local_wait = false

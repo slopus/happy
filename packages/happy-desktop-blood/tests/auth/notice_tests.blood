@@ -1,0 +1,74 @@
+namespace happy.auth
+
+priv fn notice_workspace() -> State {
+    let s = State { phase: .Ready, epoch: 7, request_epoch: 7, target: "studio", reconciling: true, recovery: true }
+    s.active.epoch = 7
+    s.active.account_id = "owner"
+    s.active.server_id = "studio"
+    s.saved.account_id = "owner"
+    s.installed_signal = "00000000000000000000000000000001"
+    s.request_signal = s.installed_signal.clone()
+    s
+}
+
+test "The initiating window shows one loss notice until another login starts" {
+    let s = notice_workspace()
+    let denied = refused_epoch(s)
+    assert denied == 7
+    reset_login(mut s)
+    s.denied_epoch = denied
+    note_discarded(mut s, 7, true)
+    assert discarded(s)
+    assert s.denied_epoch == 0 && s.saved.account_id.is_empty()
+    assert !discarded(State { phase: .SignedOut })
+    forget(mut s)
+    assert !discarded(s)
+}
+
+test "No discarded changes notice without an unsynced edit in the rejected scope" {
+    let s = State { phase: .SignedOut, denied_epoch: 7 }
+    note_discarded(mut s, 7, false)
+    note_discarded(mut s, 7, true)
+    assert !discarded(s)
+    s.denied_epoch = 7
+    note_discarded(mut s, 8, true)
+    note_discarded(mut s, 7, true)
+    assert !discarded(s)
+    s.denied_epoch = 0
+    note_discarded(mut s, 0, true)
+    assert !discarded(s)
+}
+
+test "A peer, an older reply and a replaced principal cannot generate a notice" {
+    let s = notice_workspace()
+    s.checking_account = true
+    assert refused_epoch(s) == 0
+    s.checking_account = false
+    s.reconciling = false
+    assert refused_epoch(s) == 0
+    s.reconciling = true
+    s.request_epoch = 6
+    assert refused_epoch(s) == 0
+    s.request_epoch = 7
+    s.request_signal = "00000000000000000000000000000002"
+    assert refused_epoch(s) == 0
+    s.native = true
+    assert refused_epoch(s) == 7
+    s.saved.account_id = "another"
+    assert refused_epoch(s) == 0
+    s.saved.account_id = "owner"
+    s.active.server_id = "orbit"
+    assert refused_epoch(s) == 0
+}
+
+test "Ordinary login, clean exit and a new window start with the original sign-in view" {
+    let s = notice_workspace()
+    reset_login(mut s)
+    note_discarded(mut s, 7, true)
+    assert !discarded(s)
+    s.phase = .Boot
+    s.denied_epoch = 7
+    note_discarded(mut s, 7, true)
+    assert !discarded(s)
+    assert !discarded(State {})
+}
