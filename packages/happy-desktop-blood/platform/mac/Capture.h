@@ -2,8 +2,26 @@
 // event taps, window enumeration, or system-wide accessibility changes.
 static NSString *capturePath, *diagnosticPath;
 
+#if HB_QA
+#include "Playback.h"
+#endif
+
+static NSDictionary *drawStats(void) {
+    NSMutableArray<NSNumber *> *samples = [NSMutableArray arrayWithCapacity:draws.count];
+    for (NSArray *draw in draws) [samples addObject:@([draw[1] doubleValue] - [draw[0] doubleValue])];
+    if (!samples.count) return @{};
+    [samples sortUsingSelector:@selector(compare:)];
+    return @{@"p50":samples[(samples.count * 50 - 1) / 100], @"p95":samples[(samples.count * 95 - 1) / 100],
+             @"p99":samples[(samples.count * 99 - 1) / 100], @"max":samples.lastObject};
+}
+
 static void prepareCapture(void) {
-    if (!options[@"HAPPY_BLOOD_PROFILE"].isAbsolutePath) return;
+    if (!options[@"HAPPY_BLOOD_PROFILE"].isAbsolutePath) {
+#if HB_QA
+        if (options[@"HAPPY_BLOOD_SCRIPT"] || options[@"HAPPY_BLOOD_PROJECTION"]) exit(EXIT_FAILURE);
+#endif
+        return;
+    }
     if (options[@"HAPPY_BLOOD_SCREENSHOT"].isAbsolutePath) capturePath = options[@"HAPPY_BLOOD_SCREENSHOT"];
     if (options[@"HAPPY_BLOOD_DIAGNOSTICS"].isAbsolutePath) {
         diagnosticPath = options[@"HAPPY_BLOOD_DIAGNOSTICS"];
@@ -11,6 +29,12 @@ static void prepareCapture(void) {
         draws = [NSMutableArray array];
     }
     capturing = capturePath || diagnosticPath;
+#if HB_QA
+    if (!loadPlayback()) {
+        fprintf(stderr, "Invalid private QA configuration or input script.\n");
+        exit(EXIT_FAILURE);
+    }
+#endif
 }
 
 static void capture(void) {
@@ -19,16 +43,27 @@ static void capture(void) {
     NSPoint close = buttonCenter([window standardWindowButton:NSWindowCloseButton]);
     double elapsed = clockMS() - started;
     BOOL ok = YES;
+#if HB_QA
+    ok = finishPlayback();
+#endif
     if (diagnosticPath) {
-        NSDictionary *report = @{
+        NSMutableDictionary *report = [@{
             @"width":@(bounds.size.width), @"height":@(bounds.size.height), @"scale":@(window.backingScaleFactor),
             @"visible":@(window.visible), @"occluded":@(!(window.occlusionState & NSWindowOcclusionStateVisible)),  @"key":@(window.keyWindow), @"flags":@(flags()),
             @"closeButton":@[@(close.x), @(close.y)], @"startupMS":@(started - launched),
             @"elapsedMS":@(elapsed), @"eventCount":@(eventCount), @"drawCount":@(drawCount),
-            @"draws":draws, @"inputs":inputs
-        };
+            @"draws":draws, @"inputs":inputs, @"drawDurationMS":drawStats(),
+            @"displayHz":@(window.screen.maximumFramesPerSecond), @"displayLinkFrames":@(linkFrames),
+            @"timerFrames":@(timerFrames), @"inputCount":@(inputCount)
+        } mutableCopy];
+#if HB_QA
+        report[@"scriptCount"] = @(script.count);
+        report[@"scriptPlayed"] = @(scriptIndex);
+        report[@"work"] = workSnapshot();
+        report[@"workSamples"] = workSamples ?: @[];
+#endif
         NSData *data = [NSJSONSerialization dataWithJSONObject:report options:0 error:nil];
-        ok = [data writeToFile:diagnosticPath atomically:YES];
+        ok = [data writeToFile:diagnosticPath atomically:YES] && ok;
     }
     if (capturePath) {
         NSBitmapImageRep *bitmap = [surface bitmapImageRepForCachingDisplayInRect:bounds];
@@ -43,7 +78,10 @@ static void capture(void) {
 }
 
 static void scheduleCapture(void) {
-    if (!capturePath && !diagnosticPath) return;
+    if (!capturing) return;
+#if HB_QA
+    schedulePlayback();
+#endif
     double delay = options[@"HAPPY_BLOOD_SCREENSHOT_MS"] ? options[@"HAPPY_BLOOD_SCREENSHOT_MS"].doubleValue : 1000;
     double remaining = MIN(3600000, MAX(0, started + delay - clockMS()));
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, remaining * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ capture(); });
