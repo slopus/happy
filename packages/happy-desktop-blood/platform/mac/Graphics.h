@@ -175,11 +175,38 @@ void hb_text(const uint8_t *p, size_t n, double x, double y, double size, uint32
     hb_tracked_text(p, n, x, y, size, weight, color, font, 0);
 }
 
-static void textGradient(CGColorSpaceRef space, NSArray *colors, double start, double end) {
+static void linearGradient(CGColorSpaceRef space, NSArray *colors, CGPoint start, CGPoint end) {
     CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
-    CGContextDrawLinearGradient(canvas, gradient, CGPointMake(start, 0), CGPointMake(end, 0),
+    CGContextDrawLinearGradient(canvas, gradient, start, end,
         kCGGradientDrawsBeforeStartLocation | kCGGradientDrawsAfterEndLocation);
     CGGradientRelease(gradient);
+}
+
+static void fillGradient(double x, double y, double w, double h, double x1, double y1, double x2, double y2,
+                         uint32_t from, uint32_t to, BOOL symmetric) {
+    if (w <= 0 || h <= 0) return;
+    if (from == to || (x1 == x2 && y1 == y2)) {
+        hb_rect(x, y, w, h, 0, from);
+        return;
+    }
+    CGContextSaveGState(canvas);
+    CGContextClipToRect(canvas, CGRectMake(x, y, w, h));
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    id a = (__bridge id)rgba(from).CGColor, b = (__bridge id)rgba(to).CGColor;
+    linearGradient(space, symmetric ? @[a, b, a] : @[a, b],
+                   CGPointMake(x1, y1), CGPointMake(x2, y2));
+    CGColorSpaceRelease(space);
+    CGContextRestoreGState(canvas);
+}
+
+void hb_gradient(double x, double y, double w, double h, double x1, double y1, double x2, double y2,
+                 uint32_t from, uint32_t to) {
+    fillGradient(x, y, w, h, x1, y1, x2, y2, from, to, NO);
+}
+
+void hb_sweep(double x, double y, double w, double h, double x1, double y1, double x2, double y2,
+              uint32_t base, uint32_t peak) {
+    fillGradient(x, y, w, h, x1, y1, x2, y2, base, peak, YES);
 }
 
 void hb_ramp_text(const uint8_t *p, size_t n, double x, double y, double size, uint32_t weight,
@@ -217,11 +244,13 @@ void hb_ramp_text(const uint8_t *p, size_t n, double x, double y, double size, u
     if (ramp) {
         id base = (__bridge id)rgba(color).CGColor;
         CGContextSetBlendMode(canvas, kCGBlendModeSourceIn);
-        textGradient(space, @[base, (__bridge id)rgba(highlight).CGColor, base], center - radius, center + radius);
+        linearGradient(space, @[base, (__bridge id)rgba(highlight).CGColor, base],
+                       CGPointMake(center - radius, 0), CGPointMake(center + radius, 0));
     }
     if (fade) {
         CGContextSetBlendMode(canvas, kCGBlendModeDestinationIn);
-        textGradient(space, @[(__bridge id)rgba(0xffffffff).CGColor, (__bridge id)rgba(0xffffff00).CGColor], fadeStart, fadeEnd);
+        linearGradient(space, @[(__bridge id)rgba(0xffffffff).CGColor, (__bridge id)rgba(0xffffff00).CGColor],
+                       CGPointMake(fadeStart, 0), CGPointMake(fadeEnd, 0));
     }
     CGColorSpaceRelease(space);
     CGContextEndTransparencyLayer(canvas);
