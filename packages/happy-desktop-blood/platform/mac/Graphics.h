@@ -292,6 +292,14 @@ static CGImageRef decodeImage(NSURL *url, CGSize backing) CF_RETURNS_RETAINED {
     return result;
 }
 
+static void retainUndamagedImages(void) {
+    if (!visibleImages) visibleImages = [NSMutableSet set];
+    for (NSString *path in previousImages) {
+        if (visibleImages.count >= images.countLimit) break;
+        if ([images objectForKey:path] || [pending containsObject:path]) [visibleImages addObject:path];
+    }
+}
+
 static void finishImages(void) {
     // A warm request is valid until its next paint. A path still needed after
     // that must be referenced by the renderer, like any other bundled image.
