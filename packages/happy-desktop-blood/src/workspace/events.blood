@@ -1,0 +1,184 @@
+namespace happy.workspace
+
+// The server orders canonical cursor strings lexicographically. Never interpret
+// the sequence or infer a gap from adjacent values: most events can be filtered.
+priv fn valid_cursor(value: str) -> bool {
+    if value.len() != 36 { return false }
+    for i in 0..36 {
+        let b = value.byte(i)
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if b != '-' { return false }
+        } else if !(b >= '0' && b <= '9') && !(b >= 'a' && b <= 'f') {
+            return false
+        }
+    }
+    true
+}
+
+priv struct StreamFrame {
+    priv id: str = "",
+    priv name: str = "",
+    priv data: str = "",
+}
+
+// The transport splits complete frames and signals comments separately.
+priv fn stream_frame(text: str) -> StreamFrame {
+    let frame = StreamFrame {}
+    let at: u64 = 0
+    let first = true
+    while at < text.len() {
+        let lf = text.find_from("\n", at) ?? text.len()
+        let end = if lf > at && text.byte(lf - 1) == '\r' { lf - 1 } else { lf }
+        let colon = text[at..end].find(":") ?? (end - at)
+        let key: view str = text[at..at + colon]
+        let start = at + colon
+        if start < end { start += 1 }
+        if start < end && text.byte(start) == ' ' { start += 1 }
+        if key == "data" {
+            if !first { frame.data.push("\n") }
+            frame.data.push(text[start..end])
+            first = false
+        } else if key == "event" {
+            frame.name = text[start..end].clone()
+        } else if key == "id" {
+            frame.id = text[start..end].clone()
+        }
+        at = lf + 1
+    }
+    frame
+}
+
+priv fn event_doc(mut input: std.json.Cursor) -> std.json.Cursor fails { std.json.Bad } {
+    let .Some(doc) = input.next_doc()? else { fail event_error() }
+    if !input.at_end() || doc.kind()? != .Object { fail event_error() }
+    doc
+}
+
+priv fn event_error() -> std.json.Bad {
+    std.json.Bad { at: 0, expected: "workspace event", found: .Other }
+}
+
+priv fn resumed_hello(data: str, after: str) -> bool fails { std.json.Bad } {
+    let input = std.json.Cursor.new(data)
+    let hello = event_doc(mut input)?
+    !hello.field("gap")?.as_bool()? && hello.field("resumed")?.as_bool()? &&
+        hello.field("cursor")?.as_str()? == after
+}
+
+@derive(Copy, Eq)
+priv enum Change { Ignore, Layout, Task, Agent, Membership, Mentions, ChannelRead, Inbox, Feed, Settings }
+
+// Keep the part of an envelope which can change our projection. In particular,
+// message bodies and tool output are never stored in the workspace.
+priv struct Delta {
+    priv cursor: str,
+    priv change: Change = .Ignore,
+    priv id: str = "",
+    priv title: Option<str> = .None,
+    priv updated_at: Option<u64> = .None,
+    priv running: Option<bool> = .None,
+    priv marker: Option<bool> = .None,
+    priv count: u64 = 0,
+    priv settings: str = "",
+}
+
+priv fn decode_patch(mut d: Delta, p: std.json.Cursor, task: bool) fails { std.json.Bad } {
+    let changes = p.field("changes")?
+    if task {
+        d.id = p.field("taskId")?.as_str()?
+        if changes.get_field("status")?.is_some() || changes.get_field("parentId")?.is_some() ||
+            changes.get_field("avatar")?.is_some() || changes.get_field("visibility")?.is_some() {
+            d.change = .Layout
+            return
+        }
+        d.change = .Task
+        d.title = changes.opt_str("name")?
+    } else {
+        d.id = p.field("agentId")?.as_str()?
+        d.change = .Agent
+        d.title = changes.opt_str("title")?
+        if changes.opt_str("status")? is .Some(status) { d.running = .Some(status == "running") }
+        if changes.get_field("unread")? is .Some(unread) { d.marker = .Some(unread.kind()? != .Null) }
+    }
+    d.updated_at = changes.opt_u64("updatedAt")?
+}
+
+priv fn decode_payload(mut d: Delta, name: str, p: std.json.Cursor, user_id: str) fails { std.json.Bad } {
+    if name == "task.updated" || name == "agent.updated" {
+        decode_patch(mut d, p, name == "task.updated")?
+    } else if name == "feed.highlights.updated" || name == "feed.unread.updated" {
+        d.change = .Feed
+        d.count = p.field("highlightsUnread")?.as_u64()?
+    } else if name == "inbox.updated" {
+        d.change = .Inbox
+        d.count = p.field("unread")?.as_u64()?
+    } else if name == "conversation.read.updated" {
+        let read = p.field("read")?
+        if read.str_or("userId", user_id)? != user_id { return }
+        d.change = .Mentions
+        d.id = p.field("agentId")?.as_str()?
+        d.count = read.field("mentions")?.as_u64()?
+    } else if name == "task.membership.updated" {
+        let membership = p.field("membership")?
+        if membership.str_or("userId", user_id)? != user_id { return }
+        d.change = .Membership
+        d.id = membership.field("taskId")?.as_str()?
+        d.marker = .Some(membership.field("unread")?.kind()? != .Null)
+    } else if name == "messaging.read.updated" {
+        let read = p.field("read")?
+        if read.str_or("userId", user_id)? != user_id { return }
+        d.change = .ChannelRead
+        d.id = p.field("channelId")?.as_str()?
+        d.count = std.num.max(read.u64_or("unread", 0)?, read.u64_or("mentions", 0)?)
+        if d.count == 0 && read.bool_or("markedUnread", false)? { d.count = 1 }
+    } else if name == "sidebar.updated" || name == "task.left" || name == "task.joined" ||
+        name == "task.deleted" || name == "bot.updated" || name == "bot.deleted" ||
+        name == "profile.updated" || name == "messaging.channel.updated" || name == "messaging.member.updated" {
+        d.change = .Layout
+    }
+}
+
+priv fn decode_delta(doc: std.json.Cursor, user_id: str, id: str, event: str) -> Delta fails { std.json.Bad } {
+    let cursor = doc.field("cursor")?.as_str()?
+    let name = doc.field("type")?.as_str()?
+    if !valid_cursor(cursor) || (!id.is_empty() && id != cursor) || (!event.is_empty() && event != name) {
+        fail event_error()
+    }
+    let d = Delta { cursor: move cursor }
+    if name == "user_settings.updated" {
+        d.change = .Settings
+        d.settings = std.text.from_utf8_slice(doc.raw()?) ?? ""
+    } else {
+        decode_payload(mut d, name, doc.field("payload")?, user_id)?
+    }
+    d
+}
+
+priv struct CatchupPage {
+    priv cursor: str,
+    priv until: str,
+    priv deltas: Vec<Delta> = [],
+}
+
+// Decode the complete page before any cursor or projection changes. The page
+// cursor is the last entry examined, even when zero events were visible.
+priv fn catchup_page(text: str, user_id: str, after: str, upper: str) -> CatchupPage fails { std.json.Bad } {
+    let input = std.json.Cursor.new(text)
+    let doc = event_doc(mut input)?
+    let cursor = doc.field("cursor")?.as_str()?
+    let latest = doc.field("latestCursor")?.as_str()?
+    if !valid_cursor(cursor) || !valid_cursor(latest) { fail event_error() }
+    let until = if upper.is_empty() { latest.clone() } else { upper.clone() }
+    if cursor < after || cursor > until || latest < until || (cursor == after && cursor < until) {
+        fail event_error()
+    }
+    let array = doc.field("events")?
+    let result = CatchupPage { cursor: move cursor, until: move until }
+    while array.next_elem()? is .Some(item) {
+        if result.deltas.len() >= 100 { fail event_error() }
+        let delta = decode_delta(item, user_id, "", "")?
+        if delta.cursor > result.cursor { fail event_error() }
+        result.deltas.push(move delta)
+    }
+    result
+}

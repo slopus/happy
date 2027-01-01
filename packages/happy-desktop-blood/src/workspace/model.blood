@@ -47,6 +47,8 @@ pub struct Row {
     pub agent_id: str = "",
     pub pinned: bool = false,
     pub unread: u64 = 0,
+    priv mentions: u64 = 0,
+    priv unread_marker: bool = false,
     pub running: bool = false,
     pub archived: bool = false,
     pub updated_at: u64 = 0,
