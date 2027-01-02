@@ -2,6 +2,7 @@
 <resources>
     <string name="call_start">음성 통화 시작</string>
     <string name="call_voice_call">음성 통화</string>
+    <string name="call_in_progress">음성 통화 중</string>
     <string name="call_muted">음소거됨</string>
     <string name="call_mute">마이크 음소거</string>
     <string name="call_unmute">마이크 음소거 해제</string>

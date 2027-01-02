@@ -2,6 +2,7 @@
 <resources>
     <string name="call_start">Rozpocznij rozmowę głosową</string>
     <string name="call_voice_call">Rozmowa głosowa</string>
+    <string name="call_in_progress">Trwa połączenie głosowe</string>
     <string name="call_muted">Wyciszono</string>
     <string name="call_mute">Wycisz mikrofon</string>
     <string name="call_unmute">Włącz mikrofon</string>
