@@ -430,6 +430,7 @@ private actor FakeOps: HomeOps {
     var spawned: [SpawnSessionOptions] = []
     var bashResults: [String: [SessionBashResponse]] = [:]
     var commands: [String] = []
+    var commandDirectories: [String] = []
     var stops: [String] = []
     var stopSucceeds = true
     /// While set, a spawn waits here until `answer` is called.
@@ -472,6 +473,7 @@ private actor FakeOps: HomeOps {
 
     func machineBash(machineId: String, command: String, cwd: String) async throws -> SessionBashResponse {
         commands.append(command)
+        commandDirectories.append(cwd)
         if var results = bashResults[command], !results.isEmpty {
             let result = results.removeFirst()
             bashResults[command] = results
@@ -756,6 +758,12 @@ final class SessionStarterTests: XCTestCase {
 
     func testANewWorktreeIsCreatedFirst() async {
         await ops.script([.success(sessionId: "s1")])
+        let listing = SessionBashResponse(
+            success: true, stdout: "worktree /Users/steve/happy\0HEAD abc\0branch refs/heads/main\0\0", stderr: "", exitCode: 0, error: nil
+        )
+        let top = SessionBashResponse(success: true, stdout: "/Users/steve/happy\n", stderr: "", exitCode: 0, error: nil)
+        await ops.scriptBash("git worktree list --porcelain -z", [listing, listing])
+        await ops.scriptBash("git rev-parse --show-toplevel", [top, top])
         await ops.scriptBash("git worktree add -b swift-river .dev/worktree/swift-river", [
             SessionBashResponse(success: false, stdout: "", stderr: "fatal: 'swift-river' already exists", exitCode: 128, error: nil),
         ])
@@ -764,7 +772,8 @@ final class SessionStarterTests: XCTestCase {
         XCTAssertEqual(created, .success(Worktrees.Created(path: "/Users/steve/happy/.dev/worktree/swift-river-2", branch: "swift-river-2")))
         let commands = await ops.commands
         XCTAssertEqual(commands, [
-            "git rev-parse --git-dir",
+            "git worktree list --porcelain -z",
+            "git rev-parse --show-toplevel",
             "git worktree add -b swift-river .dev/worktree/swift-river",
             "git worktree add -b swift-river-2 .dev/worktree/swift-river-2",
         ])
@@ -776,8 +785,61 @@ final class SessionStarterTests: XCTestCase {
         XCTAssertTrue(directory.hasPrefix("/Users/steve/happy/.dev/worktree/"), directory)
     }
 
+    func testNewWorktreeIsASiblingBasedOnTheSelectedCheckout() async {
+        let root = "/repo with spaces"
+        let selected = "\(root)/.dev/worktree/first"
+        let head = String(repeating: "a", count: 40)
+        let listing = "worktree \(root)\0HEAD main\0\0worktree \(selected)\0HEAD \(head)\0\0"
+        await ops.scriptBash("git worktree list --porcelain -z", [
+            SessionBashResponse(success: true, stdout: listing, stderr: "", exitCode: 0, error: nil),
+        ])
+        await ops.scriptBash("git rev-parse --show-toplevel", [
+            SessionBashResponse(success: true, stdout: "\(root)\n", stderr: "", exitCode: 0, error: nil),
+        ])
+        await ops.scriptBash("git rev-parse --verify HEAD", [
+            SessionBashResponse(success: true, stdout: "\(head)\n", stderr: "", exitCode: 0, error: nil),
+        ])
+
+        let created = await Worktrees.create(ops: ops, machineId: "m1", basePath: selected, name: "swift-river")
+        XCTAssertEqual(created, .success(Worktrees.Created(path: "\(root)/.dev/worktree/swift-river", branch: "swift-river")))
+        let directories = await ops.commandDirectories
+        let commands = await ops.commands
+        XCTAssertEqual(directories, [selected, root, selected, root])
+        XCTAssertEqual(commands.last, "git worktree add -b swift-river .dev/worktree/swift-river \(head)")
+    }
+
+    func testNewWorktreeRejectsASeparateGitDirectory() async {
+        await ops.scriptBash("git worktree list --porcelain -z", [
+            SessionBashResponse(success: true, stdout: "worktree /metadata\0HEAD abc\0\0", stderr: "", exitCode: 0, error: nil),
+        ])
+        await ops.scriptBash("git rev-parse --show-toplevel", [
+            SessionBashResponse(success: false, stdout: "", stderr: "not a work tree", exitCode: 128, error: nil),
+        ])
+
+        let created = await Worktrees.create(ops: ops, machineId: "m1", basePath: "/feature", name: "swift-river")
+        XCTAssertEqual(created, .failure(.notAGitRepository))
+        let commands = await ops.commands
+        XCTAssertEqual(commands, ["git worktree list --porcelain -z", "git rev-parse --show-toplevel"])
+    }
+
+    func testNewWorktreeFromAnUnbornMainCheckoutSubdirectory() async {
+        let top = SessionBashResponse(success: true, stdout: "/repo\n", stderr: "", exitCode: 0, error: nil)
+        await ops.scriptBash("git worktree list --porcelain -z", [
+            SessionBashResponse(success: true, stdout: "worktree /repo\0HEAD 000\0\0", stderr: "", exitCode: 0, error: nil),
+        ])
+        await ops.scriptBash("git rev-parse --show-toplevel", [top, top])
+        await ops.scriptBash("git rev-parse --verify HEAD", [
+            SessionBashResponse(success: false, stdout: "", stderr: "Needed a single revision", exitCode: 128, error: nil),
+        ])
+
+        let created = await Worktrees.create(ops: ops, machineId: "m1", basePath: "/repo/sub", name: "swift-river")
+        XCTAssertEqual(created, .success(Worktrees.Created(path: "/repo/.dev/worktree/swift-river", branch: "swift-river")))
+        let commands = await ops.commands
+        XCTAssertEqual(commands.last, "git worktree add -b swift-river .dev/worktree/swift-river")
+    }
+
     func testAWorktreeOutsideGitSaysSo() async {
-        await ops.scriptBash("git rev-parse --git-dir", [
+        await ops.scriptBash("git worktree list --porcelain -z", [
             SessionBashResponse(success: false, stdout: "", stderr: "fatal", exitCode: 128, error: nil),
         ])
         let sessionId = await makeStarter().start(launch(worktree: "__new__", creator: "m1"), isCurrentTarget: { true })
