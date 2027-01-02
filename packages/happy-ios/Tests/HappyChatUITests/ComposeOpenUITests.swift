@@ -133,12 +133,26 @@ final class ComposeOpenUITests: XCTestCase {
     func testLegacyComposeOpensWithTheKeyboardInOneMotion() {
         launch(["-screen", "home", "-freshSettings"])
         let cold = compose()
+        guard app.hasDrawer else { return assertOpensInPlace(cold) }
         assertSmooth(cold, warm: false, "cold")
         assertEmptyHeader("cold")
         back()
         let warm = compose()
         assertSmooth(warm, warm: true, "warm")
         assertEmptyHeader("warm")
+    }
+
+    /// An iPad's legacy new work takes the panel beside home at once, as
+    /// whatever home opens does (`ShellViewController.showInMain`): no push,
+    /// the composer with the keyboard, home still there.
+    private func assertOpensInPlace(_ fields: [String: String], line: UInt = #line) {
+        XCTAssertEqual(fields["openFrames"], "0", "it moved in: \(fields)", line: line)
+        XCTAssertEqual(fields["responder"], "composer", "the composer didn't take the keyboard: \(fields)", line: line)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "no keyboard", line: line)
+        XCTAssertLessThanOrEqual(app.textViews.firstMatch.frame.maxY, app.keyboards.firstMatch.frame.minY + 1, "the keyboard covers the composer", line: line)
+        XCTAssertFalse(app.backButton.exists, "a panel's first page has Back", line: line)
+        XCTAssertFalse(app.otherElements["chat-capsule"].exists, "the empty conversation has a title", line: line)
+        XCTAssertTrue(app.buttons["account-switcher"].exists, "home isn't beside it", line: line)
     }
 
     /// New work's header is Back alone; its first send brings the name in,

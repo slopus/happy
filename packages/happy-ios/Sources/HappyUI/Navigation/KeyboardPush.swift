@@ -93,8 +93,10 @@ final class KeyboardPush {
         pushed?.keyboardPushWillStart(keyboardUp: keyboardUp)
         show(navigation)
         // The push starts now, in this transaction, with the screen in
-        // its window to hear the keyboard.
-        navigation.view.layoutIfNeeded()
+        // its window to hear the keyboard. An iPad's sidebar hands it to the
+        // panel beside it, another stack.
+        let stack = screen.navigationController ?? navigation
+        stack.view.layoutIfNeeded()
         if let keyboard { pushed?.keyboardPushStarted(keyboard) }
         // By the push's end the screen has taken the keyboard, or didn't
         // want it, and it goes with the stand-in.
@@ -105,7 +107,7 @@ final class KeyboardPush {
                 standIn.removeFromSuperview()
             }
         }
-        if let coordinator = navigation.transitionCoordinator {
+        if let coordinator = stack.transitionCoordinator {
             coordinator.animate(alongsideTransition: nil) { _ in done() }
         } else {
             done()
