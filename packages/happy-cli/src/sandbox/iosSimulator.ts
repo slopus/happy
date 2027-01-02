@@ -53,3 +53,14 @@ export function simulatorDeveloperDir(env: NodeJS.ProcessEnv, probe = (program: 
         return;
     }
 }
+
+export function simulatorFailureNotice(enabled: boolean) {
+    let notified = false;
+    return (command: unknown, output: unknown) => {
+        if (enabled || notified || typeof output !== 'string'
+            || !/\bsimctl\b/.test(Array.isArray(command) ? command.join(' ') : String(command))
+            || !/CoreSimulatorService connection became invalid|not connected to CoreSimulatorService|Failed to initialize simulator device set/i.test(output)) return;
+        notified = true;
+        return 'This conversation lacks iOS Simulator access. Check Project settings > General > Desktop. Shared Macs may require administrator approval. Start a new Codex conversation after enabling access.';
+    };
+}

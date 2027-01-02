@@ -5,3 +5,6 @@ R1. 소유자가 허용한 Mac의 새 프로젝트 대화에서 샌드박스를 
 R2. Desktop은 지원되는 개인 Mac과 관리자가 사용자와 프로젝트에 배정한 공용 Mac의 전용 macOS 계정 또는 VM에서 새 Codex 대화에 기본 허용한다. Happy CLI는 Desktop의 명시적인 실행 요청 없이는 권한을 추가하지 않는다. 기존 Desktop, 다른 OS, 강제 격리, 제한 네트워크, 엄격·사용자 지정 격리에서는 권한을 추가하지 않는다. 기존 사용자 거부·조직 정책을 우선한다.
 R3. Codex 등 기존 Happy 프로세스 격리 경로에 적용한다. 개인 Mac에서 기존에 격리 없이 동작하는 Claude remote를 포함해 전체 공급자의 격리 모델을 교체하지 않는다. 호스트의 프로필을 유지하되 시뮬레이터에서 실행한 코드는 해당 격리 밖에서 동작할 수 있다. 검증된 동작만 보증하며 idb·OS 접근성 권한은 별개다.
 R4. 기본 개발자 경로가 CommandLineTools라면 명시적 선택을 보존하고 표준 Xcode의 simctl을 찾을 수 있게 한다. 설치·업데이트·Xcode 설정 변경은 하지 않는다.
+
+R5. 일반 공용 계정은 기본 차단한다. 관리자가 /private/etc/aplus/ios-simulator-guest.json 에 mode 값 shared, 실제 uid(숫자), username, machineId, accountId, companyId, userId, projectId를 지정하고 데몬을 재시작해야 한다. 상위 경로와 정책 파일은 root 소유이고 그룹·기타 쓰기를 허용하지 않는다. 한 번에 한 사용자와 프로젝트만 허용한다. 전용 VM이나 sayios_ 계정 정책과 혼용하지 않는다.
+Desktop이 해당 사용자와 Mac 등록, 프로젝트에 대해 위험 확인 후 요청한 경우에만 shared: 지원값을 전달한다. 사용자 간 데이터 격리가 보장되지 않는다. 신뢰하는 Studio에서 갱신한 호출자 정보와 현재 정책을 대조한다. 정책 철회 시 기존 대화를 종료하고 데몬을 재시작한다. 권한 없는 Codex가 simctl 연결에 실패하면 한 번만 설정 경로와 새 대화 안내를 보낸다.

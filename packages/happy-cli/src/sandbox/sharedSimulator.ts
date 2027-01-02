@@ -3,7 +3,7 @@ import { userInfo } from 'node:os';
 import { lstatSync, readFileSync } from 'node:fs';
 
 const policyFile = '/private/etc/aplus/ios-simulator-guest.json';
-type Guest = { local?: true; machineId: string; projectId: string; userId: string; companyId: string; accountId: string };
+type Guest = { mode?: 'shared'; local?: true; machineId: string; projectId: string; userId: string; companyId: string; accountId: string };
 
 function adminPolicy(file = policyFile) {
     for (const path of ['/private', '/private/etc', '/private/etc/aplus', file]) {
@@ -23,7 +23,7 @@ function valid(rule: Guest, machineId: string) {
 type Identity = { uid: number; username: string; homedir: string; groups: number[] };
 type Home = { uid: number; mode: number; isDirectory(): boolean };
 
-// A dedicated login has its own CoreSimulator service. Never grant the general multi-user daemon access.
+// Dedicated and shared logins must never advertise the same capability.
 export function readHostPolicy(machineId: string, user: Identity, inspect: (path: string) => Home = lstatSync,
     read = () => adminPolicy(`/private/etc/aplus/ios-simulator-${user.uid}.json`)): Guest | null {
     try {
@@ -32,7 +32,7 @@ export function readHostPolicy(machineId: string, user: Identity, inspect: (path
         const home = inspect(user.homedir);
         if (!home.isDirectory() || home.uid !== user.uid || (home.mode & 0o777) !== 0o700) return null;
         const rule = JSON.parse(read());
-        return valid(rule, machineId) && rule.uid === user.uid && rule.username === user.username
+        return rule.mode === undefined && valid(rule, machineId) && rule.uid === user.uid && rule.username === user.username
             ? { ...rule, local: true } : null;
     } catch { return null; }
 }
@@ -56,15 +56,46 @@ export function readGuestPolicy(machineId: string, read = adminPolicy, model = (
     }
     try {
         const rule = JSON.parse(raw) as Guest;
-        return valid(rule, machineId) && !rule.local && /^VirtualMac\d+,\d+$/.test(model()) ? rule : null;
+        if (rule.mode === 'shared') {
+            const user = userInfo();
+            return process.platform === 'darwin' && process.geteuid?.() === user.uid
+                ? readSharedPolicy(machineId, user, rule) : null;
+        }
+        return rule.mode === undefined && valid(rule, machineId) && !rule.local && /^VirtualMac\d+,\d+$/.test(model()) ? rule : null;
     } catch { return null; }
 }
 
 export function guestCapability(rule: Guest | null | undefined) {
     if (!rule) return rule === undefined ? 1 : undefined;
-    return (rule.local ? 'mac:' : 'vm:') + JSON.stringify([rule.companyId, rule.userId, rule.projectId]);
+    return (rule.mode === 'shared' ? 'shared:' : rule.local ? 'mac:' : 'vm:') + JSON.stringify([rule.companyId, rule.userId, rule.projectId]);
 }
 
 export function guestMatches(rule: Guest | null | undefined, capability: unknown, projectId: unknown, accountId: string) {
     return !!rule && rule.projectId === projectId && rule.accountId === accountId && guestCapability(rule) === capability;
+}
+
+export function readSharedPolicy(machineId: string, user: Pick<Identity, 'uid' | 'username'>, value: unknown): Guest | null {
+    const rule = value as Guest & { uid: number; username: string };
+    if (!rule || rule.mode !== 'shared' || rule.local !== undefined || !valid(rule, machineId)
+        || !Number.isSafeInteger(user.uid) || user.uid < 501 || rule.uid !== user.uid
+        || !user.username || user.username.startsWith('sayios_') || user.username !== rule.username) return null;
+    return rule;
+}
+
+// A shared machine bearer alone cannot identify the Studio caller. Only trust a grant reissued by Studio.
+export async function verifySharedCaller(rule: Guest, origin: string | null, token: string, grant?: string,
+    request: (url: string, init: RequestInit) => Promise<Response> = fetch): Promise<boolean> {
+    if (!origin || !grant || !token || rule.mode !== 'shared') return false;
+    try {
+        const response = await request(origin + '/api/me/mcp-caller-grant/refresh', {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+            headers: { Authorization: 'Bearer ' + token, 'X-Aplus-Caller-Grant': grant,
+                'X-Aplus-Machine-Id': rule.machineId, 'X-Aplus-Project-Id': rule.projectId },
+        });
+        if (!response.ok) return false;
+        const { grant: renewed } = await response.json() as { grant: string };
+        const claims = JSON.parse(Buffer.from(renewed.split('.')[0], 'base64url').toString('utf8'));
+        return claims.userId === rule.userId && claims.projectId === rule.projectId
+            && claims.machineId === rule.machineId && !claims.automation;
+    } catch { return false; }
 }

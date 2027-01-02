@@ -1,3 +1,4 @@
+import { simulatorEnabled, simulatorFailureNotice } from '@/sandbox/iosSimulator';
 import { SESSION_PROMPT_ERROR } from '@/prompt/sessionPrompt';
 import { installCodexUserInputBoundary } from './utils/codexUserInput';
 /** Orchestrates Codex sessions, initial prompts, MCP tools and session lifecycle. */
@@ -2078,6 +2079,8 @@ export async function runCodex(opts: {
     /** The provider failure of the turn in flight; a "requires a newer version of Codex" one starts the self-update. */
     let latestCodexFailure: string | null = null;
     // Event handler: same EventMsg types as the legacy MCP server — no changes needed
+    const simulatorNotice = simulatorFailureNotice(process.platform !== 'darwin' || !sandboxConfig?.enabled
+        || simulatorEnabled(sandboxConfig, sandboxPolicyMode));
     client.setEventHandler((msg) => {
         if (msg.type === 'agent_message_delta' && typeof msg.delta === 'string') activeLatency?.text(msg.delta);
         else if (msg.type === 'agent_message' && typeof msg.message === 'string') activeLatency?.text(msg.message);
@@ -2185,6 +2188,8 @@ export async function runCodex(opts: {
                 output: (msg as any).output ?? (msg as any).error,
             });
             const output = (msg as any).output || (msg as any).error || 'Command completed';
+            const notice = simulatorNotice((msg as any).command, output);
+            if (notice) session.sendSessionEvent({ type: 'message', message: notice });
             const truncatedOutput = output.substring(0, 200);
             messageBuffer.addMessage(
                 `Result: ${truncatedOutput}${output.length > 200 ? '...' : ''}`,

@@ -511,7 +511,7 @@ export const DaemonStateSchema = z.object({
    * runner lends its native screen to `scode resume`. An older daemon drops the field and resumes without a screen.
    */
   terminalAttachResume: z.literal(1).optional(),
-  iosSimulatorAccess: z.union([z.literal(1), z.string().regex(/^(?:vm|mac):/).max(512)]).optional(),
+  iosSimulatorAccess: z.union([z.literal(1), z.string().regex(/^(?:vm|mac|shared):/).max(512)]).optional(),
 })
 
 export type DaemonState = z.infer<typeof DaemonStateSchema>

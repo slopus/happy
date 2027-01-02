@@ -39,3 +39,39 @@ it('accepts a dedicated standard Mac user only with the matching admin assignmen
     for (const patch of [{ machineId: 'other' }, { username: 'sayios_bob' }, { userId: '*' }, { uid: '550' }]) expect(parse({}, {}, patch)).toBeNull();
     expect(readHostPolicy('mac', identity, () => home, () => { throw Object.assign(Error(), { code: 'ENOENT' }); })).toBeNull();
 });
+
+it('requires an explicit shared policy and the server-confirmed project user', async () => {
+    const { readSharedPolicy, verifySharedCaller } = await import('./sharedSimulator');
+    const policy = { ...rule, mode: 'shared', uid: 502, username: '테스트' };
+    const user = { uid: 502, username: '테스트' };
+    const approved = readSharedPolicy('mac', user, policy);
+    expect(guestCapability(approved)).toBe('shared:["org","u","p"]');
+    for (const patch of [{ uid: 501 }, { mode: undefined }, { username: 'someone' }, { machineId: 'other' }, { local: true }])
+        expect(readSharedPolicy('mac', user, { ...policy, ...patch })).toBeNull();
+    const check = (userId: string) => verifySharedCaller(approved!, 'https://studio.test', 'token', 'grant', async () =>
+        Response.json({ grant: Buffer.from(JSON.stringify({ userId, projectId: 'p', machineId: 'mac' })).toString('base64url') + '.sig' }));
+    expect(await check('u')).toBe(true);
+    expect(await check('other')).toBe(false);
+    for (const claims of [{ projectId: 'other' }, { machineId: 'other' }, { automation: true }]) {
+        const payload = { userId: 'u', projectId: 'p', machineId: 'mac', ...claims };
+        expect(await verifySharedCaller(approved!, 'https://studio.test', 'token', 'grant', async () =>
+            Response.json({ grant: Buffer.from(JSON.stringify(payload)).toString('base64url') + '.sig' }))).toBe(false);
+    }
+    expect(await verifySharedCaller(approved!, 'https://studio.test', 'token', 'grant', async () =>
+        new Response(null, { status: 403 }))).toBe(false);
+    expect(await verifySharedCaller(approved!, 'https://studio.test', 'token', 'grant', async () => {
+        throw Error('offline');
+    })).toBe(false);
+    expect(await verifySharedCaller(approved!, null, 'token', 'grant')).toBe(false);
+});
+
+it('advises once for missing simulator access only on relevant failures', async () => {
+    const { simulatorFailureNotice } = await import('./iosSimulator');
+    const notice = simulatorFailureNotice(false);
+    const error = 'CoreSimulatorService connection became invalid.';
+    expect(notice('git status', error)).toBeUndefined();
+    expect(notice('xcrun simctl list', 'No devices')).toBeUndefined();
+    expect(notice('xcrun simctl list', error)).toContain('Project settings');
+    expect(notice('xcrun simctl list', error)).toBeUndefined();
+    expect(simulatorFailureNotice(true)('xcrun simctl list', error)).toBeUndefined();
+});

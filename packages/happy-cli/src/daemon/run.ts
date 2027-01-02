@@ -33,7 +33,7 @@ import { openWorkMachineCredentials, readWorkMachineExecutionBinding, watchWorkM
 import { prepareWorkMachineNewSession } from './workMachineNewSession';
 import { deliverAutomationConversation } from './automations/automationConversationRunner';
 import { scopeResumeSelection } from './sessionWriteScopeRestart';
-import { guestCapability, guestMatches, readGuestPolicy } from '@/sandbox/sharedSimulator';
+import { guestCapability, guestMatches, readGuestPolicy, verifySharedCaller } from '@/sandbox/sharedSimulator';
 import { applySimulatorLaunch, simulatorLaunch } from '@/sandbox/iosSimulator';
 import { readMachineSandboxPolicyMode } from '@/sandbox/sandboxPolicy';
 import { scopedMacLaunchRefusal, createSessionWriteScopeRuntime, isSessionWriteScopeLaunch, type SessionWriteScopeRuntime } from './sessionWriteScopeRuntime';
@@ -2841,6 +2841,11 @@ export async function startDaemon(admitSharedHost?: SharedHostAdmission): Promis
         if (simulator) {
           const account = typeof simulator === 'string' ? await authenticatedAccountId(credentials.token) : '';
           const policy = readGuestPolicy(machineId);
+          if (policy?.mode === 'shared' && (!guestMatches(policy, simulator, mcpConfigProjectId, account)
+            || !await verifySharedCaller(policy, readTrustedStudioOrigin(process.env), credentials.token, mcpCallerGrant)
+            || !guestMatches(readGuestPolicy(machineId), simulator, mcpConfigProjectId, account))) {
+            throw Error('IOS_SIMULATOR_UNAVAILABLE');
+          }
           if (simulator === true ? policy !== undefined
             : !hasAuthoritativeProjectBinding || !guestMatches(policy, simulator, mcpConfigProjectId, account)) {
             throw Error('IOS_SIMULATOR_UNAVAILABLE');
