@@ -27,11 +27,15 @@ import com.slopus.happy.analytics.ConfigAction
 import com.slopus.happy.analytics.Control
 import com.slopus.happy.analytics.OverlayShown
 import com.slopus.happy.analytics.Screen
+import com.slopus.happy.agent.AgentApiException
 import com.slopus.happy.agent.AgentPictures
 import com.slopus.happy.agent.AgentSession
 import com.slopus.happy.agent.Permission
 import com.slopus.happy.agent.TeamUser
 import com.slopus.happy.plugins.ClusterPlugins
+import com.slopus.happy.plugins.CurrentSetup
+import com.slopus.happy.plugins.EndpointsSource
+import com.slopus.happy.plugins.EndpointsState
 import com.slopus.happy.plugins.InstallationStatus
 import com.slopus.happy.plugins.PluginAuthMethod
 import com.slopus.happy.plugins.PluginConnection
@@ -48,6 +52,7 @@ import com.slopus.happy.ui.genui.GenUiPluginSubmissions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.coroutines.Dispatchers
@@ -300,24 +305,47 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
     RefusalAlert(acts)
 }
 
-/** The endpoints [plugin]'s form picks from, for whose [installation] is, kept current while the page is up; none where it asks for none. */
+/** What [installation]'s form starts from, kept current while the page is up: what it is set up with, and the endpoints [plugin] picks from if it does. */
 @Composable
-private fun rememberEndpoints(source: PluginsSource, plugin: Plugin?, installation: PluginInstallation?): EndpointChoices {
-    if (plugin?.picksEndpoint != true || installation == null) return EndpointChoices.None
+private fun rememberSetupFields(source: PluginsSource, plugin: Plugin?, installation: PluginInstallation?, acts: PluginActs): SetupFields {
+    if (plugin == null || installation == null) return SetupFields.None
+    val endpoints = if (plugin.picksEndpoint) rememberEndpoints(source, installation.own) else null
+    val state = endpoints?.state?.collectAsStateWithLifecycle()?.value ?: EndpointsState.Unsupported
+    val method = installation.authMethod?.takeIf { id -> plugin.authMethods.any { it.id == id && it is PluginAuthMethod.Fields } }
+    val idle = acts.pending == null
+    // With the method it is of, and read again after every write.
+    val read by produceState<Pair<String, CurrentSetup>?>(null, source, installation, method, idle) {
+        if (method == null || !idle) return@produceState
+        value = method to currentSetup(source, installation.id)
+    }
+    val current = if (method == null) CurrentSetup() else read?.takeIf { it.first == method }?.second
+    return remember(endpoints, state, current, method) { SetupFields(state, current, method) { endpoints?.refresh() } }
+}
+
+@Composable
+private fun rememberEndpoints(source: PluginsSource, own: Boolean): EndpointsSource {
     val scope = rememberCoroutineScope()
-    val endpoints = remember(source, installation.own) { source.endpoints(installation.own, scope) }
+    val endpoints = remember(source, own) { source.endpoints(own, scope) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { endpoints.refresh() }
-    val state by endpoints.state.collectAsStateWithLifecycle()
-    val current by produceState(emptyMap<String, String>(), installation) {
-        value = try {
-            source.currentEndpoints(installation.id)
+    return endpoints
+}
+
+/** Reads until the server answers: a form sent without knowing what is current could clear it. A server that refuses has nothing to tell. */
+private suspend fun currentSetup(source: PluginsSource, installationId: String): CurrentSetup {
+    var wait = 1_000L
+    while (true) {
+        try {
+            return source.currentSetup(installationId)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: AgentApiException) {
+            if (e.status in 400..499 && e.status != 408 && e.status != 429) return CurrentSetup()
         } catch (_: Exception) {
-            value
+            // Unreachable for now.
         }
+        delay(wait)
+        wait = (wait * 2).coerceAtMost(15_000)
     }
-    return remember(endpoints, state, current) { EndpointChoices(state, current, endpoints::refresh) }
 }
 
 @Composable
@@ -380,7 +408,7 @@ private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: S
             onClose = { Analytics.control(Control.Close); nav.popBackStack() },
             next = next,
             onCopyLink = { method -> scope.launch { copySignInLink(context, source, acts, installationId, method) } },
-            endpoints = rememberEndpoints(source, (state as? PluginsState.Loaded)?.snapshot?.plugin(pluginKey), installation),
+            setup = rememberSetupFields(source, (state as? PluginsState.Loaded)?.snapshot?.plugin(pluginKey), installation, acts),
         )
     }
 }
@@ -475,7 +503,7 @@ private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, conne
             next = next,
             onCopyLink = { _, method -> scope.launch { copySignInLink(context, source, acts, installationId, method) } },
             onPolicies = if (plugins.policies) ({ nav.openPolicies(connectionId, it.id, installationTitle(it)) }) else null,
-            endpoints = rememberEndpoints(source, installation?.let { (state as? PluginsState.Loaded)?.snapshot?.plugin(it.pluginKey) }, installation),
+            setup = rememberSetupFields(source, installation?.let { (state as? PluginsState.Loaded)?.snapshot?.plugin(it.pluginKey) }, installation, acts),
         )
     }
 }

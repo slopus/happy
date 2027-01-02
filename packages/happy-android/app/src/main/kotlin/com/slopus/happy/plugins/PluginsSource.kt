@@ -76,7 +76,7 @@ class PluginsSource(
 
     suspend fun toolGroups(installationId: String): Map<String, GroupState>? = backend.toolGroups(installationId)
 
-    suspend fun currentEndpoints(installationId: String): Map<String, String> = backend.currentEndpoints(installationId)
+    suspend fun currentSetup(installationId: String): CurrentSetup = backend.currentSetup(installationId)
 
     /** The endpoints a setup may use, followed for as long as [scope] lives. */
     fun endpoints(own: Boolean, scope: CoroutineScope): EndpointsSource = EndpointsSource(backend, own, events, scope)

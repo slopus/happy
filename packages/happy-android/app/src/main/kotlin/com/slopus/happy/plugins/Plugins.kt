@@ -32,6 +32,15 @@ enum class PluginFieldKind {
     Endpoint,
 }
 
+/** What an installation's own method is set up with now, by field key; a secret is never among it. */
+@Immutable
+data class CurrentSetup(
+    /** The secret ID each endpoint field is connected through. */
+    val endpoints: Map<String, String> = emptyMap(),
+    /** What its plain text fields hold. */
+    val texts: Map<String, String> = emptyMap(),
+)
+
 /** The Happy tunnel an endpoint is reached through. */
 @Immutable
 data class EndpointTunnel(val name: String, val online: Boolean)

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentPictures
+import com.slopus.happy.plugins.CurrentSetup
 import com.slopus.happy.plugins.EndpointsState
 import com.slopus.happy.plugins.GroupState
 import com.slopus.happy.plugins.InstallationStatus
@@ -180,7 +181,7 @@ class StoreShots {
         show(dark) {
             PluginSetupScreen(
                 store, "prometheus", "i-prometheus", null, acts, false, {}, { _, _, _ -> }, {}, {}, {},
-                endpoints = EndpointChoices(state, current?.let { mapOf("secret_id" to it) }.orEmpty()),
+                setup = SetupFields(state, CurrentSetup(current?.let { mapOf("secret_id" to it) }.orEmpty(), if (active) mapOf("base_path" to "/prometheus") else emptyMap()), "endpoint"),
             )
         }
         if (open || refused != null) rule.node(PluginActionTags.field("secret_id")).performClick()
