@@ -1133,4 +1133,24 @@
     <string name="stickers_emoji_symbols">Simboli</string>
     <string name="stickers_emoji_flags">Bandiere</string>
     <string name="stickers_offers">Sticker per questa emoji</string>
+
+    <string name="feedback_title">Invia feedback</string>
+    <string name="feedback_lead">Segnala un bug, proponi un\'idea o dicci cosa funziona bene.</string>
+    <string name="feedback_placeholder">Cos\'è successo e cosa ti aspettavi?</string>
+    <string name="feedback_app_version">Happy %1$s</string>
+    <string name="feedback_agent_version">Happy Agent %1$s</string>
+    <string name="feedback_cloud_server">Happy Cloud @%1$s</string>
+    <string name="feedback_sent_along_none">Inviati insieme: %1$s. Dalle tue chat non viene inviato nulla.</string>
+    <string name="feedback_sent_along_chat">Inviati insieme: %1$s e un link alla chat attuale. I suoi messaggi non vengono inviati.</string>
+    <string name="feedback_sent_along_page">Inviati insieme: %1$s e un link alla pagina attuale. Il suo contenuto non viene inviato.</string>
+    <string name="feedback_send">Invia</string>
+    <string name="feedback_failed">Invio non riuscito. Il testo è conservato, riprova.</string>
+    <string name="feedback_failed_unreachable">Impossibile raggiungere Happy. Controlla la connessione e riprova.</string>
+    <string name="feedback_failed_busy">Troppe segnalazioni al momento. Riprova tra %1$d min.</string>
+    <string name="feedback_too_long">Troppo lungo. Resta sotto i 10.000 caratteri.</string>
+    <string name="feedback_thanks">Grazie!</string>
+    <string name="feedback_thanks_detail">Il tuo feedback è arrivato al team di Happy.</string>
+    <string name="feedback_another">Scrivine un altro</string>
+    <string name="feedback_discord_purpose">Chiedi aiuto e parla con il team</string>
+    <string name="feedback_x_purpose">Scrivici in pubblico o segui le novità</string>
 </resources>

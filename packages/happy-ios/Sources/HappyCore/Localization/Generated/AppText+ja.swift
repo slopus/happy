@@ -267,6 +267,37 @@ extension JapaneseText {
         "\(name)さんから友達リクエストが届きました"
     }
     public var feed_friendRequestGeneric: String { "新しい友達リクエスト" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "もう 1 件書く" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "質問やチームとの会話はこちら" }
+    public var feedback_failed: String { "送信できませんでした。入力内容は残っています。" }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "現在、報告が多すぎます。\(minutes) 分後にもう一度お試しください。"
+    }
+    public var feedback_failedUnreachable: String { "Happy に接続できません。接続を確認して、もう一度お試しください。" }
+    public var feedback_lead: String { "バグの報告、アイデアの提案、よかった点などをお寄せください。" }
+    public var feedback_placeholder: String { "何が起きましたか？どうなると思いましたか？" }
+    public var feedback_send: String { "送信" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "一緒に送信：\(details)、現在のチャットへのリンク。メッセージは送信されません。"
+        case "page": "一緒に送信：\(details)、現在のページへのリンク。ページの内容は送信されません。"
+        default: "一緒に送信：\(details)。チャットの内容は送信されません。"
+        }
+    }
+    public var feedback_thanks: String { "ありがとうございます！" }
+    public var feedback_thanksDetail: String { "フィードバックは Happy チームに届きました。" }
+    public var feedback_title: String { "フィードバックを送信" }
+    public var feedback_tooLong: String { "長すぎます。10,000 文字以内にしてください。" }
+    public var feedback_xPurpose: String { "公開でのご意見や最新情報はこちら" }
     public var files_addPanel: String { "パネルを追加" }
     public var files_allFiles: String { "すべてのファイル" }
     public var files_binaryFile: String { "バイナリファイル" }

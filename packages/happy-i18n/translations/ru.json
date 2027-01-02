@@ -1291,6 +1291,39 @@
     "stickers.emojiObjects": "Предметы",
     "stickers.emojiSymbols": "Символы",
     "stickers.emojiFlags": "Флаги",
-    "stickers.offers": "Стикеры для этого эмодзи"
+    "stickers.offers": "Стикеры для этого эмодзи",
+    "feedback.title": "Отправить отзыв",
+    "feedback.lead": "Сообщите об ошибке, предложите идею или расскажите, что нравится.",
+    "feedback.placeholder": "Что произошло и чего вы ожидали?",
+    "feedback.appVersion": {
+      "t": "Happy ${version}"
+    },
+    "feedback.agentVersion": {
+      "t": "Happy Agent ${version}"
+    },
+    "feedback.cloudServer": {
+      "t": "Happy Cloud @${name}"
+    },
+    "feedback.sentAlong": {
+      "p": "place",
+      "k": "enum",
+      "c": {
+        "none": "Вместе с отзывом: ${details}. Из ваших чатов ничего не отправляется.",
+        "chat": "Вместе с отзывом: ${details} и ссылка на текущий чат. Его сообщения не отправляются.",
+        "page": "Вместе с отзывом: ${details} и ссылка на текущую страницу. Её содержимое не отправляется."
+      }
+    },
+    "feedback.send": "Отправить",
+    "feedback.failed": "Не отправлено. Текст сохранён, попробуйте снова.",
+    "feedback.failedUnreachable": "Нет связи с Happy. Проверьте подключение.",
+    "feedback.failedBusy": {
+      "t": "Слишком много отзывов. Попробуйте через ${minutes} мин."
+    },
+    "feedback.tooLong": "Слишком длинно. Уложитесь в 10 000 символов.",
+    "feedback.thanks": "Спасибо!",
+    "feedback.thanksDetail": "Ваш отзыв уже у команды Happy.",
+    "feedback.another": "Написать ещё",
+    "feedback.discordPurpose": "Попросите помощи и пообщайтесь с командой",
+    "feedback.xPurpose": "Напишите нам публично или следите за новостями"
   }
 }

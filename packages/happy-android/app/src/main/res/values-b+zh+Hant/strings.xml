@@ -1089,4 +1089,24 @@
     <string name="stickers_emoji_symbols">符號</string>
     <string name="stickers_emoji_flags">旗幟</string>
     <string name="stickers_offers">此表情符號的貼圖</string>
+
+    <string name="feedback_title">傳送意見回饋</string>
+    <string name="feedback_lead">回報錯誤、提出想法，或說說哪些地方做得好。</string>
+    <string name="feedback_placeholder">發生了什麼事？你原本期望怎樣？</string>
+    <string name="feedback_app_version">Happy %1$s</string>
+    <string name="feedback_agent_version">Happy Agent %1$s</string>
+    <string name="feedback_cloud_server">Happy Cloud @%1$s</string>
+    <string name="feedback_sent_along_none">一併傳送：%1$s。不會傳送任何聊天內容。</string>
+    <string name="feedback_sent_along_chat">一併傳送：%1$s，以及目前聊天的連結。聊天訊息不會傳送。</string>
+    <string name="feedback_sent_along_page">一併傳送：%1$s，以及目前頁面的連結。頁面內容不會傳送。</string>
+    <string name="feedback_send">傳送</string>
+    <string name="feedback_failed">傳送失敗。文字已保留，請再試一次。</string>
+    <string name="feedback_failed_unreachable">無法連線到 Happy。請檢查網路後再試一次。</string>
+    <string name="feedback_failed_busy">目前回饋過多，請在 %1$d 分鐘後再試。</string>
+    <string name="feedback_too_long">內容過長，請控制在 10,000 個字元以內。</string>
+    <string name="feedback_thanks">謝謝！</string>
+    <string name="feedback_thanks_detail">Happy 團隊已收到你的意見回饋。</string>
+    <string name="feedback_another">再寫一則</string>
+    <string name="feedback_discord_purpose">尋求協助，與團隊交流</string>
+    <string name="feedback_x_purpose">公開告訴我們，或追蹤最新動態</string>
 </resources>

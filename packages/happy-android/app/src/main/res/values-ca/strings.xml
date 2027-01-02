@@ -1133,4 +1133,24 @@
     <string name="stickers_emoji_symbols">Símbols</string>
     <string name="stickers_emoji_flags">Banderes</string>
     <string name="stickers_offers">Adhesius per a aquest emoji</string>
+
+    <string name="feedback_title">Envia comentaris</string>
+    <string name="feedback_lead">Informa d\'un error, proposa una idea o digues què funciona bé.</string>
+    <string name="feedback_placeholder">Què ha passat i què esperaves?</string>
+    <string name="feedback_app_version">Happy %1$s</string>
+    <string name="feedback_agent_version">Happy Agent %1$s</string>
+    <string name="feedback_cloud_server">Happy Cloud @%1$s</string>
+    <string name="feedback_sent_along_none">S\'hi adjunta: %1$s. No s\'envia res dels teus xats.</string>
+    <string name="feedback_sent_along_chat">S\'hi adjunta: %1$s i un enllaç al xat actual. Els seus missatges no s\'envien.</string>
+    <string name="feedback_sent_along_page">S\'hi adjunta: %1$s i un enllaç a la pàgina actual. El seu contingut no s\'envia.</string>
+    <string name="feedback_send">Envia</string>
+    <string name="feedback_failed">No s\'ha pogut enviar. El text es conserva; torna-ho a provar.</string>
+    <string name="feedback_failed_unreachable">No s\'ha pogut contactar amb Happy. Comprova la connexió.</string>
+    <string name="feedback_failed_busy">Massa informes ara mateix. Torna-ho a provar d\'aquí a %1$d min.</string>
+    <string name="feedback_too_long">Massa llarg. No superis els 10.000 caràcters.</string>
+    <string name="feedback_thanks">Gràcies!</string>
+    <string name="feedback_thanks_detail">L\'equip de Happy ja té els teus comentaris.</string>
+    <string name="feedback_another">Escriu-ne un altre</string>
+    <string name="feedback_discord_purpose">Demana ajuda i parla amb l\'equip</string>
+    <string name="feedback_x_purpose">Escriu-nos en públic o segueix les novetats</string>
 </resources>

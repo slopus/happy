@@ -267,6 +267,37 @@ extension FrenchText {
         "\(name) vous a envoyé une demande de contact"
     }
     public var feed_friendRequestGeneric: String { "Nouvelle demande de contact" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "En écrire un autre" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "Demandez de l’aide et parlez avec l’équipe" }
+    public var feedback_failed: String { "Envoi impossible. Votre texte est conservé, réessayez." }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "Trop d’avis pour le moment. Réessayez dans \(minutes) min."
+    }
+    public var feedback_failedUnreachable: String { "Happy est injoignable. Vérifiez votre connexion et réessayez." }
+    public var feedback_lead: String { "Signalez un bug, proposez une idée ou dites ce qui marche bien." }
+    public var feedback_placeholder: String { "Que s’est-il passé, et qu’attendiez-vous ?" }
+    public var feedback_send: String { "Envoyer" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "Envoyés avec : \(details) et un lien vers le chat actuel. Ses messages ne sont pas envoyés."
+        case "page": "Envoyés avec : \(details) et un lien vers la page actuelle. Son contenu n’est pas envoyé."
+        default: "Envoyés avec : \(details). Rien de vos chats n’est envoyé."
+        }
+    }
+    public var feedback_thanks: String { "Merci !" }
+    public var feedback_thanksDetail: String { "Votre avis est entre les mains de l’équipe Happy." }
+    public var feedback_title: String { "Envoyer un avis" }
+    public var feedback_tooLong: String { "Trop long. Restez sous 10 000 caractères." }
+    public var feedback_xPurpose: String { "Écrivez-nous en public ou suivez l’actualité" }
     public var files_addPanel: String { "Ajouter un panneau" }
     public var files_allFiles: String { "Tous les fichiers" }
     public var files_binaryFile: String { "Fichier binaire" }

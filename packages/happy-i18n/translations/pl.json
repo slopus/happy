@@ -1272,6 +1272,39 @@
     "stickers.emojiObjects": "Przedmioty",
     "stickers.emojiSymbols": "Symbole",
     "stickers.emojiFlags": "Flagi",
-    "stickers.offers": "Naklejki do tego emoji"
+    "stickers.offers": "Naklejki do tego emoji",
+    "feedback.title": "Wyślij opinię",
+    "feedback.lead": "Zgłoś błąd, podsuń pomysł albo napisz, co działa dobrze.",
+    "feedback.placeholder": "Co się stało, a czego oczekujesz?",
+    "feedback.appVersion": {
+      "t": "Happy ${version}"
+    },
+    "feedback.agentVersion": {
+      "t": "Happy Agent ${version}"
+    },
+    "feedback.cloudServer": {
+      "t": "Happy Cloud @${name}"
+    },
+    "feedback.sentAlong": {
+      "p": "place",
+      "k": "enum",
+      "c": {
+        "none": "Wysyłane razem: ${details}. Nic z Twoich czatów nie jest wysyłane.",
+        "chat": "Wysyłane razem: ${details} i link do bieżącego czatu. Jego wiadomości nie są wysyłane.",
+        "page": "Wysyłane razem: ${details} i link do bieżącej strony. Jej treść nie jest wysyłana."
+      }
+    },
+    "feedback.send": "Wyślij",
+    "feedback.failed": "Nie udało się wysłać. Tekst został zachowany, spróbuj ponownie.",
+    "feedback.failedUnreachable": "Brak połączenia z Happy. Sprawdź sieć i spróbuj ponownie.",
+    "feedback.failedBusy": {
+      "t": "Zbyt wiele zgłoszeń. Spróbuj ponownie za ${minutes} min."
+    },
+    "feedback.tooLong": "Za długie. Zmieść się w 10 000 znaków.",
+    "feedback.thanks": "Dziękujemy!",
+    "feedback.thanksDetail": "Twoja opinia dotarła do zespołu Happy.",
+    "feedback.another": "Napisz kolejną",
+    "feedback.discordPurpose": "Poproś o pomoc i porozmawiaj z zespołem",
+    "feedback.xPurpose": "Napisz do nas publicznie lub śledź nowości"
   }
 }

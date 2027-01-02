@@ -267,6 +267,37 @@ extension KoreanText {
         "\(name) 님이 친구 요청을 보냈습니다"
     }
     public var feed_friendRequestGeneric: String { "새 친구 요청" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "하나 더 쓰기" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "도움을 받고 팀과 이야기하세요" }
+    public var feedback_failed: String { "보내지 못했어요. 작성한 내용은 그대로 있으니 다시 시도해 주세요." }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "지금은 의견이 너무 많아요. \(minutes)분 후에 다시 시도해 주세요."
+    }
+    public var feedback_failedUnreachable: String { "Happy에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요." }
+    public var feedback_lead: String { "버그를 신고하거나, 아이디어를 제안하거나, 좋았던 점을 알려 주세요." }
+    public var feedback_placeholder: String { "무슨 일이 있었고, 무엇을 기대하셨나요?" }
+    public var feedback_send: String { "보내기" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "함께 전송: \(details), 현재 채팅 링크. 채팅 메시지는 전송되지 않아요."
+        case "page": "함께 전송: \(details), 현재 페이지 링크. 페이지 내용은 전송되지 않아요."
+        default: "함께 전송: \(details). 채팅 내용은 전송되지 않아요."
+        }
+    }
+    public var feedback_thanks: String { "감사해요!" }
+    public var feedback_thanksDetail: String { "의견이 Happy 팀에 전달됐어요." }
+    public var feedback_title: String { "의견 보내기" }
+    public var feedback_tooLong: String { "너무 길어요. 10,000자 이내로 줄여 주세요." }
+    public var feedback_xPurpose: String { "공개로 의견을 남기거나 소식을 받아 보세요" }
     public var files_addPanel: String { "패널 추가" }
     public var files_allFiles: String { "모든 파일" }
     public var files_binaryFile: String { "바이너리 파일" }

@@ -63,7 +63,7 @@ test('revoking an invitation identifies the invitation or link that will stop wo
 
 test('all locales have the same keys and declared template parameters', () => {
     const keys = Object.keys(readCatalog('en').entries).sort();
-    assert.equal(keys.length, 959);
+    assert.equal(keys.length, 978);
     for (const code of languages) {
         const catalog = readCatalog(code);
         assert.equal(catalog.code, code);

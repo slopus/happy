@@ -267,6 +267,37 @@ extension TraditionalChineseText {
         "\(name) 向您傳送了好友請求"
     }
     public var feed_friendRequestGeneric: String { "新的好友請求" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "再寫一則" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "尋求協助，與團隊交流" }
+    public var feedback_failed: String { "傳送失敗。文字已保留，請再試一次。" }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "目前回饋過多，請在 \(minutes) 分鐘後再試。"
+    }
+    public var feedback_failedUnreachable: String { "無法連線到 Happy。請檢查網路後再試一次。" }
+    public var feedback_lead: String { "回報錯誤、提出想法，或說說哪些地方做得好。" }
+    public var feedback_placeholder: String { "發生了什麼事？你原本期望怎樣？" }
+    public var feedback_send: String { "傳送" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "一併傳送：\(details)，以及目前聊天的連結。聊天訊息不會傳送。"
+        case "page": "一併傳送：\(details)，以及目前頁面的連結。頁面內容不會傳送。"
+        default: "一併傳送：\(details)。不會傳送任何聊天內容。"
+        }
+    }
+    public var feedback_thanks: String { "謝謝！" }
+    public var feedback_thanksDetail: String { "Happy 團隊已收到你的意見回饋。" }
+    public var feedback_title: String { "傳送意見回饋" }
+    public var feedback_tooLong: String { "內容過長，請控制在 10,000 個字元以內。" }
+    public var feedback_xPurpose: String { "公開告訴我們，或追蹤最新動態" }
     public var files_addPanel: String { "新增面板" }
     public var files_allFiles: String { "所有檔案" }
     public var files_binaryFile: String { "二進位檔案" }

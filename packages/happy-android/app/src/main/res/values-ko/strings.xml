@@ -1089,4 +1089,24 @@
     <string name="stickers_emoji_symbols">기호</string>
     <string name="stickers_emoji_flags">깃발</string>
     <string name="stickers_offers">이 이모지의 스티커</string>
+
+    <string name="feedback_title">의견 보내기</string>
+    <string name="feedback_lead">버그를 신고하거나, 아이디어를 제안하거나, 좋았던 점을 알려 주세요.</string>
+    <string name="feedback_placeholder">무슨 일이 있었고, 무엇을 기대하셨나요?</string>
+    <string name="feedback_app_version">Happy %1$s</string>
+    <string name="feedback_agent_version">Happy Agent %1$s</string>
+    <string name="feedback_cloud_server">Happy Cloud @%1$s</string>
+    <string name="feedback_sent_along_none">함께 전송: %1$s. 채팅 내용은 전송되지 않아요.</string>
+    <string name="feedback_sent_along_chat">함께 전송: %1$s, 현재 채팅 링크. 채팅 메시지는 전송되지 않아요.</string>
+    <string name="feedback_sent_along_page">함께 전송: %1$s, 현재 페이지 링크. 페이지 내용은 전송되지 않아요.</string>
+    <string name="feedback_send">보내기</string>
+    <string name="feedback_failed">보내지 못했어요. 작성한 내용은 그대로 있으니 다시 시도해 주세요.</string>
+    <string name="feedback_failed_unreachable">Happy에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.</string>
+    <string name="feedback_failed_busy">지금은 의견이 너무 많아요. %1$d분 후에 다시 시도해 주세요.</string>
+    <string name="feedback_too_long">너무 길어요. 10,000자 이내로 줄여 주세요.</string>
+    <string name="feedback_thanks">감사해요!</string>
+    <string name="feedback_thanks_detail">의견이 Happy 팀에 전달됐어요.</string>
+    <string name="feedback_another">하나 더 쓰기</string>
+    <string name="feedback_discord_purpose">도움을 받고 팀과 이야기하세요</string>
+    <string name="feedback_x_purpose">공개로 의견을 남기거나 소식을 받아 보세요</string>
 </resources>

@@ -267,6 +267,37 @@ extension PortugueseText {
         "\(name) enviou uma solicitação de amizade para você"
     }
     public var feed_friendRequestGeneric: String { "Nova solicitação de amizade" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "Escrever outro" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "Peça ajuda e converse com a equipe" }
+    public var feedback_failed: String { "Não foi possível enviar. Seu texto foi mantido; tente de novo." }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "Muitos relatos no momento. Tente de novo em \(minutes) min."
+    }
+    public var feedback_failedUnreachable: String { "Não foi possível acessar o Happy. Verifique sua conexão e tente de novo." }
+    public var feedback_lead: String { "Relate um bug, sugira uma ideia ou diga o que funciona bem." }
+    public var feedback_placeholder: String { "O que aconteceu e o que você esperava?" }
+    public var feedback_send: String { "Enviar" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "Enviado junto: \(details) e um link para o chat atual. As mensagens dele não são enviadas."
+        case "page": "Enviado junto: \(details) e um link para a página atual. O conteúdo dela não é enviado."
+        default: "Enviado junto: \(details). Nada dos seus chats é enviado."
+        }
+    }
+    public var feedback_thanks: String { "Obrigado!" }
+    public var feedback_thanksDetail: String { "Seu feedback já está com a equipe do Happy." }
+    public var feedback_title: String { "Enviar feedback" }
+    public var feedback_tooLong: String { "Longo demais. Use no máximo 10.000 caracteres." }
+    public var feedback_xPurpose: String { "Fale com a gente em público ou siga as novidades" }
     public var files_addPanel: String { "Adicionar painel" }
     public var files_allFiles: String { "Todos os arquivos" }
     public var files_binaryFile: String { "Arquivo binário" }

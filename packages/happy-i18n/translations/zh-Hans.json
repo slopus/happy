@@ -1162,6 +1162,39 @@
     "stickers.emojiObjects": "物品",
     "stickers.emojiSymbols": "符号",
     "stickers.emojiFlags": "旗帜",
-    "stickers.offers": "此表情的贴纸"
+    "stickers.offers": "此表情的贴纸",
+    "feedback.title": "发送反馈",
+    "feedback.lead": "报告错误、提出想法，或说说哪些地方做得好。",
+    "feedback.placeholder": "发生了什么？你原本期望怎样？",
+    "feedback.appVersion": {
+      "t": "Happy ${version}"
+    },
+    "feedback.agentVersion": {
+      "t": "Happy Agent ${version}"
+    },
+    "feedback.cloudServer": {
+      "t": "Happy Cloud @${name}"
+    },
+    "feedback.sentAlong": {
+      "p": "place",
+      "k": "enum",
+      "c": {
+        "none": "一并发送：${details}。不会发送任何聊天内容。",
+        "chat": "一并发送：${details}，以及当前聊天的链接。聊天消息不会发送。",
+        "page": "一并发送：${details}，以及当前页面的链接。页面内容不会发送。"
+      }
+    },
+    "feedback.send": "发送",
+    "feedback.failed": "发送失败。文字已保留，请重试。",
+    "feedback.failedUnreachable": "无法连接 Happy。请检查网络后重试。",
+    "feedback.failedBusy": {
+      "t": "目前反馈过多，请在 ${minutes} 分钟后重试。"
+    },
+    "feedback.tooLong": "内容过长，请控制在 10,000 个字符以内。",
+    "feedback.thanks": "谢谢！",
+    "feedback.thanksDetail": "Happy 团队已收到你的反馈。",
+    "feedback.another": "再写一条",
+    "feedback.discordPurpose": "寻求帮助，与团队交流",
+    "feedback.xPurpose": "公开告诉我们，或关注最新动态"
   }
 }

@@ -1089,4 +1089,24 @@
     <string name="stickers_emoji_symbols">記号</string>
     <string name="stickers_emoji_flags">旗</string>
     <string name="stickers_offers">この絵文字のステッカー</string>
+
+    <string name="feedback_title">フィードバックを送信</string>
+    <string name="feedback_lead">バグの報告、アイデアの提案、よかった点などをお寄せください。</string>
+    <string name="feedback_placeholder">何が起きましたか？どうなると思いましたか？</string>
+    <string name="feedback_app_version">Happy %1$s</string>
+    <string name="feedback_agent_version">Happy Agent %1$s</string>
+    <string name="feedback_cloud_server">Happy Cloud @%1$s</string>
+    <string name="feedback_sent_along_none">一緒に送信：%1$s。チャットの内容は送信されません。</string>
+    <string name="feedback_sent_along_chat">一緒に送信：%1$s、現在のチャットへのリンク。メッセージは送信されません。</string>
+    <string name="feedback_sent_along_page">一緒に送信：%1$s、現在のページへのリンク。ページの内容は送信されません。</string>
+    <string name="feedback_send">送信</string>
+    <string name="feedback_failed">送信できませんでした。入力内容は残っています。</string>
+    <string name="feedback_failed_unreachable">Happy に接続できません。接続を確認して、もう一度お試しください。</string>
+    <string name="feedback_failed_busy">現在、報告が多すぎます。%1$d 分後にもう一度お試しください。</string>
+    <string name="feedback_too_long">長すぎます。10,000 文字以内にしてください。</string>
+    <string name="feedback_thanks">ありがとうございます！</string>
+    <string name="feedback_thanks_detail">フィードバックは Happy チームに届きました。</string>
+    <string name="feedback_another">もう 1 件書く</string>
+    <string name="feedback_discord_purpose">質問やチームとの会話はこちら</string>
+    <string name="feedback_x_purpose">公開でのご意見や最新情報はこちら</string>
 </resources>

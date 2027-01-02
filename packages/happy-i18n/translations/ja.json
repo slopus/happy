@@ -1157,6 +1157,39 @@
     "stickers.emojiObjects": "物",
     "stickers.emojiSymbols": "記号",
     "stickers.emojiFlags": "旗",
-    "stickers.offers": "この絵文字のステッカー"
+    "stickers.offers": "この絵文字のステッカー",
+    "feedback.title": "フィードバックを送信",
+    "feedback.lead": "バグの報告、アイデアの提案、よかった点などをお寄せください。",
+    "feedback.placeholder": "何が起きましたか？どうなると思いましたか？",
+    "feedback.appVersion": {
+      "t": "Happy ${version}"
+    },
+    "feedback.agentVersion": {
+      "t": "Happy Agent ${version}"
+    },
+    "feedback.cloudServer": {
+      "t": "Happy Cloud @${name}"
+    },
+    "feedback.sentAlong": {
+      "p": "place",
+      "k": "enum",
+      "c": {
+        "none": "一緒に送信：${details}。チャットの内容は送信されません。",
+        "chat": "一緒に送信：${details}、現在のチャットへのリンク。メッセージは送信されません。",
+        "page": "一緒に送信：${details}、現在のページへのリンク。ページの内容は送信されません。"
+      }
+    },
+    "feedback.send": "送信",
+    "feedback.failed": "送信できませんでした。入力内容は残っています。",
+    "feedback.failedUnreachable": "Happy に接続できません。接続を確認して、もう一度お試しください。",
+    "feedback.failedBusy": {
+      "t": "現在、報告が多すぎます。${minutes} 分後にもう一度お試しください。"
+    },
+    "feedback.tooLong": "長すぎます。10,000 文字以内にしてください。",
+    "feedback.thanks": "ありがとうございます！",
+    "feedback.thanksDetail": "フィードバックは Happy チームに届きました。",
+    "feedback.another": "もう 1 件書く",
+    "feedback.discordPurpose": "質問やチームとの会話はこちら",
+    "feedback.xPurpose": "公開でのご意見や最新情報はこちら"
   }
 }

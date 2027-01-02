@@ -267,6 +267,37 @@ extension SimplifiedChineseText {
         "\(name) 向您发送了好友请求"
     }
     public var feed_friendRequestGeneric: String { "新的好友请求" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "再写一条" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "寻求帮助，与团队交流" }
+    public var feedback_failed: String { "发送失败。文字已保留，请重试。" }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "目前反馈过多，请在 \(minutes) 分钟后重试。"
+    }
+    public var feedback_failedUnreachable: String { "无法连接 Happy。请检查网络后重试。" }
+    public var feedback_lead: String { "报告错误、提出想法，或说说哪些地方做得好。" }
+    public var feedback_placeholder: String { "发生了什么？你原本期望怎样？" }
+    public var feedback_send: String { "发送" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "一并发送：\(details)，以及当前聊天的链接。聊天消息不会发送。"
+        case "page": "一并发送：\(details)，以及当前页面的链接。页面内容不会发送。"
+        default: "一并发送：\(details)。不会发送任何聊天内容。"
+        }
+    }
+    public var feedback_thanks: String { "谢谢！" }
+    public var feedback_thanksDetail: String { "Happy 团队已收到你的反馈。" }
+    public var feedback_title: String { "发送反馈" }
+    public var feedback_tooLong: String { "内容过长，请控制在 10,000 个字符以内。" }
+    public var feedback_xPurpose: String { "公开告诉我们，或关注最新动态" }
     public var files_addPanel: String { "添加面板" }
     public var files_allFiles: String { "所有文件" }
     public var files_binaryFile: String { "二进制文件" }

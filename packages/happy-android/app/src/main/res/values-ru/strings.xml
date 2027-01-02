@@ -1155,4 +1155,24 @@
     <string name="stickers_emoji_symbols">Символы</string>
     <string name="stickers_emoji_flags">Флаги</string>
     <string name="stickers_offers">Стикеры для этого эмодзи</string>
+
+    <string name="feedback_title">Отправить отзыв</string>
+    <string name="feedback_lead">Сообщите об ошибке, предложите идею или расскажите, что нравится.</string>
+    <string name="feedback_placeholder">Что произошло и чего вы ожидали?</string>
+    <string name="feedback_app_version">Happy %1$s</string>
+    <string name="feedback_agent_version">Happy Agent %1$s</string>
+    <string name="feedback_cloud_server">Happy Cloud @%1$s</string>
+    <string name="feedback_sent_along_none">Вместе с отзывом: %1$s. Из ваших чатов ничего не отправляется.</string>
+    <string name="feedback_sent_along_chat">Вместе с отзывом: %1$s и ссылка на текущий чат. Его сообщения не отправляются.</string>
+    <string name="feedback_sent_along_page">Вместе с отзывом: %1$s и ссылка на текущую страницу. Её содержимое не отправляется.</string>
+    <string name="feedback_send">Отправить</string>
+    <string name="feedback_failed">Не отправлено. Текст сохранён, попробуйте снова.</string>
+    <string name="feedback_failed_unreachable">Нет связи с Happy. Проверьте подключение.</string>
+    <string name="feedback_failed_busy">Слишком много отзывов. Попробуйте через %1$d мин.</string>
+    <string name="feedback_too_long">Слишком длинно. Уложитесь в 10 000 символов.</string>
+    <string name="feedback_thanks">Спасибо!</string>
+    <string name="feedback_thanks_detail">Ваш отзыв уже у команды Happy.</string>
+    <string name="feedback_another">Написать ещё</string>
+    <string name="feedback_discord_purpose">Попросите помощи и пообщайтесь с командой</string>
+    <string name="feedback_x_purpose">Напишите нам публично или следите за новостями</string>
 </resources>
