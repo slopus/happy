@@ -239,7 +239,7 @@ object StoreFixtures {
             ),
             methods = listOf(
                 StoreMethod(
-                    "url", "Paste its HTTPS address, with a token or password.", recommended = false,
+                    "url", "For a Prometheus with a public HTTPS address. Enter it with a token or password.", recommended = false,
                     setupGuide = SetupGuide(
                         """
                             ## Connect a public Prometheus
@@ -256,7 +256,7 @@ object StoreFixtures {
                     ),
                 ),
                 StoreMethod(
-                    "endpoint", "Use a tunnel route or another endpoint secret.", recommended = false,
+                    "endpoint", "For a Prometheus in a private network, through a Happy tunnel, or one whose credential is already saved as an endpoint.", recommended = false,
                     setupGuide = SetupGuide(
                         """
                             ## Connect through a Happy tunnel
@@ -284,9 +284,9 @@ object StoreFixtures {
                 ),
             ),
             PluginAuthMethod.Fields(
-                "endpoint", "Endpoint secret or Happy tunnel",
+                "endpoint", "Private network or saved endpoint",
                 listOf(
-                    PluginField("secret_id", "Endpoint", "The endpoint secret or tunnel route that reaches Prometheus.", required = true, secret = false, multiline = false, kind = PluginFieldKind.Endpoint),
+                    PluginField("secret_id", "Endpoint", "The Happy tunnel route or endpoint secret that reaches Prometheus.", required = true, secret = false, multiline = false, kind = PluginFieldKind.Endpoint),
                     PluginField("base_path", "Base path", "Only if Prometheus is served under a subpath, such as /prometheus.", required = false, secret = false, multiline = false),
                 ),
             ),

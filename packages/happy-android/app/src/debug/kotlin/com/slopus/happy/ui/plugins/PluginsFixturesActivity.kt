@@ -128,12 +128,13 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
         val token = values.values.firstOrNull().orEmpty()
         if (methodId == "token" && !token.startsWith("ghp_") && !token.startsWith("github_pat_")) throw PluginsException(PluginRefusal.Fields(mapOf("token" to "GitHub didn't accept this token.")))
         values["secret_id"]?.let { picked ->
-            if (picked == "s-lab") throw PluginsException(PluginRefusal.Fields(mapOf("secret_id" to "The tunnel Lab is offline. Start happy-tunnel on its machine, then try again.")))
+            if (picked == "s-lab") throw PluginsException(PluginRefusal.Said("The tunnel Lab is offline. Start happy-tunnel on its machine, then try again."))
             setups[installationId] = com.slopus.happy.plugins.CurrentSetup(mapOf("secret_id" to picked), values.filterKeys { it == "base_path" })
         }
         values["url"]?.let { url ->
             if (!url.startsWith("https://")) throw PluginsException(PluginRefusal.Fields(mapOf("url" to "Enter an https:// address without credentials, a query or a fragment.")))
-            setups[installationId] = com.slopus.happy.plugins.CurrentSetup(texts = values.filterKeys { it == "url" || it == "username" })
+            // The server tells nothing of the public method: its credential couldn't be shown, so all of it is entered again.
+            setups -= installationId
         }
         update(installationId) { it.copy(status = InstallationStatus.Active, authMethod = methodId) }
         return null

@@ -292,6 +292,10 @@ class PluginsTest {
                     200 to """{"authorizeUrl":"http://evil.example/"}""",
                 ),
                 "POST /v0/plugins/installations" to listOf(403 to """{"error":"This needs the mcp.manage permission.","code":"forbidden"}"""),
+                "POST /v0/plugins/installations/i2/configure" to listOf(
+                    502 to """{"error":"The tunnel Lab is offline.","code":"provider_unavailable"}""",
+                    502 to "<html>Bad gateway</html>",
+                ),
                 "DELETE /v0/plugins/installations/gone" to listOf(404 to """{"error":"Not found","code":"not_found"}"""),
             ),
         )
@@ -305,6 +309,9 @@ class PluginsTest {
         }
         assertEquals(PluginRefusal.Fields(mapOf("token" to "GitHub didn't accept this token.")), refusal { plugins.configure("i1", "token", mapOf("token" to "bad")) })
         assertEquals(PluginRefusal.Unsupported, refusal { plugins.connect("i1", "install") })
+        // An offline tunnel is said in the server's words; a proxy's own 502 has none worth showing.
+        assertEquals(PluginRefusal.Said("The tunnel Lab is offline."), refusal { plugins.configure("i2", "endpoint", mapOf("secret_id" to "s1")) })
+        assertEquals(PluginRefusal.Failed, refusal { plugins.configure("i2", "endpoint", mapOf("secret_id" to "s1")) })
         // Only an https page is opened.
         assertEquals(PluginRefusal.Failed, refusal { plugins.connect("i1", "install") })
         val github = ClusterPlugins.plugin(kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"github"}""") as JsonObject)!!

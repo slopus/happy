@@ -175,7 +175,7 @@ class StoreShots {
         File(dir, "$name.png").outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun endpoints(name: String, dark: Boolean, state: EndpointsState, current: String? = null, refused: String? = null, open: Boolean = false, active: Boolean = false) {
+    private fun endpoints(name: String, dark: Boolean, state: EndpointsState, current: String? = null, refused: PluginRefusal? = null, open: Boolean = false, active: Boolean = false) {
         val acts = PluginActs()
         val store = PluginsState.Loaded(StoreFixtures.withPrometheus(if (active) InstallationStatus.Active else InstallationStatus.NeedsSetup))
         show(dark) {
@@ -192,13 +192,14 @@ class StoreShots {
             rule.waitForIdle()
             rule.node(EndpointPickerTags.option("s-lab")).performClick()
             rule.waitForIdle()
-            acts.refusal = PluginRefusal.Fields(mapOf("secret_id" to refused))
+            acts.refusal = refused
         }
         saveScreen("endpoint-$name-" + if (dark) "dark" else "light")
     }
 
     private val listed = EndpointsState.Loaded(StoreFixtures.endpoints)
-    private val offline = "The tunnel Lab is offline. Start happy-tunnel on its machine, then try again."
+    private val offline = PluginRefusal.Said("The tunnel Lab is offline. Start happy-tunnel on its machine, then try again.")
+    private val denied = PluginRefusal.Fields(mapOf("secret_id" to "You may not use this endpoint here. Choose another one."))
 
     @Test fun endpointUnpicked() = endpoints("1-unpicked", false, listed)
     @Test fun endpointUnpickedDark() = endpoints("1-unpicked", true, listed)
@@ -210,6 +211,8 @@ class StoreShots {
     @Test fun endpointDirectDark() = endpoints("4-direct", true, listed, "s-cloud", active = true)
     @Test fun endpointRefused() = endpoints("5-offline-refused", false, listed, refused = offline)
     @Test fun endpointRefusedDark() = endpoints("5-offline-refused", true, listed, refused = offline)
+    @Test fun endpointFieldError() = endpoints("11-field-error", false, listed, refused = denied)
+    @Test fun endpointFieldErrorDark() = endpoints("11-field-error", true, listed, refused = denied)
     @Test fun endpointEmpty() = endpoints("6-empty", false, EndpointsState.Loaded(emptyList()), open = true)
     @Test fun endpointEmptyDark() = endpoints("6-empty", true, EndpointsState.Loaded(emptyList()), open = true)
     @Test fun endpointFailed() = endpoints("7-failed", false, EndpointsState.Failed)

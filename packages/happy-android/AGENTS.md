@@ -5740,7 +5740,8 @@ words are `strings_plugins.xml` in every locale.
   the same method (`SetupFields`); neither is an edit by itself. Saving
   replaces the whole setup, so it sends all the form shows and waits until
   what is saved has been read. A server without the route gets
-  the text field. Adding an endpoint is done in Happy Desktop, which the
+  the text field. What the server says of the whole form (a tunnel offline,
+  `502 provider_unavailable`) stands over the fields. Adding an endpoint is done in Happy Desktop, which the
   sheet says.
 - **Policies:** each installation the reader may see has a Policies row
   after what agents can do (`PoliciesItem`), and on its own page after the
