@@ -901,7 +901,11 @@ Linux test targets also run from Xcode: open `Package.swift` and use the
 `HappyIOS-Package` scheme.
 
 Linux leaves out the core tests that need Apple's frameworks, and macOS
-those that need UIKit. All of `HappyCoreTests` runs on a simulator with:
+those that need UIKit. `HappyCoreTests` runs on a simulator, those included,
+with the command below. It leaves out four that start a process:
+`ConversationStreamNumbersTests`, which Linux runs, and
+`HTTPSConnectionTests.testUntrustedAndWrongHostnameCertificatesFailBeforeWritingBearer`,
+which runs only on a Mac.
 
 ```sh
 xcodebuild test -project Happy.xcodeproj -scheme HappyCore -configuration Debug \

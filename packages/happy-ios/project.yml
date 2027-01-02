@@ -201,8 +201,8 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.slopus.happy.uikit-tests
-  # The package's HappyCoreTests, whole, on a simulator: some of it compiles
-  # only where there is UIKit or Apple's frameworks, which Linux lacks. The
+  # The package's HappyCoreTests on a simulator: some of it compiles only
+  # where there is UIKit or Apple's frameworks, which Linux lacks. The
   # package's own test target can't be named here, since Xcode leaves out the
   # tests of a package the project sits inside.
   HappyCoreTests:
