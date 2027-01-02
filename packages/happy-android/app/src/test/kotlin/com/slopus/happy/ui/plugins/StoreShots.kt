@@ -252,7 +252,7 @@ class StoreShots {
     private val several = PluginsState.Loaded(StoreFixtures.several())
 
     private companion object {
-        const val WHOLE = "w411dp-h1600dp-xhdpi"
+        const val WHOLE = "w411dp-h1780dp-xhdpi"
         const val TALL = "w411dp-h2400dp-xhdpi"
     }
 }
