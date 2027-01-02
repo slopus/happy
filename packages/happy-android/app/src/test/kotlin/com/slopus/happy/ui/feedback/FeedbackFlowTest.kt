@@ -2,6 +2,7 @@ package com.slopus.happy.ui.feedback
 
 import android.content.Context
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextEquals
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -149,6 +151,9 @@ class FeedbackFlowTest {
         }
     }
 
+    /** Taps the scrim over the page, as Material names it. */
+    private fun dismiss() = rule.onNodeWithContentDescription("Close sheet").performSemanticsAction(SemanticsActions.OnClick)
+
     private fun openDrawer() = tap(MainPanelTags.DRAWER)
 
     private val closed = ". Nothing from your chats is sent."
@@ -241,7 +246,7 @@ class FeedbackFlowTest {
         rule.waitUntilAtLeastOneExists(hasTestTag(FeedbackTags.FIELD), 10_000)
         rule.node(FeedbackTags.FIELD).performTextInput("Half a thought")
         rule.waitForIdle()
-        androidx.test.espresso.Espresso.pressBack()
+        dismiss()
         rule.waitUntilDoesNotExist(hasTestTag(FeedbackTags.FIELD), 10_000)
         go(SettingsRoute())
         rule.node(SettingsTags.FEEDBACK).performScrollTo().performClick()
@@ -262,7 +267,7 @@ class FeedbackFlowTest {
         // The sidebar names what the main panel shows.
         tap(SidebarTags.FEEDBACK)
         assertEquals("happy://agents/a1", report(" · Happy Agent 0.4.87 · Happy Cloud @acme, and a link to the current chat. Its messages are not sent.").sentFrom!!.link)
-        androidx.test.espresso.Espresso.pressBack()
+        dismiss()
         rule.waitUntilDoesNotExist(hasTestTag(FeedbackTags.ANOTHER), 10_000)
         tap(FeedbackTags.HEADER)
         rule.waitUntilAtLeastOneExists(hasTestTag(FeedbackTags.FIELD), 10_000)
