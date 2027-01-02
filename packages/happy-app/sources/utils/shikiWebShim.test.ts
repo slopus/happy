@@ -116,6 +116,7 @@ describe('metroChunkPolicy and Metro Web resolution', () => {
         const mermaidMod = {
             path: '/repo/node_modules/mermaid/dist/mermaid.core.mjs',
             dependencies: new Map([
+                ['katex', { absolutePath: '/repo/node_modules/katex/dist/katex.mjs', data: { name: 'katex', data: { asyncType: 'async' } } }],
                 ['./flowchart.mjs', { absolutePath: '/repo/node_modules/mermaid/dist/flowchart.mjs', data: { name: './flowchart.mjs', data: { asyncType: 'async' } } }],
                 ['./worker.mjs', { absolutePath: '/repo/node_modules/mermaid/dist/worker.mjs', data: { name: './worker.mjs', data: { asyncType: 'worker' } } }],
             ]),
@@ -138,6 +139,7 @@ describe('metroChunkPolicy and Metro Web resolution', () => {
             serializerOptions: { output: 'static', splitChunks: true },
         });
         expect(collapsed).not.toBe(webGraph);
+        expect(collapsed.dependencies.get(mermaidMod.path).dependencies.get('katex').data.data.asyncType).toBe('async');
         expect(collapsed.dependencies.get(mermaidMod.path).dependencies.get('./flowchart.mjs').data.data.asyncType).toBeNull();
         expect(collapsed.dependencies.get(mermaidMod.path).dependencies.get('./worker.mjs').data.data.asyncType).toBe('worker');
         expect(collapsed.dependencies.get(outerRendererMod.path).dependencies.get('./mermaidWebRuntime').data.data.asyncType).toBe('async');

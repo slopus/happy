@@ -715,6 +715,9 @@ importers:
       fuse.js:
         specifier: ^7.1.0
         version: 7.1.0
+      katex:
+        specifier: 0.16.47
+        version: 0.16.47
       libsodium-wrappers:
         specifier: 0.8.2
         version: 0.8.2

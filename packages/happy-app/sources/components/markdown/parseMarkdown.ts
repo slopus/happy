@@ -61,7 +61,8 @@ export type MarkdownBlock = { type: 'session-link'; link: import('@/utils/sessio
 export type MarkdownSpan = {
     styles: ('italic' | 'bold' | 'semibold' | 'code')[],
     text: string,
-    url: string | null
+    url: string | null,
+    math?: { tex: string; displayMode: boolean }
 }
 
 export function parseMarkdown(markdown: string) {

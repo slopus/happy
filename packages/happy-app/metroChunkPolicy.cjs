@@ -75,6 +75,9 @@ function collapseNestedAsyncChunksForWeb(graph, options) {
 
     let nextModuleDeps = null;
     for (const [depKey, dep] of mod.dependencies.entries()) {
+      // Markdown and Mermaid both load KaTeX on demand. Inlining it into
+      // Mermaid would promote the shared renderer into the startup bundle.
+      if (dep?.data?.name === 'katex') continue;
       if (dep?.data?.data?.asyncType === 'async') {
         if (!nextModuleDeps) {
           nextModuleDeps = new Map(mod.dependencies);

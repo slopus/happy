@@ -65,6 +65,7 @@ vi.mock('@/components/IndependentSessionCard', () => ({ IndependentSessionCard: 
 vi.mock('expo-router', () => ({ useRouter: () => navigation }));
 vi.mock('@/hooks/useDesktopFileWorkspaceAvailable', () => ({ useDesktopFileWorkspaceAvailable: () => true }));
 vi.mock('expo-web-browser', () => ({}));
+vi.mock('./MarkdownMath', () => import('./MarkdownMath.web'));
 vi.mock('./MermaidRenderer', () => ({ MermaidRenderer: 'MermaidRenderer' }));
 vi.mock('@/text', () => ({ t: (key: string) => key }));
 vi.mock('./linkUtils', () => ({ isHttpMarkdownLink: (url: string) => url.startsWith('http') }));
@@ -147,6 +148,40 @@ describe('MarkdownView typography scope', () => {
         unistylesState.themeOverride = null;
         act(() => renderer?.unmount());
         renderer = undefined;
+    });
+
+    it('typesets probabilities and a display equation with Chinese underbraces in chat history', async () => {
+        const equation = String.raw`$$\frac{P(H \land \neg A \mid \neg O)}{P(\neg H \land A \mid \neg O)} \;=\; \underbrace{\frac{\text{Odds}(H)}{\text{Odds}(A)}}_{\text{先验赔率比}} \;\times\; \underbrace{\frac{P(\neg O \mid H \land \neg A)}{P(\neg O \mid \neg H \land A)}}_{\text{异常解释力（似然比）}}$$`;
+        const markdown = ['- 核心理论 $H$：$P(H \\mid \\neg O) = 90.8\\%$', '', equation].join('\n');
+        await act(async () => {
+            renderer = TestRenderer.create(<MarkdownView markdown={markdown} typography="chatMono" readOnly />);
+        });
+        await act(async () => { await vi.dynamicImportSettled(); });
+        const math = renderer.root.findAllByType('span').filter((node: any) => node.props.dangerouslySetInnerHTML);
+        expect(math).toHaveLength(3);
+        expect(math[0].props.dangerouslySetInnerHTML.__html).toContain('<mi>H</mi>');
+        expect(math[1].props.dangerouslySetInnerHTML.__html).toContain('<mn>90.8</mn>');
+        const display = math[2].props.dangerouslySetInnerHTML.__html;
+        expect(display).toContain('display="block"');
+        expect(display.match(/<mfrac>/g)).toHaveLength(3);
+        expect(display.match(/<munder><munder>/g)).toHaveLength(2);
+        expect(display).toContain('<mtext>先验赔率比</mtext>');
+        expect(display).toContain('<mtext>异常解释力（似然比）</mtext>');
+        expect(math[2].parent.props.style).toMatchObject({ maxWidth: '100%', overflowX: 'auto' });
+    });
+
+    it('preserves invalid and untrusted TeX as text and still renders the next equation', async () => {
+        const invalid = [String.raw`$\frac{1}$`, String.raw`$\href{https://example.com}{x}$`,
+            String.raw`$\includegraphics{https://example.com/x.png}$`, String.raw`$\htmlClass{test}{x}$`];
+        await act(async () => {
+            renderer = TestRenderer.create(<MarkdownView markdown={[...invalid, '$y$'].join(' ')} readOnly />);
+        });
+        await act(async () => { await vi.dynamicImportSettled(); });
+        const math = renderer.root.findAllByType('span').filter((node: any) => node.props.dangerouslySetInnerHTML);
+        expect(math).toHaveLength(1);
+        expect(math[0].props.dangerouslySetInnerHTML.__html).toContain('<mi>y</mi>');
+        const output = JSON.stringify(renderer.toJSON());
+        for (const source of invalid) expect(output).toContain(JSON.stringify(source));
     });
 
     it('applies Maple Mono across chat prose, emphasis, links, lists, and code paths', () => {

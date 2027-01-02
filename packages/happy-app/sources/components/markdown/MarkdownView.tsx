@@ -18,6 +18,7 @@ import { imageViewer } from '@/sync/imageViewer';
 import { OtaPreviewCard } from '@/components/OtaPreviewCard';
 import { useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
+import MarkdownMath from './MarkdownMath';
 import { MermaidRenderer } from './MermaidRenderer';
 import { t } from '@/text';
 import { isHttpMarkdownLink } from './linkUtils';
@@ -982,6 +983,9 @@ function RenderSpans(props: RenderSpanProps) {
     const allowOutsideWorkspace = React.useContext(MarkdownOutsideWorkspaceLinksContext);
     return (<>
         {props.spans.map((span, index) => {
+            if (span.math) {
+                return <MarkdownMath key={index} source={span.text} {...span.math} />;
+            }
             if (span.url) {
                 const file = linkFiles && workspace ? parseSessionFileLink(span.url, { sessionRoot: workspace.root }) : null;
                 const isExternalLink = isHttpMarkdownLink(span.url) || !!(file && (file.withinSessionRoot || allowOutsideWorkspace));

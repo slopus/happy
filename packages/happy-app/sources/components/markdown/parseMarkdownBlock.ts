@@ -1,5 +1,6 @@
 import { parseSessionLink } from '@/utils/sessionLinks';
 import type { MarkdownAlertKind, MarkdownBlock, MarkdownOptionItemMeta, MarkdownOptionRisk, MarkdownSpan } from "./parseMarkdown";
+import { displayMathLines, readMath } from "./parseMarkdownMath";
 import { parseMarkdownSpans } from "./parseMarkdownSpans";
 import {
     isHappyOtaPreviewBlock,
@@ -46,7 +47,20 @@ function parseOptionRisk(value: string | true | undefined): MarkdownOptionRisk |
 // Split a pipe-delimited table row into cells, stripping only the leading/trailing
 // empty strings caused by outer pipes while preserving interior empty cells.
 function splitTableRow(line: string): string[] {
-    let cells = line.trim().split('|').map(cell => cell.trim());
+    let cells: string[] = [];
+    const separators = /\||\$+|\\[([]/g;
+    let start = 0;
+    let match: RegExpExecArray | null;
+    while ((match = separators.exec(line))) {
+        if (match[0] === '|') {
+            cells.push(line.slice(start, match.index).trim());
+            start = separators.lastIndex;
+        } else {
+            const formula = readMath(line, match.index, match[0]);
+            if (formula) separators.lastIndex = match.index + formula.text.length;
+        }
+    }
+    cells.push(line.slice(start).trim());
     if (cells.length > 0 && cells[0] === '') cells = cells.slice(1);
     if (cells.length > 0 && cells[cells.length - 1] === '') cells = cells.slice(0, -1);
     return cells;
@@ -404,12 +418,12 @@ export function parseMarkdownBlock(markdown: string, depth = 0): MarkdownBlock[]
 
         // Fallback
         if (trimmed.length > 0) {
-            const textLines = [line];
+            const start = index - 1;
+            index = start + displayMathLines(lines, start);
             while (index < lines.length && !isMarkdownBlockStart(lines, index, depth)) {
-                textLines.push(lines[index]);
-                index++;
+                index += displayMathLines(lines, index);
             }
-            blocks.push({ type: 'text', content: parseMarkdownSpans(textLines.join('\n'), false) });
+            blocks.push({ type: 'text', content: parseMarkdownSpans(lines.slice(start, index).join('\n'), false) });
         }
     }
     return blocks;

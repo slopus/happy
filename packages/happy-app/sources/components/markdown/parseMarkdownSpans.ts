@@ -1,6 +1,7 @@
 import type { MarkdownSpan } from "./parseMarkdown";
+import { readMath } from "./parseMarkdownMath";
 
-const spanPattern = /(\*\*(.*?)(?:\*\*|$))|(\*(.*?)(?:\*|$))|(\[([^\]]+)\](?:\((<[^>\r\n]+>|[^)]+)\))?)|(`(.*?)(?:`|$))/g;
+const spanPattern = /(\*\*(.*?)(?:\*\*|$))|(\*(.*?)(?:\*|$))|(\[([^\]]+)\](?:\((<[^>\r\n]+>|[^)]+)\))?)|(`(.*?)(?:`|$))|(\$+|\\[([])/g;
 // Within emphasis, preserve bare URLs before interpreting their query characters.
 const emphasisPattern = new RegExp(spanPattern.source + '|(https?://[^\\s<]+)', spanPattern.flags);
 // Convert HTML <br> line-break tags in non-code text into newlines, collapsing adjacent
@@ -54,7 +55,8 @@ function pushFormattedSpans(spans: MarkdownSpan[], markdown: string, styles: Mar
 }
 
 export function parseMarkdownSpans(markdown: string, header: boolean): MarkdownSpan[] {
-    return parseSpans(markdown, header, spanPattern);
+    // Let a URL containing dollar signs claim its text before scanning for math.
+    return parseSpans(markdown, header, /https?:\/\/[^\s<]*\$/.test(markdown) ? emphasisPattern : spanPattern);
 }
 
 function parseSpans(markdown: string, header: boolean, tokenPattern: RegExp): MarkdownSpan[] {
@@ -65,6 +67,9 @@ function parseSpans(markdown: string, header: boolean, tokenPattern: RegExp): Ma
     const pattern = new RegExp(tokenPattern);
 
     while ((match = pattern.exec(markdown)) !== null) {
+        const formula = match[10] ? readMath(markdown, match.index, match[10]) : null;
+        if (match[10] && !formula) continue;
+
         // Capture the text between the end of the last match and the start of this match as plain text
         const plainText = markdown.slice(lastIndex, match.index);
         if (plainText) {
@@ -88,8 +93,11 @@ function parseSpans(markdown: string, header: boolean, tokenPattern: RegExp): Ma
         } else if (match[8]) {
             // Inline code
             spans.push({ styles: ['code'], text: match[9], url: null });
-        } else if (match[10]) {
-            pushTextWithAutoLinks(spans, match[10], []);
+        } else if (formula) {
+            spans.push(formula);
+            pattern.lastIndex = match.index + formula.text.length;
+        } else if (match[11]) {
+            pushTextWithAutoLinks(spans, match[11], []);
         }
 
         lastIndex = pattern.lastIndex;
