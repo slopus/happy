@@ -37,16 +37,22 @@ final class FeedUITests: XCTestCase {
         // Only one open entry is a highlight. Unread non-highlights don't
         // inflate the drawer's badge.
         let row = app.descendants(matching: .any)["row:space:Activity"]
+        let place = app.descendants(matching: .any)["new-tab-go-activity"].firstMatch
         if drawer {
             XCTAssertTrue(row.waitForExistence(timeout: 20), "the drawer has no Activity row")
             until("the Activity row should count its one unread highlight") { value(row) == "1 unread" }
             keep("feed-home")
             row.tap()
         } else {
-            // An iPad has it in compose's New Tab, which counts nothing.
+            // An iPad has it in compose's New Tab, with the same count.
             XCTAssertTrue(app.buttons["compose"].firstMatch.waitForExistence(timeout: 20))
             sleep(1)
-            app.openPlace("Activity", option: "activity")
+            app.buttons["compose"].firstMatch.tap()
+            XCTAssertTrue(place.waitForExistence(timeout: 8), "New Tab has no Activity")
+            until("New Tab's Activity should count its one unread highlight") { value(place).hasPrefix("1 unread, ") }
+            sleep(1)
+            keep("feed-new-tab")
+            place.tap()
         }
 
         let list = app.descendants(matching: .any)["feed-list"]
@@ -106,7 +112,13 @@ final class FeedUITests: XCTestCase {
         highlights.tap()
         until("All's ordinary todo stayed in Highlights") { !arrived.exists && revenue.exists }
         XCTAssertTrue(highlights.isSelected)
-        guard drawer else { return }
+        guard drawer else {
+            app.buttons["compose"].firstMatch.tap()
+            XCTAssertTrue(place.waitForExistence(timeout: 8), "New Tab has no Activity")
+            until("New Tab's count didn't clear after reading Activity") { !value(place).isEmpty && !value(place).contains("unread") }
+            keep("feed-new-tab-read")
+            return
+        }
         app.buttons["drawer-menu"].firstMatch.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         until("the drawer's badge didn't clear after reading Activity") { value(row).isEmpty }
