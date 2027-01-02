@@ -957,6 +957,39 @@ class AgentHomeLayoutTest {
     }
 
     @Test
+    fun syncAllAsksAndItsNewsGivesWayToAProblem() {
+        var asked = 0
+        var info by mutableStateOf<String?>("Syncing chats: 5 of 12")
+        var status by mutableStateOf(AgentLinkStatus.Connected)
+        rule.setHappyContent {
+            AgentHomeScreen(
+                "Studio", feed(), status, accounts, actions,
+                chatSync = com.slopus.happy.agent.ChatSyncProgress(running = true, done = 5, total = 12, asked = true),
+                onSyncAll = { asked++ }, info = info,
+            )
+        }
+        rule.node(AgentHomeTags.SYNC_ALL).performClick()
+        assertEquals(1, asked)
+        rule.node(AgentHomeTags.BANNER).assertExists()
+        rule.onNodeWithText("Syncing chats: 5 of 12", useUnmergedTree = true).assertExists()
+        // The link's problem says first; the news waits.
+        status = AgentLinkStatus.Revoked
+        rule.waitForIdle()
+        rule.onAllNodesWithText("Syncing chats: 5 of 12", useUnmergedTree = true).assertCountEquals(0)
+        rule.onNodeWithText("This phone was removed in Happy Agent. Connect the agent again to use it.", useUnmergedTree = true).assertExists()
+        status = AgentLinkStatus.Connected
+        info = null
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(AgentHomeTags.BANNER, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun withoutSyncAllThereIsNoButton() {
+        rule.setHappyContent { AgentHomeScreen("Studio", feed(), AgentLinkStatus.Connected, accounts, actions) }
+        rule.onAllNodesWithTag(AgentHomeTags.SYNC_ALL, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
     fun loadingUnavailableAndEmptyHaveTheirOwnPages() {
         var status by mutableStateOf(AgentLinkStatus.Connecting)
         var current by mutableStateOf(AgentFeed.Empty)

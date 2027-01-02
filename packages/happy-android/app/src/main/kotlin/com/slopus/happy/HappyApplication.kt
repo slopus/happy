@@ -40,6 +40,8 @@ class HappyApplication : Application() {
         thread(name = "app-graph") {
             try {
                 built.complete(graph)
+                // Every chat kept current while the app is away (ChatSyncJob); asked for once, then the system keeps it.
+                com.slopus.happy.agent.ChatSyncJob.schedule(this)
                 // Home's rows from disk while the window composes (research/cold-start.md).
                 traced("warmHome") { graph.warmHome() }
                 // What the first screens would otherwise read on the main thread: the push preferences, the glass switch.

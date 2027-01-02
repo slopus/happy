@@ -42,4 +42,8 @@
     <string name="agent_settings_revoked">Удалён из Happy Agent</string>
     <string name="agent_settings_update">Требуется обновление</string>
     <string name="agent_settings_remove_message">Happy забудет этого агента на этом телефоне. Happy Agent будет показывать телефон, пока вы не удалите его и там.</string>
+    <string name="agent_home_sync_all">Синхронизировать все чаты</string>
+    <string name="agent_home_syncing">Синхронизация чатов: %1$d из %2$d</string>
+    <string name="agent_home_synced">Все чаты обновлены</string>
+    <string name="agent_home_sync_failed">Некоторые чаты не удалось синхронизировать. Повторите попытку позже.</string>
 </resources>

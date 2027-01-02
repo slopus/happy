@@ -280,6 +280,8 @@ class Conversation(
     private val automaton: () -> Boolean = { false },
     /** A sticker sent here was refused as gone: what the picker offers is out of date. */
     private val onStickerGone: () -> Unit = {},
+    /** The composer's pickers read the computer's models as it starts; a chat only kept, with no composer ([com.slopus.happy.agent.ChatSync]), doesn't. */
+    private val pickers: Boolean = true,
 ) {
     /** [setDisplay]'s. */
     private var display: TranscriptDisplay = initialDisplay
@@ -702,7 +704,7 @@ class Conversation(
             try { restoreSends() } catch (e: CancellationException) { throw e }
             catch (_: Exception) { publish { it.copy(alert = Problem.Unknown) } }
             // The picker's choices; a failure here is asked again when a send needs the default.
-            launch { try { readCatalog() } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
+            if (pickers) launch { try { readCatalog() } catch (e: CancellationException) { throw e } catch (_: Exception) {} }
             // A title or name read, or a conversation renamed: the rows that name it read it so.
             references?.let { reader ->
                 launch {

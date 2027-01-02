@@ -42,4 +42,8 @@
     <string name="agent_settings_revoked">已从 Happy Agent 中移除</string>
     <string name="agent_settings_update">需要更新</string>
     <string name="agent_settings_remove_message">Happy 会在此手机上忘记此智能体。在你也从 Happy Agent 中移除之前，它会继续列出此手机。</string>
+    <string name="agent_home_sync_all">同步所有聊天</string>
+    <string name="agent_home_syncing">正在同步聊天：%1$d / %2$d</string>
+    <string name="agent_home_synced">所有聊天均为最新</string>
+    <string name="agent_home_sync_failed">部分聊天未能同步，请稍后重试。</string>
 </resources>

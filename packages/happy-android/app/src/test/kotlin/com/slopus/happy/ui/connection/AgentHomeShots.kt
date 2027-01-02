@@ -73,6 +73,18 @@ class AgentHomeShots {
     @Test fun emptyLight() { show(empty); save("state-empty-light") }
     @Test fun emptyDark() { show(empty, dark = true); save("state-empty-dark") }
 
+    private fun syncing(progress: com.slopus.happy.agent.ChatSyncProgress, info: String?, notice: String? = null, dark: Boolean = false) {
+        assumeTrue(dir != null)
+        dir!!.mkdirs()
+        rule.setHappyContent(dark) { AgentHomeScreen("Studio", feed, AgentLinkStatus.Connected, accounts, actions, notice = notice, chatSync = progress, onSyncAll = {}, info = info) }
+    }
+
+    @Test fun syncAllRunning() { syncing(com.slopus.happy.agent.ChatSyncProgress(running = true, done = 5, total = 12, asked = true), "Syncing chats: 5 of 12"); save("sync-all-running") }
+    @Test fun syncAllRunningDark() { syncing(com.slopus.happy.agent.ChatSyncProgress(running = true, done = 5, total = 12, asked = true), "Syncing chats: 5 of 12", dark = true); save("sync-all-running-dark") }
+    @Test fun syncAllDone() { syncing(com.slopus.happy.agent.ChatSyncProgress(done = 12, total = 12, asked = true, finishedAt = 1), "All chats are up to date"); save("sync-all-done") }
+    @Test fun syncAllDoneDark() { syncing(com.slopus.happy.agent.ChatSyncProgress(done = 12, total = 12, asked = true, finishedAt = 1), "All chats are up to date", dark = true); save("sync-all-done-dark") }
+    @Test fun syncAllFailed() { syncing(com.slopus.happy.agent.ChatSyncProgress(done = 12, total = 12, failed = 2, asked = true, finishedAt = 1), null, notice = "Some chats couldn’t sync. Try again later."); save("sync-all-failed") }
+
     @Test fun settings() {
         assumeTrue(dir != null)
         dir!!.mkdirs()

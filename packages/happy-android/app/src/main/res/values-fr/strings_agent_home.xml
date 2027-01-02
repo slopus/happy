@@ -45,4 +45,8 @@
     <string name="agent_settings_revoked">Retiré de Happy Agent</string>
     <string name="agent_settings_update">Mise à jour requise</string>
     <string name="agent_settings_remove_message">Happy oublie cet agent sur ce téléphone. Happy Agent continue d’afficher le téléphone tant que vous ne l’y retirez pas aussi.</string>
+    <string name="agent_home_sync_all">Synchroniser toutes les discussions</string>
+    <string name="agent_home_syncing">Synchronisation : %1$d sur %2$d</string>
+    <string name="agent_home_synced">Toutes les discussions sont à jour</string>
+    <string name="agent_home_sync_failed">Certaines discussions n’ont pas pu être synchronisées. Réessayez plus tard.</string>
 </resources>
