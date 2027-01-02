@@ -131,6 +131,10 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
             if (picked == "s-lab") throw PluginsException(PluginRefusal.Fields(mapOf("secret_id" to "The tunnel Lab is offline. Start happy-tunnel on its machine, then try again.")))
             setups[installationId] = com.slopus.happy.plugins.CurrentSetup(mapOf("secret_id" to picked), values.filterKeys { it == "base_path" })
         }
+        values["url"]?.let { url ->
+            if (!url.startsWith("https://")) throw PluginsException(PluginRefusal.Fields(mapOf("url" to "Enter an https:// address without credentials, a query or a fragment.")))
+            setups[installationId] = com.slopus.happy.plugins.CurrentSetup(texts = values.filterKeys { it == "url" || it == "username" })
+        }
         update(installationId) { it.copy(status = InstallationStatus.Active, authMethod = methodId) }
         return null
     }

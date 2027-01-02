@@ -184,6 +184,8 @@ class StoreShots {
                 setup = SetupFields(state, CurrentSetup(current?.let { mapOf("secret_id" to it) }.orEmpty(), if (active) mapOf("base_path" to "/prometheus") else emptyMap()), "endpoint"),
             )
         }
+        rule.node(PluginSetupTags.method("endpoint")).performClick()
+        rule.waitForIdle()
         if (open || refused != null) rule.node(PluginActionTags.field("secret_id")).performClick()
         if (refused != null) {
             // Picked, then refused when it was saved.
@@ -219,9 +221,38 @@ class StoreShots {
     @Test fun endpointText() = endpoints("10-older-server", false, EndpointsState.Unsupported)
     @Test fun endpointTextDark() = endpoints("10-older-server", true, EndpointsState.Unsupported)
 
+    /** Setting Prometheus up, a public address or a private one: the whole page, and as a phone first shows it. */
+    private fun flow(method: String, name: String, dark: Boolean) {
+        val groups = mapOf("query" to GroupState.On, "explore" to GroupState.On, "status" to GroupState.On)
+        show(dark) {
+            PluginSetupScreen(
+                PluginsState.Loaded(StoreFixtures.withPrometheus()), "prometheus", "i-prometheus", groups, PluginActs(), false, {}, { _, _, _ -> }, {}, {}, {},
+                setup = SetupFields(listed),
+            )
+        }
+        rule.node(PluginSetupTags.method(method)).performClick()
+        if (method == "endpoint") {
+            rule.waitForIdle()
+            rule.node(PluginActionTags.field("secret_id")).performClick()
+            rule.waitForIdle()
+            rule.node(EndpointPickerTags.option("s-office")).performClick()
+        }
+        saveScreen("flow-$name-" + if (dark) "dark" else "light")
+    }
+
+    @Test @Config(qualifiers = WHOLE) fun flowPublic() = flow("url", "public-whole", false)
+    @Test @Config(qualifiers = WHOLE) fun flowPublicDark() = flow("url", "public-whole", true)
+    @Test @Config(qualifiers = WHOLE) fun flowEndpoint() = flow("endpoint", "endpoint-whole", false)
+    @Test @Config(qualifiers = WHOLE) fun flowEndpointDark() = flow("endpoint", "endpoint-whole", true)
+    @Test fun flowPublicPhone() = flow("url", "public", false)
+    @Test fun flowPublicPhoneDark() = flow("url", "public", true)
+    @Test fun flowEndpointPhone() = flow("endpoint", "endpoint", false)
+    @Test fun flowEndpointPhoneDark() = flow("endpoint", "endpoint", true)
+
     private val several = PluginsState.Loaded(StoreFixtures.several())
 
     private companion object {
+        const val WHOLE = "w411dp-h1600dp-xhdpi"
         const val TALL = "w411dp-h2400dp-xhdpi"
     }
 }
