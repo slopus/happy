@@ -231,6 +231,8 @@ final class OnboardingWatchTests: XCTestCase {
         watch.start()
         try await eventually("a failed try") { await server.streamsAsked >= 2 }
         watch.stop()
+        // A try already on its way as it stopped is counted first.
+        try await quiet()
         let tries = await server.streamsAsked
         try await quiet()
         (asked, reads) = await (server.streamsAsked, server.onboardingReads)
