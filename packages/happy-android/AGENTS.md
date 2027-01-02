@@ -4650,6 +4650,30 @@ screen keep the dot until it is left (`leave`). There is no Team, Following,
 peek or Mark All Read. Without `feedHighlights` (a local happy-agent)
 Activity is All alone, with no switch and no badge.
 
+### Feedback to the Happy team
+
+"Send feedback" (the outlined megaphone, `Octicon.Megaphone`) opens one sheet, desktop's card (`feedback.*` strings), in
+every mode: Happy Cloud, a paired or team Happy Agent, Happy CLI and signed out.
+
+- **The report** (`feedback/`): `POST https://api.happy-clusters.com/v0/feedback` whatever the app is connected to, with
+  `Content-Type: application/json` and nothing that says who sent it. The intake refuses a report whole for one unknown
+  or bad field, so `FeedbackReport` holds exactly its fields and `FeedbackContext.checked` sends what wouldn't pass as
+  null. `serverId` is health's `instanceId`, never the server's UUID; it and `serverName` are Happy Cloud's alone. Never
+  put a chat's words, a title, a file's path, a name, an email or an account in it, in a log or in analytics.
+- **The id** (`FeedbackStore`, one per app): the same trimmed text sent again is the same report, context and id
+  included, because the first may have been stored; any other text is a new one. Nothing is sent again by itself: the
+  intake allows 20 requests in 10 minutes from one address.
+- **The draft** is a file in `noBackupFilesDir` with the last attempt in it, so it outlives the sheet and the process. It
+  goes with the last Happy CLI account's sign-out, as the rest of this phone's state does.
+- **The open page** (`ui/feedback/FeedbackPlaces.kt`) goes as its `happy://` link. A new page a link can name joins that
+  list. Happy CLI's pages have no link; a member's profile is left out, as its link names a person.
+- **Where it opens from** (`LocalFeedback`; without one, as in most layout tests, no way to it is drawn): the phone drawer
+  over Settings (over Logout in onboarding); the tablet sidebar's foot, in one capsule with settings, where "New Tab" is
+  its + alone if its words don't fit; on a tablet a chat's header (`FeedbackHeaderButton`), on a phone that chat's
+  details (`detailsFeedback`); Settings › About; the signed-out screens' ⋮, over Get help.
+- **Try it** against a stand-in, never the real intake: in a debug build `adb shell setprop debug.happy.feedback_host
+  http://127.0.0.1:<port>` with `adb reverse` (loopback only), set before anything is sent.
+
 ### Phone drawer
 
 Steve, on both phones: below the tablet split an agent connection has a
