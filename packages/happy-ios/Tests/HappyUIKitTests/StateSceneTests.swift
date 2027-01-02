@@ -40,6 +40,8 @@ final class StateSceneTests: XCTestCase {
         // The 📝 and ✅ stickers Steve supplied for documents and todo lists (PROVENANCE.md).
         .memo: "6d5ae79b258192b10b378ff8b1cd64164022ec107d2032ac38f7c07bb2454cee",
         .checkmark: "f4b52290c81e62c6abc5679a597c9e615cae829e3056547be25f88da4e459284",
+        // Desktop's crow, for feedback's thank-you (PROVENANCE.md).
+        .crowEatingWorm: "552afcb2eb6c648a6ba5356acdea938c11fb9d21df521230fe7b868a72e4e322",
     ]
 
     private func url(_ scene: StateScene) throws -> URL {

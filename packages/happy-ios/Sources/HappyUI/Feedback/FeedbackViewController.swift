@@ -20,7 +20,7 @@ final class FeedbackViewController: UIViewController, UITextViewDelegate {
     let note = StyledLabel(style: FeedbackTokens.note, color: Palette.textSecondary)
     let problem = StyledLabel(style: FeedbackTokens.problem, color: Palette.textDestructive)
     let send = RoundButton(title: Strings.Feedback.send, size: .normal)
-    private let scene = StateSceneView(scene: .sparkles, size: FeedbackLayout.Metrics.scene, play: .onDemand, replayLabel: "")
+    let scene = StateSceneView(scene: .crowEatingWorm, size: FeedbackLayout.Metrics.scene, replayLabel: "")
     let thanks = StyledLabel(style: FeedbackTokens.thanks, color: Palette.text, alignment: .center)
     private let detail = StyledLabel(style: FeedbackTokens.lead, color: Palette.textSecondary, alignment: .center)
     let another = RoundButton(title: Strings.Feedback.another, size: .normal)

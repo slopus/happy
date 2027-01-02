@@ -98,6 +98,16 @@ while Private is on (`NewWorkPanel`, the `monkeyHearNoEvil` scene; Steve,
 `packages/happy-android/app/src/main/res/raw/state_monkey_hear_no_evil.json`
 is the same bytes.
 
+## `crow-eating-worm.json`, feedback's thank-you
+
+happy-desktop's, from `packages/happy-desktop-ui/src/assets/animations` at its
+`main` on 2 January 2027, byte for byte (SHA-256
+`552afcb2eb6c648a6ba5356acdea938c11fb9d21df521230fe7b868a72e4e322`, as
+desktop's `PROVENANCE.md` records it). Desktop records it as supplied by the
+project owner on 11 November 2026 as `crow eating worm.tgs`, with no author or
+licence. Steve chose it for the thank-you (`FeedbackViewController`, the
+`crowEatingWorm` scene) on 2 January 2027.
+
 ## `memo.json` and `checkmark.json`, documents and todo lists
 
 Not desktop's, and not under `LICENSE` here. Supplied by Steve, the project

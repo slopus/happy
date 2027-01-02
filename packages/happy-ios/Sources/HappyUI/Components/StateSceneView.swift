@@ -62,6 +62,9 @@ public enum StateScene: String, CaseIterable, Sendable {
     /// A todo list: compose's Todo list, and a list's own face where it has
     /// no picture (a ✅ sticker; Steve, 2026-12-28).
     case checkmark
+    /// A bug is being reported, so it can be eaten: feedback's thank-you
+    /// (desktop's; Steve, 2027-01-02).
+    case crowEatingWorm = "crow-eating-worm"
 
     /// Whether it rests on its first frame rather than its last: the magic
     /// wand, a loop whose ends are the same still wand, so a tap plays its

@@ -778,7 +778,7 @@ actor ClusterServer: AgentTransport {
     """#
 
     /// The bootstrap for `-calls`: its health says the server offers calls.
-    static let callsBootstrap = String(bootstrap.dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"calls":true}}}"#
+    static let callsBootstrap = String(bootstrap.dropLast()) + #","health":{"ready":true,"version":{"protocol":40,"daemon":"0.4.87"},"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"calls":true}}}"#
 
     /// Bots as a server with bot kinds sends them (`-botkinds`): the Chief
     /// of Staff, every member's own and nobody's to edit, and two more, one
@@ -1158,7 +1158,7 @@ actor ClusterServer: AgentTransport {
             var bootstrap = botKinds ? botsBootstrap : servesCalls ? Self.callsBootstrap : Self.bootstrap
             // `-spaces`: a server with Spaces and Plugins, for the New Tab page's Go to.
             if ProcessInfo.processInfo.arguments.contains("-spaces"), !bootstrap.contains(#""capabilities":{"#) {
-                bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"spaces":true,"plugins":true,"privateTasks":true}}}"#
+                bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"version":{"protocol":40,"daemon":"0.4.87"},"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"spaces":true,"plugins":true,"privateTasks":true}}}"#
             }
             // One whose health is in its bootstrap already (`-botkinds`) says it makes private tasks there.
             else if ProcessInfo.processInfo.arguments.contains("-spaces") {
@@ -1171,7 +1171,7 @@ actor ClusterServer: AgentTransport {
             }
             if ClusterServerDocuments.served {
                 if !bootstrap.contains(#""capabilities":{"#) {
-                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"privateTasks":true}}}"#
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"version":{"protocol":40,"daemon":"0.4.87"},"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"privateTasks":true}}}"#
                 }
                 bootstrap = await ClusterServerDocuments.shared.added(to: bootstrap)
             }
@@ -1182,14 +1182,14 @@ actor ClusterServer: AgentTransport {
             // `-places`: the server keeps a handbook, for the Handbook page.
             if ClusterTeamPlaces.served {
                 if !bootstrap.contains(#""capabilities":{"#) {
-                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"version":{"protocol":40,"daemon":"0.4.87"},"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"handbook":true,"#)
             }
             // `-replies`: the server takes replies and forwards.
             if servesReplies {
                 if !bootstrap.contains(#""capabilities":{"#) {
-                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"version":{"protocol":40,"daemon":"0.4.87"},"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"channelReplies":true,"channelForwards":true,"# + (servesSidebar ? #""sidebarLayout":true,"# : "") + (servesAgentForwards ? #""agentForwards":true,"agentMessageForwards":true,"agentReplies":true,"# : ""))
                 if servesAgentForwards {
@@ -1203,7 +1203,7 @@ actor ClusterServer: AgentTransport {
             // `-entries`: the server searches, shares and keeps an inbox.
             if ClusterAutomata.servesEntries {
                 if !bootstrap.contains(#""capabilities":{"#) {
-                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"version":{"protocol":40,"daemon":"0.4.87"},"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{\#(ClusterAutomata.entryCapabilities),"#)
                 bootstrap = bootstrap.replacingOccurrences(of: #""surfaces":["#, with: #""inboxUnread":\#(inboxUnread),"surfaces":["#)
@@ -1211,7 +1211,7 @@ actor ClusterServer: AgentTransport {
             // `-looks`: its forms are taken, an ordinary agent's too.
             if ClusterAutomataLooks.served {
                 if !bootstrap.contains(#""capabilities":{"#) {
-                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
+                    bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"version":{"protocol":40,"daemon":"0.4.87"},"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"forms":true,"#)
             }
@@ -1226,7 +1226,7 @@ actor ClusterServer: AgentTransport {
             guard servesHomeCards else { return ok(bootstrap) }
             // Health says the server offers home cards, as one with them does.
             if bootstrap.contains(#""capabilities":{"#) { return ok(bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"homeCards":true,"#)) }
-            return ok(String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"homeCards":true}}}"#)
+            return ok(String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"version":{"protocol":40,"daemon":"0.4.87"},"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"homeCards":true}}}"#)
         case ("GET", "/v0/bots/helper") where botKinds: return ok(helperJSON)
         case ("GET", let path) where botKinds && path.hasPrefix("/v0/feed?"): return ok(#"{"items":[],"unread":2,"hasMore":false}"#)
         case ("GET", "/v0/feed/clusters") where botKinds: return ok(#"{"clusters":[]}"#)
@@ -1252,7 +1252,7 @@ actor ClusterServer: AgentTransport {
                 + (ClusterPins.served ? ["\"messagePins\":true"] : [])
                 + (ClusterReactions.served ? ["\"reactions\":true"] : [])
                 + (ClusterEntityIcons.served ? ["\"entityAvatars\":true", "\"entityIcons\":true", "\"entityArt\":true", "\"entityEmoji\":true"] : [])
-            return ok(#"{"ready":true,"capabilities":{\#(served.joined(separator: ","))}}"#)
+            return ok(#"{"ready":true,"version":{"protocol":40,"daemon":"0.4.87"},"capabilities":{\#(served.joined(separator: ","))}}"#)
         case ("GET", "/v0/onboarding") where nameless:
             return ok(#"{"completed":false,"steps":{"profile":{"done":true},"chiefOfStaff":{"done":false}},"member":{"completed":false,"steps":{"profile":{"done":\#(profileName != nil)}}}}"#)
         case ("GET", "/v0/onboarding"): return ok(onboarding)

@@ -122,6 +122,41 @@ final class FeedbackUITests: XCTestCase {
         sheet(app, says: ["0.4.87", "acme"])
     }
 
+    /// A channel and a direct message: the iPad's header, the page their
+    /// title opens on a phone, and on an iPad too. Each sends, so a stub
+    /// sees the link.
+    func testItOpensFromAChannelAndADirectMessage() {
+        for (id, name) in [("general", "channel"), ("trio", "direct-message")] {
+            let app = launch(["cluster", "-messaging", "-replies", "-shell", "-online", "-open", "channel:\(id)"])
+            XCTAssertTrue(any(app, "channel").waitForExistence(timeout: 30))
+            if pad {
+                let button = app.navigationBars.buttons["feedback-button"].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 20))
+                let share = app.navigationBars.buttons["channel-share"].firstMatch
+                XCTAssertTrue(share.exists)
+                XCTAssertLessThan(button.frame.maxX, share.frame.midX, "leftmost")
+                keep("entry-\(name)-header")
+                button.tap()
+                sheet(app, says: ["0.4.87", "acme", "chat"])
+                close(app)
+            } else {
+                XCTAssertFalse(app.navigationBars.buttons["feedback-button"].exists)
+            }
+            tap(any(app, "chat-capsule"), "the \(name)'s title")
+            let row = any(app, "settings:send-feedback")
+            XCTAssertTrue(row.waitForExistence(timeout: 10))
+            scroll(to: row, in: app)
+            keep("entry-\(name)-page")
+            Thread.sleep(forTimeInterval: 2)
+            row.tap()
+            sheet(app, says: ["0.4.87", "acme", "chat"])
+            app.typeText("From the \(name)")
+            any(app, "feedback-send").tap()
+            XCTAssertTrue(any(app, "feedback-problem").waitForExistence(timeout: 20))
+            app.terminate()
+        }
+    }
+
     func testItOpensOnAHappyCLIAccount() {
         let app = launch(["split"])
         if pad {
@@ -194,6 +229,8 @@ final class FeedbackUITests: XCTestCase {
             any(app, "feedback-send").tap()
             XCTAssertTrue(any(app, "feedback-thanks").waitForExistence(timeout: 20))
             keep("thanks-\(look)")
+            Thread.sleep(forTimeInterval: 3)
+            keep("thanks-\(look)-held")
             any(app, "feedback-another").tap()
             XCTAssertTrue(text.waitForExistence(timeout: 10))
             app.terminate()

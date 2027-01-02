@@ -114,6 +114,17 @@ final class HostedFeedbackTests: XCTestCase {
         try await wait("sent") { store.state.phase == .sent }
         XCTAssertEqual(desk.reports.map(\.id), [desk.reports[0].id, desk.reports[0].id])
         XCTAssertFalse(sheet.thanks.isHidden)
+        // Desktop's crow: once, then its last frame; only that frame under Reduce Motion.
+        XCTAssertEqual(sheet.scene.scene, .crowEatingWorm)
+        XCTAssertFalse(sheet.scene.isHidden)
+        try await wait("read") { sheet.scene.isLoaded }
+        if UIAccessibility.isReduceMotionEnabled {
+            XCTAssertFalse(sheet.scene.isAnimating)
+        } else {
+            try await wait("playing") { sheet.scene.isAnimating }
+            try await wait("played") { !sheet.scene.isAnimating }
+        }
+        XCTAssertEqual(sheet.scene.progress, 1, accuracy: 0.01)
         XCTAssertTrue(sheet.input.isHidden)
         sheet.another.onTap?()
         XCTAssertTrue(sheet.thanks.isHidden)
@@ -210,6 +221,11 @@ final class HostedFeedbackTests: XCTestCase {
         rig.shell.phone.pushViewController(SessionDetailViewController(session: rig.session, agentId: "ship-agent", title: "Ship the cache", spaceId: nil), animated: false)
         try await settled(rig.shell)
         XCTAssertEqual(FeedbackScreens.context(rig.shell), open, "its own page is about the chat")
+        let conversation = Conversation(client: rig.session.client, store: rig.session.store, agentId: "ship-agent", persistence: rig.session.engine)
+        let call = ChatItem.Tool(name: "bash", status: "completed", presentation: nil, callId: "call-1")
+        rig.shell.phone.pushViewController(AgentToolViewController(session: rig.session, conversation: conversation, agentId: "ship-agent", tool: call), animated: false)
+        try await settled(rig.shell)
+        XCTAssertEqual(FeedbackScreens.context(rig.shell), open, "so is a tool call's")
         rig.shell.phone.pushViewController(SettingsViewController(context: rig.shell.context, computer: rig.connection.id), animated: false)
         try await settled(rig.shell)
         let settings = FeedbackScreens.context(rig.shell).place

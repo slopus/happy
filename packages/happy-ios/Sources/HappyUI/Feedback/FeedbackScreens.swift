@@ -41,8 +41,9 @@ enum FeedbackScreens {
             FeedbackPlace(kind: kind, link: link, server: connections.server(for: home.connectionID), instanceId: session.instanceId)
         }
         let open = switch ScreenPlace.screen(in: shell, home: home) {
-        // A conversation's own page is about the conversation.
+        // A conversation's own page, and a tool call's, are about the conversation.
         case let page as SessionDetailViewController: place(.chat, HappyLink(.reference(.init(kind: .agent, id: page.agentId))).url)
+        case let call as AgentToolViewController: place(.chat, HappyLink(.reference(.init(kind: .agent, id: call.agentId))).url)
         // A channel by the link its Share gives.
         case let channel as ChannelViewController: place(.chat, HappyLink(.reference(.init(kind: .surface, id: channel.channelId))).url)
         case let page as ChannelSettingsViewController: place(.chat, HappyLink(.reference(.init(kind: .surface, id: page.channelId))).url)

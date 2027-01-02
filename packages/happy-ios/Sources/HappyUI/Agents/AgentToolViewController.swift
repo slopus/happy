@@ -19,7 +19,7 @@ import UIKit
 final class AgentToolViewController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private let session: Session
     private let conversation: Conversation
-    private let agentId: String
+    let agentId: String
     private let focusFile: String?
     private let render: RenderServices
     private let scrollView = UIScrollView()
