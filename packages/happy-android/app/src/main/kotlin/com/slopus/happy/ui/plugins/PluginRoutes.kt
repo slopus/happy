@@ -300,6 +300,26 @@ private fun PluginPage(plugins: PagePlugins, nav: NavHostController, connectionI
     RefusalAlert(acts)
 }
 
+/** The endpoints [plugin]'s form picks from, for whose [installation] is, kept current while the page is up; none where it asks for none. */
+@Composable
+private fun rememberEndpoints(source: PluginsSource, plugin: Plugin?, installation: PluginInstallation?): EndpointChoices {
+    if (plugin?.picksEndpoint != true || installation == null) return EndpointChoices.None
+    val scope = rememberCoroutineScope()
+    val endpoints = remember(source, installation.own) { source.endpoints(installation.own, scope) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { endpoints.refresh() }
+    val state by endpoints.state.collectAsStateWithLifecycle()
+    val current by produceState(emptyMap<String, String>(), installation) {
+        value = try {
+            source.currentEndpoints(installation.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            value
+        }
+    }
+    return remember(endpoints, state, current) { EndpointChoices(state, current, endpoints::refresh) }
+}
+
 @Composable
 private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: String, installationId: String) {
     val source = plugins.source ?: return
@@ -360,6 +380,7 @@ private fun SetupPage(plugins: PagePlugins, nav: NavHostController, pluginKey: S
             onClose = { Analytics.control(Control.Close); nav.popBackStack() },
             next = next,
             onCopyLink = { method -> scope.launch { copySignInLink(context, source, acts, installationId, method) } },
+            endpoints = rememberEndpoints(source, (state as? PluginsState.Loaded)?.snapshot?.plugin(pluginKey), installation),
         )
     }
 }
@@ -454,6 +475,7 @@ private fun InstallationPage(plugins: PagePlugins, nav: NavHostController, conne
             next = next,
             onCopyLink = { _, method -> scope.launch { copySignInLink(context, source, acts, installationId, method) } },
             onPolicies = if (plugins.policies) ({ nav.openPolicies(connectionId, it.id, installationTitle(it)) }) else null,
+            endpoints = rememberEndpoints(source, installation?.let { (state as? PluginsState.Loaded)?.snapshot?.plugin(it.pluginKey) }, installation),
         )
     }
 }

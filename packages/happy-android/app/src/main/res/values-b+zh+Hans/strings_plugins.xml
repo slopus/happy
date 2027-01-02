@@ -121,4 +121,17 @@
     <plurals name="plugins_installed_count">
         <item quantity="other">已安装 %1$d 个</item>
     </plurals>
+    <string name="plugins_endpoint_pick">选择端点</string>
+    <string name="plugins_endpoint_direct">直连</string>
+    <string name="plugins_endpoint_personal">仅归你所有，团队无法使用</string>
+    <string name="plugins_endpoint_several_hosts">涵盖多个主机，而这里只能用一个</string>
+    <string name="plugins_endpoint_tunnel_removed">其隧道已被移除</string>
+    <string name="plugins_endpoint_unusable">无法在此使用</string>
+    <string name="plugins_endpoints_loading">正在加载端点…</string>
+    <string name="plugins_endpoints_failed">无法加载端点</string>
+    <string name="plugins_endpoints_search">搜索端点</string>
+    <string name="plugins_endpoints_search_empty">没有与“%1$s”匹配的端点。</string>
+    <string name="plugins_endpoints_empty">还没有端点</string>
+    <string name="plugins_endpoints_about">端点是智能体可以访问的地址，所需的登录信息保存在 Happy 中：可以是网上的服务，也可以是通过 Happy 隧道访问的你自己网络中的服务。</string>
+    <string name="plugins_endpoints_add">如需添加，请打开 Happy Desktop：在“设置 › 隧道”中添加隧道路由，或在“设置 › 机密”中添加端点机密。添加后会显示在这里。</string>
 </resources>

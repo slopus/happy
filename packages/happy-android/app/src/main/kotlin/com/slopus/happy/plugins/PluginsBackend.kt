@@ -62,6 +62,15 @@ interface PluginsBackend {
         throw PluginsException(PluginRefusal.Unsupported)
     }
 
+    /** The endpoints a setup may use, for the person's [own] installation or the team's; null where the server doesn't list them. */
+    suspend fun endpoints(own: Boolean): List<EndpointOption>? = null
+
+    /** The endpoint each of an installation's fields is connected through, as its secret ID by field key. */
+    suspend fun currentEndpoints(installationId: String): Map<String, String> = emptyMap()
+
+    /** Whether [event] may have changed what [endpoints] answers. */
+    fun changesEndpoints(event: AgentEvent): Boolean = false
+
     /** Whether [event] may have changed what [read] answers. */
     fun changes(event: AgentEvent): Boolean
 }
@@ -183,6 +192,21 @@ class ClusterPlugins(
             )
         }
     }
+
+    override suspend fun endpoints(own: Boolean): List<EndpointOption>? = try {
+        client.decode<JsonObject>("GET", "/v0/plugins/endpoint-options?owner=${if (own) "me" else "team"}")["options"].arr.orEmpty()
+            .mapNotNull { it.obj?.let(::endpoint) }.distinctBy { it.secretId }
+    } catch (e: AgentApiException) {
+        if (e.status == 404 || e.status == 405 || e.status == 501) null else throw e
+    }
+
+    override suspend fun currentEndpoints(installationId: String): Map<String, String> =
+        client.decode<JsonObject>("GET", installation(installationId))["endpoints"].obj.orEmpty()
+            .mapNotNull { (key, id) -> id.str?.takeIf { it.isNotEmpty() }?.let { key to it } }.toMap()
+
+    // A change of policy may send none of these: the list is read again whenever it opens too.
+    override fun changesEndpoints(event: AgentEvent): Boolean = event.type == AgentEvent.HELLO || event.type == "tunnels.changed" ||
+        event.type == "cluster_secrets.changed" || event.type.startsWith("cluster_secret.") || event.type == "policies.changed"
 
     override fun changes(event: AgentEvent): Boolean = event.type == AgentEvent.HELLO || event.type == "plugins.changed" ||
         event.type.startsWith("team.") || event.type.startsWith("role.") || event.type == "member.updated"
@@ -370,11 +394,30 @@ class ClusterPlugins(
                             required = field["required"].bool == true,
                             secret = field["secret"].bool == true,
                             multiline = field["multiline"].bool == true,
+                            kind = if (field["kind"].str == "endpoint") PluginFieldKind.Endpoint else PluginFieldKind.Text,
                         )
                     },
                 )
                 else -> null
             }
+        }
+
+        fun endpoint(json: JsonObject): EndpointOption? {
+            val id = json["secretId"].str?.takeIf { it.isNotEmpty() } ?: return null
+            val host = json["host"].str.orEmpty()
+            return EndpointOption(
+                secretId = id,
+                name = json["name"].str?.takeIf { it.isNotBlank() } ?: host,
+                host = host,
+                port = json["port"].num?.toInt() ?: 443,
+                tunnel = json["tunnel"].obj?.let { EndpointTunnel(it["name"].str.orEmpty(), it["online"].bool == true) },
+                problem = if (json["usable"].bool == true) null else when (json["reason"].str) {
+                    "personal" -> EndpointProblem.Personal
+                    "several_hosts" -> EndpointProblem.SeveralHosts
+                    "tunnel_removed" -> EndpointProblem.TunnelRemoved
+                    else -> EndpointProblem.Other
+                },
+            )
         }
 
         fun installation(json: JsonObject): PluginInstallation? {

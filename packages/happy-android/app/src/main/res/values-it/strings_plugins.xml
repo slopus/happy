@@ -127,4 +127,17 @@
         <item quantity="many">%1$d di installati</item>
         <item quantity="other">%1$d installati</item>
     </plurals>
+    <string name="plugins_endpoint_pick">Scegli un endpoint</string>
+    <string name="plugins_endpoint_direct">Diretto</string>
+    <string name="plugins_endpoint_personal">È solo tuo, quindi il team non può usarlo</string>
+    <string name="plugins_endpoint_several_hosts">Copre più host e qui ne serve esattamente uno</string>
+    <string name="plugins_endpoint_tunnel_removed">Il suo tunnel è stato rimosso</string>
+    <string name="plugins_endpoint_unusable">Non si può usare qui</string>
+    <string name="plugins_endpoints_loading">Caricamento degli endpoint…</string>
+    <string name="plugins_endpoints_failed">Impossibile caricare gli endpoint</string>
+    <string name="plugins_endpoints_search">Cerca endpoint</string>
+    <string name="plugins_endpoints_search_empty">Nessun endpoint corrisponde a “%1$s”.</string>
+    <string name="plugins_endpoints_empty">Ancora nessun endpoint</string>
+    <string name="plugins_endpoints_about">Un endpoint è un indirizzo che gli agenti possono raggiungere, con le eventuali credenziali conservate in Happy: un servizio sul web o uno nella tua rete tramite un tunnel Happy.</string>
+    <string name="plugins_endpoints_add">Per aggiungerne uno, apri Happy Desktop: un percorso del tunnel in Impostazioni › Tunnel, oppure un segreto endpoint in Impostazioni › Segreti. Poi comparirà qui.</string>
 </resources>

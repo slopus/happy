@@ -10,7 +10,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.slopus.happy.agent.AgentPictures
+import com.slopus.happy.plugins.EndpointsState
 import com.slopus.happy.plugins.GroupState
+import com.slopus.happy.plugins.InstallationStatus
+import com.slopus.happy.plugins.PluginRefusal
 import com.slopus.happy.plugins.PluginsState
 import com.slopus.happy.ui.PHONE
 import com.slopus.happy.ui.connection.LocalAgentPictures
@@ -147,6 +150,61 @@ class StoreShots {
         show { com.slopus.happy.ui.components.HappyAlert(whoseAlert(several.snapshot.plugin("mcp")!!) {}, onDismiss = {}) }
         save("8-whose")
     }
+
+    /** Every window up, the sheet's over the page's. */
+    private fun saveScreen(name: String) {
+        repeat(4) {
+            rule.mainClock.advanceTimeBy(500)
+            rule.waitForIdle()
+            Thread.sleep(100)
+        }
+        val roots = rule.onAllNodes(androidx.compose.ui.test.isRoot())
+        val shots = (0 until roots.fetchSemanticsNodes().size).map { roots[it].captureToImage().asAndroidBitmap() }
+        val whole = shots.first().copy(Bitmap.Config.ARGB_8888, true)
+        val canvas = android.graphics.Canvas(whole)
+        shots.drop(1).forEach {
+            canvas.drawColor(0x52000000)
+            canvas.drawBitmap(it.copy(Bitmap.Config.ARGB_8888, false), 0f, (whole.height - it.height).toFloat(), null)
+        }
+        File(dir, "$name.png").outputStream().use { whole.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun endpoints(name: String, dark: Boolean, state: EndpointsState, current: String? = null, refused: String? = null, open: Boolean = false, active: Boolean = false) {
+        val acts = PluginActs().apply { refused?.let { refusal = PluginRefusal.Fields(mapOf("secret_id" to it)) } }
+        val store = PluginsState.Loaded(StoreFixtures.withPrometheus(if (active) InstallationStatus.Active else InstallationStatus.NeedsSetup))
+        show(dark) {
+            PluginSetupScreen(
+                store, "prometheus", "i-prometheus", null, acts, false, {}, { _, _, _ -> }, {}, {}, {},
+                endpoints = EndpointChoices(state, current?.let { mapOf("secret_id" to it) }.orEmpty()),
+            )
+        }
+        if (open) rule.node(PluginActionTags.field("secret_id")).performClick()
+        saveScreen("endpoint-$name-" + if (dark) "dark" else "light")
+    }
+
+    private val listed = EndpointsState.Loaded(StoreFixtures.endpoints)
+    private val offline = "The tunnel Lab is offline. Start happy-tunnel on its machine, then try again."
+
+    @Test fun endpointUnpicked() = endpoints("1-unpicked", false, listed)
+    @Test fun endpointUnpickedDark() = endpoints("1-unpicked", true, listed)
+    @Test fun endpointList() = endpoints("2-list", false, listed, "s-office", open = true)
+    @Test fun endpointListDark() = endpoints("2-list", true, listed, "s-office", open = true)
+    @Test fun endpointOnline() = endpoints("3-online", false, listed, "s-office", active = true)
+    @Test fun endpointOnlineDark() = endpoints("3-online", true, listed, "s-office", active = true)
+    @Test fun endpointDirect() = endpoints("4-direct", false, listed, "s-cloud", active = true)
+    @Test fun endpointDirectDark() = endpoints("4-direct", true, listed, "s-cloud", active = true)
+    @Test fun endpointRefused() = endpoints("5-offline-refused", false, listed, "s-lab", refused = offline)
+    @Test fun endpointRefusedDark() = endpoints("5-offline-refused", true, listed, "s-lab", refused = offline)
+    @Test fun endpointEmpty() = endpoints("6-empty", false, EndpointsState.Loaded(emptyList()), open = true)
+    @Test fun endpointEmptyDark() = endpoints("6-empty", true, EndpointsState.Loaded(emptyList()), open = true)
+    @Test fun endpointFailed() = endpoints("7-failed", false, EndpointsState.Failed)
+    @Test fun endpointFailedDark() = endpoints("7-failed", true, EndpointsState.Failed)
+    @Test fun endpointLoading() = endpoints("8-loading", false, EndpointsState.Loading)
+    @Test fun endpointLoadingDark() = endpoints("8-loading", true, EndpointsState.Loading)
+    @Test fun endpointSearch() = endpoints("9-search", false, EndpointsState.Loaded(StoreFixtures.manyEndpoints), open = true)
+    @Test fun endpointSearchDark() = endpoints("9-search", true, EndpointsState.Loaded(StoreFixtures.manyEndpoints), open = true)
+    @Test fun endpointText() = endpoints("10-older-server", false, EndpointsState.Unsupported)
+    @Test fun endpointTextDark() = endpoints("10-older-server", true, EndpointsState.Unsupported)
 
     private val several = PluginsState.Loaded(StoreFixtures.several())
 

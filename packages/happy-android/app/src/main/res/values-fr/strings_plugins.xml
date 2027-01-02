@@ -131,4 +131,17 @@
         <item quantity="many">%1$d d’installés</item>
         <item quantity="other">%1$d installés</item>
     </plurals>
+    <string name="plugins_endpoint_pick">Choisir un point d’accès</string>
+    <string name="plugins_endpoint_direct">Direct</string>
+    <string name="plugins_endpoint_personal">Il n’est qu’à vous, l’équipe ne peut donc pas l’utiliser</string>
+    <string name="plugins_endpoint_several_hosts">Couvre plusieurs hôtes, alors qu’il en faut exactement un</string>
+    <string name="plugins_endpoint_tunnel_removed">Son tunnel a été supprimé</string>
+    <string name="plugins_endpoint_unusable">Inutilisable ici</string>
+    <string name="plugins_endpoints_loading">Chargement des points d’accès…</string>
+    <string name="plugins_endpoints_failed">Impossible de charger les points d’accès</string>
+    <string name="plugins_endpoints_search">Rechercher des points d’accès</string>
+    <string name="plugins_endpoints_search_empty">Aucun point d’accès ne correspond à « %1$s ».</string>
+    <string name="plugins_endpoints_empty">Aucun point d’accès pour l’instant</string>
+    <string name="plugins_endpoints_about">Un point d’accès est une adresse que les agents peuvent joindre, avec les identifiants nécessaires conservés dans Happy : un service sur le web, ou sur votre propre réseau via un tunnel Happy.</string>
+    <string name="plugins_endpoints_add">Pour en ajouter un, ouvrez Happy Desktop : une route de tunnel dans Paramètres › Tunnels, ou un secret de point d’accès dans Paramètres › Secrets. Il apparaîtra ensuite ici.</string>
 </resources>

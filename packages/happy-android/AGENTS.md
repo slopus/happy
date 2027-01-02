@@ -5730,6 +5730,15 @@ words are `strings_plugins.xml` in every locale.
   Open goes to setup for a manager, else to the installation's page
   (`PluginInstallationScreen`: sign-ins, disconnect, remove).
   Store words are `strings_plugins.xml`, every locale.
+- **Endpoint fields** (`EndpointPicker.kt`): a setup field of `kind:
+  "endpoint"` is a box that opens a sheet of the server's endpoint secrets and
+  tunnel routes (`GET /v0/plugins/endpoint-options`), in setup and on the
+  installation's page. Its value is the secret's ID, which is never shown or
+  typed. `EndpointsSource` follows the secrets' and tunnels' events and reads
+  again each time the sheet opens. The one it is connected through comes
+  picked and is nothing to save by itself. A server without the route gets
+  the text field. Adding an endpoint is done in Happy Desktop, which the
+  sheet says.
 - **Policies:** each installation the reader may see has a Policies row
   after what agents can do (`PoliciesItem`), and on its own page after the
   sign-ins, on a Happy Cloud server only: policies never come before the

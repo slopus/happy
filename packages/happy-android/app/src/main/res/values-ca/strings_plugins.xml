@@ -127,4 +127,17 @@
         <item quantity="many">%1$d d’instal·lats</item>
         <item quantity="other">%1$d instal·lats</item>
     </plurals>
+    <string name="plugins_endpoint_pick">Tria un endpoint</string>
+    <string name="plugins_endpoint_direct">Directe</string>
+    <string name="plugins_endpoint_personal">És només teu, així que l’equip no el pot fer servir</string>
+    <string name="plugins_endpoint_several_hosts">Abasta diversos hosts i aquí en cal exactament un</string>
+    <string name="plugins_endpoint_tunnel_removed">El seu túnel s’ha eliminat</string>
+    <string name="plugins_endpoint_unusable">No es pot fer servir aquí</string>
+    <string name="plugins_endpoints_loading">S’estan carregant els endpoints…</string>
+    <string name="plugins_endpoints_failed">No s’han pogut carregar els endpoints</string>
+    <string name="plugins_endpoints_search">Cerca endpoints</string>
+    <string name="plugins_endpoints_search_empty">Cap endpoint coincideix amb «%1$s».</string>
+    <string name="plugins_endpoints_empty">Encara no hi ha cap endpoint</string>
+    <string name="plugins_endpoints_about">Un endpoint és una adreça a la qual poden accedir els agents, amb les dades d’accés que calguin desades a Happy: un servei al web o un de la teva pròpia xarxa a través d’un túnel de Happy.</string>
+    <string name="plugins_endpoints_add">Per afegir-ne un, obre Happy Desktop: una ruta de túnel a Configuració › Túnels o un secret d’endpoint a Configuració › Secrets. Després apareixerà aquí.</string>
 </resources>

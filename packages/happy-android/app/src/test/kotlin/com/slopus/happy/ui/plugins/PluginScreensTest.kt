@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.plugins.EndpointsState
 import com.slopus.happy.plugins.GroupState
 import com.slopus.happy.plugins.Installability
 import com.slopus.happy.plugins.InstallationStatus
@@ -517,5 +518,155 @@ class PluginScreensTest {
         assertEquals(PluginInstall(PluginInstall.State.Ready, "i2"), ready.installOf(github))
         val said = github.copy(install = PluginInstall(PluginInstall.State.NotInstalled, null))
         assertEquals(PluginInstall.State.NotInstalled, ready.installOf(said).state)
+    }
+
+    private val prometheus = PluginsState.Loaded(StoreFixtures.withPrometheus())
+    private val saves = mutableListOf<Map<String, String>>()
+
+    /** Prometheus's setup, its endpoints as [choices] says when it is drawn. */
+    private fun endpointSetup(acts: PluginActs = PluginActs(), state: PluginsState = prometheus, choices: () -> EndpointChoices) = rule.setHappyContent {
+        PluginSetupScreen(state, "prometheus", "i-prometheus", null, acts, false, {}, { _, v, _ -> saves += v }, {}, {}, {}, endpoints = choices())
+    }
+
+    private val endpointField get() = rule.node(PluginActionTags.field("secret_id"))
+    private fun option(id: String) = rule.node(EndpointPickerTags.option(id))
+    private fun text(words: String) = rule.onNodeWithText(words, useUnmergedTree = true)
+
+    @Test
+    fun anEndpointIsPickedFromAListAndItsIdSavedUnseen() {
+        var reads = 0
+        endpointSetup { EndpointChoices(EndpointsState.Loaded(StoreFixtures.endpoints), onRefresh = { reads++ }) }
+        text("Choose an endpoint").assertExists()
+        endpointField.performClick()
+        rule.waitForIdle()
+        assertEquals("opening reads the list again", 1, reads)
+        for (words in listOf("prometheus.tunnel", "via Office · Online", "prometheus-lab.tunnel:9090", "via Lab · Offline", "*.example.com")) text(words).assertExists()
+        rule.onAllNodesWithText("Direct", useUnmergedTree = true).assertCountEquals(1)
+        for (words in listOf("Only yours, so the team can’t use it", "Covers several hosts, and this needs exactly one", "Its tunnel was removed")) text(words).assertExists()
+        for (id in listOf("s-wide", "s-mine", "s-old")) option(id).assertIsNotEnabled()
+        // An offline tunnel's route can be picked; connecting says it is offline.
+        option("s-lab").assertIsEnabled()
+        rule.onAllNodesWithTag(EndpointPickerTags.SEARCH, useUnmergedTree = true).assertCountEquals(0)
+        option("s-office").performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(EndpointPickerTags.SHEET, useUnmergedTree = true).assertCountEquals(0)
+        text("Office Prometheus").assertExists()
+        rule.onAllNodesWithText("s-office", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        rule.node(PluginSetupTags.SAVE).performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-office")), saves)
+    }
+
+    /** What it is connected through comes picked, is nothing to save by itself, and goes along once something else is filled in. */
+    @Test
+    fun theEndpointItIsConnectedThroughComesPicked() {
+        endpointSetup(state = PluginsState.Loaded(StoreFixtures.withPrometheus(InstallationStatus.Active))) {
+            EndpointChoices(EndpointsState.Loaded(StoreFixtures.endpoints), mapOf("secret_id" to "s-office"))
+        }
+        text("Office Prometheus").assertExists()
+        rule.onNodeWithText("Done").performClick()
+        assertEquals(listOf(emptyMap<String, String>()), saves)
+        rule.node(PluginActionTags.field("base_path")).performTextInput("/prometheus")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(mapOf("secret_id" to "s-office", "base_path" to "/prometheus"), saves.last())
+    }
+
+    @Test
+    fun anOpenListFollowsTheServer() {
+        var options by mutableStateOf(emptyList<com.slopus.happy.plugins.EndpointOption>())
+        endpointSetup { EndpointChoices(EndpointsState.Loaded(options)) }
+        endpointField.performClick()
+        rule.waitForIdle()
+        text("No endpoints yet").assertExists()
+        rule.node(EndpointPickerTags.ADD).assertExists()
+        // A route added elsewhere comes into the open list.
+        options = StoreFixtures.endpoints
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(EndpointPickerTags.EMPTY, useUnmergedTree = true).assertCountEquals(0)
+        option("s-office").performClick()
+        rule.waitForIdle()
+        rule.node(PluginSetupTags.SAVE).assertIsEnabled()
+        // Removed elsewhere, it is no longer picked and can't be sent.
+        options = options.filter { it.secretId != "s-office" }
+        rule.waitForIdle()
+        text("Choose an endpoint").assertExists()
+        rule.node(PluginActionTags.field("base_path")).performTextInput("/prometheus")
+        rule.node(PluginSetupTags.SAVE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aLongListIsSearchedByNameHostAndTunnel() {
+        endpointSetup { EndpointChoices(EndpointsState.Loaded(StoreFixtures.manyEndpoints)) }
+        endpointField.performClick()
+        rule.waitForIdle()
+        rule.node(EndpointPickerTags.SEARCH_FIELD).performTextInput("cluster 7")
+        rule.waitForIdle()
+        option("s-7").assertExists()
+        rule.onAllNodesWithTag(EndpointPickerTags.option("s-office"), useUnmergedTree = true).assertCountEquals(0)
+        rule.node(EndpointPickerTags.SEARCH_FIELD).performTextInput("zz")
+        rule.waitForIdle()
+        text("No endpoints match “cluster 7zz”.").assertExists()
+    }
+
+    @Test
+    fun theEndpointFieldWaitsRetriesAndFallsBackToTyping() {
+        var state by mutableStateOf<EndpointsState>(EndpointsState.Loading)
+        var retries = 0
+        endpointSetup { EndpointChoices(state, onRefresh = { retries++ }) }
+        text("Loading endpoints…").assertExists()
+        endpointField.assertIsNotEnabled()
+        state = EndpointsState.Failed
+        text("Endpoints couldn’t be loaded").assertExists()
+        endpointField.performClick()
+        assertEquals(1, retries)
+        rule.onAllNodesWithTag(EndpointPickerTags.SHEET, useUnmergedTree = true).assertCountEquals(0)
+        // A server without the list: the plain field, typed as before.
+        state = EndpointsState.Unsupported
+        endpointField.performTextInput(" prometheus.tunnel ")
+        rule.node(PluginSetupTags.SAVE).performClick()
+        assertEquals(listOf(mapOf("secret_id" to "prometheus.tunnel")), saves)
+    }
+
+    @Test
+    fun aRefusedEndpointSaysWhyUntilAnotherIsPicked() {
+        val acts = PluginActs().apply { refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("secret_id" to "The tunnel Lab is offline.")) }
+        endpointSetup(acts) { EndpointChoices(EndpointsState.Loaded(StoreFixtures.endpoints), mapOf("secret_id" to "s-lab")) }
+        rule.node(PluginActionTags.fieldError("secret_id")).assertTextEquals("The tunnel Lab is offline.")
+        assertEquals("The tunnel Lab is offline.", endpointField.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Error])
+        endpointField.performClick()
+        rule.waitForIdle()
+        option("s-office").performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(PluginActionTags.fieldError("secret_id"), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun theInstallationsPagePicksAnEndpointToo() {
+        val configured = mutableListOf<Map<String, String>>()
+        rule.setHappyContent {
+            PluginInstallationScreen(
+                prometheus, "i-prometheus", emptyList(), PluginActs(), false, { _, _ -> }, { _, _, v -> configured += v }, { _, _ -> }, {}, {},
+                endpoints = EndpointChoices(EndpointsState.Loaded(StoreFixtures.endpoints)),
+            )
+        }
+        rule.node(PluginActionTags.SAVE).assertIsNotEnabled()
+        endpointField.performClick()
+        rule.waitForIdle()
+        option("s-cloud").performClick()
+        rule.waitForIdle()
+        rule.node(PluginActionTags.SAVE).performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-cloud")), configured)
+    }
+
+    @Test
+    fun theEndpointPickersSizes() {
+        endpointSetup { EndpointChoices(EndpointsState.Loaded(StoreFixtures.endpoints)) }
+        val box = endpointField.bounds
+        assertDp("an empty field is a text field's 48", PluginSetupSpec.fieldHeight, box.bottom - box.top)
+        assertDp("on the keylines", PHONE_WIDTH - 32, box.right - box.left)
+        endpointField.performClick()
+        rule.waitForIdle()
+        val row = option("s-office").bounds
+        assertTrue("a row is at least 64", row.bottom - row.top >= EndpointPickerSpec.optionMinHeight)
+        assertDp("the whole width is the target", PHONE_WIDTH, row.right - row.left)
     }
 }

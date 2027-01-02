@@ -130,4 +130,17 @@
         <item quantity="many">Установлено %1$d</item>
         <item quantity="other">Установлено %1$d</item>
     </plurals>
+    <string name="plugins_endpoint_pick">Выберите эндпоинт</string>
+    <string name="plugins_endpoint_direct">Напрямую</string>
+    <string name="plugins_endpoint_personal">Только ваш, команда не может его использовать</string>
+    <string name="plugins_endpoint_several_hosts">Охватывает несколько хостов, а нужен ровно один</string>
+    <string name="plugins_endpoint_tunnel_removed">Его туннель удалён</string>
+    <string name="plugins_endpoint_unusable">Здесь его нельзя использовать</string>
+    <string name="plugins_endpoints_loading">Загрузка эндпоинтов…</string>
+    <string name="plugins_endpoints_failed">Не удалось загрузить эндпоинты</string>
+    <string name="plugins_endpoints_search">Поиск эндпоинтов</string>
+    <string name="plugins_endpoints_search_empty">Нет эндпоинтов по запросу «%1$s».</string>
+    <string name="plugins_endpoints_empty">Эндпоинтов пока нет</string>
+    <string name="plugins_endpoints_about">Эндпоинт — это адрес, к которому могут обращаться агенты, а данные для входа, если они нужны, хранятся в Happy: сервис в интернете или в вашей сети через туннель Happy.</string>
+    <string name="plugins_endpoints_add">Чтобы добавить эндпоинт, откройте Happy Desktop: маршрут туннеля — в разделе «Настройки» › «Туннели», секрет эндпоинта — в разделе «Настройки» › «Секреты». После этого он появится здесь.</string>
 </resources>
