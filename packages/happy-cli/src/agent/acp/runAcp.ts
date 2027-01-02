@@ -228,6 +228,11 @@ function formatAcpMessageForFrontend(agentName: string, msg: AgentMessage, detai
   }
 }
 
+/** Tool call start/end envelopes, which `--hide-tool-calls` keeps from the app. */
+export function isToolCallEnvelope(envelope: SessionEnvelope): boolean {
+  return envelope.ev.t === 'tool-call-start' || envelope.ev.t === 'tool-call-end';
+}
+
 function formatEnvelopeForServerLog(agentName: string, envelope: SessionEnvelope): AcpFormattedLog {
   if (envelope.ev.t === 'text') {
     const thinkingPrefix = envelope.ev.thinking ? 'thinking' : 'text';
@@ -453,6 +458,10 @@ export async function runAcp(opts: {
   args: string[];
   startedBy?: 'daemon' | 'terminal';
   verbose?: boolean;
+  /** The agent's session id to resume (`happy acp --resume <id>`). */
+  resumeSessionId?: string;
+  /** Don't send tool calls to the app (`happy acp --hide-tool-calls`). */
+  hideToolCalls?: boolean;
 }): Promise<void> {
   const verbose = opts.verbose === true;
   const sessionTag = randomUUID();
@@ -516,7 +525,7 @@ export async function runAcp(opts: {
   // process that died while a tool prompt was open — see the matching
   // call in claudeRemoteLauncher for the full rationale.
   permissionHandler.reset('Previous CLI process exited before responding');
-  const sessionManager = new AcpSessionManager();
+  const sessionManager = new AcpSessionManager({ toolCallsHidden: opts.hideToolCalls === true });
   const messageQueue = new MessageQueue2<AcpSwitchMode>((mode) => hashObject(mode));
   let currentPermissionMode: string | undefined;
   let currentModel: string | null | undefined;
@@ -545,6 +554,7 @@ export async function runAcp(opts: {
     permissionHandler,
     transportHandler: new DefaultTransport(opts.agentName),
     verbose,
+    resumeSessionId: opts.resumeSessionId,
   });
 
   let thinking = false;
@@ -588,6 +598,9 @@ export async function runAcp(opts: {
 
   const sendEnvelopes = (envelopes: SessionEnvelope[]) => {
     for (const envelope of envelopes) {
+      if (opts.hideToolCalls && isToolCallEnvelope(envelope)) {
+        continue;
+      }
       if (verbose) {
         const formatted = formatEnvelopeForServerLog(opts.agentName, envelope);
         logAcp('muted', formatted.text);
@@ -863,6 +876,11 @@ export async function runAcp(opts: {
   });
   session.keepAlive(thinking, 'remote');
 
+  // Hidden tool calls don't end a message: text goes out when the stream is quiet.
+  const idleFlushInterval = opts.hideToolCalls
+    ? setInterval(() => sendEnvelopes(sessionManager.flushIdle()), 500)
+    : null;
+
   const keepAliveInterval = setInterval(() => {
     session.keepAlive(thinking, 'remote');
   }, 2000);
@@ -892,6 +910,9 @@ export async function runAcp(opts: {
   try {
     const started = await backend.startSession();
     acpSessionId = started.sessionId;
+    if (backend.agentSessionId) {
+      logAcp('incoming', `${opts.agentName} session ${backend.agentSessionId}${opts.resumeSessionId ? ' (resumed)' : ''}; resume it with: happy acp --resume ${backend.agentSessionId} ...`);
+    }
     if (verbose) {
       if (!sawSlashCommands) {
         logAcp('muted', `Outgoing slash commands from ${opts.agentName}: not reported yet`);
@@ -958,6 +979,9 @@ export async function runAcp(opts: {
     }
   } finally {
     clearInterval(keepAliveInterval);
+    if (idleFlushInterval) {
+      clearInterval(idleFlushInterval);
+    }
     reconnectionHandle?.cancel();
     clearPendingTurn(new Error('ACP runner shutting down'));
 

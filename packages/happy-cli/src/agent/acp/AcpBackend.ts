@@ -206,6 +206,12 @@ export interface AcpBackendOptions {
 
   /** Log raw session updates to console */
   verbose?: boolean;
+
+  /**
+   * Resume this agent session (ACP `session/resume`, no history replay) instead
+   * of creating a new one. Startup fails if the agent cannot resume it.
+   */
+  resumeSessionId?: string;
 }
 
 /**
@@ -319,6 +325,10 @@ export class AcpBackend implements AgentBackend {
   private process: ChildProcess | null = null;
   private connection: ClientSideConnection | null = null;
   private acpSessionId: string | null = null;
+  /** The agent's own session id (what `happy acp --resume` takes); null until started. */
+  get agentSessionId(): string | null {
+    return this.acpSessionId;
+  }
   private disposed = false;
   /** Track active tool calls to prevent duplicate events */
   private activeToolCalls = new Set<string>();
@@ -794,7 +804,10 @@ export class AcpBackend implements AgentBackend {
         mcpServers: mcpServers as unknown as NewSessionRequest['mcpServers'],
       };
 
-      logger.debug(`[AcpBackend] Creating new session...`);
+      const resumeSessionId = this.options.resumeSessionId;
+      logger.debug(resumeSessionId
+        ? `[AcpBackend] Resuming session ${resumeSessionId}...`
+        : `[AcpBackend] Creating new session...`);
 
       const sessionResponse = await withRetry(
         async () => {
@@ -802,7 +815,11 @@ export class AcpBackend implements AgentBackend {
           try {
             const result = await Promise.race([
               startupFailurePromise,
-              this.connection!.newSession(newSessionRequest).then((res) => {
+              (resumeSessionId
+                ? this.connection!.resumeSession({ ...newSessionRequest, sessionId: resumeSessionId })
+                    .then((res): NewSessionResponse => ({ ...res, sessionId: resumeSessionId }))
+                : this.connection!.newSession(newSessionRequest)
+              ).then((res) => {
                 if (timeoutHandle) {
                   clearTimeout(timeoutHandle);
                   timeoutHandle = null;
@@ -823,7 +840,7 @@ export class AcpBackend implements AgentBackend {
           }
         },
         {
-          operationName: 'NewSession',
+          operationName: resumeSessionId ? 'ResumeSession' : 'NewSession',
           maxAttempts: RETRY_CONFIG.maxAttempts,
           baseDelayMs: RETRY_CONFIG.baseDelayMs,
           maxDelayMs: RETRY_CONFIG.maxDelayMs,
