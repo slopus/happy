@@ -151,26 +151,31 @@ class StoreShots {
         save("8-whose")
     }
 
-    /** Every window up, the sheet's over the page's. */
+    /** Every window up, the sheet's over the page's: each draws itself, as a capture of another window's root reads the page's pixels under Robolectric. */
+    @Suppress("UNCHECKED_CAST")
     private fun saveScreen(name: String) {
-        repeat(4) {
+        repeat(6) {
             rule.mainClock.advanceTimeBy(500)
             rule.waitForIdle()
             Thread.sleep(100)
         }
-        val roots = rule.onAllNodes(androidx.compose.ui.test.isRoot())
-        val shots = (0 until roots.fetchSemanticsNodes().size).map { roots[it].captureToImage().asAndroidBitmap() }
-        val whole = shots.first().copy(Bitmap.Config.ARGB_8888, true)
-        val canvas = android.graphics.Canvas(whole)
-        shots.drop(1).forEach {
-            canvas.drawColor(0x52000000)
-            canvas.drawBitmap(it.copy(Bitmap.Config.ARGB_8888, false), 0f, (whole.height - it.height).toFloat(), null)
+        val global = Class.forName("android.view.WindowManagerGlobal")
+        val views = global.getDeclaredField("mViews").apply { isAccessible = true }.get(global.getMethod("getInstance").invoke(null)) as List<android.view.View>
+        val shown = views.filter { it.isShown && it.width > 0 }
+        val page = Bitmap.createBitmap(shown.first().width, shown.first().height, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(page)
+        for (view in shown) {
+            val at = IntArray(2).also(view::getLocationOnScreen)
+            canvas.save()
+            canvas.translate(at[0].toFloat(), at[1].toFloat())
+            view.draw(canvas)
+            canvas.restore()
         }
-        File(dir, "$name.png").outputStream().use { whole.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(dir, "$name.png").outputStream().use { page.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun endpoints(name: String, dark: Boolean, state: EndpointsState, current: String? = null, refused: String? = null, open: Boolean = false, active: Boolean = false) {
-        val acts = PluginActs().apply { refused?.let { refusal = PluginRefusal.Fields(mapOf("secret_id" to it)) } }
+        val acts = PluginActs()
         val store = PluginsState.Loaded(StoreFixtures.withPrometheus(if (active) InstallationStatus.Active else InstallationStatus.NeedsSetup))
         show(dark) {
             PluginSetupScreen(
@@ -178,7 +183,14 @@ class StoreShots {
                 endpoints = EndpointChoices(state, current?.let { mapOf("secret_id" to it) }.orEmpty()),
             )
         }
-        if (open) rule.node(PluginActionTags.field("secret_id")).performClick()
+        if (open || refused != null) rule.node(PluginActionTags.field("secret_id")).performClick()
+        if (refused != null) {
+            // Picked, then refused when it was saved.
+            rule.waitForIdle()
+            rule.node(EndpointPickerTags.option("s-lab")).performClick()
+            rule.waitForIdle()
+            acts.refusal = PluginRefusal.Fields(mapOf("secret_id" to refused))
+        }
         saveScreen("endpoint-$name-" + if (dark) "dark" else "light")
     }
 
@@ -193,8 +205,8 @@ class StoreShots {
     @Test fun endpointOnlineDark() = endpoints("3-online", true, listed, "s-office", active = true)
     @Test fun endpointDirect() = endpoints("4-direct", false, listed, "s-cloud", active = true)
     @Test fun endpointDirectDark() = endpoints("4-direct", true, listed, "s-cloud", active = true)
-    @Test fun endpointRefused() = endpoints("5-offline-refused", false, listed, "s-lab", refused = offline)
-    @Test fun endpointRefusedDark() = endpoints("5-offline-refused", true, listed, "s-lab", refused = offline)
+    @Test fun endpointRefused() = endpoints("5-offline-refused", false, listed, refused = offline)
+    @Test fun endpointRefusedDark() = endpoints("5-offline-refused", true, listed, refused = offline)
     @Test fun endpointEmpty() = endpoints("6-empty", false, EndpointsState.Loaded(emptyList()), open = true)
     @Test fun endpointEmptyDark() = endpoints("6-empty", true, EndpointsState.Loaded(emptyList()), open = true)
     @Test fun endpointFailed() = endpoints("7-failed", false, EndpointsState.Failed)
