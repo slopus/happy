@@ -1,5 +1,6 @@
 package com.slopus.happy.ui.feedback
 
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -17,10 +19,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -28,8 +32,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -48,9 +52,13 @@ import com.slopus.happy.ui.PHONE_WIDTH
 import com.slopus.happy.ui.assertActionsLabelled
 import com.slopus.happy.ui.assertDp
 import com.slopus.happy.ui.bounds
+import com.slopus.happy.ui.components.StateAnimationTags
+import com.slopus.happy.ui.components.StateArt
+import com.slopus.happy.ui.components.StateCompositions
 import com.slopus.happy.ui.node
 import com.slopus.happy.ui.setHappyContent
 import com.slopus.happy.ui.theme.HappyTheme
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -59,9 +67,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.IOException
 
 /** The form at a phone's size: what it says is sent, its errors beside Send, its one size in every state, and font scale 2.0. */
 @RunWith(AndroidJUnit4::class)
@@ -163,6 +171,35 @@ class FeedbackFormTest {
         rule.onNode(hasTestTag(FeedbackTags.ANOTHER)).assertDoesNotExist()
         rule.node(FeedbackTags.FIELD).assertIsFocused()
         rule.node(FeedbackTags.SEND).assertIsNotEnabled()
+    }
+
+    @Test
+    fun theThankYousCrowIsOnlyAPicture() {
+        show()
+        rule.node(FeedbackTags.FIELD).performTextInput("It broke")
+        rule.waitUntil(5_000) { StateCompositions.peek(StateArt.Reported.raw) != null }
+        send()
+        val crow = rule.node(StateAnimationTags.ANIMATION)
+        assertDp("crow", 96, crow.bounds.width)
+        crow.assertHasNoClickAction()
+        assertTrue("TalkBack passes it by", crow.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription) == null)
+        rule.assertActionsLabelled()
+    }
+
+    /** Animations removed, it stands on its last frame from the start and never moves. */
+    @Test
+    fun withAnimationsRemovedTheCrowStandsStill() {
+        Settings.Global.putFloat(RuntimeEnvironment.getApplication().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        StateCompositions.get(RuntimeEnvironment.getApplication(), StateArt.Reported.raw)
+        show()
+        rule.node(FeedbackTags.FIELD).performTextInput("It broke")
+        send()
+        val crow = rule.node(StateAnimationTags.ANIMATION)
+        val first = crow.captureToImage().toPixelMap()
+        assertTrue("it is drawn", (0 until first.width).any { first[it, first.height / 2] != first[0, 0] })
+        rule.mainClock.advanceTimeBy(1_500)
+        val later = crow.captureToImage().toPixelMap()
+        assertTrue("nothing moved", first.buffer.contentEquals(later.buffer))
     }
 
     @Test

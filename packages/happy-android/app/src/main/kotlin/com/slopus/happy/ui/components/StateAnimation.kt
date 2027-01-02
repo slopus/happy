@@ -101,6 +101,12 @@ enum class StateArt(@RawRes val raw: Int, val restsOnFirstFrame: Boolean = false
      * clip as a mask, the same bytes happy-ios ships (its `Resources/Animations/PROVENANCE.md`); Steve, 2026-12-18.
      */
     Private(R.raw.state_monkey_hear_no_evil),
+
+    /**
+     * A bug has been reported, so it can be eaten: the feedback form's thank-you (crow eating a worm,
+     * `552afcb2…`). Desktop's `crow-eating-worm.json` byte for byte; Steve, 2027-01-02.
+     */
+    Reported(R.raw.state_crow_eating_worm),
 }
 
 object StateAnimationTags {

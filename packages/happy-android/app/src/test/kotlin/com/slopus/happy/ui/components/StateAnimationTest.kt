@@ -57,6 +57,7 @@ class StateAnimationTest {
             StateArt.Action to "6d23637e2b8e7d83",
             StateArt.MirrorBall to "58f32f20c8ac9d81",
             StateArt.Private to "f5a3569121ec8dd2",
+            StateArt.Reported to "552afcb2eb6c648a",
         )
         val resources = RuntimeEnvironment.getApplication().resources
         for ((art, hash) in expected) {

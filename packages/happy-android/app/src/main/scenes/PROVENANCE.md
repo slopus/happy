@@ -49,3 +49,16 @@ its picture with animations off, is its last frame as a 240 px WebP in
 | `res/raw/state_checkmark.json` (frames 0–180) | `checkmark.tgs` (`4234e829565d50114f2a228cf69afe8d1d5f5497768933393e4794b645136b0b`) | `f4b52290c81e62c6abc5679a597c9e615cae829e3056547be25f88da4e459284` |
 | `res/drawable-nodpi/content_memo_still.webp` | `memo-still-240.webp` | `6c1d3511630d0099789483aca0fc9062e5b92894b97b8d7363bc80418cad6458` |
 | `res/drawable-nodpi/content_checkmark_still.webp` | `checkmark-still-240.webp` | `cbfb01aefb857bee3971200a2a72dde497001caf7a52e84ce5e1039d5b511abc` |
+
+## Crow eating a worm
+
+The feedback form's thank-you (`StateArt.Reported`). Desktop's
+`packages/happy-desktop-ui/src/assets/animations/crow-eating-worm.json` at
+commit `6dac339b1f6d0652eafb54570548fa307d008a10`, unchanged: Lottie 5.6.3,
+512x512, 60 fps, frames 0–180. Supplied by the project owner as a Telegram
+sticker on 11 Nov 2026 (desktop's `assets/animations/PROVENANCE.md`), with no
+author or upstream licence recorded in it.
+
+| file | SHA-256 |
+| ---- | ------- |
+| `res/raw/state_crow_eating_worm.json` | `552afcb2eb6c648a6ba5356acdea938c11fb9d21df521230fe7b868a72e4e322` |

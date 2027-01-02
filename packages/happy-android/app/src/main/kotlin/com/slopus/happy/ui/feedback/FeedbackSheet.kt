@@ -89,9 +89,10 @@ import com.slopus.happy.ui.components.Octicon
 import com.slopus.happy.ui.components.RoundButton
 import com.slopus.happy.ui.components.RoundButtonDisplay
 import com.slopus.happy.ui.components.RoundButtonSize
-import com.slopus.happy.ui.components.StateAnimation
+import com.slopus.happy.ui.components.SceneAnimation
 import com.slopus.happy.ui.components.StateArt
 import com.slopus.happy.ui.components.TrackOverlay
+import com.slopus.happy.ui.components.WarmScenes
 import com.slopus.happy.ui.layout.ContentTokens
 import com.slopus.happy.ui.layout.LocalWindowLayout
 import com.slopus.happy.ui.settings.openExternalUrl
@@ -199,6 +200,8 @@ internal fun FeedbackSheet(store: FeedbackStore, context: FeedbackContext, onDis
     }
 }
 
+private val WARM = listOf(StateArt.Reported.raw)
+
 /**
  * [FeedbackSheet]'s content, apart from its sheet. Spec: "Send feedback"
  * (17/22 semibold) and a line on what to write; the field, focused, its
@@ -212,6 +215,8 @@ internal fun FeedbackSheet(store: FeedbackStore, context: FeedbackContext, onDis
 internal fun FeedbackForm(state: FeedbackState, context: FeedbackContext, onEdit: (String) -> Unit, onSend: () -> Unit, onRestart: () -> Unit) {
     val colors = HappyTheme.colors
     val sent = state.phase == FeedbackPhase.Sent
+    // Read while the person writes, so the crow is there in the thank-you's first frame.
+    WarmScenes(WARM)
     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = FeedbackSpec.inset)) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Form(state, context, onEdit, onSend, if (sent) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier)
@@ -315,7 +320,8 @@ private fun Thanks(onRestart: () -> Unit) {
         Modifier.fillMaxWidth().testTag(FeedbackTags.THANKS),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        StateAnimation(StateArt.Done, size = FeedbackSpec.art)
+        // Desktop's crow, as its card has it: it plays once and holds its last frame, only a picture, not a button.
+        SceneAnimation(StateArt.Reported.raw, requested = 1, onReplay = null, size = FeedbackSpec.art)
         Column(
             Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -325,8 +331,8 @@ private fun Thanks(onRestart: () -> Unit) {
         }
         Box(Modifier.width(IntrinsicSize.Max)) {
             RoundButton(
-                stringResource(R.string.feedback_another), onRestart, Modifier.background(colors.surfaceHigh, RoundedCornerShape(percent = 50)).testTag(FeedbackTags.ANOTHER),
-                size = RoundButtonSize.Normal, display = RoundButtonDisplay.Ghost, wraps = true,
+                stringResource(R.string.feedback_another), onRestart, Modifier.background(colors.surfaceHighest, RoundedCornerShape(percent = 50)).testTag(FeedbackTags.ANOTHER),
+                size = RoundButtonSize.Normal, display = RoundButtonDisplay.Inverted, contentColor = colors.text,
             )
         }
     }

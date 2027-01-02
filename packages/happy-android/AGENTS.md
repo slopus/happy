@@ -4663,6 +4663,8 @@ every mode: Happy Cloud, a paired or team Happy Agent, Happy CLI and signed out.
 - **The id** (`FeedbackStore`, one per app): the same trimmed text sent again is the same report, context and id
   included, because the first may have been stored; any other text is a new one. Nothing is sent again by itself: the
   intake allows 20 requests in 10 minutes from one address.
+- **The thank-you** shows desktop's crow eating a worm (`StateArt.Reported`): once, then its last frame, not a button;
+  with animations removed, that frame alone. The form reads it ahead (`WarmScenes`).
 - **The draft** is a file in `noBackupFilesDir` with the last attempt in it, so it outlives the sheet and the process. It
   goes with the last Happy CLI account's sign-out, as the rest of this phone's state does.
 - **The open page** (`ui/feedback/FeedbackPlaces.kt`) goes as its `happy://` link. A new page a link can name joins that
