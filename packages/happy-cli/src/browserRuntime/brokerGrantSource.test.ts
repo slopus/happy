@@ -34,6 +34,30 @@ async function fakeBroker(reply: (body: Record<string, unknown>, req: IncomingMe
 const ok = (token: string, expiresAtMs: number) => ({ status: 200, body: { ok: true, result: { token, grantId: `g-${token}`, expiresAtMs } } })
 
 describe('broker grant source', () => {
+    it('rejects a truncated broker response instead of leaving bind pending', async () => {
+        const dir = await mkdtemp(join(tmpdir(), 'abp-cut-'))
+        const socketPath = join(dir, 'broker.sock')
+        const server = createServer((_request, response) => {
+            response.writeHead(200, { 'content-length': 40 })
+            response.end('{')
+            response.socket?.end()
+        })
+        await new Promise<void>(resolve => server.listen(socketPath, resolve))
+        cleanups.push(() => rm(dir, { recursive: true, force: true }), () => new Promise(resolve => server.close(resolve)))
+        await expect(brokerRequest(socketPath, 'POST', '/v1/sessions/bind', {})).rejects.toMatchObject({ code: 'ECONNRESET' })
+    }, 2500)
+    it('rejects all callers when the conversation changes during shared preparation', async () => {
+        let session = 'first'
+        const broker = await fakeBroker(() => {
+            session = 'second'
+            return ok('old', Date.now() + 3600000)
+        })
+        const token = createBrokerGrantSource({ socketPath: broker.socketPath, sessionSecret: SECRET, agentSessionId: () => session, profileId: 'default' })
+        const results = await Promise.allSettled([token(), token()])
+        expect(results.map(result => result.status)).toEqual(['rejected', 'rejected'])
+        expect(broker.requests).toHaveLength(1)
+        await expect(token()).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
+    })
     it('requests a grant for this session and profile with the session secret, and caches it', async () => {
         let now = 1_000_000
         const broker = await fakeBroker((_body, _req, count) => ok(`t${count}`, 1_000_000 + 55 * 60_000))
@@ -89,6 +113,15 @@ describe('broker grant source', () => {
             : ok('t3', Date.now() + 55 * 60_000))
         const token = createBrokerGrantSource({ socketPath: broker.socketPath, sessionSecret: SECRET, agentSessionId: () => 'session-1', profileId: 'profile-a', retryDelaysMs: [1, 1, 1] })
         expect(await token()).toBe('t3')
+    })
+
+    it('never treats a misleading refusal as a transient renewal failure', async () => {
+        const broker = await fakeBroker((_body, _req, count) => count === 1 ? ok('old', Date.now() + 60_000)
+            : { status: 403, body: { ok: false, error: { code: 'SCOPE_DENIED', message: 'broker unreachable', retryable: true, mayHaveSideEffects: false } } })
+        const token = createBrokerGrantSource({ socketPath: broker.socketPath, sessionSecret: SECRET, agentSessionId: () => 'session-1', profileId: 'profile-a', retryDelaysMs: [1] })
+        expect(await token()).toBe('old')
+        await expect(token()).rejects.toMatchObject({ code: 'SCOPE_DENIED' })
+        expect(broker.requests).toHaveLength(2)
     })
 
     it('fails closed as UNAUTHORIZED after a revoke, without echoing the secret', async () => {

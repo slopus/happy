@@ -174,6 +174,7 @@ export function startBrowserAttentionWatcher(options: DeliveryOptions & {
     happyHomeDir: string
     machineId: string
     env?: NodeJS.ProcessEnv
+    active?: () => boolean
     /** Personal runtime: Studio signs each poll instead of a daemon token. */
     native?: NativeBrokerRequestOptions
     log(message: string): void
@@ -185,7 +186,10 @@ export function startBrowserAttentionWatcher(options: DeliveryOptions & {
     const scope = createHash('sha256').update(JSON.stringify([options.serverUrl, options.machineId, socketPath])).digest('hex')
     const watcher = new BrowserAttentionWatcher({
         store: createAttentionCursorStore(join(options.happyHomeDir, 'browser-attention', `${scope}.json`)),
-        poll: (afterSeq, signal) => native ? pollNativeBrowserAttention(native, afterSeq, signal) : pollBrowserAttention(config!, afterSeq, signal),
+        poll: (afterSeq, signal) => {
+            if (options.active && !options.active()) throw new Error('Shared host revoked')
+            return native ? pollNativeBrowserAttention(native, afterSeq, signal) : pollBrowserAttention(config!, afterSeq, signal)
+        },
         deliver: (event, signal) => deliverBrowserAttention(event, signal, options),
         log: options.log,
     })

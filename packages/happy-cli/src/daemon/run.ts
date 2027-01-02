@@ -258,7 +258,8 @@ import {
 import { machineIdentityMetadataUpdate } from './machineIdentityMetadata';
 import { listMachineIdTwins } from './machineIdTwins';
 import { probePageView } from './agentBrowserSealedConsole';
-import { agentBrowserMachineCapability, agentBrowserMetadataUpdate, browserTaskLineage, browserTaskSpawnSeed, createBrowserTaskSessionBroker, spawnResumedWithBrowserTaskRegistration, startBrowserTaskReconciliation, type BrowserTaskRegistration, type BrowserTaskSessionBroker } from './browserTaskBroker';
+import type { SharedHostAdmission } from './sharedHostBridge';
+import { agentBrowserMachineCapability, agentBrowserMetadataUpdate, browserTaskLineage, browserTaskSpawnSeed, createBrowserTaskSessionBroker, sharedBrokerReady, spawnResumedWithBrowserTaskRegistration, startBrowserTaskReconciliation, type BrowserTaskRegistration, type BrowserTaskSessionBroker } from './browserTaskBroker';
 import { forgetInheritedPersonalBrowserEnv, readPersonalBrowserRuntime, watchPersonalBrowserRuntime } from './personalBrowserRuntime';
 import { checkDesktopBrowserLoginSocket, createDesktopBrowserLoginClient, desktopBrowserLoginDescriptor, type DesktopBrowserLoginDescriptor } from '@/browserRuntime/desktopBrowserLogin';
 import { brokerRequest, createNativeBrokerRequest, type NativeBrokerRequestOptions } from '@/browserRuntime/brokerGrantSource';
@@ -780,7 +781,7 @@ export async function scriptAutomationAccountId(input: {
     return profile.id;
 }
 
-export async function startDaemon(): Promise<void> {
+export async function startDaemon(admitSharedHost?: SharedHostAdmission): Promise<void> {
   if (process.platform === 'win32') enableDaemonAclWorker();
   // Host bootstrap belongs to this incarnation, never to spawned agent children.
   const writeScopeHostEnvironment = Object.fromEntries(Object.entries(process.env)
@@ -954,6 +955,7 @@ export async function startDaemon(): Promise<void> {
   const stopScriptWorker = () => scriptRuntime?.stop().catch((error) =>
     logger.debug('[script-automations] Shutdown report remains in outbox', error));
   let stopBrowserAttention: () => Promise<void> = async () => undefined;
+  let stopSharedHost = () => {};
   try {
     // npm 12 blocks install scripts it was not told to allow, so a plain
     // `npm i -g` can leave the postinstall artifacts behind. Restore them before
@@ -2062,10 +2064,31 @@ export async function startDaemon(): Promise<void> {
     // Execution machine H only: per-session Agent Browser grants via the Runtime broker.
     // A corrupt revocation queue disables browser grants (fail closed) and is left for repair.
     let browserTaskBroker: BrowserTaskSessionBroker | undefined;
+    const sharedHost = admitSharedHost && await Promise.resolve().then(async () => {
+      const settings = await readSettings({ strict: true });
+      if (settings.machineType !== 'shared' || settings.machineId !== machineId || !['darwin', 'win32'].includes(process.platform)
+        || Object.keys(process.env).some(key => key.startsWith('HAPPY_BROWSER_TASK_'))) throw new Error('Invalid shared host');
+      const service = await admitSharedHost(machineId);
+      if (!await sharedBrokerReady(service.env, service.active)) { service.stop(); throw new Error('Inactive shared host'); }
+      return service;
+    }).catch(() => {
+      logger.warn('[DAEMON RUN] Shared host admission failed; browser disabled');
+      return false as const;
+    });
+    const browserEnv = sharedHost === false ? {} : sharedHost ? sharedHost.env : process.env;
+    const sharedSessionEnv = () => sharedHost && sharedHost.active() ? {
+      HAPPY_BROWSER_TASK_RUNTIME_URL: sharedHost.env.HAPPY_BROWSER_TASK_RUNTIME_URL,
+      HAPPY_BROWSER_TASK_BROKER_SOCKET: sharedHost.env.HAPPY_BROWSER_TASK_BROKER_SOCKET,
+      HAPPY_BROWSER_TASK_TENANCY: 'shared', HAPPY_BROWSER_TASK_HOST_MODE: 'dedicated-host',
+    } : {};
+    if (sharedHost) stopSharedHost = sharedHost.stop;
     // Attentions for live Chat(beta) run-once turns, delivered by resuming the session at its exit.
     const heldBrowserAttentions = createHeldBrowserAttentions();
     try {
-      browserTaskBroker = createBrowserTaskSessionBroker(process.env, undefined, {
+      if (sharedHost !== false) browserTaskBroker = createBrowserTaskSessionBroker(browserEnv, sharedHost ? (...args) => {
+        if (!sharedHost.active()) throw new Error('Shared host revoked');
+        return brokerRequest(...args);
+      } : undefined, {
         pendingRevocationsFile: join(configuration.happyHomeDir, 'browser-task-revocations.json'),
       });
     } catch (error) {
@@ -2081,7 +2104,7 @@ export async function startDaemon(): Promise<void> {
     let browserNativeDeviceSigner: BrowserNativeDeviceSigner | undefined;
     let stageChatAttachmentLaunch: ((input: ChatAttachmentLaunch) => Promise<string | null>) | undefined;
     let personalDesktopLogin: DesktopBrowserLoginDescriptor | undefined;
-    const personalBrowserWatch = browserTaskBroker || process.env.HAPPY_BROWSER_TASK_RUNTIME_URL ? undefined : watchPersonalBrowserRuntime({
+    const personalBrowserWatch = sharedHost !== undefined || browserTaskBroker || process.env.HAPPY_BROWSER_TASK_RUNTIME_URL ? undefined : watchPersonalBrowserRuntime({
       desktopLogin: () => personalDesktopLogin,
       deviceProof: async request => {
         if (!browserNativeDeviceSigner) throw new Error('NATIVE_DEVICE_APPROVAL_REQUIRED');
@@ -2780,7 +2803,7 @@ export async function startDaemon(): Promise<void> {
         const browserTaskSeed = browserTaskSpawnSeed(await browserTaskBroker?.register(browserTaskLineage(options), options.browserAttestation));
         browserTaskRegistration = browserTaskSeed.registration;
         // Session process only: the secret, or why there is none. It removes both from its env before spawning claude.
-        Object.assign(extraEnv, browserTaskSeed.environment);
+        Object.assign(extraEnv, sharedSessionEnv(), browserTaskSeed.environment);
         // Desktop extension MCP servers (launchMcpServers.ts): a seed after expansion like the others, so a `${...}`
         // in a value is content. The organization's server names are looked up while the child starts.
         const requestedLaunchMcp = options.launchMcpServers;
@@ -4011,7 +4034,7 @@ export async function startDaemon(): Promise<void> {
         const result = await spawnResumedWithBrowserTaskRegistration({
           broker: browserTaskBroker,
           agentSessionId: happySessionId,
-          env: resumedEnvironment,
+          env: Object.assign(resumedEnvironment, sharedSessionEnv()),
           spawn: async (env) => {
             if (options?.writeScopeEnvironment) {
               if (!options.writeScopeValidate) throw new Error('WRITE_SCOPE_VALIDATION_REQUIRED');
@@ -5166,6 +5189,11 @@ export async function startDaemon(): Promise<void> {
       ? api.machineSyncClient(machine, deviceKeys, deviceEnrollment ?? undefined, initialDaemonState,
         createFilesystemWriteAdmission({ home: configuration.happyHomeDir }), admitSubprocess, reserveLegacyDispatch)
       : api.machineSyncClient(machine, deviceKeys, deviceEnrollment ?? undefined, initialDaemonState);
+    if (sharedHost !== undefined) apiMachine.sharedBrowserRuntime = async () => {
+      if (!sharedHost || !sharedHost.active() || !browserTaskBroker) return undefined;
+      const origin = await probePageView(browserEnv);
+      return sharedHost.active() && origin ? origin : undefined;
+    };
     if (standaloneWindows) apiMachine.setWindowsStandaloneTrial();
     automationDeliveryRecord = (runId, code) => {
       void apiMachine.serverAutomationTransport().recordDelivery?.({ runId, code })
@@ -5200,9 +5228,12 @@ export async function startDaemon(): Promise<void> {
     // An existing machine keeps the metadata it first registered with: publish the agent browser capability
     // (Studio sends session-user attestations only to machines that report it).
     publishAgentBrowserCapability = async () => {
-      const probe = await probePageView(process.env)
-      const capability = agentBrowserMachineCapability(process.env, !!probe)
+      const probe = sharedHost && !sharedHost.active() ? null : await probePageView(browserEnv)
+      const advertised = sharedHost === false || (sharedHost && (!browserTaskBroker || !probe || !await sharedBrokerReady(browserEnv, sharedHost.active)))
+        ? undefined : agentBrowserMachineCapability(browserEnv, !!probe, !!sharedHost)
+      const capability = advertised?.tenancyMode === 'shared' && probe === null ? { ...advertised, pageViewUnavailable: 1 as const } : advertised
       if (!agentBrowserMetadataUpdate(machine.metadata, capability, probe === null)) return
+      logger.debug(`[DAEMON RUN] Browser page view: ${sharedHost === false || (sharedHost && !capability) ? 'host-unavailable' : probe === null ? 'health-unconfirmed' : probe ? 'ready' : 'unsupported'}`)
       await apiMachine.updateMachineMetadata((metadata) => agentBrowserMetadataUpdate(metadata, capability, probe === null) ?? metadata!)
         .catch((error) => logger.debug('[DAEMON RUN] agent browser capability not published', error));
     };
@@ -6693,6 +6724,7 @@ export async function startDaemon(): Promise<void> {
           await writeScopeRuntime?.close();
           await standaloneWindows?.owner.close();
           await residentModules?.close();
+          stopSharedHost();
           await stopBrowserBridge();
           await cleanupDaemonState();
           try {
@@ -6881,7 +6913,7 @@ export async function startDaemon(): Promise<void> {
       }
       heartbeatRunning = true;
       void checkpointRetentionSchedule.tick();
-      if (process.env.HAPPY_BROWSER_TASK_RUNTIME_URL) void publishAgentBrowserCapability?.();
+      if (sharedHost || process.env.HAPPY_BROWSER_TASK_RUNTIME_URL) void publishAgentBrowserCapability?.();
 
       if (process.env.DEBUG) {
         logger.debug(`[DAEMON RUN] Health check started at ${new Date().toLocaleString()}`);
@@ -7123,6 +7155,7 @@ export async function startDaemon(): Promise<void> {
       stopBrowserTaskReconciliation();
       await stopBrowserAttention();
       await personalBrowserWatch?.stop();
+      stopSharedHost();
 
       // Clear health check interval
       if (restartOnStaleVersionAndHeartbeat) {
@@ -7191,6 +7224,8 @@ export async function startDaemon(): Promise<void> {
     };
 
     const browserAttentionOptions: Parameters<typeof startBrowserAttentionWatcher>[0] = {
+      env: browserEnv,
+      ...(sharedHost ? { active: sharedHost.active } : {}),
       happyHomeDir: configuration.happyHomeDir,
       serverUrl: configuration.serverUrl,
       machineId,
@@ -7210,6 +7245,11 @@ export async function startDaemon(): Promise<void> {
       log: (message) => logger.debug(message),
     };
     stopBrowserAttention = startBrowserAttentionWatcher(browserAttentionOptions);
+    if (sharedHost) sharedHost.onRevoke(() => {
+      stopBrowserTaskReconciliation();
+      void stopBrowserAttention();
+      void publishAgentBrowserCapability?.();
+    });
     // The personal runtime may become active later; its attention feed then starts too.
     let stopPersonalAttention: (() => Promise<void>) | undefined;
     const stopBaseAttention = stopBrowserAttention;
@@ -7230,6 +7270,7 @@ export async function startDaemon(): Promise<void> {
   } catch (error) {
     const bashRpcsDrained = drainBashRpcs();
     stopWorkMachineCredential();
+    stopSharedHost();
     await stopUsageRecovery();
     await stopBrowserAttention();
     await standaloneWindows?.owner.close().catch(() => {});

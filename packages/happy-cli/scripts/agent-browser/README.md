@@ -1,5 +1,15 @@
 # Agent Browser execution machine (H): install and operate
 
+## Shared desktop verification only (not an installer)
+
+Mac staging: from `packages/happy-cli`, run `pnpm exec esbuild src/daemon/sharedMacService.ts --bundle --platform=node --format=cjs --outfile=dist/relay.cjs` and `plutil -lint scripts/agent-browser/com.buzzni.saycode.abp.plist`. The plist is not auto-installed. The standalone relay expects root-owned `/Library/SaycodeABP` with a protected Node executable (`node`), `relay.cjs`, `issuer.pem`, and root:`_sayabp` 0640 `host.json` (numeric uid, gid, agentGid, daemonUid, vmUid, machineId and workspaceId strings, and the signed bridge config under `config`). The service's private primary group must exclude agent accounts. Its supplementary broker group must include the dedicated daemon and authorized agents. `run` must be `_sayabp:_sayabp` 0750. No extended ACLs. The relay polls protected inputs every two seconds and stops on changes; replace the lease before a manual restart. `run/endpoints.json` is diagnostic only, may be stale after any failure, and must never authorize admission. The identity values alone do not prove process isolation. Do not load on an unmanaged host or give an agent account access to VM controls.
+
+`shared-host.ts` is a source-only, supervised test process. `shared-guest.mjs` routes its two mutually authenticated TLS 1.3 lanes to the Linux shared runtime and private broker. Neither script provisions a VM, grants OS isolation, nor enables a normal daemon. Never use production keys with the verification parent: it supplies the issuer and the test credentials itself. No public listener, profile directory or VM management API should be shared with agents.
+
+On macOS with OpenSSL, run `pnpm exec vitest run --project unit src/daemon/sharedHostBridge.test.ts` from `packages/happy-cli`. The test uses ephemeral certificates, a synthetic Studio issuer, an HTTP health stub and the real shared broker. The supervisor passes a signed `abp-host-v1:` lease over IPC, not command-line arguments. The signature covers the base64url payload: machine, workspace, generation, platform, SHA-256 pins for both certificates, isolation declaration, issued and expiry times in milliseconds (at most 24 hours). Rotate the generation and credentials together; never reuse a guest's registration store for a new trust domain.
+
+Production admission remains unwired. It requires a trusted system supervisor, independent per-session identities, private VM control and data volumes, a protected daemon token, a restricted Mac group or independently verified Windows pipe DACL, and a fresh guest generation on replacement. Test cross-account denial of process, file, socket and credential access before activation. Disconnect the supervisor to stop the verification bridge. Do not convert a dedicated install or delete a profile to roll back.
+
 Saydo `specs/agent-browser-deploy` D11 (stream S6). These scripts turn a clean Linux machine
 with systemd and Docker into execution machine H: Happy daemon as `agent`, Claude as
 `agent-sbx` inside the S1 sandbox, the CONNECT proxy as `abp-proxy`, and the Browser Runtime

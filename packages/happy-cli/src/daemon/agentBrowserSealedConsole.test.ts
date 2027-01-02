@@ -1,8 +1,30 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forwardSealedConsoleRequest, sealedConsoleRuntimeUrl, pageViewRuntimeUrl, probePageView } from './agentBrowserSealedConsole'
 
 describe('forwardSealedConsoleRequest', () => {
+    it('recovers one broken connection but never retries a refusal', async () => {
+        const env = { HAPPY_BROWSER_TASK_TENANCY: 'shared', HAPPY_BROWSER_TASK_RUNTIME_URL: runtimeUrl }
+        const probe = vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new TypeError('fetch failed', { cause: { code: 'UND_ERR_SOCKET' } }))
+        try {
+            health = { ok: true, features: { sharedPageView: 1 } }
+            expect(await probePageView(env)).toBe(runtimeUrl)
+            probe.mockResolvedValueOnce(new Response(null, { status: 403 }))
+            expect(await probePageView(env)).toBeNull()
+            expect(probe).toHaveBeenCalledTimes(3)
+        } finally { probe.mockRestore() }
+    })
+    it('rechecks shared health once on timeout but not after an explicit negative report', async () => {
+        const env = { HAPPY_BROWSER_TASK_TENANCY: 'shared', HAPPY_BROWSER_TASK_RUNTIME_URL: runtimeUrl }
+        const probe = vi.spyOn(globalThis, 'fetch').mockRejectedValueOnce(new DOMException('timeout', 'TimeoutError'))
+        try {
+            health = { ok: true, features: { sharedPageView: 1 } }
+            expect(await probePageView(env)).toBe(runtimeUrl)
+            health = { ok: true, features: {} }
+            expect(await probePageView(env)).toBeUndefined()
+            expect(probe).toHaveBeenCalledTimes(3)
+        } finally { probe.mockRestore() }
+    })
     let runtime: Server
     let runtimeUrl = ''
     let health: unknown

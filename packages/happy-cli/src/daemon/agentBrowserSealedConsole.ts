@@ -48,16 +48,26 @@ export async function probePageView(env: NodeJS.ProcessEnv): Promise<string | nu
     const port = runtimePort(env.HAPPY_BROWSER_TASK_RUNTIME_URL)
     if (!port) return undefined
     const origin = `http://127.0.0.1:${port}`
-    try {
-        const response = await fetch(`${origin}/v1/health`, { redirect: 'error', signal: AbortSignal.timeout(1500) })
-        if (!response.ok) return null
-        const feature = tenancy === 'shared' ? 'sharedPageView' : 'dedicatedPageView'
-        const health = z.object({ ok: z.literal(true), features: z.record(z.string(), z.unknown()).optional() }).safeParse(await response.json())
-        if (!health.success) return null
-        return health.data.features?.[feature] === 1 ? origin : undefined
-    } catch {
-        return null
+    for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt) await new Promise(resolve => setTimeout(resolve, 250))
+        try {
+            const response = await fetch(`${origin}/v1/health`, { redirect: 'error', signal: AbortSignal.timeout(1500) })
+            if (response.status === 503 && tenancy === 'shared' && !attempt) {
+                void response.body?.cancel().catch(() => {})
+                continue
+            }
+            if (!response.ok) return null
+            const feature = tenancy === 'shared' ? 'sharedPageView' : 'dedicatedPageView'
+            const health = z.object({ ok: z.literal(true), features: z.record(z.string(), z.unknown()).optional() }).safeParse(await response.json())
+            if (!health.success) return null
+            return health.data.features?.[feature] === 1 ? origin : undefined
+        } catch (error) {
+            const cause = error instanceof Error ? error.cause as NodeJS.ErrnoException | undefined : undefined
+            if (tenancy === 'shared' && !attempt && (error instanceof Error && error.name === 'TimeoutError' || ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'UND_ERR_SOCKET'].includes(cause?.code ?? ''))) continue
+            return null
+        }
     }
+    return null
 }
 
 /** The runtime Desktop configured for this PC: plain HTTP on the loopback address, nothing else. */

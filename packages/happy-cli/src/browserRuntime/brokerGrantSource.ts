@@ -23,13 +23,16 @@ export function brokerRequest(socketPath: string, method: 'GET' | 'POST', path: 
     return new Promise((resolve, reject) => {
         const req = request({ socketPath, method, path, timeout: REQUEST_TIMEOUT_MS, headers: { 'content-type': 'application/json', ...headers } }, (res) => {
             let raw = ''
+            const interrupted = () => reject(Object.assign(new Error('broker response interrupted'), { code: res.statusCode === 200 ? 'ECONNRESET' : 'BROKER_RESPONSE_FAILED' }))
+            res.on('aborted', interrupted)
+            res.on('error', interrupted)
             res.setEncoding('utf8')
             res.on('data', (chunk: string) => { raw += chunk })
             res.on('end', () => {
                 try { resolve({ status: res.statusCode ?? 0, body: raw ? JSON.parse(raw) as BrokerReply['body'] : {} }) } catch { reject(new Error('broker reply is not JSON')) }
             })
         })
-        req.on('timeout', () => req.destroy(new Error('broker request timed out')))
+        req.on('timeout', () => req.destroy(Object.assign(new Error('broker request timed out'), { code: 'ETIMEDOUT' })))
         req.on('error', reject)
         req.end(body === undefined ? undefined : JSON.stringify(body))
     })
@@ -96,19 +99,34 @@ export function createBrokerGrantSource(options: BrokerGrantSourceOptions): Brok
     let current: { token: string; expiresAtMs: number } | undefined
     let grantedProfileId: string | undefined
     let pending: Promise<string> | undefined
+    let conversation: string | undefined
+    const checkedSession = () => {
+        const session = options.agentSessionId()
+        if (!session || (conversation !== undefined && conversation !== session)) {
+            current = undefined
+            throw new BrowserRuntimeError('UNAUTHORIZED', 'browser task session changed')
+        }
+        conversation = session
+        return session
+    }
 
     const fetchGrant = async (): Promise<string> => {
         // Set once the broker says the user's profile is being created: that takes a new browser and a new
         // Runtime (unreachable, then unavailable for a while), so every transient answer is waited out until then.
         let provisioningUntil: number | undefined
         for (let attempt = 0; ; attempt++) {
+            const agentSessionId = checkedSession()
             let reply: BrokerReply | undefined
             try {
                 reply = await brokerRequest(options.socketPath, 'POST', '/v1/agent-grants', { 'x-abp-session-secret': options.sessionSecret },
-                    { schemaVersion: 1, agentSessionId: options.agentSessionId(), profileId: options.profileId })
-            } catch {
+                    { schemaVersion: 1, agentSessionId, profileId: options.profileId })
+            } catch (error) {
+                if (!['ENOENT', 'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE'].includes((error as NodeJS.ErrnoException)?.code ?? '')) {
+                    throw new BrowserRuntimeError('UNAUTHORIZED', 'invalid browser broker response')
+                }
                 reply = undefined
             }
+            checkedSession()
             const result = reply?.body.result as { token?: unknown; expiresAtMs?: unknown; profileId?: unknown } | undefined
             if (reply?.status === 200 && typeof result?.token === 'string' && typeof result.expiresAtMs === 'number') {
                 current = { token: result.token, expiresAtMs: result.expiresAtMs }
@@ -117,14 +135,17 @@ export function createBrokerGrantSource(options: BrokerGrantSourceOptions): Brok
                 return result.token
             }
             // Retry only what can resolve by itself: an unreachable broker or a not-yet-bound session.
-            const retryable = !reply || reply.body.error?.retryable === true
             const code = reply?.body.error?.code
+            const transient = !reply || (reply.status === 503 && code === 'RUNTIME_UNAVAILABLE' && reply.body.error?.retryable === true)
+            const retryable = transient || (reply?.body.error?.retryable === true && (
+                (reply.status === 409 && code === 'CONFLICT') || (reply.status === 503 && code === 'PROFILE_PROVISIONING')))
             if (code === 'PROFILE_PROVISIONING') provisioningUntil ??= Date.now() + (options.provisioningWaitMs ?? PROFILE_PROVISIONING_WAIT_MS)
             if (retryable && provisioningUntil !== undefined && Date.now() < provisioningUntil) {
                 await new Promise((resolve) => setTimeout(resolve, options.provisioningPollMs ?? 3_000))
                 continue
             }
             if (!retryable || attempt >= delays.length || provisioningUntil !== undefined) {
+                if (transient && current && now() < current.expiresAtMs) return current.token
                 // The agent is told what the user can do: wait for the profile, or ask the operator (the reason).
                 if (code === 'PROFILE_PROVISIONING' || code === 'PROFILE_UNAVAILABLE' || code === 'SCOPE_DENIED')
                     throw new BrowserRuntimeError(code, reply?.body.error?.message ?? 'browser profile unavailable', code === 'PROFILE_PROVISIONING')
@@ -135,12 +156,10 @@ export function createBrokerGrantSource(options: BrokerGrantSourceOptions): Brok
     }
 
     const token = async (): Promise<string> => {
+        checkedSession()
         if (current && now() < current.expiresAtMs - RENEW_BEFORE_EXPIRY_MS) return current.token
         pending ??= fetchGrant().catch((error: unknown) => {
-            // A broker hiccup during renewal keeps the still-valid grant; a refusal (revoked) never does.
-            const refused = error instanceof BrowserRuntimeError && !/broker unreachable|RUNTIME_UNAVAILABLE/.test(error.message)
-            if (refused) current = undefined
-            if (current && now() < current.expiresAtMs) return current.token
+            current = undefined
             throw error
         }).finally(() => { pending = undefined })
         return pending

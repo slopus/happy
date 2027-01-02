@@ -26,7 +26,7 @@ const compiled = new Script(ts.transpileModule(`(${initializer.getText(source)})
 const selection = { kind: 'personal-endpoint', issuer: 'https://studio.test', ownerUserId: 'owner', endpointId: 'ep', generation: 1, ticket: 'a'.repeat(43) } as const
 const options = { directory: '/fixture', agent: 'claude', aiAuthSelection: selection, mcpConfigProjectId: 'project' }
 type Result = { type: string; sessionId?: string; errorMessage?: string }
-function fixture() {
+function fixture(sharedEnvironment: Record<string, string> = {}) {
     const claim = vi.fn()
     const rule = { machineId: 'pc', userId: 'u', companyId: 'org', projectId: 'project', accountId: 'account' }
     const env = buildPersonalEndpointEnvironment(selection, 'pc', { version: 1, leaseId: 'lease', baseUrl: 'http://127.0.0.1:1234/inference/lease', relayToken: 'relay-secret-long-value', model: 'local-model', modelTiers: {}, maxContextTokens: 32768, apiTimeoutMs: 30000, workspace: { projectId: 'project' }, purpose: 'start' })
@@ -56,6 +56,7 @@ function fixture() {
         applyLessonLaunchEnvironment: async ({ environment }: { environment: object }) => ({ environment, decision: { owner: 'none', reason: 'fixture' } }),
         overlayManagedCredentialEnvironment, orgScopeHintEnvironment: () => ({}), replaceApprovedWriteRootsInEnvironment: () => undefined,
         resolveSandboxTrustFloor: () => 'fixture', browserTaskBroker: undefined, browserTaskLineage: () => ({}),
+        sharedSessionEnv: () => sharedEnvironment,
         browserTaskSpawnSeed: () => ({ registration: undefined, environment: {} }),
         prepareLaunchMcpServers: () => ({ environment: {}, report: async () => undefined }),
         shouldFilterSpawnCredentials: () => false, resolveInheritedSpawnEnvironment: () => ({}), isTmuxAvailable: async () => false, selectTmuxSpawn,
@@ -106,6 +107,17 @@ describe('personal relay custody during daemon start', () => {
         expect(await f.start()).toMatchObject({ type: 'success', sessionId: 'child', appliedAiAuthSource: 'personal-endpoint' })
         expect(f.spawn).toHaveBeenCalledOnce()
         expect(f.release).not.toHaveBeenCalled()
+    })
+    it('preserves the shared browser endpoints alongside the personal relay on spawn', async () => {
+        const endpoints = {
+            HAPPY_BROWSER_TASK_RUNTIME_URL: 'http://127.0.0.1:4321',
+            HAPPY_BROWSER_TASK_BROKER_SOCKET: '/tmp/공용 브라우저/broker.sock',
+            HAPPY_BROWSER_TASK_TENANCY: 'shared', HAPPY_BROWSER_TASK_HOST_MODE: 'dedicated-host',
+        }
+        const session = fixture(endpoints)
+        expect(await session.start()).toMatchObject({ type: 'success', appliedAiAuthSource: 'personal-endpoint' })
+        expect(session.spawn).toHaveBeenCalledWith(expect.objectContaining({ env: expect.objectContaining(endpoints) }))
+        expect(session.release).not.toHaveBeenCalled()
     })
 })
 

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.buzzni.saycode.abp</string>
+  <key>UserName</key><string>_sayabp</string>
+  <key>GroupName</key><string>_sayabp</string>
+  <key>InitGroups</key><true/>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Library/SaycodeABP/node</string>
+    <string>/Library/SaycodeABP/relay.cjs</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>Umask</key><integer>63</integer>
+</dict>
+</plist>

@@ -116,6 +116,11 @@ describe('channelSupport approvals capability', () => {
         homeDir: '/h', happyHomeDir: '/h/.happy', happyLibDir: '/h/.happy/lib',
     };
 
+    it('retains a shared health failure without advertising page access', () => {
+        const agentBrowser = { protocol: 2, tenancyMode: 'shared', pageViewUnavailable: 1 }
+        expect(MachineMetadataSchema.parse({ ...base, agentBrowser }).agentBrowser).toEqual(agentBrowser)
+    })
+
     it('parses a daemon that relays channel messages but cannot answer prompts', () => {
         // The pre-T21 shape. Absence of `approvals` is the unsafe case, and a consumer must fail
         // closed on it rather than read it as "probably fine".

@@ -363,7 +363,11 @@ describe('bind while the Runtime holds admission (reassignment being verified)',
         const queue = [...binds]
         const request = async (_socket: string, _method: 'GET' | 'POST', path: string, _headers: Record<string, string>, body?: unknown) => {
             calls.push({ path, body })
-            if (path === '/v1/sessions/bind') return queue.length > 1 ? queue.shift()! : queue[0]
+            if (path === '/v1/sessions/bind') {
+                const next = queue.length > 1 ? queue.shift()! : queue[0]
+                if (!next.status) throw Object.assign(new Error('연결 끊김'), { code: 'ECONNRESET' })
+                return next
+            }
             return revoked
         }
         const broker = createBrowserTaskSessionBroker({ HAPPY_BROWSER_TASK_BROKER_SOCKET: '/run/abp/broker.sock', HAPPY_BROWSER_TASK_DAEMON_TOKEN_FILE: await tokenFile() }, request,
@@ -371,6 +375,13 @@ describe('bind while the Runtime holds admission (reassignment being verified)',
         const paths = () => calls.map((call) => call.path)
         return { broker, calls, paths }
     }
+
+    it('recovers a lost bind reply using only the original registration', async () => {
+        const harness = await brokerWith([{ status: 0, body: {} }, bound])
+        expect(await harness.broker.bind('reg-1', 'session-1')).toBe(true)
+        await vi.waitFor(() => expect(harness.calls).toHaveLength(2))
+        expect(harness.calls[1]).toEqual(harness.calls[0])
+    })
 
     it('keeps the registration and binds it once admission opens', async () => {
         const h = await brokerWith([held, held, bound])

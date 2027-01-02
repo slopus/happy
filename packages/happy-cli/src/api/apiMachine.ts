@@ -893,6 +893,7 @@ function readResumeId(value: unknown): void {
 }
 
 export class ApiMachineClient {
+    sharedBrowserRuntime?: () => Promise<string | undefined>
     private socket!: Socket<ServerToDaemonEvents, DaemonToServerEvents>;
     /** Set when the managed credential ended; suppresses every reconnect. */
     private credentialStopped = false;
@@ -1201,7 +1202,7 @@ export class ApiMachineClient {
         // time: a personal runtime Desktop sets up after sign-in exports its address into this process then. Its own
         // nonce budget: a console polls page frames, and must not refuse the machine's other control requests.
         this.rpcHandlerManager.registerHandler(AGENT_BROWSER_CONSOLE_METHOD,
-            async params => forwardSealedConsoleRequest(params, sealedConsoleRuntimeUrl(process.env) ?? await pageViewRuntimeUrl(process.env)), { customerBound: true, ownNonceBudget: true });
+            async params => forwardSealedConsoleRequest(params, this.sharedBrowserRuntime ? await this.sharedBrowserRuntime() : sealedConsoleRuntimeUrl(process.env) ?? await pageViewRuntimeUrl(process.env)), { customerBound: true, ownNonceBudget: true });
         // aplus-dev-studio specs/e2ee-machine-control-boundary 4b-3 preview stage 2: a preview the
         // browser starts with the env the server sealed for this machine. Customer lane only.
         this.rpcHandlerManager.registerHandler(

@@ -199,11 +199,11 @@ function writeQueueFileDurably(file: string, data: string): void {
  * accepts Studio's session-user attestation at spawn; tenancyMode lets Studio refuse a machine it thinks is
  * of the other mode. Absent elsewhere and on older daemons, which Studio sends no attestation to.
  */
-export function agentBrowserMachineCapability(env: NodeJS.ProcessEnv = process.env, pageViewReady = false): { protocol: 2; desktopLogin?: 1; tenancyMode: 'dedicated' | 'shared'; hostMode: 'browser-only' | 'dedicated-host'; profileId?: string; sealedConsole?: 1; sharedPageView?: 1; dedicatedPageView?: 1 } | undefined {
+export function agentBrowserMachineCapability(env: NodeJS.ProcessEnv = process.env, pageViewReady = false, isolatedHost = false): { protocol: 2 | 3; desktopLogin?: 1; tenancyMode: 'dedicated' | 'shared'; hostMode: 'browser-only' | 'dedicated-host'; profileId?: string; sealedConsole?: 1; sharedPageView?: 1; dedicatedPageView?: 1 } | undefined {
     if (!env.HAPPY_BROWSER_TASK_RUNTIME_URL) return undefined
     const profileId = env.HAPPY_BROWSER_TASK_PROFILE_ID
     if (env.HAPPY_BROWSER_TASK_TENANCY === 'shared' && pageViewReady) {
-        return { protocol: 2, tenancyMode: 'shared', hostMode: env.HAPPY_BROWSER_TASK_HOST_MODE === 'browser-only' ? 'browser-only' : 'dedicated-host', sealedConsole: 1, sharedPageView: 1 }
+        return { protocol: isolatedHost && env.HAPPY_BROWSER_TASK_HOST_MODE === 'dedicated-host' ? 3 : 2, tenancyMode: 'shared', hostMode: env.HAPPY_BROWSER_TASK_HOST_MODE === 'browser-only' ? 'browser-only' : 'dedicated-host', sealedConsole: 1, sharedPageView: 1 }
     }
     return { ...(pageViewReady && env.HAPPY_BROWSER_TASK_TENANCY === 'dedicated' ? { dedicatedPageView: 1 as const, sealedConsole: 1 as const } : {}), ...(env.HAPPY_BROWSER_TASK_DESKTOP_LOGIN === '1' && env.HAPPY_BROWSER_TASK_TENANCY !== 'shared' ? { desktopLogin: 1 as const } : {}), ...(env.HAPPY_BROWSER_TASK_TENANCY !== 'shared' && typeof profileId === 'string' && profileId.length > 0 && profileId.length <= 256 && profileId.trim() === profileId ? { profileId } : {}), protocol: 2, tenancyMode: env.HAPPY_BROWSER_TASK_TENANCY === 'shared' ? 'shared' : 'dedicated', hostMode: env.HAPPY_BROWSER_TASK_HOST_MODE === 'browser-only' ? 'browser-only' : 'dedicated-host', ...(env.HAPPY_BROWSER_TASK_TENANCY !== 'shared' && env.HAPPY_BROWSER_TASK_SEALED_CONSOLE === '1' ? { sealedConsole: 1 as const } : {}) }
 }
@@ -237,6 +237,16 @@ export function readBrowserTaskBrokerConfig(env: NodeJS.ProcessEnv = process.env
     return { socketPath, daemonToken }
 }
 
+export async function sharedBrokerReady(env: NodeJS.ProcessEnv, active: () => boolean): Promise<boolean> {
+    if (!active() || !env.HAPPY_BROWSER_TASK_DAEMON_TOKEN_FILE) return false
+    const config = readBrowserTaskBrokerConfig(env)
+    if (!config) return false
+    try {
+        const reply = await brokerRequest(config.socketPath, 'GET', '/v1/sessions', { 'x-abp-daemon-token': config.daemonToken })
+        return active() && reply.status === 200 && reply.body.ok === true && sessionRegistrationsSchema.safeParse(reply.body.result).success
+    } catch { return false }
+}
+
 export function createBrowserTaskSessionBroker(
     env: NodeJS.ProcessEnv = process.env,
     request: typeof brokerRequest = brokerRequest,
@@ -257,10 +267,11 @@ export function createBrowserTaskSessionBroker(
             // The Runtime admits nothing for now (start-up cleanup, a reassignment being verified): worth retrying.
             return { status: reply.status, transient: reply.status === 503 && reply.body.error?.code === 'RUNTIME_UNAVAILABLE' && reply.body.error?.retryable === true }
         } catch (error) {
-            logger.debug(`[DAEMON RUN] Browser task broker ${path} unreachable: ${error instanceof Error ? error.message : 'unknown'}`)
+            logger.debug(`[DAEMON RUN] Browser task broker ${path} unreachable`)
             // The native issuer refuses with a code (an organization PC without device approval); free text stays in the log.
             const code = error instanceof Error && BROWSER_TASK_UNAVAILABLE_REASON_PATTERN.test(error.message) ? error.message : undefined
-            return { status: 0, ...(code ? { unavailableReason: code } : {}) }
+            const transport = error instanceof Error && (['ECONNRESET', 'ECONNREFUSED', 'ENOENT', 'EPIPE', 'ETIMEDOUT'].includes((error as NodeJS.ErrnoException).code ?? '') || error.message === 'broker request timed out')
+            return { status: 0, transient: !code && path === '/v1/sessions/bind' && transport, ...(code ? { unavailableReason: code } : {}) }
         }
     }
 

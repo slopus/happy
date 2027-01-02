@@ -377,7 +377,7 @@ export const MachineMetadataSchema = z.object({
    * Agent Browser execution machine. protocol 2: spawns accept `browserAttestation` (a session-user
    * attestation). Studio sends one only when this is reported, and treats the machine by `tenancyMode`.
    */
-  agentBrowser: z.object({ desktopLogin: z.literal(1).optional(), profileId: z.string().min(1).max(256).optional(), protocol: z.number().int().positive(), tenancyMode: z.enum(['dedicated', 'shared']), hostMode: z.enum(['browser-only', 'dedicated-host']).optional(), sealedConsole: z.literal(1).optional(), sharedPageView: z.literal(1).optional(), dedicatedPageView: z.literal(1).optional() }).optional(),
+  agentBrowser: z.object({ desktopLogin: z.literal(1).optional(), profileId: z.string().min(1).max(256).optional(), protocol: z.number().int().positive(), tenancyMode: z.enum(['dedicated', 'shared']), hostMode: z.enum(['browser-only', 'dedicated-host']).optional(), sealedConsole: z.literal(1).optional(), pageViewUnavailable: z.literal(1).optional(), sharedPageView: z.literal(1).optional(), dedicatedPageView: z.literal(1).optional() }).optional(),
 })
 
 export type MachineMetadata = z.infer<typeof MachineMetadataSchema>
