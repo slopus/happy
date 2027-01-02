@@ -22,6 +22,7 @@ import { registerKillSessionHandler } from './registerKillSessionHandler';
 import { projectPath } from '../projectPath';
 import { resolve } from 'node:path';
 import { startOfflineReconnection, connectionState } from '@/utils/serverConnectionErrors';
+import { fetchAvailableModels, fetchClaudeCodeModels } from './fetchAvailableModels';
 import { claudeLocal } from '@/claude/claudeLocal';
 import { createSessionScanner } from '@/claude/utils/sessionScanner';
 import {
@@ -136,6 +137,20 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
     const configuredModel = options.model
         ?? readConfiguredClaudeModel(workingDirectory, { ...process.env, ...options.claudeEnvVars });
 
+    // Apply Claude env vars early so fetchAvailableModels can reach the
+    // gateway API (needs ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN).
+    if (options.claudeEnvVars) {
+        Object.entries(options.claudeEnvVars).forEach(([key, value]) => {
+            process.env[key] = value;
+        });
+    }
+
+    // Fetch available models from the gateway so the app can display
+    // the full model list — including provider models, 1M-context
+    // variants, and all discoverable models (same source as /model).
+    // Without one, Claude Code's own list follows once the session exists.
+    const availableModels = await fetchAvailableModels();
+
     let metadata: Metadata = {
         path: workingDirectory,
         host: os.hostname(),
@@ -156,6 +171,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
         ...(configuredModel ? { currentModelCode: configuredModel } : {}),
         sandbox: sandboxConfig?.enabled ? sandboxConfig : null,
         dangerouslySkipPermissions,
+        ...(availableModels ? { models: availableModels } : {}),
         ...(forkedFromSessionId ? { parentSessionId: forkedFromSessionId } : {}),
         ...(forkedFromMessageId ? { forkedFromMessageId } : {}),
         ...(isSideChat ? { isSideChat: true } : {}),
@@ -303,6 +319,14 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
             // This process starts over on the configured model, whatever the last one ran.
             currentModelCode: configuredModel,
         }));
+    }
+
+    // In the background, so it never delays the session. Replaces the list a
+    // resumed session may carry from an older CLI.
+    if (!availableModels) {
+        void fetchClaudeCodeModels(workingDirectory).then((models) => {
+            if (models) session.updateMetadata((meta) => ({ ...meta, models }));
+        });
     }
 
     // Fork backfill: when this Happy session was just spawned as a fork
@@ -705,6 +729,7 @@ export async function runClaude(credentials: Credentials, options: StartOptions 
         if (message.meta?.hasOwnProperty('model')) {
             messageModel = message.meta.model || undefined; // null becomes undefined
             currentModel = messageModel;
+            session.updateMetadata((meta) => ({ ...meta, currentModelCode: messageModel ?? undefined }));
             logger.debug(`[loop] Model updated from user message: ${messageModel || 'reset to default'}`);
         } else {
             logger.debug(`[loop] User message received with no model override, using current: ${currentModel || 'default'}`);
