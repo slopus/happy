@@ -794,7 +794,7 @@ actor ClusterServer: AgentTransport {
          "projects":[],"workspaces":[],"bots":[\#(bots)],
          "tasks":[{"id":"t1","name":"Plan the launch","ownerUserId":"steve","status":"active","agent":{"id":"t1-agent","workspaceId":"w1","status":"idle"}}],
          "taskMemberships":[{"taskId":"t1"}],"surfaces":[],"feedUnread":2,
-         "health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls),"forms":\#(servesAutomata),"spaces":\#(ProcessInfo.processInfo.arguments.contains("-spaces"))}}}
+         "health":{"ready":true,"version":{"protocol":40,"daemon":"0.4.87"},"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true,"feed":true,"plugins":\#(servesPlugins),"pipelines":\#(servesPipelines),"calls":\#(servesCalls),"forms":\#(servesAutomata),"spaces":\#(ProcessInfo.processInfo.arguments.contains("-spaces"))}}}
         """#
     }
 

@@ -637,7 +637,7 @@ final class HostedSessionInfoTests: XCTestCase {
         recorder.stop()
         XCTAssertTrue(opened, "session info showed no groups")
         let ids = info.sections.sections.map(\.id)
-        XCTAssertEqual(ids, ["quick-actions", "details", "metadata", "agent-state", "activity", "raw-0", "raw-1", "raw-2"])
+        XCTAssertEqual(ids, ["quick-actions", "details", "metadata", "agent-state", "activity", "raw-0", "raw-1", "raw-2", "feedback"])
         // Never some of the groups: none, then all.
         XCTAssertTrue(Set(shown).isSubset(of: [0, ids.count]), "\(shown)")
         XCTAssertEqual(subviews(SettingsCardView.self, in: info.view).count, ids.count)

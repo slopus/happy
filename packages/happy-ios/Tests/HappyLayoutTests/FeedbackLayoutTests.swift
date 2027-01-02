@@ -6,8 +6,8 @@ final class FeedbackLayoutTests: XCTestCase {
     private let safe = LayoutInsets(top: 60, bottom: 34)
     private let link = Measurable.fixed(width: 260, height: 20)
 
-    private func form(width: CGFloat = 390, visible: CGFloat = 700, problem: Measurable? = nil, send: CGSize = CGSize(width: 75.2, height: 44)) -> FeedbackLayout {
-        FeedbackLayout(width: width, safeArea: safe, visible: visible, lead: .fixed(width: 300, height: 44), line: 22, note: .fixed(width: 350, height: 54),
+    private func form(width: CGFloat = 390, visible: CGFloat = 700, scale: CGFloat = 1, problem: Measurable? = nil, send: CGSize = CGSize(width: 75.2, height: 44)) -> FeedbackLayout {
+        FeedbackLayout(width: width, safeArea: safe, visible: visible, scale: scale, lead: .fixed(width: 300, height: 44), line: 22, note: .fixed(width: 350, height: 54),
                        problem: problem, send: .fixed(send), links: [link, link])
     }
 
@@ -44,6 +44,8 @@ final class FeedbackLayoutTests: XCTestCase {
         let form = try XCTUnwrap(form(problem: .fixed(width: 350, height: 90), send: CGSize(width: 220, height: 60)).form)
         XCTAssertEqual(form.problem, CGRect(x: 20, y: 288, width: 350, height: 90))
         XCTAssertEqual(form.send, CGRect(x: 150, y: 390, width: 220, height: 60))
+        // And where its own words are large.
+        XCTAssertEqual(self.form(scale: 2, problem: .fixed(width: 350, height: 90)).form?.problem?.width, 350)
     }
 
     func testTheFieldLeavesRoomUnderItOnAShortScreen() {

@@ -166,7 +166,7 @@ final class HostedFeedbackTests: XCTestCase {
             let server = HappyCloud.server(named: "feedback")
             connection = try await account.agentConnections.addServer(AgentOrigin(server),
                 signIn: ServerSignInRecord(method: HappyCloud.method(server: server), grant: OAuthGrant(clientId: "test"), userId: "me"),
-                access: OAuthAccess(token: "test", expiresAt: nil), name: "Studio")
+                access: OAuthAccess(token: "test", expiresAt: nil), name: "Studio", instanceId: FeedbackAgent.instance)
         } else {
             connection = try await account.agentConnections.add(
                 JSONDecoder().decode(AgentConnectionCredentials.self, from: Data(#"{"address":"feedback-test","port":1,"deviceID":"\#(UUID().uuidString)","deviceToken":"token"}"#.utf8)),
@@ -212,14 +212,26 @@ final class HostedFeedbackTests: XCTestCase {
         XCTAssertEqual(FeedbackScreens.context(rig.shell), open, "its own page is about the chat")
         rig.shell.phone.pushViewController(SettingsViewController(context: rig.shell.context, computer: rig.connection.id), animated: false)
         try await settled(rig.shell)
-        XCTAssertNil(FeedbackScreens.context(rig.shell).place, "Settings says nothing of a place")
+        let settings = FeedbackScreens.context(rig.shell).place
+        XCTAssertEqual(settings?.kind, .page)
+        XCTAssertEqual(settings?.link, "happy://settings/general")
+        XCTAssertEqual(settings?.serverName, name)
+    }
+
+    func testAChannelIsAChatByTheLinkItShares() async throws {
+        let rig = try await rig(cloud: false)
+        let pages = [ChannelViewController(session: rig.session, channelId: "general", title: "general"), ChannelSettingsViewController(session: rig.session, channelId: "general")]
+        for page in pages {
+            rig.shell.phone.pushViewController(page, animated: false)
+            try await settled(rig.shell)
+            let place = FeedbackScreens.context(rig.shell).place
+            XCTAssertEqual(place?.kind, .chat)
+            XCTAssertEqual(place?.link, "happy://surfaces/general")
+        }
     }
 
     func testAHappyCloudServerIsNamed() async throws {
-        let rig = try await rig(cloud: true)
-        let known = rig.session.instanceId
-        XCTAssertTrue(known == nil || known == FeedbackAgent.instance)
-        try await places(rig, name: "feedback", id: known)
+        try await places(rig(cloud: true), name: "feedback", id: FeedbackAgent.instance)
     }
 
     func testAPairedComputerIsNotNamed() async throws {
@@ -246,6 +258,16 @@ final class HostedFeedbackTests: XCTestCase {
     func testASignedOutScreensMenuHasItBesideGetHelp() {
         let menu = StartMenu.help(from: UIViewController())
         XCTAssertEqual(menu.children.map(\.title), [Strings.Onboarding.getHelp, Strings.Feedback.title])
+    }
+
+    func testTheWaitlistsAccountMenuHasIt() {
+        let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "feedback",
+            credentialStore: InMemoryCredentialStore(), storeDirectory: nil)
+        let waitlist = CloudWaitlistViewController(context: AppContext(account: account, variant: .preview, version: "test"), email: "maya@example.org",
+                                                   reserved: CloudServer(id: "shared", name: "studio", url: "", role: .owner))
+        let rows = CloudAccountMenu.feedback(from: waitlist).compactMap { ($0 as? UIMenu)?.children.map(\.title) }
+        XCTAssertEqual(rows, [[Strings.Feedback.title]])
+        XCTAssertTrue(CloudAccountMenu.feedback(from: UIViewController()).isEmpty, "the other steps have it in their ⋯")
     }
 
     func testAChatsHeaderHasItWhereThereIsRoomAndItsPageAlways() async throws {

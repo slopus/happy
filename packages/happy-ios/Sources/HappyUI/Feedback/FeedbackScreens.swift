@@ -9,15 +9,19 @@ import UIKit
 /// app, whichever opens it.
 @MainActor
 enum FeedbackScreens {
-    /// iPadOS says so itself, as in "iPadOS 26.1".
+    /// `os` is the system's own name, as in "iPadOS 26.1".
     private static let app = FeedbackStore(
         appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-        os: UIDevice.current.systemName + " " + UIDevice.current.systemVersion
+        os: UIDevice.current.systemName + " " + UIDevice.current.systemVersion,
+        draft: draft
     )
+    private static let draft = FeedbackDraft.file(in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first)
     #if DEBUG || HAPPY_FIXTURES
     /// A test's or the harness's own, which sends nowhere.
     static var stand: FeedbackStore?
     static var store: FeedbackStore { stand ?? app }
+    /// Starts a harness launch without what an earlier one wrote.
+    static func forget() { draft?.write(nil) }
     #else
     static var store: FeedbackStore { app }
     #endif
@@ -36,14 +40,16 @@ enum FeedbackScreens {
         func place(_ kind: FeedbackPlace.Kind, _ link: String?) -> FeedbackPlace? {
             FeedbackPlace(kind: kind, link: link, server: connections.server(for: home.connectionID), instanceId: session.instanceId)
         }
-        let open: FeedbackPlace?
-        if let page = ScreenPlace.screen(in: shell, home: home) as? SessionDetailViewController {
-            // A conversation's own page is about the conversation.
-            open = place(.chat, HappyLink(.reference(.init(kind: .agent, id: page.agentId))).url)
-        } else {
+        let open = switch ScreenPlace.screen(in: shell, home: home) {
+        // A conversation's own page is about the conversation.
+        case let page as SessionDetailViewController: place(.chat, HappyLink(.reference(.init(kind: .agent, id: page.agentId))).url)
+        // A channel by the link its Share gives.
+        case let channel as ChannelViewController: place(.chat, HappyLink(.reference(.init(kind: .surface, id: channel.channelId))).url)
+        case let page as ChannelSettingsViewController: place(.chat, HappyLink(.reference(.init(kind: .surface, id: page.channelId))).url)
+        default: {
             let view = ScreenPlace(session: session).top(in: shell, home: home)
-            // Settings is where it can be opened from, not what it is about.
-            open = view.kind == "settings" ? nil : place(view.kind == "conversation" ? .chat : .page, view.url)
+            return place(view.kind == "conversation" ? .chat : .page, view.url)
+        }()
         }
         return FeedbackContext(agentVersion: session.home.agentVersion, place: open)
     }

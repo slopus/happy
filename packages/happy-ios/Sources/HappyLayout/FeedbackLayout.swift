@@ -24,7 +24,8 @@ public struct FeedbackLayout: Equatable, Sendable {
         public static let fieldToNote: CGFloat = 12
         public static let noteToSend: CGFloat = 16
         public static let problemToSend: CGFloat = 16
-        /// A problem with less room than this beside Send stands over it.
+        /// A problem with less room than this beside Send, at the text
+        /// size's scale, stands over it.
         public static let problemLeast: CGFloat = 150
         public static let problemOverSend: CGFloat = 12
         public static let partGap: CGFloat = 20
@@ -70,9 +71,9 @@ public struct FeedbackLayout: Equatable, Sendable {
     }
 
     /// The form. `visible` is the sheet's height between its bar and the
-    /// keyboard, `line` one line of the field's text; `links` are the
+    /// keyboard, `line` one line of the field's text, `scale` the text size's; `links` are the
     /// heights of their words at `linkWords`'s width.
-    public init(width: CGFloat, safeArea: LayoutInsets, visible: CGFloat, lead: Measurable, line: CGFloat, note: Measurable,
+    public init(width: CGFloat, safeArea: LayoutInsets, visible: CGFloat, scale: CGFloat = 1, lead: Measurable, line: CGFloat, note: Measurable,
                 problem: Measurable?, send: Measurable, links: [Measurable]) {
         typealias M = Metrics
         let column = Self.column(width: width, safeArea: safeArea)
@@ -90,7 +91,7 @@ public struct FeedbackLayout: Equatable, Sendable {
         var top = noteFrame.maxY + M.noteToSend
         var problemFrame: CGRect?
         if let problem {
-            if beside >= M.problemLeast {
+            if beside >= M.problemLeast * scale {
                 // Send stays where it was; the words are centred on it
                 // while they fit, and go down past it when they don't.
                 let height = problem.height(fitting: beside).rounded(.up)

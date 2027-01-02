@@ -1,8 +1,8 @@
 import Foundation
 
 /// The feedback being written, one for the app: closing its sheet, or
-/// opening it from elsewhere or on another server, loses nothing. It is
-/// kept in memory only, and its words are never logged.
+/// opening it from elsewhere or on another server, loses nothing, nor does
+/// quitting the app (`FeedbackDraft`). Its words are never logged.
 @MainActor
 public final class FeedbackStore {
     public enum Phase: Equatable, Sendable { case writing, sending, sent }
@@ -36,15 +36,22 @@ public final class FeedbackStore {
     /// ID would be taken for it and dropped.
     private var attempt: FeedbackReport?
     private var failure: FeedbackFailure?
+    private let draft: FeedbackDraft.File?
+    private var keeping: Task<Void, Never>?
 
-    public init(appVersion: String?, os: String?, post: @escaping Post) {
+    /// Goes on with what `draft` keeps, and keeps what is written there.
+    public init(appVersion: String?, os: String?, draft: FeedbackDraft.File? = nil, post: @escaping Post) {
         self.appVersion = appVersion.flatMap(Feedback.version)
         self.os = os.flatMap(Feedback.version)
+        self.draft = draft
         self.post = post
+        guard let kept = draft?.read() else { return }
+        attempt = kept.attempt?.report
+        show(text: kept.text, phase: .writing)
     }
 
-    public convenience init(appVersion: String?, os: String?, http: any HTTPTransport = URLSessionTransport()) {
-        self.init(appVersion: appVersion, os: os) { await Feedback.post($0, over: http) }
+    public convenience init(appVersion: String?, os: String?, draft: FeedbackDraft.File? = nil, http: any HTTPTransport = URLSessionTransport()) {
+        self.init(appVersion: appVersion, os: os, draft: draft) { await Feedback.post($0, over: http) }
     }
 
     /// Calls `changed` with the state now and after every change, until
@@ -62,6 +69,17 @@ public final class FeedbackStore {
     public func write(_ text: String) {
         guard state.phase == .writing, text != state.text else { return }
         show(text: text, phase: .writing)
+        guard draft != nil, keeping == nil else { return }
+        keeping = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            self?.keep()
+        }
+    }
+
+    /// Writes the draft as it is now, or removes it once sent.
+    private func keep() {
+        keeping = nil
+        draft?.write(state.text.isEmpty ? nil : FeedbackDraft(text: state.text, attempt: attempt.flatMap(FeedbackDraft.Attempt.init)))
     }
 
     /// Sends what is written, with where the person is now.
@@ -73,11 +91,14 @@ public final class FeedbackStore {
         attempt = report
         failure = nil
         show(text: state.text, phase: .sending)
+        // Before it goes: quit before its answer, the same words are still this report.
+        keep()
         Task {
             failure = await post(report)
             if failure == nil {
                 attempt = nil
                 show(text: "", phase: .sent)
+                keep()
             } else {
                 show(text: state.text, phase: .writing)
             }

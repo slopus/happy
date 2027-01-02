@@ -79,16 +79,16 @@ search at the head of a computer's list, opening over the header
   which have no ground of their own on the sidebar's glass. What it looks
   for (`HomeSearchScopes`) is a row under the field, as on the phone. Happy CLI's
   home has no search, on the phone or here.
-- **Settings and compose are a bar at the sidebar's foot**
+- **Settings, feedback and compose are a bar at the sidebar's foot**
   (`SidebarBottomBar`, `SidebarBottomBarLayout`): settings in a glass
-  circle at the bottom left; compose at the bottom right as the column's
+  circle at the bottom left and feedback in another beside it; compose at the bottom right as the column's
   one prominent action, a 48-point prominent-glass pill in the app's
   primary (`Palette.roundButtonFill`, the send button's: black, light in
   dark) that says what it starts, "New work" for an agent and "New
-  session" for Happy CLI. Both sit 16 off the sidebar's edges and foot,
+  session" for Happy CLI. They sit 16 off the sidebar's edges and foot,
   or the safe area where that is more; the list's bottom inset clears
   them and iOS's soft edge shades the rows under them. Where nothing can
-  be started (Happy CLI with no computer) settings is alone.
+  be started (Happy CLI with no computer) the two circles are alone.
 
 The sidebar floats over the main column, whose ground is the chat's
 (`Palette.surface`), light and dark: one surface behind and beside it.

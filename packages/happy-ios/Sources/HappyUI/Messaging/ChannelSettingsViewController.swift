@@ -9,13 +9,13 @@ import UIKit
 /// agent conversation's detail is: for a
 /// channel its name, topic and visibility (changed by its admins and the
 /// server's owners), the person's notifications, who is in it (Add people;
-/// an admin removes someone with a hold), then Leave, and Archive for
-/// admins. A DM has its people and notifications only.
+/// an admin removes someone with a hold), Leave, and Archive for admins,
+/// then Send feedback. A DM has its people, notifications and feedback only.
 final class ChannelSettingsViewController: SettingsPageViewController {
     override var analyticsScreen: AnalyticsEvent.Screen? { .channelSettings }
 
     private let session: Session
-    private let channelId: String
+    let channelId: String
     private let library: MessagingLibrary
     private var joined: MessagingWire.JoinedChannel?
     private var members: [MessagingWire.Member] = []
@@ -150,6 +150,7 @@ final class ChannelSettingsViewController: SettingsPageViewController {
             }
             cards.append(last)
         }
+        cards.append([FeedbackScreens.row(from: self)])
         return cards
     }
 

@@ -369,6 +369,7 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
         registerForTraitChanges(UIView.textSizeTraits + [UITraitUserInterfaceStyle.self, ThemeTrait.self, UITraitDisplayScale.self]) { (self: Self, _) in
             self.replan()
         }
+        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in self.showHeader(animated: false) }
         NotificationCenter.default.addObserver(self, selector: #selector(becameActive), name: UIApplication.didBecomeActiveNotification, object: nil)
     }
 
@@ -596,11 +597,14 @@ final class ChannelViewController: UIViewController, AgentInputCardDelegate, Gen
         return ShareSubject(.reference(.init(kind: .surface, id: channelId)), title: title ?? "")
     }
 
+    private lazy var feedbackItem = FeedbackScreens.barItem(from: self)
+
     /// The call button at the bar's right, as an agent conversation's;
     /// compose is home's alone (Steve).
     private func showHeader(animated: Bool) {
         var trailing: [HeaderBar.Trailing: UIBarButtonItem] = [.share: shareItem]
         if let call = calls.headerItem() { trailing[.call] = call }
+        if FeedbackScreens.fitsHeader(traitCollection) { trailing[.feedback] = feedbackItem }
         let items = HeaderBar.trailing(trailing)
         ConversationHeader.show(true, title: header, items: items, on: navigationItem, animated: animated)
     }

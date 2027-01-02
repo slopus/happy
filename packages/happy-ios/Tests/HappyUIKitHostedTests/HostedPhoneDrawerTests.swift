@@ -299,10 +299,11 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
 
     /// Settings at the drawer's foot (Kirill: hard to click, its pill
     /// squashed): a whole 48 row, wider and taller than 44, on screen
-    /// above the home indicator, and a capsule, corners half its height.
+    /// above the home indicator, at the foot of the card it shares with
+    /// Send feedback, whose corners it has.
     /// While the drawer is out nothing else stands over it: the screen's
     /// toolbar is away.
-    func testTheDrawersSettingsIsAWholeCapsuleToTap() async throws {
+    func testTheDrawersSettingsIsAWholeRowToTap() async throws {
         let rig = try await rig()
         try await settled(rig.navigation)
         let drawer = try XCTUnwrap(PhoneDrawer.of(rig.navigation))
@@ -314,13 +315,16 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertEqual(box.height, 48)
         XCTAssertGreaterThanOrEqual(box.width, 44)
         XCTAssertLessThanOrEqual(box.maxY, rig.window.bounds.maxY - rig.window.safeAreaInsets.bottom, "under the home indicator")
-        XCTAssertEqual(row.fillCorners.radius, box.height / 2, "a squashed pill")
-        XCTAssertEqual(row.fillCorners.mask, [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner])
+        XCTAssertEqual(row.fillCorners.radius, GroupedSidebarMetrics.radius)
+        XCTAssertEqual(row.fillCorners.mask, [.layerMinXMaxYCorner, .layerMaxXMaxYCorner])
+        let feedback = try XCTUnwrap(drawer.foot.view(for: Drawer.feedbackId))
+        XCTAssertEqual(feedback.convert(feedback.box, to: rig.window).maxY, box.minY)
+        XCTAssertEqual(feedback.fillCorners.mask, [.layerMinXMinYCorner, .layerMaxXMinYCorner])
         XCTAssertTrue(drawer.isOut)
         XCTAssertTrue(rig.navigation.isToolbarHidden, "home's toolbar takes the touches over the drawer")
         let hit = rig.window.hitTest(CGPoint(x: box.midX, y: box.midY), with: nil)
         XCTAssertTrue(hit.map { $0.isDescendant(of: drawer.foot) } == true, "a tap in Settings lands on \(String(describing: hit))")
-        capture(rig.window, "drawer-settings-capsule")
+        capture(rig.window, "drawer-foot")
         drawer.select(try XCTUnwrap(drawer.foot.rows.last))
         try await settled(rig.navigation)
         XCTAssertTrue(rig.navigation.topViewController is SettingsViewController)

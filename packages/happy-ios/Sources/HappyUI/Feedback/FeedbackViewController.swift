@@ -30,6 +30,8 @@ final class FeedbackViewController: UIViewController, UITextViewDelegate {
     private let keyboardTracker = UIView()
     private var watching: UUID?
     private var shown: FeedbackStore.State?
+    /// The keyboard moved, and the field is to be seen above it.
+    private var uncovers = false
 
     init(store: FeedbackStore, context: FeedbackContext, open: @escaping (URL) -> Void = { UIApplication.shared.open($0) }) {
         self.store = store
@@ -42,6 +44,7 @@ final class FeedbackViewController: UIViewController, UITextViewDelegate {
         ]
         super.init(nibName: nil, bundle: nil)
         title = Words.title
+        followsTextSize()
     }
 
     @available(*, unavailable)
@@ -153,6 +156,7 @@ final class FeedbackViewController: UIViewController, UITextViewDelegate {
         problem.string = words ?? ""
         send.isLoading = state.phase == .sending
         send.isEnabled = state.sendable || state.phase == .sending
+        send.accessibilityTraits = state.sendable ? .button : [.button, .notEnabled]
         let sent = state.phase == .sent
         for part in [lead, field, input, note, send] { part.isHidden = sent }
         placeholder.isHidden = placeholder.isHidden || sent
@@ -166,6 +170,9 @@ final class FeedbackViewController: UIViewController, UITextViewDelegate {
             scene.replay()
             UIAccessibility.post(notification: .screenChanged, argument: thanks)
         } else if let words, words != Strings.Feedback.problem(before) {
+            // At a large text size it can be under the keyboard.
+            view.layoutIfNeeded()
+            reveal(problem.frame.union(send.frame))
             UIAccessibility.post(notification: .announcement, argument: words)
         }
     }
@@ -202,6 +209,11 @@ final class FeedbackViewController: UIViewController, UITextViewDelegate {
         input.typingAttributes = attributes
     }
 
+    /// A button as wide as its words, as desktop's are.
+    private static func pill(_ button: RoundButton) -> Measurable {
+        Measurable { CGSize(width: min($0, button.pillWidth), height: button.sizeThatFits(CGSize(width: min($0, button.pillWidth), height: 0)).height) }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         let size = view.bounds.size, safe = LayoutInsets(view.safeAreaInsets)
@@ -213,13 +225,15 @@ final class FeedbackViewController: UIViewController, UITextViewDelegate {
             scroll.contentInset = insets
             scroll.verticalScrollIndicatorInsets = insets
             if atTop { scroll.contentOffset.y = -insets.top }
+            uncovers = true
         }
         let words = links.map(\.words)
         let layout = shown?.phase == .sent
-            ? FeedbackLayout(width: size.width, safeArea: safe, title: thanks.measurable, detail: detail.measurable, another: another.measurable, links: words)
-            : FeedbackLayout(width: size.width, safeArea: safe, visible: size.height - insets.top - insets.bottom, lead: lead.measurable,
+            ? FeedbackLayout(width: size.width, safeArea: safe, title: thanks.measurable, detail: detail.measurable, another: Self.pill(another), links: words)
+            : FeedbackLayout(width: size.width, safeArea: safe, visible: size.height - insets.top - insets.bottom,
+                             scale: traitCollection.textEnvironment?.scale.multiplier ?? 1, lead: lead.measurable,
                              line: inputStyle.lineHeight ?? 22, note: note.measurable, problem: problem.isHidden ? nil : problem.measurable,
-                             send: send.measurable, links: words)
+                             send: Self.pill(send), links: words)
         scroll.contentSize = CGSize(width: size.width, height: layout.contentHeight)
         if let form = layout.form {
             lead.setLayoutFrame(form.lead)
@@ -239,6 +253,22 @@ final class FeedbackViewController: UIViewController, UITextViewDelegate {
         }
         divider.setLayoutFrame(layout.divider)
         for (link, frame) in zip(links, layout.links) { link.setLayoutFrame(frame) }
+        // The keyboard came up over the field, at a large text size.
+        if uncovers, input.isFirstResponder, let form = layout.form {
+            uncovers = false
+            reveal(form.field)
+        }
+    }
+
+    /// Scrolls until `rect` is above the keyboard, its top first where it
+    /// is taller than the room there.
+    private func reveal(_ rect: CGRect) {
+        let room = scroll.bounds.height - scroll.contentInset.top - scroll.contentInset.bottom
+        guard room > 0 else { return }
+        let top = scroll.contentOffset.y + scroll.contentInset.top
+        let wanted = min(rect.minY, max(top, rect.maxY - room))
+        guard wanted != top else { return }
+        scroll.setContentOffset(CGPoint(x: 0, y: wanted - scroll.contentInset.top), animated: viewIfLoaded?.window != nil)
     }
 }
 

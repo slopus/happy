@@ -2,8 +2,8 @@ import Foundation
 
 /// Where the person was when they sent feedback: the link to the page they
 /// had open, and its Happy Cloud server.
-public struct FeedbackPlace: Equatable, Sendable {
-    public enum Kind: Equatable, Sendable { case chat, page }
+public struct FeedbackPlace: Equatable, Sendable, Codable {
+    public enum Kind: String, Equatable, Sendable, Codable { case chat, page }
 
     public let kind: Kind
     /// Its name among Happy Cloud's servers; nil on any other server.
@@ -37,7 +37,7 @@ public struct FeedbackPlace: Equatable, Sendable {
 }
 
 /// What goes along with feedback besides its words and this app.
-public struct FeedbackContext: Equatable, Sendable {
+public struct FeedbackContext: Equatable, Sendable, Codable {
     public let agentVersion: String?
     public let place: FeedbackPlace?
 

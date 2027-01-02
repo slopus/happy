@@ -1549,7 +1549,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty || about != nil || !offersShare ? nil : conversationShare) { items[.share] = share }
         sharesShown = offersShare
         if let automaton, automaton.hasCanvas { items[.canvas] = automaton.toggleItem }
-        if !previewing, FeedbackScreens.fitsHeader(traitCollection) { items[.feedback] = feedbackItem }
+        if !previewing, about == nil, FeedbackScreens.fitsHeader(traitCollection) { items[.feedback] = feedbackItem }
         let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
         updateViewers(animated: animated)

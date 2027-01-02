@@ -1,4 +1,5 @@
 import Foundation
+import HappyTestSupport
 import HappyWire
 import XCTest
 @testable import HappyCore
@@ -220,6 +221,41 @@ final class FeedbackTests: XCTestCase {
         var reopened: FeedbackStore.State?
         _ = store.watch { reopened = $0 }
         XCTAssertEqual(reopened?.text, "Half a thought more")
+    }
+
+    func testADraftAndItsReportOutliveTheApp() async throws {
+        let directory = TestScratch.directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = try XCTUnwrap(FeedbackDraft.file(in: directory)), intake = Intake()
+        func launch(_ version: String) -> FeedbackStore { FeedbackStore(appVersion: version, os: "iOS 26.1", draft: file) { await intake.take($0) } }
+        let first = FeedbackContext(agentVersion: "0.4.87", place: FeedbackPlace(kind: .chat, link: chat, server: server, instanceId: instance))
+
+        let store = launch("2027.1.1")
+        XCTAssertEqual(store.state, FeedbackStore.State())
+        store.write("Half a")
+        store.write("Half a thought")
+        while file.read()?.text != "Half a thought" { try await Task.sleep(for: .milliseconds(20)) }
+        #if canImport(Darwin)
+        // The mark itself: macOS answers `isExcludedFromBackup` with false for a file that has it.
+        XCTAssertGreaterThan(getxattr(file.url.path, "com.apple.metadata:com_apple_backup_excludeItem", nil, 0, 0, 0), 0, "out of backups")
+        #endif
+
+        // Sent without an answer, then updated: the same words are the same report whole.
+        let again = launch("2027.1.1")
+        XCTAssertEqual(again.state.text, "Half a thought")
+        XCTAssertNil(again.state.context)
+        intake.answers = [.unreachable, nil]
+        again.submit(first)
+        await settled(again)
+        let updated = launch("2027.1.2")
+        XCTAssertEqual(updated.state.text, "Half a thought")
+        XCTAssertNil(updated.state.failure)
+        XCTAssertEqual(updated.state.context, first)
+        updated.submit(.none)
+        await settled(updated)
+        XCTAssertEqual(intake.reports.count, 2)
+        XCTAssertEqual(intake.reports[1], intake.reports[0])
+        XCTAssertNil(file.read(), "sent, nothing of it is kept")
     }
 
     // MARK: The agent's version
