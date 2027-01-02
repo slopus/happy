@@ -201,6 +201,34 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.slopus.happy.uikit-tests
+  # The package's HappyCoreTests, whole, on a simulator: some of it compiles
+  # only where there is UIKit or Apple's frameworks, which Linux lacks. The
+  # package's own test target can't be named here, since Xcode leaves out the
+  # tests of a package the project sits inside.
+  HappyCoreTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/HappyCoreTests
+        excludes:
+          - Fixtures
+      - path: Tests/HappyCoreTests/Fixtures
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: HappyTestSupport
+      - package: HappyIOS
+        product: HappyKit
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.slopus.happy.core-tests
+  # A module of its own, as in the package, for the tests that import it.
+  HappyTestSupport:
+    type: library.static
+    platform: iOS
+    sources:
+      - path: Tests/HappyTestSupport
   HappyUIKitTestHost:
     type: application
     platform: iOS
@@ -359,6 +387,14 @@ schemes:
       config: Debug
       targets:
         - HappyUIKitHostedTests
+  HappyCore:
+    build:
+      targets:
+        HappyCoreTests: [test]
+    test:
+      config: Debug
+      targets:
+        - HappyCoreTests
   Happy:
     build:
       targets:

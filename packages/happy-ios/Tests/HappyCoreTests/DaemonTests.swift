@@ -19,6 +19,9 @@ final class DaemonTests: XCTestCase {
     }
 
     private func call(_ api: String, _ arguments: [String]) throws -> JSONValue {
+        #if os(iOS)
+        throw XCTSkip("Runs a script, which an iOS process can't")
+        #else
         let process = Process()
         process.executableURL = URL(fileURLWithPath: api)
         process.arguments = arguments
@@ -28,6 +31,7 @@ final class DaemonTests: XCTestCase {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return try JSONDecoder().decode(JSONValue.self, from: data)
+        #endif
     }
 
     /// Pairs through the real handshake once, then reuses the device.

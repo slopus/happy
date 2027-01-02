@@ -900,6 +900,18 @@ The `Happy` scheme's test action runs `HappyUIKitTests` on a simulator. The
 Linux test targets also run from Xcode: open `Package.swift` and use the
 `HappyIOS-Package` scheme.
 
+Linux leaves out the core tests that need Apple's frameworks, and macOS
+those that need UIKit. All of `HappyCoreTests` runs on a simulator with:
+
+```sh
+xcodebuild test -project Happy.xcodeproj -scheme HappyCore -configuration Debug \
+  -destination "platform=iOS Simulator,id=$SIMULATOR_ID"
+```
+
+A simulator has the Mac's open network, so a core test never names a real
+server it could reach: use a fake, or a local service on 127.0.0.1. Tests
+that need a live server skip themselves unless their variables are set.
+
 ### Variants
 
 | Variant | Configuration | Bundle id | Name |
