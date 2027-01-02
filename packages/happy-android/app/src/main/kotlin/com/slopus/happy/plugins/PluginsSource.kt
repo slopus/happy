@@ -33,7 +33,7 @@ sealed interface PluginsState {
  */
 class PluginsSource(
     private val backend: PluginsBackend,
-    events: SharedFlow<AgentEvent>,
+    private val events: SharedFlow<AgentEvent>,
     private val scope: CoroutineScope,
 ) {
     private val mutableState = MutableStateFlow<PluginsState>(PluginsState.Loading)
@@ -75,4 +75,54 @@ class PluginsSource(
     suspend fun connections(installationId: String): List<PluginConnection> = backend.connections(installationId)
 
     suspend fun toolGroups(installationId: String): Map<String, GroupState>? = backend.toolGroups(installationId)
+
+    suspend fun currentEndpoints(installationId: String): Map<String, String> = backend.currentEndpoints(installationId)
+
+    /** The endpoints a setup may use, followed for as long as [scope] lives. */
+    fun endpoints(own: Boolean, scope: CoroutineScope): EndpointsSource = EndpointsSource(backend, own, events, scope)
+}
+
+/** What an endpoint field shows. */
+@Immutable
+sealed interface EndpointsState {
+    data object Loading : EndpointsState
+    data class Loaded(val options: List<EndpointOption>) : EndpointsState
+    /** The server doesn't list them: the field is typed. */
+    data object Unsupported : EndpointsState
+    /** Nothing read yet, and the last try failed; a list once read stays. */
+    data object Failed : EndpointsState
+}
+
+/**
+ * The endpoints a setup form offers, read at once, again on every event that
+ * may change them ([PluginsBackend.changesEndpoints]) and on [refresh] (the
+ * list opened, the page shown again, a retry). One read at a time.
+ */
+class EndpointsSource(private val backend: PluginsBackend, private val own: Boolean, events: SharedFlow<AgentEvent>, scope: CoroutineScope) {
+    private val mutableState = MutableStateFlow<EndpointsState>(EndpointsState.Loading)
+    val state: StateFlow<EndpointsState> = mutableState.asStateFlow()
+    private val asked = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            events.collect { if (backend.changesEndpoints(it)) refresh() }
+        }
+        scope.launch { for (ask in asked) load() }
+        refresh()
+    }
+
+    fun refresh() {
+        asked.trySend(Unit)
+    }
+
+    private suspend fun load() {
+        if (mutableState.value == EndpointsState.Failed) mutableState.value = EndpointsState.Loading
+        mutableState.value = try {
+            backend.endpoints(own)?.let(EndpointsState::Loaded) ?: EndpointsState.Unsupported
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            mutableState.value.takeIf { it is EndpointsState.Loaded } ?: EndpointsState.Failed
+        }
+    }
 }

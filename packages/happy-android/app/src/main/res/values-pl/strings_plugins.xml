@@ -130,4 +130,17 @@
         <item quantity="many">%1$d zainstalowanych</item>
         <item quantity="other">%1$d zainstalowanej</item>
     </plurals>
+    <string name="plugins_endpoint_pick">Wybierz punkt końcowy</string>
+    <string name="plugins_endpoint_direct">Bezpośrednio</string>
+    <string name="plugins_endpoint_personal">Tylko Twój, więc zespół nie może go używać</string>
+    <string name="plugins_endpoint_several_hosts">Obejmuje kilka hostów, a potrzebny jest dokładnie jeden</string>
+    <string name="plugins_endpoint_tunnel_removed">Jego tunel został usunięty</string>
+    <string name="plugins_endpoint_unusable">Nie można go tu użyć</string>
+    <string name="plugins_endpoints_loading">Wczytywanie punktów końcowych…</string>
+    <string name="plugins_endpoints_failed">Nie udało się wczytać punktów końcowych</string>
+    <string name="plugins_endpoints_search">Szukaj punktów końcowych</string>
+    <string name="plugins_endpoints_search_empty">Brak punktów końcowych pasujących do „%1$s”.</string>
+    <string name="plugins_endpoints_empty">Nie ma jeszcze punktów końcowych</string>
+    <string name="plugins_endpoints_about">Punkt końcowy to adres, z którym mogą łączyć się agenci, a potrzebne dane logowania są przechowywane w Happy: usługa w internecie albo w Twojej sieci, dostępna przez tunel Happy.</string>
+    <string name="plugins_endpoints_add">Aby go dodać, otwórz Happy Desktop: trasę tunelu dodasz w Ustawienia › Tunele, a sekret punktu końcowego w Ustawienia › Sekrety. Potem pojawi się tutaj.</string>
 </resources>

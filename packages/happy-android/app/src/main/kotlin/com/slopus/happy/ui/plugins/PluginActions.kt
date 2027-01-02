@@ -167,6 +167,8 @@ fun PluginInstallationScreen(
     onCopyLink: (PluginInstallation, PluginAuthMethod.OAuth) -> Unit = { _, _ -> },
     /** Opens the policies on it; null where the server has none. */
     onPolicies: ((PluginInstallation) -> Unit)? = null,
+    /** What a field that names an endpoint is picked from. */
+    endpoints: EndpointChoices = EndpointChoices.None,
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val installation = snapshot?.installations?.firstOrNull { it.id == installationId }
@@ -225,7 +227,7 @@ fun PluginInstallationScreen(
                                     modifier = Modifier.testTag(PluginActionTags.copyLink(method.id)),
                                 )
                             }
-                            is PluginAuthMethod.Fields -> FieldsMethod(method, single, acts) { values -> onConfigure(installation, method, values) }
+                            is PluginAuthMethod.Fields -> FieldsMethod(method, single, acts, endpoints) { values -> onConfigure(installation, method, values) }
                         }
                     }
                 }
@@ -316,7 +318,7 @@ private fun removeAlert(installation: PluginInstallation, onRemove: (PluginInsta
  * masked and never kept past the screen; nothing typed is saved with it.
  */
 @Composable
-private fun FieldsMethod(method: PluginAuthMethod.Fields, open: Boolean, acts: PluginActs, onSave: (Map<String, String>) -> Unit) {
+private fun FieldsMethod(method: PluginAuthMethod.Fields, open: Boolean, acts: PluginActs, endpoints: EndpointChoices, onSave: (Map<String, String>) -> Unit) {
     var expanded by rememberSaveable(method.id) { mutableStateOf(open) }
     val values = remember(method.id) { mutableStateMapOf<String, String>() }
     if (!open) {
@@ -336,7 +338,7 @@ private fun FieldsMethod(method: PluginAuthMethod.Fields, open: Boolean, acts: P
                 style = happyTextStyle(fontSize = 13, lineHeight = 18),
                 color = colors.textSecondary,
             )
-            HappyTextField(
+            if (endpoints.picks(field)) EndpointField(field, endpoints, values, acts) else HappyTextField(
                 value = values[field.key].orEmpty(),
                 onValueChange = { values[field.key] = it },
                 placeholder = field.label,
@@ -357,10 +359,10 @@ private fun FieldsMethod(method: PluginAuthMethod.Fields, open: Boolean, acts: P
             refused[field.key]?.let { Text(it, style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textDestructive, modifier = Modifier.testTag(PluginActionTags.fieldError(field.key))) }
             if (field.help.isNotBlank()) Text(field.help, style = happyTextStyle(fontSize = 13, lineHeight = 18), color = colors.textSecondary)
         }
-        val ready = method.fields.all { !it.required || values[it.key].orEmpty().isNotBlank() }
+        val ready = method.fields.all { !it.required || endpoints.value(it, values).isNotEmpty() }
         RoundButton(
             title = stringResource(R.string.plugins_save),
-            onClick = { onSave(method.fields.associate { it.key to values[it.key].orEmpty().trim() }.filterValues { it.isNotEmpty() }) },
+            onClick = { onSave(method.fields.associate { it.key to endpoints.value(it, values) }.filterValues { it.isNotEmpty() }) },
             enabled = ready && acts.pending == null,
             loading = acts.pending == PluginActionTags.method(method.id),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).testTag(PluginActionTags.SAVE),

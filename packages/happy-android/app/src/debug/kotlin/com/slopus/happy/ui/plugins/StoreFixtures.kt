@@ -10,6 +10,9 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.plugins.EndpointOption
+import com.slopus.happy.plugins.EndpointProblem
+import com.slopus.happy.plugins.EndpointTunnel
 import com.slopus.happy.plugins.GroupTool
 import com.slopus.happy.plugins.GuideLink
 import com.slopus.happy.plugins.Installability
@@ -19,6 +22,7 @@ import com.slopus.happy.plugins.Connector
 import com.slopus.happy.plugins.MemberInstallation
 import com.slopus.happy.plugins.PluginAuthMethod
 import com.slopus.happy.plugins.PluginField
+import com.slopus.happy.plugins.PluginFieldKind
 import com.slopus.happy.plugins.PluginImage
 import com.slopus.happy.plugins.PluginInstall
 import com.slopus.happy.plugins.PluginInstallation
@@ -217,6 +221,44 @@ object StoreFixtures {
     /** The store with a plugin installed several times. */
     fun several(canManage: Boolean = true) = snapshot(canManage).let {
         it.copy(plugins = (it.plugins + mcp).sortedBy { p -> p.name.lowercase() }, installations = it.installations + mcpInstallations, memberInstallations = if (canManage) memberInstallations else emptyList())
+    }
+
+    /** A plugin whose form picks an endpoint ([PluginFieldKind.Endpoint]), as happy-cluster's Prometheus does. */
+    val prometheus = plugin(
+        "prometheus", "Prometheus",
+        store("Ask your metrics anything", developer, StorePricing(StorePricing.Kind.OwnAccount, null), listOf(group("query", "Query", "Run PromQL.", "pulse-outline", "Run a query"))),
+        authRequired = true,
+        methods = listOf(
+            PluginAuthMethod.Fields(
+                "endpoint", "Endpoint secret or Happy tunnel",
+                listOf(
+                    PluginField("secret_id", "Endpoint", "The endpoint secret or tunnel route that reaches Prometheus.", required = true, secret = false, multiline = false, kind = PluginFieldKind.Endpoint),
+                    PluginField("base_path", "Base path", "Only if Prometheus is served under a subpath, such as /prometheus.", required = false, secret = false, multiline = false),
+                ),
+            ),
+        ),
+        install = PluginInstall.State.NeedsSetup,
+    )
+
+    /** Every kind of endpoint the list answers: a route whose tunnel is online, one offline, one reached directly, and each that can't be used. */
+    val endpoints = listOf(
+        EndpointOption("s-cloud", "Grafana Cloud metrics", "prometheus-prod.grafana.net", 443, null, null),
+        EndpointOption("s-lab", "Lab Prometheus", "prometheus-lab.tunnel", 9090, EndpointTunnel("Lab", online = false), null),
+        EndpointOption("s-office", "Office Prometheus", "prometheus.tunnel", 443, EndpointTunnel("Office", online = true), null),
+        EndpointOption("s-wide", "Internal APIs", "*.example.com", 443, null, EndpointProblem.SeveralHosts),
+        EndpointOption("s-mine", "My Prometheus", "metrics.example.dev", 443, null, EndpointProblem.Personal),
+        EndpointOption("s-old", "Old office", "old.tunnel", 443, null, EndpointProblem.TunnelRemoved),
+    )
+
+    /** More than fit without a search. */
+    val manyEndpoints = endpoints.take(3) + (1..20).map { EndpointOption("s-$it", "Cluster $it", "prometheus-$it.tunnel", 443, EndpointTunnel("Cluster $it", online = it % 3 != 0), null) } + endpoints.drop(3)
+
+    /** The store with Prometheus installed for the team and waiting for its endpoint. */
+    fun withPrometheus(status: InstallationStatus = InstallationStatus.NeedsSetup) = snapshot().let {
+        it.copy(
+            plugins = it.plugins + prometheus,
+            installations = it.installations + PluginInstallation("i-prometheus", "prometheus", "Prometheus", 1, null, status, "endpoint".takeIf { status == InstallationStatus.Active }, null, true),
+        )
     }
 
     val plugins = listOf(imagePlugin, github, audio, video, appStore, googlePlay, revenueCat, vercel, crm).sortedBy { it.name.lowercase() }
