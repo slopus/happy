@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -37,8 +39,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -76,6 +80,8 @@ import com.slopus.happy.ui.theme.happyTextStyle
 object PluginSetupTags {
     const val SCREEN = "pluginSetup.screen"
     const val SAVE = "pluginSetup.save"
+    /** What the server said of the whole form, over its fields. */
+    const val PROBLEM = "pluginSetup.problem"
     const val CONNECTED = "pluginSetup.connected"
     const val GUIDE = "pluginSetup.guide"
     const val GUIDE_LINK = "pluginSetup.guideLink"
@@ -153,8 +159,8 @@ fun PluginSetupScreen(
     var chosen by rememberSaveable(installationId) { mutableStateOf<String?>(null) }
     LaunchedEffect(next) { if (next != null) chosen = next.methodId }
     val choose = { id: String ->
-        // What was refused in one form isn't about another's fields.
-        if (id != chosen && acts.refusal is PluginRefusal.Fields) acts.refusal = null
+        // What was refused in one form isn't about another.
+        if (id != chosen) acts.refusal = null
         chosen = id
     }
     val picked = chosen?.takeIf { id -> methods.any { it.id == id } }
@@ -241,6 +247,7 @@ fun PluginSetupScreen(
                     }
                     is PluginAuthMethod.Fields -> {
                         Step(++step, stringResource(R.string.plugins_step_fields))
+                        (acts.refusal as? PluginRefusal.Said)?.let { FormProblem(it) }
                         key(method.id) { FieldsForm(method, values, acts, start) }
                         if (connected) Connected(plugin.name, Modifier.padding(top = 12.dp))
                     }
@@ -284,7 +291,8 @@ fun PluginSetupScreen(
             }
         }
     }
-    RefusalAlert(acts)
+    // A form says what the server said of it itself; anything else is an alert.
+    if (fields == null || acts.refusal !is PluginRefusal.Said) RefusalAlert(acts)
 }
 
 @Composable
@@ -414,6 +422,22 @@ private fun Connected(name: String, modifier: Modifier = Modifier) {
             Text(stringResource(R.string.plugins_connected_title), style = PluginSetupSpec.label, color = ink)
             Text(stringResource(R.string.plugins_connected_body, name), style = PluginSetupSpec.body, color = colors.text)
         }
+    }
+}
+
+/** What the server said of the whole form (a tunnel offline): its words on the error tint, 12 over the fields, brought into view and read out as it comes. */
+@Composable
+private fun FormProblem(problem: PluginRefusal.Said) {
+    val colors = HappyTheme.colors
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(problem) { view.bringIntoView() }
+    Row(
+        Modifier.padding(bottom = 12.dp).fillMaxWidth().bringIntoViewRequester(view).clip(RoundedCornerShape(12.dp)).background(colors.boxError.background).padding(12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag(PluginSetupTags.PROBLEM),
+    ) {
+        Icon(Ionicon.AlertCircleOutline, 20.dp, colors.boxError.text)
+        Spacer(Modifier.width(10.dp))
+        Text(problem.message, style = PluginSetupSpec.body, color = colors.text, modifier = Modifier.weight(1f))
     }
 }
 

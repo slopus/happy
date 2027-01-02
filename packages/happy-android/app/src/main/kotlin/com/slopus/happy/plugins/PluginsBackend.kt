@@ -478,7 +478,8 @@ class ClusterPlugins(
                     e.status == 403 -> PluginRefusal.Forbidden
                     e.status == 404 -> PluginRefusal.NotFound
                     e.status == 501 -> PluginRefusal.Unsupported
-                    e.status in 400..499 && !e.message.isNullOrBlank() -> PluginRefusal.Said(e.message!!)
+                    // What it was to reach isn't there (a tunnel offline, a service down): the server says which.
+                    (e.status in 400..499 || e.code == "provider_unavailable") && !e.message.isNullOrBlank() -> PluginRefusal.Said(e.message!!)
                     else -> PluginRefusal.Failed
                 },
             )

@@ -177,7 +177,7 @@ internal fun EndpointField(field: PluginField, setup: SetupFields, values: Mutab
         EndpointSheet(field.label, state.options, picked?.secretId, onPick = {
             values[field.key] = it.secretId
             // What was said of the last one isn't about this one.
-            (acts.refusal as? PluginRefusal.Fields)?.let { said -> acts.refusal = (said.fields - field.key).takeIf { left -> left.isNotEmpty() }?.let(PluginRefusal::Fields) }
+            acts.refusal = (acts.refusal as? PluginRefusal.Fields)?.let { said -> (said.fields - field.key).takeIf { left -> left.isNotEmpty() } }?.let(PluginRefusal::Fields)
         }, onClose = { open = false })
     }
 }

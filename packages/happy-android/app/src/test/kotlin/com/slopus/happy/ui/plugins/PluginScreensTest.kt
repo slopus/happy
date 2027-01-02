@@ -640,10 +640,10 @@ class PluginScreensTest {
     fun aRefusedEndpointSaysWhyUntilAnotherIsPicked() {
         val acts = PluginActs()
         endpointSetup(acts) { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), CurrentSetup(mapOf("secret_id" to "s-lab")), "endpoint") }
-        acts.refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("secret_id" to "The tunnel Lab is offline."))
+        acts.refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("secret_id" to "This endpoint doesn't allow /api/v1."))
         rule.waitForIdle()
-        rule.node(PluginActionTags.fieldError("secret_id")).assertTextEquals("The tunnel Lab is offline.")
-        assertEquals("The tunnel Lab is offline.", endpointField.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Error])
+        rule.node(PluginActionTags.fieldError("secret_id")).assertTextEquals("This endpoint doesn't allow /api/v1.")
+        assertEquals("This endpoint doesn't allow /api/v1.", endpointField.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Error])
         endpointField.performClick()
         rule.waitForIdle()
         option("s-office").performClick()
@@ -770,7 +770,7 @@ class PluginScreensTest {
     fun publicAndPrivateAreTwoFormsThatShareNothing() {
         val acts = PluginActs()
         prometheusSetup(acts) { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints)) }
-        for (words in listOf("Public HTTPS address", "Endpoint secret or Happy tunnel", "Connect a public Prometheus")) text(words).assertExists()
+        for (words in listOf("Public HTTPS address", "Private network or saved endpoint", "Connect a public Prometheus")) text(words).assertExists()
         rule.node(PluginActionTags.field("url")).performScrollTo().performTextInput("http://prometheus.example.com")
         rule.node(PluginActionTags.field("token")).performScrollTo().performTextInput("t0ken")
         acts.refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("url" to "Enter an https:// address."))
@@ -821,5 +821,38 @@ class PluginScreensTest {
         rule.node(PluginSetupTags.method("a")).performClick()
         rule.waitForIdle()
         host().assertTextEquals("typed")
+    }
+
+    /** An offline tunnel (`502 provider_unavailable`) is about the whole form: said over its fields, all that was entered kept, until it is tried or changed. */
+    @Test
+    fun anOfflineTunnelIsSaidInTheFormWhichKeepsWhatWasEntered() {
+        val acts = PluginActs()
+        prometheusSetup(acts) { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints)) }
+        rule.node(PluginSetupTags.method("endpoint")).performClick()
+        rule.waitForIdle()
+        pick("s-lab")
+        basePath.performTextInput("/prometheus")
+        fun refuse() {
+            kotlinx.coroutines.runBlocking {
+                acts.run(PluginActionTags.SAVE) { throw com.slopus.happy.plugins.PluginsException(com.slopus.happy.plugins.PluginRefusal.Said("The tunnel Lab is offline.")) }
+            }
+            rule.waitForIdle()
+        }
+        refuse()
+        rule.node(PluginSetupTags.PROBLEM).assertIsDisplayed()
+        text("The tunnel Lab is offline.").assertIsDisplayed()
+        rule.onAllNodesWithTag(PluginActionTags.fieldError("secret_id"), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("OK").assertCountEquals(0)
+        text("Lab Prometheus").assertExists()
+        basePath.assertTextEquals("/prometheus")
+        rule.node(PluginSetupTags.SAVE).assertIsEnabled().performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-lab", "base_path" to "/prometheus")), saves)
+        // Another endpoint, or the other form, and it is gone.
+        pick("s-office")
+        rule.onAllNodesWithTag(PluginSetupTags.PROBLEM, useUnmergedTree = true).assertCountEquals(0)
+        refuse()
+        rule.node(PluginSetupTags.method("url")).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(PluginSetupTags.PROBLEM, useUnmergedTree = true).assertCountEquals(0)
     }
 }
