@@ -95,6 +95,7 @@ import com.slopus.happy.ui.browser.LocalLinkOpener
 import com.slopus.happy.ui.chat.rememberCopyText
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.Octicon
 import com.slopus.happy.ui.components.MaterialSymbols
 import com.slopus.happy.ui.components.RemoteImage
 import com.slopus.happy.ui.components.Screen
@@ -435,6 +436,7 @@ private fun Page(state: AgentPageState, name: String?, actions: AgentPageActions
     SharedSections(state, actions)
     state.detail?.let { Activity(it, now, actions) }
     Details(state, actions)
+    com.slopus.happy.ui.feedback.detailsFeedback()?.let { FeedbackCard(it) }
     Spacer(Modifier.height(AgentPageSpec.bottom - AgentPageSpec.cardGap))
 }
 
@@ -1185,6 +1187,23 @@ private fun DetailRow(title: String, value: String, last: Boolean, chevron: Bool
         }
         if (!last) Divider(AgentPageSpec.plainTextX)
     }
+}
+
+/** On a phone, Send feedback in a card of its own, last: the chat's header has no room for its megaphone. */
+@Composable
+private fun FeedbackCard(onClick: () -> Unit) {
+    val colors = HappyTheme.colors
+    Card(com.slopus.happy.ui.feedback.FeedbackTags.ROW) {
+        Row(
+            Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).heightIn(min = AgentPageSpec.row)
+                .padding(start = AgentPageSpec.plainTextX, end = AgentPageSpec.trailing, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(stringResource(R.string.feedback_title), style = AgentPageSpec.title, color = colors.text, modifier = Modifier.weight(1f))
+            Icon(Octicon.Megaphone, 18.dp, colors.textSecondary, Modifier.padding(start = 12.dp))
+        }
+    }
+    Spacer(Modifier.height(AgentPageSpec.cardGap))
 }
 
 /** What an agent's share link says it is. */

@@ -57,6 +57,7 @@ import com.slopus.happy.agent.homePage
 import com.slopus.happy.ui.components.Avatar
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.Octicon
 import com.slopus.happy.ui.home.AccountMenu
 import com.slopus.happy.ui.home.AccountMenuDropdown
 import com.slopus.happy.ui.home.rememberConnectAction
@@ -67,6 +68,7 @@ object AgentDrawerTags {
     const val SHEET = "agentDrawer"
     const val HEADER = "agentDrawer.header"
     const val SETTINGS = "agentDrawer.settings"
+    const val FEEDBACK = "agentDrawer.feedback"
     /** Onboarding's drawer: Logout in Settings' place. */
     const val LOGOUT = "agentDrawer.logout"
     /** Onboarding's drawer: what will be here once it is done. */
@@ -138,7 +140,8 @@ fun AgentFeed.withoutPlaces(): AgentFeed {
  * same): a header with the open account's picture and name, which opens
  * the account menu ([AccountMenuDropdown]: switch, Add, Happy Cloud); Home
  * and the places ([AgentDrawerItems]), the [selected] one lit, Activity
- * with its unread count; then Settings at the foot. Home's bar has no
+ * with its unread count; then, at the foot, Send feedback ([onFeedback])
+ * over Settings. Home's bar has no
  * account button or Settings then: they are here. Over a Happy Cloud
  * server's onboarding ([onLogout], Kirill) it has the header, a line
  * saying what will be here once onboarding is done (15/20 secondary, at
@@ -158,6 +161,8 @@ fun AgentDrawer(
     onSettings: () -> Unit,
     /** Onboarding's: Logout in Settings' place, and no Home or places. */
     onLogout: (() -> Unit)? = null,
+    /** Send feedback, right above Settings, or above Logout over onboarding; null where there is no sheet for it. */
+    onFeedback: (() -> Unit)? = null,
 ) {
     val colors = HappyTheme.colors
     ModalDrawerSheet(
@@ -199,7 +204,10 @@ fun AgentDrawer(
                 }
             }
             HorizontalDivider(color = colors.divider)
-            Box(Modifier.padding(horizontal = AgentDrawerSpec.inset, vertical = 8.dp)) {
+            Column(Modifier.padding(horizontal = AgentDrawerSpec.inset, vertical = 8.dp)) {
+                if (onFeedback != null) {
+                    DrawerItem(stringResource(R.string.feedback_title), { TileMark(Octicon.Megaphone, RowTile.Green) }, false, AgentDrawerTags.FEEDBACK, onFeedback, tag = AgentDrawerTags.FEEDBACK)
+                }
                 if (onLogout != null) {
                     DrawerItem(stringResource(R.string.common_logout), { TileMark(Ionicon.LogOutOutline, RowTile.Red) }, false, AgentDrawerTags.LOGOUT, onLogout, tag = AgentDrawerTags.LOGOUT)
                 } else {
@@ -361,6 +369,7 @@ fun AgentDrawerHost(
         },
         onSettings = { close(); panel.drawerOpener.open(MainPanelKey.SETTINGS, onSettings) },
         onLogout = { loggingOut = true }.takeIf { onboarding },
+        onFeedback = drawerFeedback(close),
     )
 }
 
@@ -394,5 +403,10 @@ fun HappyDrawerHost(
         onHome = { close(); panel.showHome() },
         onPlace = {},
         onSettings = { close(); panel.drawerOpener.open(MainPanelKey.SETTINGS, onSettings) },
+        onFeedback = drawerFeedback(close),
     )
 }
+
+/** Opens the feedback sheet over the page the drawer covers, [close]d first; null where there is no sheet. */
+@Composable
+private fun drawerFeedback(close: () -> Unit): (() -> Unit)? = com.slopus.happy.ui.feedback.LocalFeedback.current?.let { feedback -> { close(); feedback.open() } }

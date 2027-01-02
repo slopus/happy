@@ -335,7 +335,7 @@ internal fun StartMore(tint: Color, items: StartMenuItems, modifier: Modifier = 
     }
 }
 
-/** The ⋮ drop-down ([StartMore]): [items], then Get help ([GetHelpAlert]). */
+/** The ⋮ drop-down ([StartMore]): [items], then Send feedback and Get help ([GetHelpAlert]). */
 @Composable
 internal fun StartMenu(open: Boolean, items: StartMenuItems, enabled: Boolean, onDismiss: () -> Unit) {
     var help by remember { mutableStateOf(false) }
@@ -372,6 +372,19 @@ internal fun StartMenu(open: Boolean, items: StartMenuItems, enabled: Boolean, o
             HappyMenuSection(name)
             item(stringResource(R.string.cloud_account_sign_out), Ionicon.LogOutOutline, StartTags.signOut(index), onClick = signOut)
             HappyMenuDivider()
+        }
+        com.slopus.happy.ui.feedback.LocalFeedback.current?.let { feedback ->
+            HappyMenuItem(
+                label = stringResource(R.string.feedback_title),
+                leading = { Icon(com.slopus.happy.ui.components.Octicon.Megaphone, StartSpec.menuIcon, LocalContentColor.current) },
+                // As Get help: whatever the screen is busy with.
+                onClick = {
+                    onDismiss()
+                    feedback.open()
+                },
+                modifier = Modifier.testTag(com.slopus.happy.ui.feedback.FeedbackTags.MENU),
+                labelMaxLines = 2,
+            )
         }
         item(stringResource(R.string.onboarding_get_help), Ionicon.HelpCircleOutline, StartTags.GET_HELP, itemEnabled = true) { com.slopus.happy.analytics.Analytics.control(com.slopus.happy.analytics.Control.Help); help = true }
         items.test?.let { test ->

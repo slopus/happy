@@ -473,6 +473,17 @@ internal fun SessionInfoContent(
 
         if (agentState != null && metadata?.client?.id != "rig") AgentStateGroup(agentState)
         ActivityGroup(session, zone)
+        com.slopus.happy.ui.feedback.detailsFeedback()?.let { feedback ->
+            ItemGroup {
+                Item(
+                    title = stringResource(R.string.feedback_title),
+                    icon = { SettingsTile(com.slopus.happy.ui.components.Octicon.Megaphone, SettingsTiles.green) },
+                    onClick = feedback,
+                    showChevron = false,
+                    modifier = Modifier.testTag(com.slopus.happy.ui.feedback.FeedbackTags.ROW),
+                )
+            }
+        }
         // info.tsx gates the dump on __DEV__ alone: debug builds, whatever the dev mode setting.
         if (debugBuild) RawJsonGroup(session, agentState, live.composer)
     }

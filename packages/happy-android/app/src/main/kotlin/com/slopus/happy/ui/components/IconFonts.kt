@@ -33,6 +33,7 @@ enum class Octicon(val codepoint: Int) {
     Gear(0xf184), // gear
     GitBranch(0xf186), // git-branch
     LightBulb(0xf1ac), // light-bulb
+    Megaphone(0xf1b9), // megaphone
     Pencil(0xf1d3), // pencil
     Plus(0xf1dd), // plus
     Pulse(0xf1e3), // pulse

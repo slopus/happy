@@ -180,6 +180,8 @@ class AppGraph(
     agentTransport: ((com.slopus.happy.connection.AgentConnectionCredentials) -> com.slopus.happy.connection.Transport)? = null,
     /** HappyApplication supplies what this install was given. Fixtures are outside the experiment. */
     val welcome: WelcomeAssignment = WelcomeAssignment.fixed(null),
+    /** Tests' intake for the feedback form, in place of Happy's. */
+    feedbackPost: com.slopus.happy.feedback.FeedbackPost? = null,
 ) {
     private val appContext: Context = context.applicationContext ?: context
 
@@ -324,6 +326,7 @@ class AppGraph(
         }
         if (accountStore.registry.value.entries.isNotEmpty() || accountStore.registry.value.activeId != null) return false
         localSettings.clear()
+        com.slopus.happy.feedback.FeedbackDraftFile.of(appContext.noBackupFilesDir).save(null)
         for (name in WIPED_PREFS + ChangelogReadMarker.PREFS_NAME) appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
         LocalCaches.wipe(appContext)
         return true
@@ -384,6 +387,19 @@ class AppGraph(
      * socket's timeout, a retry), with its whole app.
      */
     fun close() = scope.cancel()
+
+    private val feedbackDrafts = com.slopus.happy.feedback.FeedbackDraftFile.of(appContext.noBackupFilesDir)
+
+    /** The one feedback report being written, for every account and none. First read off the main thread: it opens the kept draft. */
+    val feedback: com.slopus.happy.feedback.FeedbackStore by lazy {
+        com.slopus.happy.feedback.FeedbackStore(
+            appVersion = com.slopus.happy.BuildConfig.VERSION_NAME,
+            os = "Android ${android.os.Build.VERSION.RELEASE}",
+            post = feedbackPost ?: com.slopus.happy.feedback.FeedbackClient(okHttp) { com.slopus.happy.feedback.FeedbackClient.originOf(HappyCloud.api?.value) },
+            drafts = feedbackDrafts,
+            scope = scope,
+        )
+    }
 
     init {
         (appContext as? HappyApplication)?.whenTerminated(::close)
@@ -1446,6 +1462,7 @@ class AppGraph(
             localSettings.clear()
             changelog.clear()
             for (name in WIPED_PREFS) appContext.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+            feedback.clear()
         }
         wipeHooks.forEach { it() }
     }

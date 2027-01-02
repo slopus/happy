@@ -796,6 +796,8 @@ internal class CloudAction(
     val tag: String? = null,
     /** In the ⋮ ([CloudFrame]'s menu): its glyph, Sign out's when none. */
     val icon: Ionicon? = null,
+    /** In the ⋮, its glyph in [icon]'s place. */
+    val octicon: com.slopus.happy.ui.components.Octicon? = null,
     /** `control_used`'s name for it ([com.slopus.happy.analytics.Analytics.control]); null records nothing. */
     val control: com.slopus.happy.analytics.Control? = null,
 ) {
@@ -892,7 +894,13 @@ internal fun CloudWait(onBack: (() -> Unit)?) {
 internal fun GetHelpMenu(ink: Color) {
     var help by remember { mutableStateOf(false) }
     if (help) GetHelpAlert(onDismiss = { help = false })
-    CloudBarMenu(listOf(CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline, control = com.slopus.happy.analytics.Control.Help)), ink)
+    CloudBarMenu(listOfNotNull(feedbackAction(), CloudAction(stringResource(R.string.onboarding_get_help), { help = true }, icon = Ionicon.HelpCircleOutline, control = com.slopus.happy.analytics.Control.Help)), ink)
+}
+
+/** Send feedback, over Get help in a ⋮; null where there is no sheet for it. */
+@Composable
+internal fun feedbackAction(): CloudAction? = com.slopus.happy.ui.feedback.LocalFeedback.current?.let { feedback ->
+    CloudAction(stringResource(R.string.feedback_title), feedback::open, tag = com.slopus.happy.ui.feedback.FeedbackTags.MENU, octicon = com.slopus.happy.ui.components.Octicon.Megaphone)
 }
 
 /**
@@ -932,7 +940,11 @@ internal fun CloudBarMenu(menu: List<CloudAction>, ink: Color) {
             menu.forEach { item ->
                 HappyMenuItem(
                     label = item.title,
-                    leading = { Icon(item.icon ?: Ionicon.LogOutOutline, StartSpec.menuIcon, LocalContentColor.current) },
+                    leading = {
+                        if (item.octicon != null) Icon(item.octicon, StartSpec.menuIcon, LocalContentColor.current)
+                        else Icon(item.icon ?: Ionicon.LogOutOutline, StartSpec.menuIcon, LocalContentColor.current)
+                    },
+                    modifier = if (item.tag != null) Modifier.testTag(item.tag) else Modifier,
                     onClick = {
                         open = false
                         item.onClick()

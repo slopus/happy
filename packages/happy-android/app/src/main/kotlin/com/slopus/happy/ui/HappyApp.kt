@@ -213,9 +213,11 @@ fun HappyApp(
             val moves = rememberCoroutineScope()
             val landing = remember(graph, nav) { Landing(graph, nav, moves, overlays) }
             val leavesLanding = remember(landing) { landing::leave }
+            // The one feedback sheet every "Send feedback" in this stack opens (ui/feedback/FeedbackSheet).
+            val feedback = com.slopus.happy.ui.feedback.rememberFeedbackSheet()
             // This stack's account: one taken away with its account never sees the next.
             val stackOpen by rememberUpdatedState(open)
-            CompositionLocalProvider(LocalLeavesLanding provides leavesLanding, LocalAgentPairing provides connectAgent, LocalServerSignIn provides signInToServer, LocalHappyLinks provides happyLinks, com.slopus.happy.ui.shares.LocalShareSheet provides shareSheet,
+            CompositionLocalProvider(LocalLeavesLanding provides leavesLanding, LocalAgentPairing provides connectAgent, LocalServerSignIn provides signInToServer, LocalHappyLinks provides happyLinks, com.slopus.happy.ui.shares.LocalShareSheet provides shareSheet, com.slopus.happy.ui.feedback.LocalFeedback provides feedback,
                 com.slopus.happy.ui.spaces.LocalOpenedSpaces provides openSpaces) {
               // Add (the first screen's Connect, the account menu's Add): scan, then route the code.
               val serverUrl by graph.serverConfig.url.collectAsStateWithLifecycle()
@@ -428,6 +430,7 @@ fun HappyApp(
                 com.slopus.happy.ui.gates.CloudOnboardingCoverView(graph, onboarding, dissolve.dissolving)
                 com.slopus.happy.ui.share.ShareEffect(graph, nav, open, opened, onboarding)
                 com.slopus.happy.ui.share.ShareTargetsEffect(graph, opened)
+                com.slopus.happy.ui.feedback.FeedbackHost(graph, feedback, nav, opened)
                 }
                 DeepLinkEffect(
                     nav, signedIn = signedIn, onOpenSession = { id -> nav.navigate(SessionRoute(id)) }, openConnection = agent, onHappyLink = happyLinks::take,

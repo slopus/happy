@@ -311,6 +311,7 @@ fun ChatScreen(
                         val headerShown = session != null || pending?.headerShown != false
                         Header(
                             left = { HeaderBackButton(actions.onBack) },
+                            right = if (session != null) ({ com.slopus.happy.ui.feedback.FeedbackHeaderButton() }) else null,
                             titleContent = {
                                 HeaderFadeIn(headerShown) {
                                     ChatHeaderTitle(slots.headerTitle ?: title, session, gitStatus, onClick = if (session != null) actions.onInfo else null, subtitleOverride = slots.headerSubtitle, working = state.sessionState == SessionState.Thinking, link = link)

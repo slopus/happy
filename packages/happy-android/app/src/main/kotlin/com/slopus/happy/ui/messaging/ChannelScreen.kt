@@ -350,6 +350,7 @@ internal fun ChannelScreen(
                         detailsLabel = stringResource(R.string.messaging_details),
                         modifier = Modifier.liftBackdrop(lift, blur),
                     ) {
+                        com.slopus.happy.ui.feedback.FeedbackHeaderButton()
                         // In this channel's call, its panel has the controls; a call going on is joined from the panel.
                         viewers()
                         if (call != null && call.active == null && call.live == null && channel != null) ChannelCallButton { callConfirm = true }

@@ -524,6 +524,17 @@ fun ChannelSettingsScreen(
                     )
                 }
             }
+            com.slopus.happy.ui.feedback.detailsFeedback()?.let { feedback ->
+                ItemGroup {
+                    Item(
+                        title = stringResource(R.string.feedback_title),
+                        icon = { Icon(com.slopus.happy.ui.components.Octicon.Megaphone, 24.dp, HappyTheme.colors.text) },
+                        onClick = feedback,
+                        showChevron = false,
+                        modifier = Modifier.testTag(com.slopus.happy.ui.feedback.FeedbackTags.ROW),
+                    )
+                }
+            }
             if (!channel.isDm) {
                 ItemGroup {
                     Item(

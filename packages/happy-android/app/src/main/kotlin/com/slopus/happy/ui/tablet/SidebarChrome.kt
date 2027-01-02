@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -25,12 +27,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,13 +44,16 @@ import com.slopus.happy.ui.call.VoiceGlyph
 import com.slopus.happy.ui.components.Icon
 import com.slopus.happy.ui.components.hairline
 import com.slopus.happy.ui.components.Ionicon
+import com.slopus.happy.ui.components.Octicon
 import com.slopus.happy.ui.connection.AgentSearchField
+import com.slopus.happy.ui.feedback.LocalFeedback
 import com.slopus.happy.ui.theme.HappyTheme
 import com.slopus.happy.ui.theme.happyTextStyle
 
 object SidebarTags {
     const val SIDEBAR = "sidebar"
     const val SETTINGS = "sidebar.settings"
+    const val FEEDBACK = "sidebar.feedback"
     const val COMPOSE = "sidebar.compose"
     const val VOICE = "sidebar.voice"
     const val SEARCH = "sidebar.search"
@@ -74,6 +82,7 @@ object SidebarSpec {
     /** The least room between settings and the pill. */
     val spacing = 12.dp
     val settingsIcon = 22.dp
+    val feedbackIcon = 20.dp
     val composeIcon = 20.dp
     val composeIconGap = 8.dp
     val composeStart = 18.dp
@@ -101,12 +110,15 @@ object SidebarSpec {
 
 /**
  * Home's bar at the sidebar's foot (iOS SidebarBottomBar): settings in a
- * 48 circle at the bottom start, and compose at the bottom end as the
+ * 48 circle at the bottom start, sharing a 48-high capsule with Send
+ * feedback's megaphone after it where there is a sheet for it
+ * ([LocalFeedback]), a 48 half each; and compose at the bottom end as the
  * column's one prominent action, a 48 pill in the app's primary (the send
  * button's: black, light in dark) that says what it starts,
  * [composeTitle]. Both 16 off the sidebar's sides and 16 above its foot
  * and the navigation bar, 12 apart at least; the pill is held to what is
- * left. Without [composeTitle] (nothing can be started)
+ * left, and where its words don't fit that it is its + alone, the words its
+ * description. Without [composeTitle] (nothing can be started)
  * settings is alone. With [onVoice], an agent connection's home has the
  * voice call's button immediately before the pill, a 48 circle like
  * settings wearing the three bars ([VoiceGlyph]), 12 apart, as the phone's
@@ -124,51 +136,70 @@ fun BoxScope.SidebarFootBar(composeTitle: String?, onSettings: () -> Unit, onCom
         horizontalArrangement = Arrangement.spacedBy(SidebarSpec.spacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FootCircle(settingsLabel, onSettings, SidebarTags.SETTINGS) {
-            Icon(Ionicon.SettingsOutline, SidebarSpec.settingsIcon, colors.header.tint)
-        }
-        if (composeTitle != null) Row(
-            Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(SidebarSpec.spacing, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (onVoice != null) FootCircle(stringResource(R.string.call_start), onVoice, SidebarTags.VOICE) {
-                VoiceGlyph(SidebarSpec.settingsIcon, colors.header.tint)
+        val feedback = LocalFeedback.current
+        Row(Modifier.raised(CircleShape)) {
+            FootButton(settingsLabel, onSettings, SidebarTags.SETTINGS) {
+                Icon(Ionicon.SettingsOutline, SidebarSpec.settingsIcon, colors.header.tint)
             }
-            val fill = if (colors.dark) Color(0xFFF5F5F5) else colors.button.primaryBackground
-            val text = if (colors.dark) Color(0xFF111111) else colors.button.primaryTint
-            val pill = RoundedCornerShape(percent = 50)
+            if (feedback != null) FootButton(stringResource(R.string.feedback_title), feedback::open, SidebarTags.FEEDBACK) {
+                Icon(Octicon.Megaphone, SidebarSpec.feedbackIcon, colors.header.tint)
+            }
+        }
+        if (composeTitle != null) BoxWithConstraints(Modifier.weight(1f)) {
+            val voice = if (onVoice != null) SidebarSpec.barHeight + SidebarSpec.spacing else 0.dp
+            val words = with(LocalDensity.current) { rememberTextMeasurer().measure(composeTitle, SidebarSpec.composeText, maxLines = 1).size.width.toDp() }
+            val fits = SidebarSpec.composeStart + SidebarSpec.composeIcon + SidebarSpec.composeIconGap + words + SidebarSpec.composeEnd <= maxWidth - voice
             Row(
-                modifier = Modifier
-                    .height(SidebarSpec.barHeight)
-                    .shadow(SidebarSpec.shadow, pill)
-                    .clip(pill)
-                    .background(fill)
-                    .clickable(role = Role.Button, onClick = onCompose)
-                    .testTag(SidebarTags.COMPOSE)
-                    .padding(start = SidebarSpec.composeStart, end = SidebarSpec.composeEnd),
-                horizontalArrangement = Arrangement.spacedBy(SidebarSpec.composeIconGap),
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(SidebarSpec.spacing, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Ionicon.Add, SidebarSpec.composeIcon, text)
-                Text(composeTitle, style = SidebarSpec.composeText, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onVoice != null) Box(Modifier.raised(CircleShape)) {
+                    FootButton(stringResource(R.string.call_start), onVoice, SidebarTags.VOICE) { VoiceGlyph(SidebarSpec.settingsIcon, colors.header.tint) }
+                }
+                val fill = if (colors.dark) Color(0xFFF5F5F5) else colors.button.primaryBackground
+                val text = if (colors.dark) Color(0xFF111111) else colors.button.primaryTint
+                val pill = RoundedCornerShape(percent = 50)
+                Row(
+                    modifier = Modifier
+                        .height(SidebarSpec.barHeight)
+                        .then(if (fits) Modifier else Modifier.width(SidebarSpec.barHeight))
+                        .shadow(SidebarSpec.shadow, pill)
+                        .clip(pill)
+                        .background(fill)
+                        .clickable(role = Role.Button, onClick = onCompose)
+                        .then(if (fits) Modifier else Modifier.semantics { contentDescription = composeTitle })
+                        .testTag(SidebarTags.COMPOSE)
+                        .then(if (fits) Modifier.padding(start = SidebarSpec.composeStart, end = SidebarSpec.composeEnd) else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(SidebarSpec.composeIconGap, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Ionicon.Add, SidebarSpec.composeIcon, text)
+                    if (fits) Text(composeTitle, style = SidebarSpec.composeText, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }
 }
 
-/** One of the foot's 48 circles: its glyph on the raised surface, shadowed, a hairline in dark. */
+/** What the foot's round controls stand on: the raised surface, shadowed, a hairline in dark. */
 @Composable
-private fun FootCircle(label: String, onClick: () -> Unit, tag: String, glyph: @Composable () -> Unit) {
+private fun Modifier.raised(shape: Shape): Modifier {
     val colors = HappyTheme.colors
+    return shadow(SidebarSpec.shadow, shape)
+        .clip(shape)
+        .background(colors.surfaceHigh)
+        // Dark shades no shadow: a hairline keeps the edge.
+        .border(hairline(), colors.divider, shape)
+}
+
+/** One of the foot's controls, 48 square, its press a circle. */
+@Composable
+private fun FootButton(label: String, onClick: () -> Unit, tag: String, glyph: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .size(SidebarSpec.barHeight)
-            .shadow(SidebarSpec.shadow, CircleShape)
             .clip(CircleShape)
-            .background(colors.surfaceHigh)
-            // Dark shades no shadow: a hairline keeps the circle's edge.
-            .border(hairline(), colors.divider, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .testTag(tag),

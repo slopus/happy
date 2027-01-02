@@ -123,6 +123,17 @@ fun SettingsTile(icon: Ionicon, color: Color) {
     }
 }
 
+/** An Octicon on the same square: feedback's megaphone. */
+@Composable
+fun SettingsTile(icon: com.slopus.happy.ui.components.Octicon, color: Color) {
+    Box(
+        modifier = Modifier.size(SettingsPageSpec.tile).clip(RoundedCornerShape(SettingsPageSpec.tileRadius)).background(color),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, SettingsPageSpec.glyph, Color.White)
+    }
+}
+
 /** Who the page is for, as its top shows them. */
 @Immutable
 data class SettingsProfile(
@@ -452,6 +463,15 @@ fun aboutSection(about: AboutInfo, actions: AboutActions) = SettingsSection(
             icon = { SettingsTile(Ionicon.SparklesOutline, SettingsTiles.orange) },
             onClick = actions.onWhatsNew,
         ),
+        com.slopus.happy.ui.feedback.LocalFeedback.current?.let { feedback ->
+            SettingsEntry(
+                id = SettingsTags.FEEDBACK,
+                title = stringResource(R.string.feedback_title),
+                icon = { SettingsTile(com.slopus.happy.ui.components.Octicon.Megaphone, SettingsTiles.green) },
+                chevron = false,
+                onClick = feedback::open,
+            )
+        },
         SettingsEntry(
             id = SettingsTags.GITHUB,
             control = com.slopus.happy.analytics.Control.AboutGithub,
