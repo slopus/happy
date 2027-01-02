@@ -175,6 +175,19 @@ class SessionInfoScreenTest {
         }
     }
 
+    /** A phone's chat has feedback here, its header having no room for the megaphone. */
+    @Test
+    fun feedbackOpensFromItsRow() {
+        val sheet = com.slopus.happy.ui.feedback.FeedbackSheetState()
+        rule.setHappyContent {
+            androidx.compose.runtime.CompositionLocalProvider(com.slopus.happy.ui.feedback.LocalFeedback provides sheet) {
+                SessionInfoScreen(claudeSession(), true, null, online, false, false, Fakes(), Fakes(), actions)
+            }
+        }
+        rule.node(com.slopus.happy.ui.feedback.FeedbackTags.ROW).performScrollTo().performClick()
+        org.junit.Assert.assertTrue(sheet.shown)
+    }
+
     private fun tagged(tag: String) = rule.onAllNodesWithTag(tag, useUnmergedTree = true)
 
     @Test

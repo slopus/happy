@@ -625,7 +625,7 @@ fun ConversationScreen(
                             locked = privateTask || automaton?.automaton?.restricted == true || state.newWork?.choice?.privacy?.private == true,
                             modifier = Modifier.liftBackdrop(lift, blur),
                         ) {
-                            if (state.created && !deciding && !beside) com.slopus.happy.ui.feedback.FeedbackHeaderButton()
+                            if (state.created && !beside) com.slopus.happy.ui.feedback.FeedbackHeaderButton()
                             if (state.created && !deciding) viewers()
                             // With no button at its end, the title ends as far in as it starts.
                             if (beside) Spacer(Modifier.width(8.dp))

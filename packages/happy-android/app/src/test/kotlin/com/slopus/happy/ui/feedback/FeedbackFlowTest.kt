@@ -172,14 +172,13 @@ class FeedbackFlowTest {
     }
 
     @Test
-    fun aPairedAgentsChatOpensItFromItsDetailsWithTheLinkAlone() {
+    fun aPairedAgentsSettingsSendTheLinkAlone() {
         connected()
         launch(AgentHomeTags.BAR)
-        go(ConversationDetailsRoute(agent, "a1"))
-        rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag(FeedbackTags.ROW) and isOnActivePage, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-        rule.node(FeedbackTags.ROW).performScrollTo().performClick()
-        val report = report(" · Happy Agent 0.4.87, and a link to the current chat. Its messages are not sent.")
-        assertEquals(FeedbackReport.SentFrom(null, null, "happy://agents/a1"), report.sentFrom)
+        go(SettingsRoute())
+        rule.node(SettingsTags.FEEDBACK).performScrollTo().performClick()
+        val report = report(" · Happy Agent 0.4.87, and a link to the current page. Its contents are not sent.")
+        assertEquals(FeedbackReport.SentFrom(null, null, "happy://settings/general"), report.sentFrom)
     }
 
     @Test
@@ -202,6 +201,7 @@ class FeedbackFlowTest {
             ChannelRoute(agent, "c1") to "happy://surfaces/c1",
             VaultFileRoute(agent, "v1", "i1", name = "Payroll.pdf") to "happy://surfaces/v1",
             ConversationRoute(agent, "a1") to "happy://agents/a1",
+            ConversationDetailsRoute(agent, "a1") to "happy://agents/a1",
             com.slopus.happy.ui.connection.MemberProfileRoute(agent, "u1") to null,
         )
         for ((route, link) in named) {
