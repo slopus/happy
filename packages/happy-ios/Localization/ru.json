@@ -4627,6 +4627,7 @@
   "native.newTab.automationsDetail": "Запуск по расписанию",
   "native.newTab.widgetsDetail": "Живые данные с одного взгляда",
   "native.newTab.artifactsDetail": "Документы, страницы и файлы",
+  "native.newTab.inboxDetail": "Упоминания, реакции и закрепления",
   "native.newTab.activityDetail": "Что делают ваши агенты",
   "native.newTab.findChannel": "Найдите канал или введите новое название…",
   "native.newTab.newChannel": "Новый канал",

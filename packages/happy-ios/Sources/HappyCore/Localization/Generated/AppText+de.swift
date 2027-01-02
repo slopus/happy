@@ -6542,6 +6542,7 @@ extension GermanText {
     public var native_newTab_automationsDetail: String { "Nach Zeitplan ausführen" }
     public var native_newTab_widgetsDetail: String { "Live-Infos auf einen Blick" }
     public var native_newTab_artifactsDetail: String { "Dokumente, Seiten und Dateien" }
+    public var native_newTab_inboxDetail: String { "Erwähnungen, Reaktionen und Angeheftetes" }
     public var native_newTab_activityDetail: String { "Was deine Agenten tun" }
     public var native_newTab_findChannel: String { "Kanal suchen oder neuen Namen eingeben…" }
     public var native_newTab_newChannel: String { "Neuer Kanal" }

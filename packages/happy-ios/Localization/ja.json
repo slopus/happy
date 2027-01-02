@@ -4395,6 +4395,7 @@
   "native.newTab.automationsDetail": "スケジュールで実行",
   "native.newTab.widgetsDetail": "ライブ情報をひと目で",
   "native.newTab.artifactsDetail": "ドキュメント、ページ、ファイル",
+  "native.newTab.inboxDetail": "メンション、リアクション、ピン留め",
   "native.newTab.activityDetail": "エージェントの動き",
   "native.newTab.findChannel": "チャンネルを検索、または新しい名前を入力…",
   "native.newTab.newChannel": "新しいチャンネル",

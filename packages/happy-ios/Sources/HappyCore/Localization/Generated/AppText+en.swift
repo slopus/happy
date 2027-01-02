@@ -6542,6 +6542,7 @@ extension EnglishText {
     public var native_newTab_automationsDetail: String { "Run on a schedule" }
     public var native_newTab_widgetsDetail: String { "Glance at live info" }
     public var native_newTab_artifactsDetail: String { "Docs, pages and files" }
+    public var native_newTab_inboxDetail: String { "Mentions, reactions and pins" }
     public var native_newTab_activityDetail: String { "What your agents are doing" }
     public var native_newTab_findChannel: String { "Find a channel or type a new name…" }
     public var native_newTab_newChannel: String { "New channel" }

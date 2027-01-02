@@ -4541,6 +4541,7 @@
   "native.newTab.automationsDetail": "Executa segons una programació",
   "native.newTab.widgetsDetail": "Informació en directe d'un cop d'ull",
   "native.newTab.artifactsDetail": "Documents, pàgines i fitxers",
+  "native.newTab.inboxDetail": "Mencions, reaccions i pins",
   "native.newTab.activityDetail": "Què fan els teus agents",
   "native.newTab.findChannel": "Cerca un canal o escriu un nom nou…",
   "native.newTab.newChannel": "Canal nou",

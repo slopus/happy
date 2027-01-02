@@ -6542,6 +6542,7 @@ extension CatalanText {
     public var native_newTab_automationsDetail: String { "Executa segons una programació" }
     public var native_newTab_widgetsDetail: String { "Informació en directe d'un cop d'ull" }
     public var native_newTab_artifactsDetail: String { "Documents, pàgines i fitxers" }
+    public var native_newTab_inboxDetail: String { "Mencions, reaccions i pins" }
     public var native_newTab_activityDetail: String { "Què fan els teus agents" }
     public var native_newTab_findChannel: String { "Cerca un canal o escriu un nom nou…" }
     public var native_newTab_newChannel: String { "Canal nou" }

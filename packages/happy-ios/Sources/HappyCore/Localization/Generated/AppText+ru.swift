@@ -6542,6 +6542,7 @@ extension RussianText {
     public var native_newTab_automationsDetail: String { "Запуск по расписанию" }
     public var native_newTab_widgetsDetail: String { "Живые данные с одного взгляда" }
     public var native_newTab_artifactsDetail: String { "Документы, страницы и файлы" }
+    public var native_newTab_inboxDetail: String { "Упоминания, реакции и закрепления" }
     public var native_newTab_activityDetail: String { "Что делают ваши агенты" }
     public var native_newTab_findChannel: String { "Найдите канал или введите новое название…" }
     public var native_newTab_newChannel: String { "Новый канал" }

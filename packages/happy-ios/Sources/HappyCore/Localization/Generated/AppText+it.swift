@@ -6542,6 +6542,7 @@ extension ItalianText {
     public var native_newTab_automationsDetail: String { "Esegui secondo una pianificazione" }
     public var native_newTab_widgetsDetail: String { "Info in tempo reale a colpo d’occhio" }
     public var native_newTab_artifactsDetail: String { "Documenti, pagine e file" }
+    public var native_newTab_inboxDetail: String { "Menzioni, reazioni e messaggi fissati" }
     public var native_newTab_activityDetail: String { "Cosa fanno i tuoi agenti" }
     public var native_newTab_findChannel: String { "Cerca un canale o scrivi un nuovo nome…" }
     public var native_newTab_newChannel: String { "Nuovo canale" }

@@ -4551,6 +4551,7 @@
   "native.newTab.automationsDetail": "Execute em um horário",
   "native.newTab.widgetsDetail": "Informações ao vivo num relance",
   "native.newTab.artifactsDetail": "Documentos, páginas e arquivos",
+  "native.newTab.inboxDetail": "Menções, reações e fixações",
   "native.newTab.activityDetail": "O que seus agentes estão fazendo",
   "native.newTab.findChannel": "Encontre um canal ou digite um novo nome…",
   "native.newTab.newChannel": "Novo canal",

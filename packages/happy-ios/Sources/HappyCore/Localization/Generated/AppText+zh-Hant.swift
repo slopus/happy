@@ -6542,6 +6542,7 @@ extension TraditionalChineseText {
     public var native_newTab_automationsDetail: String { "依排程執行" }
     public var native_newTab_widgetsDetail: String { "一眼看到即時資訊" }
     public var native_newTab_artifactsDetail: String { "文件、頁面和檔案" }
+    public var native_newTab_inboxDetail: String { "提及、回應和釘選" }
     public var native_newTab_activityDetail: String { "你的代理在做什麼" }
     public var native_newTab_findChannel: String { "尋找頻道或輸入新名稱…" }
     public var native_newTab_newChannel: String { "新增頻道" }

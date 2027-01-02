@@ -13,6 +13,7 @@ extension Strings {
         /// Go to's later rows, named as the places they open are.
         static var widgets: String { L.native_widgets_title }
         static var artifacts: String { L.native_sidebarRows_artifacts }
+        static var inbox: String { L.native_sidebarRows_inbox }
         static var activity: String { L.native_sidebarRows_activity }
         /// What each row does, under its name.
         static var threadDetail: String { L.native_newTab_threadDetail }
@@ -23,6 +24,7 @@ extension Strings {
         static var automationsDetail: String { L.native_newTab_automationsDetail }
         static var widgetsDetail: String { L.native_newTab_widgetsDetail }
         static var artifactsDetail: String { L.native_newTab_artifactsDetail }
+        static var inboxDetail: String { L.native_newTab_inboxDetail }
         static var activityDetail: String { L.native_newTab_activityDetail }
         static var handbookDetail: String { L.native_newTab_handbookDetail }
         static var memoryDetail: String { L.native_newTab_memoryDetail }

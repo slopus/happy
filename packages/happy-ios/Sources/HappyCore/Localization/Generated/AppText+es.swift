@@ -6542,6 +6542,7 @@ extension SpanishText {
     public var native_newTab_automationsDetail: String { "Ejecuta según una programación" }
     public var native_newTab_widgetsDetail: String { "Información en vivo de un vistazo" }
     public var native_newTab_artifactsDetail: String { "Documentos, páginas y archivos" }
+    public var native_newTab_inboxDetail: String { "Menciones, reacciones y mensajes fijados" }
     public var native_newTab_activityDetail: String { "Qué hacen tus agentes" }
     public var native_newTab_findChannel: String { "Busca un canal o escribe un nombre nuevo…" }
     public var native_newTab_newChannel: String { "Canal nuevo" }

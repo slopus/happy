@@ -43,6 +43,26 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
     let writes: Bool
     init(writes: Bool = false) { self.writes = writes }
 
+    /// How many entries of the person's inbox are unread; nil where the
+    /// server keeps none.
+    var inbox: Int? {
+        get { lock.withLock { unread } }
+        set { lock.withLock { unread = newValue } }
+    }
+    private var unread: Int?
+
+    private func withInbox(_ text: String) -> String {
+        guard let inbox else { return text }
+        return text.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{"inbox":true,"#)
+            .replacingOccurrences(of: #""userSettings":[]"#, with: #""userSettings":[],"inboxUnread":\#(inbox)"#)
+    }
+
+    /// Says it on every open stream.
+    func say(_ type: String, _ payload: String) {
+        let open = lock.withLock { streams }
+        for stream in open { stream.yield(Data("event: \(type)\ndata: {\"cursor\":\"cursor-2\",\"type\":\"\(type)\",\"occurredAt\":1,\"payload\":\(payload)}\n\n".utf8)) }
+    }
+
     private let lock = NSLock()
     private var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
 
@@ -51,8 +71,8 @@ private final class DrawerCloud: AgentTransport, @unchecked Sendable {
             HTTP1Response(status: status, headers: ["content-type": "application/json"], body: Data(text.utf8))
         }
         switch (method, path.split(separator: "?").first.map(String.init) ?? path) {
-        case ("GET", "/v0/bootstrap/desktop"): return answer(Self.bootstrap)
-        case ("GET", "/v0/health"): return answer(Self.health)
+        case ("GET", "/v0/bootstrap/desktop"): return answer(withInbox(Self.bootstrap))
+        case ("GET", "/v0/health"): return answer(withInbox(Self.health))
         case ("GET", "/v0/permissions") where writes: return answer(#"{"granted":["content.write"]}"#)
         case ("GET", "/v0/features"): return answer(#"{"features":[{"id":"pipelines","available":true}]}"#)
         case ("GET", "/v0/surfaces"): return answer(Self.surfaces)
@@ -108,14 +128,16 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let shell: ShellViewController
         let navigation: UINavigationController
         let window: UIWindow
+        let cloud: DrawerCloud
     }
 
     /// The drawer is an iPhone's: an iPad has the same places, and Settings,
     /// in its sidebar (`testAnIPadsPlacesOpenFromNewTabBesideTheSidebar`,
     /// `HostedSidebarChromeTests.testAnAgentsSettingsAndComposeAreAtTheFoot`).
-    private func rig(splits: Bool = false) async throws -> Rig {
+    private func rig(splits: Bool = false, inbox: Int? = nil) async throws -> Rig {
         if !splits { try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "an iPad keeps its sidebar") }
         let cloud = DrawerCloud(writes: splits)
+        cloud.inbox = inbox
         let account = AccountController(serverConfig: ServerConfig(storage: InMemoryKeyValueStore()), clientID: "phone-drawer",
             credentialStore: InMemoryCredentialStore(), storeDirectory: nil,
             agentConnectionCredentialStore: InMemoryAgentConnectionCredentialStore(), agentTransport: { _ in cloud })
@@ -148,7 +170,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await wait("home live, its places listed") {
             session.home.live && session.home.rows.contains { $0.targetKind == "pipelines" } && session.home.rows.contains { $0.id == "task:notes" }
         }
-        return Rig(context: context, session: session, id: connection.id, home: home, shell: shell, navigation: navigation, window: window)
+        return Rig(context: context, session: session, id: connection.id, home: home, shell: shell, navigation: navigation, window: window, cloud: cloud)
     }
 
     private func settled(_ navigation: UINavigationController) async throws {
@@ -545,12 +567,71 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         try await wait("one column, with the drawer's count alone") { !rig.shell.isExpanded && row.count == nil }
     }
 
+    private func placed(_ list: NewTabViewController) -> [NewTabRow] {
+        func all(_ view: UIView) -> [NewTabRow] { (view as? NewTabRow).map { [$0] } ?? view.subviews.flatMap(all) }
+        return all(list.view).sorted { $0.frame.minY < $1.frame.minY }
+    }
+
+    /// Beside an iPad's sidebar New Tab has the drawer's Inbox too, right
+    /// above Activity, counted as it is read, and opens it in the panel.
+    func testAnIPadsNewTabHasTheInbox() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPhone's drawer has it")
+        let rig = try await rig(splits: true, inbox: 2)
+        try await wait("split") { rig.shell.isExpanded }
+        let (list, activity) = try await newTab(rig)
+        let rows = placed(list)
+        let at = try XCTUnwrap(rows.firstIndex { $0 === activity })
+        let inbox = rows[at - 1]
+        XCTAssertEqual(inbox.accessibilityIdentifier, "new-tab-go-inbox")
+        XCTAssertEqual(inbox.accessibilityLabel, Strings.Inbox.title)
+        let detail = NewTabViewController.Option.inbox.detail
+        for count in [2, 1200, 0] {
+            if count != 2 { rig.cloud.say("inbox.updated", "{\"unread\":\(count)}") }
+            try await wait("\(count) unread") { count == 0 ? inbox.count == nil : inbox.count == min(count, InboxList.unreadCap) }
+            XCTAssertEqual(inbox.accessibilityValue, inbox.count.map { "\(Strings.Feed.unreadCount($0)), \(detail)" } ?? detail)
+            for style in [UIUserInterfaceStyle.light, .dark] where count == 2 {
+                rig.window.overrideUserInterfaceStyle = style
+                try await Task.sleep(for: .milliseconds(600))
+                capture(rig.window, "new-tab-inbox")
+            }
+        }
+        list.open(.inbox)
+        try await wait("the inbox") { rig.shell.topViewController is InboxViewController && rig.shell.stackTransition == nil }
+        XCTAssertEqual(rig.shell.stack.count, 2)
+    }
+
+    /// The server's answer may come with the page already there: its rows
+    /// stay where they are, and the Inbox is there the next time.
+    func testALateInboxMovesNoRow() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPhone's drawer has it")
+        let rig = try await rig(splits: true)
+        try await wait("split") { rig.shell.isExpanded }
+        let (list, _) = try await newTab(rig)
+        let before = placed(list).map(\.accessibilityIdentifier), frames = placed(list).map(\.frame)
+        XCTAssertFalse(before.contains("new-tab-go-inbox"))
+        rig.cloud.inbox = 3
+        // Read again, as after a change of network.
+        await rig.session.engine.moved()
+        try await wait("home's Inbox") { rig.session.home.allRows.contains { $0.targetKind == "inbox" } }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(placed(list).map(\.accessibilityIdentifier), before)
+        XCTAssertEqual(placed(list).map(\.frame), frames)
+        rig.shell.setStack([rig.home], animated: false)
+        let (again, _) = try await newTab(rig)
+        XCTAssertTrue(placed(again).contains { $0.accessibilityIdentifier == "new-tab-go-inbox" && $0.count == 3 })
+        // One column has the drawer, which has it.
+        rig.window.frame.size.width = 390
+        rig.window.layoutIfNeeded()
+        try await wait("one column, without it") { !rig.shell.isExpanded && !self.placed(again).contains { $0.accessibilityIdentifier == "new-tab-go-inbox" } }
+    }
+
     /// An iPhone's New Tab leaves the count to its drawer.
     func testAPhonesNewTabCountsNothing() async throws {
-        let rig = try await rig()
+        let rig = try await rig(inbox: 2)
         await rig.session.engine.feed.bootstrap(unread: 3, highlights: 3, cursor: nil, capabilities: FeedCapabilities(feed: true, highlights: true))
         try await wait("the drawer's count") { rig.session.home.allRows.first { $0.targetKind == "feed" }?.count == 3 }
-        let (_, row) = try await newTab(rig)
+        let (list, row) = try await newTab(rig)
+        XCTAssertFalse(placed(list).contains { $0.accessibilityIdentifier == "new-tab-go-inbox" })
         XCTAssertTrue(row.isEnabled)
         XCTAssertNil(row.count)
         XCTAssertFalse(row.holdsCount)

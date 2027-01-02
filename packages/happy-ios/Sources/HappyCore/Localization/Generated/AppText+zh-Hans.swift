@@ -6542,6 +6542,7 @@ extension SimplifiedChineseText {
     public var native_newTab_automationsDetail: String { "按计划运行" }
     public var native_newTab_widgetsDetail: String { "一眼看到实时信息" }
     public var native_newTab_artifactsDetail: String { "文档、页面和文件" }
+    public var native_newTab_inboxDetail: String { "提及、回应和置顶" }
     public var native_newTab_activityDetail: String { "你的智能体在做什么" }
     public var native_newTab_findChannel: String { "查找频道或输入新名称…" }
     public var native_newTab_newChannel: String { "新建频道" }

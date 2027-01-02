@@ -865,6 +865,8 @@ actor ClusterServer: AgentTransport {
     private var pipelines = ClusterPipelines()
     private var streams: [AsyncThrowingStream<Data, Error>.Continuation] = []
     private var cursor = 1
+    /// The person's inbox entries not read yet (`-entries`).
+    private var inboxUnread = 1
     /// An existing tenant while the move to the settings rolls out
     /// (`-policyvault`): its Policy vault still flagged, beside the config
     /// routes and `policy.edit`.
@@ -1142,7 +1144,14 @@ actor ClusterServer: AgentTransport {
             }
             return ok(String(decoding: (try? JSONEncoder().encode(JSONValue.object(["form": taken.form]))) ?? Data(), as: UTF8.self))
         }
-        if servesAutomata, let answer = await ClusterAutomata.answer(method, path, body: body) { return answer }
+        if servesAutomata, let answer = await ClusterAutomata.answer(method, path, body: body) {
+            // The count after a read, for every device of the person's.
+            if method == "POST", path == "/v0/inbox/read" {
+                inboxUnread = 0
+                publish([("inbox.updated", #"{"unread":0}"#)])
+            }
+            return answer
+        }
         if let widgets = await ClusterWidgets.answer(method, path) { return ok(widgets.json, status: widgets.status) }
         switch (method, path) {
         case ("GET", "/v0/bootstrap/desktop"):
@@ -1197,6 +1206,7 @@ actor ClusterServer: AgentTransport {
                     bootstrap = String(bootstrap.trimmingCharacters(in: .whitespacesAndNewlines).dropLast()) + #","health":{"ready":true,"capabilities":{"vaults":true,"vaultsApi":true,"vaultLinks":true}}}"#
                 }
                 bootstrap = bootstrap.replacingOccurrences(of: #""capabilities":{"#, with: #""capabilities":{\#(ClusterAutomata.entryCapabilities),"#)
+                bootstrap = bootstrap.replacingOccurrences(of: #""surfaces":["#, with: #""inboxUnread":\#(inboxUnread),"surfaces":["#)
             }
             // `-looks`: its forms are taken, an ordinary agent's too.
             if ClusterAutomataLooks.served {

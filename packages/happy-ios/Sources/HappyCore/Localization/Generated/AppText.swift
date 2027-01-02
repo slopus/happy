@@ -11781,6 +11781,9 @@ public protocol AppText: Sendable {
     /// native.newTab.artifactsDetail: Docs, pages and files
     /// - Note: Under the Artifacts card.
     var native_newTab_artifactsDetail: String { get }
+    /// native.newTab.inboxDetail: Mentions, reactions and pins
+    /// - Note: Under New Tab's Inbox: who mentioned you, and reactions to and pins of your messages.
+    var native_newTab_inboxDetail: String { get }
     /// native.newTab.activityDetail: What your agents are doing
     /// - Note: Under the Activity card.
     var native_newTab_activityDetail: String { get }
@@ -12566,7 +12569,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5463)
+        index.reserveCapacity(5464)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -18502,6 +18505,7 @@ extension TranslationCatalog {
         index["native.newTab.automationsDetail"] = { text, _ in text.native_newTab_automationsDetail }
         index["native.newTab.widgetsDetail"] = { text, _ in text.native_newTab_widgetsDetail }
         index["native.newTab.artifactsDetail"] = { text, _ in text.native_newTab_artifactsDetail }
+        index["native.newTab.inboxDetail"] = { text, _ in text.native_newTab_inboxDetail }
         index["native.newTab.activityDetail"] = { text, _ in text.native_newTab_activityDetail }
         index["native.newTab.findChannel"] = { text, _ in text.native_newTab_findChannel }
         index["native.newTab.newChannel"] = { text, _ in text.native_newTab_newChannel }
@@ -18524,10 +18528,10 @@ extension TranslationCatalog {
         index["native.widgets.loading"] = { text, _ in text.native_widgets_loading }
         index["native.widgets.removed"] = { text, _ in text.native_widgets_removed }
         index["native.widgets.removedNamed"] = { text, values in text.native_widgets_removedNamed(name: values.text("name")) }
-        index["native.widgets.open"] = { text, _ in text.native_widgets_open }
     }
 
     private static func fill26(_ index: inout [String: Lookup]) {
+        index["native.widgets.open"] = { text, _ in text.native_widgets_open }
         index["native.widgets.ask"] = { text, _ in text.native_widgets_ask }
         index["native.chat.queued"] = { text, values in
             guard let count = values.number("count") else { return nil }
@@ -18745,10 +18749,10 @@ extension TranslationCatalog {
         index["native.serverDocuments.newTodoList"] = { text, _ in text.native_serverDocuments_newTodoList }
         index["native.serverDocuments.viewOnly"] = { text, _ in text.native_serverDocuments_viewOnly }
         index["native.serverDocuments.title"] = { text, _ in text.native_serverDocuments_title }
-        index["native.serverDocuments.changePicture"] = { text, _ in text.native_serverDocuments_changePicture }
     }
 
     private static func fill27(_ index: inout [String: Lookup]) {
+        index["native.serverDocuments.changePicture"] = { text, _ in text.native_serverDocuments_changePicture }
         index["native.serverDocuments.rename"] = { text, _ in text.native_serverDocuments_rename }
         index["native.serverDocuments.renameFailed"] = { text, _ in text.native_serverDocuments_renameFailed }
         index["native.serverDocuments.createFailed"] = { text, _ in text.native_serverDocuments_createFailed }

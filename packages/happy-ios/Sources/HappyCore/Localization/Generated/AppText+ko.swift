@@ -6542,6 +6542,7 @@ extension KoreanText {
     public var native_newTab_automationsDetail: String { "일정에 따라 실행" }
     public var native_newTab_widgetsDetail: String { "실시간 정보를 한눈에" }
     public var native_newTab_artifactsDetail: String { "문서, 페이지, 파일" }
+    public var native_newTab_inboxDetail: String { "멘션, 반응, 고정" }
     public var native_newTab_activityDetail: String { "에이전트가 하는 일" }
     public var native_newTab_findChannel: String { "채널을 찾거나 새 이름 입력…" }
     public var native_newTab_newChannel: String { "새 채널" }

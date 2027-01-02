@@ -4542,6 +4542,7 @@
   "native.newTab.automationsDetail": "Esegui secondo una pianificazione",
   "native.newTab.widgetsDetail": "Info in tempo reale a colpo d’occhio",
   "native.newTab.artifactsDetail": "Documenti, pagine e file",
+  "native.newTab.inboxDetail": "Menzioni, reazioni e messaggi fissati",
   "native.newTab.activityDetail": "Cosa fanno i tuoi agenti",
   "native.newTab.findChannel": "Cerca un canale o scrivi un nuovo nome…",
   "native.newTab.newChannel": "Nuovo canale",

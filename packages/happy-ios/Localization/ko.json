@@ -4391,6 +4391,7 @@
   "native.newTab.automationsDetail": "일정에 따라 실행",
   "native.newTab.widgetsDetail": "실시간 정보를 한눈에",
   "native.newTab.artifactsDetail": "문서, 페이지, 파일",
+  "native.newTab.inboxDetail": "멘션, 반응, 고정",
   "native.newTab.activityDetail": "에이전트가 하는 일",
   "native.newTab.findChannel": "채널을 찾거나 새 이름 입력…",
   "native.newTab.newChannel": "새 채널",

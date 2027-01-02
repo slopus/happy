@@ -6542,6 +6542,7 @@ extension PolishText {
     public var native_newTab_automationsDetail: String { "Uruchamiaj według harmonogramu" }
     public var native_newTab_widgetsDetail: String { "Bieżące informacje w skrócie" }
     public var native_newTab_artifactsDetail: String { "Dokumenty, strony i pliki" }
+    public var native_newTab_inboxDetail: String { "Wzmianki, reakcje i przypięcia" }
     public var native_newTab_activityDetail: String { "Co robią Twoi agenci" }
     public var native_newTab_findChannel: String { "Znajdź kanał lub wpisz nową nazwę…" }
     public var native_newTab_newChannel: String { "Nowy kanał" }

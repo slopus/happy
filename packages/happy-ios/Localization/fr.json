@@ -4562,6 +4562,7 @@
   "native.newTab.automationsDetail": "Exécuter selon un planning",
   "native.newTab.widgetsDetail": "Infos en direct d'un coup d'œil",
   "native.newTab.artifactsDetail": "Documents, pages et fichiers",
+  "native.newTab.inboxDetail": "Mentions, réactions et épinglages",
   "native.newTab.activityDetail": "Ce que font vos agents",
   "native.newTab.findChannel": "Rechercher un canal ou saisir un nouveau nom…",
   "native.newTab.newChannel": "Nouveau canal",

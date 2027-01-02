@@ -6542,6 +6542,7 @@ extension JapaneseText {
     public var native_newTab_automationsDetail: String { "スケジュールで実行" }
     public var native_newTab_widgetsDetail: String { "ライブ情報をひと目で" }
     public var native_newTab_artifactsDetail: String { "ドキュメント、ページ、ファイル" }
+    public var native_newTab_inboxDetail: String { "メンション、リアクション、ピン留め" }
     public var native_newTab_activityDetail: String { "エージェントの動き" }
     public var native_newTab_findChannel: String { "チャンネルを検索、または新しい名前を入力…" }
     public var native_newTab_newChannel: String { "新しいチャンネル" }

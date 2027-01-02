@@ -4393,6 +4393,7 @@
   "native.newTab.automationsDetail": "按计划运行",
   "native.newTab.widgetsDetail": "一眼看到实时信息",
   "native.newTab.artifactsDetail": "文档、页面和文件",
+  "native.newTab.inboxDetail": "提及、回应和置顶",
   "native.newTab.activityDetail": "你的智能体在做什么",
   "native.newTab.findChannel": "查找频道或输入新名称…",
   "native.newTab.newChannel": "新建频道",

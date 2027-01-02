@@ -6542,6 +6542,7 @@ extension PortugueseText {
     public var native_newTab_automationsDetail: String { "Execute em um horário" }
     public var native_newTab_widgetsDetail: String { "Informações ao vivo num relance" }
     public var native_newTab_artifactsDetail: String { "Documentos, páginas e arquivos" }
+    public var native_newTab_inboxDetail: String { "Menções, reações e fixações" }
     public var native_newTab_activityDetail: String { "O que seus agentes estão fazendo" }
     public var native_newTab_findChannel: String { "Encontre um canal ou digite um novo nome…" }
     public var native_newTab_newChannel: String { "Novo canal" }

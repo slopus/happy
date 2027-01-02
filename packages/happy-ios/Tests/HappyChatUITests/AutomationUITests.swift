@@ -328,7 +328,7 @@ final class AutomationUITests: XCTestCase {
     }
 
     /// Reduced from its first frame to its canvas, and named.
-    private func assertAutomation(_ app: XCUIApplication, _ name: String, line: UInt = #line) {
+    private func assertAutomation(_ app: XCUIApplication, _ name: String, line: UInt = #line, then: () -> Void = {}) {
         let toggle = element(app, "automaton-toggle")
         let end = Date().addingTimeInterval(20)
         while Date() < end, !toggle.exists { assertReduced(app, line: line) }
@@ -339,7 +339,39 @@ final class AutomationUITests: XCTestCase {
         keep("ios-automation-from-\(name)")
         toggle.tap()
         XCTAssertTrue(element(app, "automaton-canvas").waitForExistence(timeout: 5), "no canvas", line: line)
+        then()
         app.terminate()
+    }
+
+    /// The Inbox, from the drawer or, on an iPad, which has none, from
+    /// compose's New Tab, where its row counts the one entry not read.
+    private func openInbox(_ app: XCUIApplication) {
+        guard !app.hasDrawer else { return app.openPlace("Inbox", option: "inbox") }
+        app.buttons["compose"].firstMatch.tap()
+        let row = element(app, "new-tab-go-inbox")
+        XCTAssertTrue(row.waitForExistence(timeout: 8), "New Tab has no Inbox")
+        XCTAssertLessThan(row.frame.minY, element(app, "new-tab-go-activity").frame.minY, "above Activity, as in the drawer")
+        assertInboxCounts(app, 1)
+        keep("ios-new-tab-inbox")
+        row.tap()
+    }
+
+    private func assertInboxCounts(_ app: XCUIApplication, _ count: Int, line: UInt = #line) {
+        let row = element(app, "new-tab-go-inbox")
+        let counted = NSPredicate { row, _ in
+            let value = (row as? XCUIElement)?.value as? String ?? ""
+            return !value.isEmpty && value.contains("unread") == (count > 0) && (count == 0 || value.hasPrefix("\(count) unread, "))
+        }
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: counted, evaluatedWith: row)], timeout: 8), .completed, "Inbox should count \(count): \(row.value ?? "")", line: line)
+    }
+
+    /// Read, New Tab's Inbox counts nothing.
+    private func assertInboxRead(_ app: XCUIApplication) {
+        guard !app.hasDrawer else { return }
+        app.buttons["compose"].firstMatch.tap()
+        XCTAssertTrue(element(app, "new-tab-go-inbox").waitForExistence(timeout: 8))
+        assertInboxCounts(app, 0)
+        keep("ios-new-tab-inbox-read")
     }
 
     func testFromSearch() {
@@ -367,26 +399,26 @@ final class AutomationUITests: XCTestCase {
     func testFromTheInbox() {
         let app = shell()
         XCTAssertTrue(app.buttons[app.hasDrawer ? "drawer-menu" : "compose"].firstMatch.waitForExistence(timeout: 20))
-        app.openPlace("Inbox", option: "activity")
+        openInbox(app)
         let entry = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'How’s it going?'")).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 8))
         entry.tap()
         // Signed by its name, which the inbox didn't have.
         let signed = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label BEGINSWITH 'Release Captain'")).firstMatch
         XCTAssertTrue(signed.waitForExistence(timeout: 5), "its replies are unsigned")
-        assertAutomation(app, "inbox")
+        assertAutomation(app, "inbox") { assertInboxRead(app) }
     }
 
     /// Its automations listed, the inbox names the one it is about.
     func testTheInboxNamesTheAutomation() {
         let app = shell(late: false)
         XCTAssertTrue(app.buttons[app.hasDrawer ? "drawer-menu" : "compose"].firstMatch.waitForExistence(timeout: 20))
-        app.openPlace("Inbox", option: "activity")
+        openInbox(app)
         let entry = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Release Captain reacted' AND label CONTAINS 'in Release Captain'")).firstMatch
         XCTAssertTrue(entry.waitForExistence(timeout: 8), "it says an agent")
         keep("ios-automation-in-inbox")
         entry.tap()
-        assertAutomation(app, "inbox-listed")
+        assertAutomation(app, "inbox-listed") { assertInboxRead(app) }
     }
 
     func testFromALinkInAnotherChat() {

@@ -9421,6 +9421,10 @@
     "t": "Docs, pages and files",
     "note": "Under the Artifacts card."
   },
+  "native.newTab.inboxDetail": {
+    "t": "Mentions, reactions and pins",
+    "note": "Under New Tab's Inbox: who mentioned you, and reactions to and pins of your messages."
+  },
   "native.newTab.activityDetail": {
     "t": "What your agents are doing",
     "note": "Under the Activity card."

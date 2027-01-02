@@ -6542,6 +6542,7 @@ extension FrenchText {
     public var native_newTab_automationsDetail: String { "Exécuter selon un planning" }
     public var native_newTab_widgetsDetail: String { "Infos en direct d'un coup d'œil" }
     public var native_newTab_artifactsDetail: String { "Documents, pages et fichiers" }
+    public var native_newTab_inboxDetail: String { "Mentions, réactions et épinglages" }
     public var native_newTab_activityDetail: String { "Ce que font vos agents" }
     public var native_newTab_findChannel: String { "Rechercher un canal ou saisir un nouveau nom…" }
     public var native_newTab_newChannel: String { "Nouveau canal" }
