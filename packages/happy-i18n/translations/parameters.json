@@ -286,5 +286,27 @@
   },
   "packAuthor": {
     "name": "text"
+  },
+  "appVersion": {
+    "version": "text"
+  },
+  "agentVersion": {
+    "version": "text"
+  },
+  "cloudServer": {
+    "name": "text"
+  },
+  "sentAlong": {
+    "place": {
+      "values": [
+        "none",
+        "chat",
+        "page"
+      ]
+    },
+    "details": "text"
+  },
+  "failedBusy": {
+    "minutes": "number"
   }
 }

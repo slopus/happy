@@ -267,6 +267,37 @@ extension GermanText {
         "\(name) hat dir eine Freundschaftsanfrage gesendet"
     }
     public var feed_friendRequestGeneric: String { "Neue Freundschaftsanfrage" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "Noch eins schreiben" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "Hol dir Hilfe und sprich mit dem Team" }
+    public var feedback_failed: String { "Nicht gesendet. Dein Text bleibt erhalten, versuch es noch einmal." }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "Gerade zu viele Meldungen. Versuch es in \(minutes) Min. noch einmal."
+    }
+    public var feedback_failedUnreachable: String { "Happy ist nicht erreichbar. Prüfe deine Verbindung." }
+    public var feedback_lead: String { "Melde einen Bug, schlage eine Idee vor oder sag, was gut läuft." }
+    public var feedback_placeholder: String { "Was ist passiert, und was hast du erwartet?" }
+    public var feedback_send: String { "Senden" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "Mitgesendet: \(details) und ein Link zum aktuellen Chat. Seine Nachrichten werden nicht gesendet."
+        case "page": "Mitgesendet: \(details) und ein Link zur aktuellen Seite. Ihr Inhalt wird nicht gesendet."
+        default: "Mitgesendet: \(details). Aus deinen Chats wird nichts gesendet."
+        }
+    }
+    public var feedback_thanks: String { "Danke!" }
+    public var feedback_thanksDetail: String { "Dein Feedback ist beim Happy-Team." }
+    public var feedback_title: String { "Feedback senden" }
+    public var feedback_tooLong: String { "Zu lang. Bleib unter 10.000 Zeichen." }
+    public var feedback_xPurpose: String { "Schreib uns öffentlich oder folge den Neuigkeiten" }
     public var files_addPanel: String { "Bereich hinzufügen" }
     public var files_allFiles: String { "Alle Dateien" }
     public var files_binaryFile: String { "Binärdatei" }

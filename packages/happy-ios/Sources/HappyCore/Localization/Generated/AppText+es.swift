@@ -267,6 +267,37 @@ extension SpanishText {
         "\(name) te envió una solicitud de amistad"
     }
     public var feed_friendRequestGeneric: String { "Nueva solicitud de amistad" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "Escribir otro" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "Pide ayuda y habla con el equipo" }
+    public var feedback_failed: String { "No se pudo enviar. Tu texto se conserva; inténtalo de nuevo." }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "Demasiados informes ahora mismo. Inténtalo de nuevo en \(minutes) min."
+    }
+    public var feedback_failedUnreachable: String { "No se pudo contactar con Happy. Revisa tu conexión." }
+    public var feedback_lead: String { "Informa de un error, propón una idea o cuenta qué funciona bien." }
+    public var feedback_placeholder: String { "¿Qué pasó y qué esperabas?" }
+    public var feedback_send: String { "Enviar" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "Se adjunta: \(details) y un enlace al chat actual. Sus mensajes no se envían."
+        case "page": "Se adjunta: \(details) y un enlace a la página actual. Su contenido no se envía."
+        default: "Se adjunta: \(details). No se envía nada de tus chats."
+        }
+    }
+    public var feedback_thanks: String { "¡Gracias!" }
+    public var feedback_thanksDetail: String { "El equipo de Happy ya tiene tus comentarios." }
+    public var feedback_title: String { "Enviar comentarios" }
+    public var feedback_tooLong: String { "Demasiado largo. No pases de 10.000 caracteres." }
+    public var feedback_xPurpose: String { "Escríbenos en público o sigue las novedades" }
     public var files_addPanel: String { "Añadir panel" }
     public var files_allFiles: String { "Todos los archivos" }
     public var files_binaryFile: String { "Archivo binario" }

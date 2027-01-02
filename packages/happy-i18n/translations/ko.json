@@ -1152,6 +1152,39 @@
     "stickers.emojiObjects": "사물",
     "stickers.emojiSymbols": "기호",
     "stickers.emojiFlags": "깃발",
-    "stickers.offers": "이 이모지의 스티커"
+    "stickers.offers": "이 이모지의 스티커",
+    "feedback.title": "의견 보내기",
+    "feedback.lead": "버그를 신고하거나, 아이디어를 제안하거나, 좋았던 점을 알려 주세요.",
+    "feedback.placeholder": "무슨 일이 있었고, 무엇을 기대하셨나요?",
+    "feedback.appVersion": {
+      "t": "Happy ${version}"
+    },
+    "feedback.agentVersion": {
+      "t": "Happy Agent ${version}"
+    },
+    "feedback.cloudServer": {
+      "t": "Happy Cloud @${name}"
+    },
+    "feedback.sentAlong": {
+      "p": "place",
+      "k": "enum",
+      "c": {
+        "none": "함께 전송: ${details}. 채팅 내용은 전송되지 않아요.",
+        "chat": "함께 전송: ${details}, 현재 채팅 링크. 채팅 메시지는 전송되지 않아요.",
+        "page": "함께 전송: ${details}, 현재 페이지 링크. 페이지 내용은 전송되지 않아요."
+      }
+    },
+    "feedback.send": "보내기",
+    "feedback.failed": "보내지 못했어요. 작성한 내용은 그대로 있으니 다시 시도해 주세요.",
+    "feedback.failedUnreachable": "Happy에 연결할 수 없어요. 연결을 확인하고 다시 시도해 주세요.",
+    "feedback.failedBusy": {
+      "t": "지금은 의견이 너무 많아요. ${minutes}분 후에 다시 시도해 주세요."
+    },
+    "feedback.tooLong": "너무 길어요. 10,000자 이내로 줄여 주세요.",
+    "feedback.thanks": "감사해요!",
+    "feedback.thanksDetail": "의견이 Happy 팀에 전달됐어요.",
+    "feedback.another": "하나 더 쓰기",
+    "feedback.discordPurpose": "도움을 받고 팀과 이야기하세요",
+    "feedback.xPurpose": "공개로 의견을 남기거나 소식을 받아 보세요"
   }
 }

@@ -1237,6 +1237,39 @@
     "stickers.emojiObjects": "Objectes",
     "stickers.emojiSymbols": "Símbols",
     "stickers.emojiFlags": "Banderes",
-    "stickers.offers": "Adhesius per a aquest emoji"
+    "stickers.offers": "Adhesius per a aquest emoji",
+    "feedback.title": "Envia comentaris",
+    "feedback.lead": "Informa d'un error, proposa una idea o digues què funciona bé.",
+    "feedback.placeholder": "Què ha passat i què esperaves?",
+    "feedback.appVersion": {
+      "t": "Happy ${version}"
+    },
+    "feedback.agentVersion": {
+      "t": "Happy Agent ${version}"
+    },
+    "feedback.cloudServer": {
+      "t": "Happy Cloud @${name}"
+    },
+    "feedback.sentAlong": {
+      "p": "place",
+      "k": "enum",
+      "c": {
+        "none": "S'hi adjunta: ${details}. No s'envia res dels teus xats.",
+        "chat": "S'hi adjunta: ${details} i un enllaç al xat actual. Els seus missatges no s'envien.",
+        "page": "S'hi adjunta: ${details} i un enllaç a la pàgina actual. El seu contingut no s'envia."
+      }
+    },
+    "feedback.send": "Envia",
+    "feedback.failed": "No s'ha pogut enviar. El text es conserva; torna-ho a provar.",
+    "feedback.failedUnreachable": "No s'ha pogut contactar amb Happy. Comprova la connexió.",
+    "feedback.failedBusy": {
+      "t": "Massa informes ara mateix. Torna-ho a provar d'aquí a ${minutes} min."
+    },
+    "feedback.tooLong": "Massa llarg. No superis els 10.000 caràcters.",
+    "feedback.thanks": "Gràcies!",
+    "feedback.thanksDetail": "L'equip de Happy ja té els teus comentaris.",
+    "feedback.another": "Escriu-ne un altre",
+    "feedback.discordPurpose": "Demana ajuda i parla amb l'equip",
+    "feedback.xPurpose": "Escriu-nos en públic o segueix les novetats"
   }
 }

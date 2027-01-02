@@ -1248,6 +1248,39 @@
     "stickers.emojiObjects": "Objets",
     "stickers.emojiSymbols": "Symboles",
     "stickers.emojiFlags": "Drapeaux",
-    "stickers.offers": "Stickers pour cet emoji"
+    "stickers.offers": "Stickers pour cet emoji",
+    "feedback.title": "Envoyer un avis",
+    "feedback.lead": "Signalez un bug, proposez une idée ou dites ce qui marche bien.",
+    "feedback.placeholder": "Que s’est-il passé, et qu’attendiez-vous ?",
+    "feedback.appVersion": {
+      "t": "Happy ${version}"
+    },
+    "feedback.agentVersion": {
+      "t": "Happy Agent ${version}"
+    },
+    "feedback.cloudServer": {
+      "t": "Happy Cloud @${name}"
+    },
+    "feedback.sentAlong": {
+      "p": "place",
+      "k": "enum",
+      "c": {
+        "none": "Envoyés avec : ${details}. Rien de vos chats n’est envoyé.",
+        "chat": "Envoyés avec : ${details} et un lien vers le chat actuel. Ses messages ne sont pas envoyés.",
+        "page": "Envoyés avec : ${details} et un lien vers la page actuelle. Son contenu n’est pas envoyé."
+      }
+    },
+    "feedback.send": "Envoyer",
+    "feedback.failed": "Envoi impossible. Votre texte est conservé, réessayez.",
+    "feedback.failedUnreachable": "Happy est injoignable. Vérifiez votre connexion et réessayez.",
+    "feedback.failedBusy": {
+      "t": "Trop d’avis pour le moment. Réessayez dans ${minutes} min."
+    },
+    "feedback.tooLong": "Trop long. Restez sous 10 000 caractères.",
+    "feedback.thanks": "Merci !",
+    "feedback.thanksDetail": "Votre avis est entre les mains de l’équipe Happy.",
+    "feedback.another": "En écrire un autre",
+    "feedback.discordPurpose": "Demandez de l’aide et parlez avec l’équipe",
+    "feedback.xPurpose": "Écrivez-nous en public ou suivez l’actualité"
   }
 }

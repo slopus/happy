@@ -1232,6 +1232,39 @@
     "stickers.emojiObjects": "Objekte",
     "stickers.emojiSymbols": "Symbole",
     "stickers.emojiFlags": "Flaggen",
-    "stickers.offers": "Sticker für dieses Emoji"
+    "stickers.offers": "Sticker für dieses Emoji",
+    "feedback.title": "Feedback senden",
+    "feedback.lead": "Melde einen Bug, schlage eine Idee vor oder sag, was gut läuft.",
+    "feedback.placeholder": "Was ist passiert, und was hast du erwartet?",
+    "feedback.appVersion": {
+      "t": "Happy ${version}"
+    },
+    "feedback.agentVersion": {
+      "t": "Happy Agent ${version}"
+    },
+    "feedback.cloudServer": {
+      "t": "Happy Cloud @${name}"
+    },
+    "feedback.sentAlong": {
+      "p": "place",
+      "k": "enum",
+      "c": {
+        "none": "Mitgesendet: ${details}. Aus deinen Chats wird nichts gesendet.",
+        "chat": "Mitgesendet: ${details} und ein Link zum aktuellen Chat. Seine Nachrichten werden nicht gesendet.",
+        "page": "Mitgesendet: ${details} und ein Link zur aktuellen Seite. Ihr Inhalt wird nicht gesendet."
+      }
+    },
+    "feedback.send": "Senden",
+    "feedback.failed": "Nicht gesendet. Dein Text bleibt erhalten, versuch es noch einmal.",
+    "feedback.failedUnreachable": "Happy ist nicht erreichbar. Prüfe deine Verbindung.",
+    "feedback.failedBusy": {
+      "t": "Gerade zu viele Meldungen. Versuch es in ${minutes} Min. noch einmal."
+    },
+    "feedback.tooLong": "Zu lang. Bleib unter 10.000 Zeichen.",
+    "feedback.thanks": "Danke!",
+    "feedback.thanksDetail": "Dein Feedback ist beim Happy-Team.",
+    "feedback.another": "Noch eins schreiben",
+    "feedback.discordPurpose": "Hol dir Hilfe und sprich mit dem Team",
+    "feedback.xPurpose": "Schreib uns öffentlich oder folge den Neuigkeiten"
   }
 }

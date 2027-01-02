@@ -267,6 +267,37 @@ extension CatalanText {
         "\(name) t'ha enviat una sol·licitud d'amistat"
     }
     public var feed_friendRequestGeneric: String { "Nova sol·licitud d'amistat" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "Escriu-ne un altre" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "Demana ajuda i parla amb l'equip" }
+    public var feedback_failed: String { "No s'ha pogut enviar. El text es conserva; torna-ho a provar." }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "Massa informes ara mateix. Torna-ho a provar d'aquí a \(minutes) min."
+    }
+    public var feedback_failedUnreachable: String { "No s'ha pogut contactar amb Happy. Comprova la connexió." }
+    public var feedback_lead: String { "Informa d'un error, proposa una idea o digues què funciona bé." }
+    public var feedback_placeholder: String { "Què ha passat i què esperaves?" }
+    public var feedback_send: String { "Envia" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "S'hi adjunta: \(details) i un enllaç al xat actual. Els seus missatges no s'envien."
+        case "page": "S'hi adjunta: \(details) i un enllaç a la pàgina actual. El seu contingut no s'envia."
+        default: "S'hi adjunta: \(details). No s'envia res dels teus xats."
+        }
+    }
+    public var feedback_thanks: String { "Gràcies!" }
+    public var feedback_thanksDetail: String { "L'equip de Happy ja té els teus comentaris." }
+    public var feedback_title: String { "Envia comentaris" }
+    public var feedback_tooLong: String { "Massa llarg. No superis els 10.000 caràcters." }
+    public var feedback_xPurpose: String { "Escriu-nos en públic o segueix les novetats" }
     public var files_addPanel: String { "Afegeix un panell" }
     public var files_allFiles: String { "Tots els fitxers" }
     public var files_binaryFile: String { "Fitxer binari" }

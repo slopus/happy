@@ -267,6 +267,37 @@ extension EnglishText {
         "\(name) sent you a friend request"
     }
     public var feed_friendRequestGeneric: String { "New friend request" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "Write another" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "Ask for help and talk with the team" }
+    public var feedback_failed: String { "Could not send. Your text is kept, so try again." }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "Too many reports right now. Try again in \(minutes) min."
+    }
+    public var feedback_failedUnreachable: String { "Could not reach Happy. Check your connection and try again." }
+    public var feedback_lead: String { "Report a bug, suggest an idea, or say what works well." }
+    public var feedback_placeholder: String { "What happened, and what did you expect?" }
+    public var feedback_send: String { "Send" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "Sent along: \(details), and a link to the current chat. Its messages are not sent."
+        case "page": "Sent along: \(details), and a link to the current page. Its contents are not sent."
+        default: "Sent along: \(details). Nothing from your chats is sent."
+        }
+    }
+    public var feedback_thanks: String { "Thank you!" }
+    public var feedback_thanksDetail: String { "Your feedback is with the Happy team." }
+    public var feedback_title: String { "Send feedback" }
+    public var feedback_tooLong: String { "Too long. Keep it under 10,000 characters." }
+    public var feedback_xPurpose: String { "Tell us in public, or follow the news" }
     public var files_addPanel: String { "Add panel" }
     public var files_allFiles: String { "All Files" }
     public var files_binaryFile: String { "Binary File" }

@@ -267,6 +267,37 @@ extension RussianText {
         "\(name) хочет добавить вас в друзья"
     }
     public var feed_friendRequestGeneric: String { "Новый запрос в друзья" }
+    public func feedback_agentVersion(version: String) -> String {
+        "Happy Agent \(version)"
+    }
+    public var feedback_another: String { "Написать ещё" }
+    public func feedback_appVersion(version: String) -> String {
+        "Happy \(version)"
+    }
+    public func feedback_cloudServer(name: String) -> String {
+        "Happy Cloud @\(name)"
+    }
+    public var feedback_discordPurpose: String { "Попросите помощи и пообщайтесь с командой" }
+    public var feedback_failed: String { "Не отправлено. Текст сохранён, попробуйте снова." }
+    public func feedback_failedBusy(minutes: Int) -> String {
+        "Слишком много отзывов. Попробуйте через \(minutes) мин."
+    }
+    public var feedback_failedUnreachable: String { "Нет связи с Happy. Проверьте подключение." }
+    public var feedback_lead: String { "Сообщите об ошибке, предложите идею или расскажите, что нравится." }
+    public var feedback_placeholder: String { "Что произошло и чего вы ожидали?" }
+    public var feedback_send: String { "Отправить" }
+    public func feedback_sentAlong(place: String, details: String) -> String {
+        switch place {
+        case "chat": "Вместе с отзывом: \(details) и ссылка на текущий чат. Его сообщения не отправляются."
+        case "page": "Вместе с отзывом: \(details) и ссылка на текущую страницу. Её содержимое не отправляется."
+        default: "Вместе с отзывом: \(details). Из ваших чатов ничего не отправляется."
+        }
+    }
+    public var feedback_thanks: String { "Спасибо!" }
+    public var feedback_thanksDetail: String { "Ваш отзыв уже у команды Happy." }
+    public var feedback_title: String { "Отправить отзыв" }
+    public var feedback_tooLong: String { "Слишком длинно. Уложитесь в 10 000 символов." }
+    public var feedback_xPurpose: String { "Напишите нам публично или следите за новостями" }
     public var files_addPanel: String { "Добавить панель" }
     public var files_allFiles: String { "Все файлы" }
     public var files_binaryFile: String { "Бинарный файл" }
