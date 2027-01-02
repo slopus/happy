@@ -94,8 +94,9 @@ final class ChatPagesUITests: XCTestCase {
     /// or on an iPad the panel.
     private func back(_ app: XCUIApplication, from: CGFloat) {
         guard app.hasDrawer else {
-            print("[pages] panel \(app.descendants(matching: .any)["chat-pages"].firstMatch.frame) window \(app.windows.firstMatch.frame)")
-            place(app, from, 0.5).press(forDuration: 0.05, thenDragTo: place(app, 0.95, 0.5), withVelocity: .slow, thenHoldForDuration: 0.1)
+            // The panel's own edge is the line that parts it from home, which
+            // a finger drags to share the window out: 10 points in is the chat.
+            place(app, max(from, 0.021), 0.5).press(forDuration: 0.05, thenDragTo: place(app, 0.95, 0.5), withVelocity: .slow, thenHoldForDuration: 0.1)
             sleep(1)
             return
         }
