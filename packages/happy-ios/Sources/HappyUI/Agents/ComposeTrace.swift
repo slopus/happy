@@ -49,6 +49,11 @@ final class ComposeTrace: NSObject {
     private var pushKeyboardFrames = 0
     private var swipeFrames = 0
     private var swipeDrops = 0
+    /// How far right of its rest a swipe back has drawn the screen, at most.
+    private var swipeX: CGFloat = 0
+    private var restX: CGFloat = 0
+    /// Frames from a swipe back's start on without the composer focused.
+    private var swipeUnfocused = 0
     /// From the push's start until it has ended (the keyboard is up by
     /// then): each frame's gap after the one before, against the display's
     /// own frame time, the keyboard and the composer as drawn, the screen's
@@ -123,6 +128,15 @@ final class ComposeTrace: NSObject {
         if coordinator?.isInteractive == true, hasAppeared {
             swipeFrames += 1
             if !onScreen || responder == "none" { swipeDrops += 1 }
+        }
+        // In the window: an open iPhone Duo's stands turned on its display.
+        if let root = window.layer.presentation() {
+            let left = layer.convert(CGPoint.zero, to: root).x
+            // UIKit drops the screen's coordinator a frame into the swipe.
+            if swipeFrames == 0 { restX = left } else {
+                swipeX = max(swipeX, left - restX)
+                if responder != "composer" { swipeUnfocused += 1 }
+            }
         }
         // As shown, in the screen: the composer may sit in a dock.
         let composer = screen.traceComposer.map { view in
@@ -206,14 +220,15 @@ final class ComposeTrace: NSObject {
         guard let screen else { return }
         screen.view.bringSubviewToFront(element)
         let (top, composerTop) = screen.traceRoom
-        var offset = "none"
+        var offset = "none", height = "none"
         if let panel = screen.tracePanel, !panel.isHidden, panel.alpha > 0 {
             offset = String(format: "%.2f", panel.frame.midY - (top + composerTop) / 2)
+            height = String(format: "%.2f", panel.frame.height)
         }
         // Where the composer stands and where its layout says it rests: one
         // and the same with the keyboard down.
         let foot = screen.traceComposerRest.flatMap { rest in screen.traceComposer.map { String(format: "composerBottom=%.1f composerRest=%.1f", $0.frame.maxY, rest) } } ?? ""
-        element.accessibilityValue = "\(openingReport) appearKeyboard=\(appearKeyboard) pushFrames=\(pushFrames) pushKeyboardFrames=\(pushKeyboardFrames) swipeFrames=\(swipeFrames) swipeDrops=\(swipeDrops) responder=\(screen.traceResponder) panelOffset=\(offset) barBottom=\(Int(top)) composerTop=\(Int(composerTop)) \(foot)"  // localization: ignore (test probe)
+        element.accessibilityValue = "\(openingReport) appearKeyboard=\(appearKeyboard) pushFrames=\(pushFrames) pushKeyboardFrames=\(pushKeyboardFrames) swipeFrames=\(swipeFrames) swipeDrops=\(swipeDrops) swipeX=\(Int(swipeX)) swipeUnfocused=\(swipeUnfocused) responder=\(screen.traceResponder) panelOffset=\(offset) panelHeight=\(height) barBottom=\(Int(top)) composerTop=\(Int(composerTop)) \(foot)"  // localization: ignore (test probe)
     }
 }
 #endif

@@ -183,6 +183,9 @@ final class ChatUltraQAProbe: NSObject {
     /// The last lifted finger's delivery: its timestamp, when delivery
     /// ended, and whether a push had begun by then.
     private var delivered: (release: Double, handlerMs: Double, pushing: Bool)?
+    /// How far right of its rest a finger's swipe back has drawn the chat, at most.
+    private var swipedX: Double = 0
+    private var restX: Double = 0
     private var lastRelease = -1.0
     /// The first visual response to a finger lifted on Home: pending from
     /// the release until a new chat's view or Home itself shows a change.
@@ -533,6 +536,12 @@ final class ChatUltraQAProbe: NSObject {
 
     @objc private func frame(_ link: CADisplayLink) {
         let callback = CACurrentMediaTime()
+        if let window, let list, list.window != nil, let root = window.rootViewController,
+           let shown = list.layer.presentation(), let screen = window.layer.presentation() {
+            let left = Double(shown.convert(CGPoint.zero, to: screen).x)
+            let coordinators = Self.controllers(from: root).compactMap { ($0 as? UINavigationController)?.transitionCoordinator }
+            if coordinators.isEmpty { restX = left } else if coordinators.contains(where: \.isInteractive) { swipedX = max(swipedX, left - restX) }
+        }
         guard let window else { return }
         sampleMemory()
         if firstVisual != nil { sampleFirstVisual(link, callback: callback, in: window) }
@@ -879,6 +888,7 @@ final class ChatUltraQAProbe: NSObject {
         value["collectionViews"] = collections.count
         value["rows"] = list.plans.count
         value["displayReady"] = list.isDisplayReady
+        value["swipedX"] = swipedX
         value["placeholder"] = placeholderKind(in: window)
         value["frames"] = frameCount
         value["windowCount"] = windowCount

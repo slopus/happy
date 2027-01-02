@@ -479,6 +479,8 @@ final class ChatScrollProbe: NSObject {
     /// stopped it, in the scroll host's bounds: a glide caught under the
     /// finger runs on to the frame the screen already had in hand.
     private var landedAt: CGFloat?
+    /// How far past an end the list stood as the finger caught it.
+    private var caughtPast: CGFloat = 0
     private var caughtAt: CGFloat?
     private var caughtIndex = 0
     private var lastTouch: [String: Any] = [:]
@@ -517,7 +519,7 @@ final class ChatScrollProbe: NSObject {
         element.read = { [weak self] in self?.currentReport() ?? "{}" }
         window.addSubview(element)
         if ProcessInfo.processInfo.arguments.contains("-hideKeyboardButton") {
-            endEditing.frame = CGRect(x: window.bounds.width - 44, y: window.safeAreaInsets.top + 52, width: 44, height: 44)
+            endEditing.frame = CGRect(x: window.bounds.width - window.safeAreaInsets.right - 44, y: window.safeAreaInsets.top + 52, width: 44, height: 44)
             endEditing.alpha = 0.02
             endEditing.backgroundColor = .black
             endEditing.accessibilityIdentifier = "harness-end-editing"
@@ -623,6 +625,7 @@ final class ChatScrollProbe: NSObject {
         guard touch.phase == .began, touch === currentTouch, caughtAt == nil else { return }
         caughtAt = list?.scrollGestureView.layer.bounds.minY
         caughtIndex = samples.count
+        caughtPast = list?.overscroll ?? 0
         sample()
     }
 
@@ -792,6 +795,7 @@ final class ChatScrollProbe: NSObject {
         touch["offsetTravel"] = last.offset - first.offset
         touch["offsetTravelFromLanding"] = last.offset - landed.offset
         if let landedAt, let caughtAt { touch["catchTravel"] = caughtAt - landedAt }
+        touch["caughtPast"] = caughtPast
         // Until the finger first moves, the caught list stays put.
         let resting = samples[start...].prefix { $0.fingerY == first.fingerY }
         touch["restingSamples"] = resting.count
@@ -909,6 +913,8 @@ protocol ProbedChatList {
     var maximumVisibleMinY: CGFloat { get }
     var contentHeight: CGFloat { get }
     var scrollOffset: CGFloat { get }
+    /// How far past an end it stands, which `visibleMinY` leaves out at the newest.
+    var overscroll: CGFloat { get }
     var newestInset: CGFloat { get }
     var oldestInset: CGFloat { get }
     var isTracking: Bool { get }
@@ -921,6 +927,7 @@ protocol ProbedChatList {
 
 extension ChatListView: ProbedChatList {
     var hasKeyboardInput: Bool { ultra.list.hasKeyboardInput }
+    var overscroll: CGFloat { CGFloat(ultra.list.overscrollDistance) }
     var listView: UIView { self }
     var rows: Int { plans.count }
     var newestInset: CGFloat { contentInsets.bottom }
@@ -933,6 +940,7 @@ struct AgentProbedList: ProbedChatList {
     let chat: ChatViewController
     let transcript: AgentChatUltraList
     var hasKeyboardInput: Bool { transcript.list.hasKeyboardInput }
+    var overscroll: CGFloat { CGFloat(transcript.list.overscrollDistance) }
     var listView: UIView { transcript.list }
     var rows: Int { chat.plans.count }
     var isDisplayReady: Bool { !chat.plans.isEmpty && transcript.list.items.indices.last.flatMap(transcript.list.loadedItemView(at:)) != nil }

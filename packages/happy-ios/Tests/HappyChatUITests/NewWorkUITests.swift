@@ -12,6 +12,7 @@ import XCTest
 @MainActor
 final class NewWorkUITests: XCTestCase {
     private let app = XCUIApplication()
+    private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
     override func setUp() {
         super.setUp()
@@ -111,8 +112,17 @@ final class NewWorkUITests: XCTestCase {
     /// A swipe from the left edge across `fraction` of the screen, let go
     /// of at rest there.
     private func swipeBack(to fraction: CGFloat, hold: TimeInterval) {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
-        let end = app.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.45))
+        // An iPad's is its main panel's, beside the sidebar: from a little
+        // inside it, as its very edge is the sidebar's.
+        let screen = app.screen.frame
+        let left = UIDevice.current.userInterfaceIdiom == .pad ? trace.frame.minX + 10 : screen.minX
+        let width = screen.maxX - left
+        // Let go short of half way it is cancelled by its points, not its
+        // share: a third of an open Duo's window takes the system all the way.
+        let across = fraction < 0.5 ? min(width * fraction, 120) : width * fraction
+        let edge = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.45))
+        let start = edge.withOffset(CGVector(dx: left - screen.minX + 2, dy: 0))
+        let end = edge.withOffset(CGVector(dx: left - screen.minX + across, dy: 0))
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: hold)
     }
 
@@ -131,6 +141,15 @@ final class NewWorkUITests: XCTestCase {
         sleep(1)
         let fields = traced()
         capture(name)
+        if isPad, home != .grouped {
+            // Beside the sidebar it takes the main panel's place, with no
+            // push: the keyboard is up, and the composer over it has the focus.
+            let keyboard = app.keyboards.firstMatch
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "no keyboard: \(fields)")
+            XCTAssertEqual(fields["responder"], "composer")
+            XCTAssertLessThanOrEqual(composer.frame.maxY, keyboard.frame.minY + 1, "the keyboard covers the composer")
+            return
+        }
         // On screen as the push ended, and on screen for part of it.
         let appeared = try XCTUnwrap(fields["appearKeyboard"].flatMap(Double.init), "the keyboard wasn't up as the push ended: \(fields)")
         XCTAssertLessThan(appeared, Double(app.windows.firstMatch.frame.height) - 200, "the keyboard was still coming up as the push ended: \(fields)")
@@ -146,7 +165,8 @@ final class NewWorkUITests: XCTestCase {
         assertACancelledSwipeBackKeepsTheKeyboardAndTheFocus("new-work-swipe-cancelled")
     }
 
-    func testLegacyACancelledSwipeBackKeepsTheKeyboardAndTheFocus() {
+    func testLegacyACancelledSwipeBackKeepsTheKeyboardAndTheFocus() throws {
+        try XCTSkipIf(isPad, "an iPad's legacy new work is its main panel's root, with nothing under it to swipe back to")
         launch(.legacy(machines: 1))
         assertACancelledSwipeBackKeepsTheKeyboardAndTheFocus("legacy-new-work-swipe-cancelled")
     }
@@ -161,6 +181,11 @@ final class NewWorkUITests: XCTestCase {
         let fields = traced()
         capture(name)
         XCTAssertGreaterThan(Int(fields["swipeFrames"] ?? "") ?? 0, 0, "no swipe was traced: \(fields)")
+        XCTAssertGreaterThan(Int(fields["swipeX"] ?? "") ?? 0, 40, "the swipe didn't move the page: \(fields)")
+        XCTAssertEqual(fields["swipeUnfocused"], "0", "the composer lost the focus on the way: \(fields)")
+        // Only the swipe's first frame: UIKit then draws the keyboard with
+        // the page, out of its own window, where the trace can't follow it.
+        // That it is back afterwards is checked below.
         XCTAssertEqual(fields["swipeDrops"], "0", "the keyboard went or lost the composer during the swipe: \(fields)")
         XCTAssertEqual(fields["responder"], "composer", "the composer lost the keyboard: \(fields)")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
@@ -198,6 +223,7 @@ final class NewWorkUITests: XCTestCase {
         compose()
         sleep(1)
         tapKeys("Swiped")
+        guard !isPad else { return assertAnIPadsDraftSurvivesAnotherSession() }
         swipeBack(to: 0.95, hold: 0)
         XCTAssertTrue(atHome(), "the swipe didn't go back")
         sleep(1)
@@ -220,6 +246,24 @@ final class NewWorkUITests: XCTestCase {
         capture("legacy-new-work-back-home")
     }
 
+    /// An iPad's legacy new work is the main panel's root, with no way back:
+    /// it is left for a session in the sidebar and come back to by compose.
+    private func assertAnIPadsDraftSurvivesAnotherSession() {
+        let session = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Release notes'")).firstMatch
+        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        session.tap()
+        XCTAssertTrue(trace.waitForNonExistence(timeout: 10), "the session didn't take new work's place")
+        sleep(1)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard stayed up over the session")
+        capture("legacy-new-work-left-on-ipad")
+        compose()
+        sleep(1)
+        XCTAssertEqual(composer.value as? String, "Swiped", "the draft didn't come back")
+        XCTAssertEqual(traced()["responder"], "composer", "reopened, the composer didn't take the keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertFalse(app.staticTexts["Swiped"].exists, "leaving started a session")
+    }
+
     /// With a single computer the panel shows it and its most recent project.
     func testLegacyOneMachineShowsTheMachineAndItsFolder() {
         launch(.legacy(machines: 1))
@@ -233,8 +277,7 @@ final class NewWorkUITests: XCTestCase {
         XCTAssertEqual(folder.value as? String, "~/happy")
         capture("legacy-new-work-one-machine")
         let fields = traced()
-        XCTAssertEqual(Double(fields["panelOffset"] ?? "") ?? .nan, 0, accuracy: 0.5, "off centre: \(fields)")
-        assertCentredOnScreen()
+        assertLegacyPanelPlaced(fields)
     }
 
     /// Two computers: the computer is asked for, and the folder follows it.
@@ -248,8 +291,7 @@ final class NewWorkUITests: XCTestCase {
         XCTAssertTrue(folder.exists)
         capture("legacy-new-work-two-machines")
         let fields = traced()
-        XCTAssertEqual(Double(fields["panelOffset"] ?? "") ?? .nan, 0, accuracy: 0.5, "off centre: \(fields)")
-        assertCentredOnScreen()
+        assertLegacyPanelPlaced(fields)
         machine.tap()
         let studio = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Studio Mac'")).firstMatch
         XCTAssertTrue(studio.waitForExistence(timeout: 5), "the computers weren't offered")
@@ -300,8 +342,8 @@ final class NewWorkUITests: XCTestCase {
         assertCentredOnScreen()
 
         // Down: dragged away over the empty transcript.
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
-        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+        let from = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
+        from.press(forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: app.keyboards.firstMatch)
         waitForExpectations(timeout: 5)
@@ -314,6 +356,27 @@ final class NewWorkUITests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(Double(down["panelOffset"] ?? "")), 0, accuracy: 0.5, "off centre with the keyboard down: \(down)")
         XCTAssertGreaterThan(Int(down["composerTop"] ?? "") ?? 0, Int(up["composerTop"] ?? "") ?? 0, "the composer didn't go down")
         assertCentredOnScreen()
+    }
+
+    /// Centred in its room where its height and 12 over and under it fit,
+    /// on any device. Short of that (an open Duo with its keyboard up) the
+    /// block keeps all it has and stands 12 over the composer, up under the
+    /// bar (`NewWorkLayout(givingWay:)`).
+    private func assertLegacyPanelPlaced(_ fields: [String: String], line: UInt = #line) {
+        let offset = Double(fields["panelOffset"] ?? "") ?? .nan
+        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'new-work-' AND identifier != 'new-work-mode'")).allElementsBoundByIndex.map(\.frame)
+        let foot = rows.map(\.maxY).max() ?? .nan, bar = Double(fields["barBottom"] ?? "") ?? .nan, composer = Double(fields["composerTop"] ?? "") ?? .nan
+        let height = Double(fields["panelHeight"] ?? "") ?? .nan
+        XCTAssertGreaterThan(height, 44, "no panel was measured: \(fields)", line: line)
+        // The bar's foot and the composer's top are traced in whole points.
+        if height + 24 > composer - bar + 1 {
+            print("NEW-WORK legacy panel \(height) high doesn't fit \(composer - bar)")
+            XCTAssertEqual(foot, composer - 12, accuracy: 1.5, "not just over the composer: \(fields)", line: line)
+            XCTAssertGreaterThanOrEqual(rows.map(\.minY).min() ?? 0, bar - 0.5, "its first control is under the bar: \(fields)", line: line)
+        } else {
+            XCTAssertEqual(offset, 0, accuracy: 0.5, "off centre: \(fields)", line: line)
+            assertCentredOnScreen(line: line)
+        }
     }
 
     /// The panel's middle against the bar's foot and the composer's top,
@@ -338,7 +401,7 @@ final class NewWorkUITests: XCTestCase {
     }
 
     private func capture(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways

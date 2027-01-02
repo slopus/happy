@@ -57,11 +57,11 @@ final class MessageSelectionUITests: XCTestCase {
     }
 
     private func point(_ app: XCUIApplication, _ point: CGPoint) -> XCUICoordinate {
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
     }
 
     private func screenshot(_ name: String) {
-        let shot = XCUIScreen.main.screenshot()
+        let shot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -103,11 +103,14 @@ final class MessageSelectionUITests: XCTestCase {
         let window = app.windows.firstMatch.frame
         let deadline = Date().addingTimeInterval(10)
         while Date() < deadline {
-            let frames = app.descendants(matching: .any).matching(NSPredicate(format: format)).allElementsBoundByIndex.map { $0.frame }
+            let matching = app.descendants(matching: .any).matching(NSPredicate(format: format))
+            let frames = matching.allElementsBoundByIndex.map { $0.frame }
                 .filter { $0.minY > 100 && $0.minY < window.maxY - 120 }
             if let lowest = frames.max(by: { $0.minY < $1.minY }) {
                 return point(app, trailing ? CGPoint(x: lowest.maxX - 40, y: lowest.midY) : CGPoint(x: lowest.minX + 40, y: lowest.minY + 32))
             }
+            // Under the bar: a short window (an open Duo's) has less than the newest turn.
+            if matching.firstMatch.exists { app.bringIntoReach(matching.firstMatch) }
             Thread.sleep(forTimeInterval: 0.2)
         }
         XCTFail("no message matching \(format) on screen")

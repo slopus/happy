@@ -103,10 +103,10 @@ final class OnboardingGalleryUITests: XCTestCase {
                 }
                 if let tap = shot.tap { app.descendants(matching: .any)[tap].firstMatch.tap(); Thread.sleep(forTimeInterval: 1.5) }
                 if shot.end {
-                    for _ in 0..<3 { app.swipeUp(velocity: .fast) }
+                    for _ in 0..<3 { app.screen.swipeUp(velocity: .fast) }
                     Thread.sleep(forTimeInterval: 1.5)
                 }
-                try XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: path + ".png"))
+                try XCUIScreen.lit.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: path + ".png"))
                 FileManager.default.createFile(atPath: path + ".tsv.go", contents: nil)
                 let end = Date().addingTimeInterval(10)
                 while !FileManager.default.fileExists(atPath: path + ".tsv"), Date() < end { Thread.sleep(forTimeInterval: 0.05) }
@@ -124,7 +124,7 @@ final class OnboardingGalleryUITests: XCTestCase {
         for (scene, wait) in [("arrive", 6.0), ("arrive-card", 6), ("tall", 6), ("send-text", 9), ("options", 3), ("answer-tall", 3), ("card-teammates-turns", 6), ("returning", 2)] {
             let app = launch(["-screen", "onboardingChat", "-scene", scene, "-traceMotion", "\(dir)/motion-\(scene)-\(device).tsv"], look: "light")
             if scene == "options" || scene == "answer-tall" {
-                if scene == "answer-tall" { for _ in 0..<3 { app.swipeUp(velocity: .fast) } }
+                if scene == "answer-tall" { for _ in 0..<3 { app.screen.swipeUp(velocity: .fast) } }
                 let option = app.descendants(matching: .any)["cloud-chat-option-1"].firstMatch
                 XCTAssertTrue(option.waitForExistence(timeout: 10))
                 option.tap()

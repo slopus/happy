@@ -48,7 +48,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         }
         let ready = try waitForState { $0["ready"] as? Bool == true }
         let editor = try rectangle(ready["editorFrame"])
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: editor.midX, dy: editor.midY)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: editor.midX, dy: editor.midY)).tap()
         app.typeKey("a", modifierFlags: .command)
         app.typeText(draft)
         let baseline = try waitForState { $0["firstResponder"] as? Bool == true && $0["keyboardVisible"] as? Bool == true && $0["selectionSeeded"] as? Bool == true }
@@ -79,7 +79,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         attachment.name = phase
         attachment.lifetime = .keepAlways
         add(attachment)
-        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         screenshot.name = phase
         screenshot.lifetime = .keepAlways
         add(screenshot)
@@ -129,7 +129,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         let chips = try XCTUnwrap(state["chips"] as? [[String: Any]])
         let chip = try XCTUnwrap(chips.first { $0["kind"] as? String == kind })
         let frame = try rectangle(chip["frame"])
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
     }
 
     private func hasPanel(_ id: String, _ state: [String: Any]) -> Bool {
@@ -140,7 +140,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         let panel = try XCTUnwrap((state["panels"] as? [[String: Any]])?.first { $0["id"] as? String == id })
         let frame = try rectangle(panel["visibleFrame"])
         let safe = try XCTUnwrap(state["safeArea"] as? [Double])
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: safe[1] + 2, dy: frame.midY)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: safe[1] + 2, dy: frame.midY)).tap()
     }
 
     func testTapAfterModelControlsFocusesDraft() throws {
@@ -160,7 +160,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         let send = try rectangle(ready["primaryFrame"])
         XCTAssertGreaterThan(send.minX, end)
         let gap = CGVector(dx: (end + send.minX) / 2, dy: send.midY)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(gap).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(gap).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "Gap tap left the keyboard closed")
         let focused = try read()
         XCTAssertEqual(focused["firstResponder"] as? Bool, true)
@@ -207,7 +207,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         let frame = try rectangle(sheet["visibleFrame"])
         let top = try XCTUnwrap((reopened["safeArea"] as? [Double])?.first)
         XCTAssertGreaterThan(frame.minY, top)
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: (top + frame.minY) / 2)).tap()
+        app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: (top + frame.minY) / 2)).tap()
         _ = try waitForState { !self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == true }
         try restored(baseline, phase: "attachment outside dismissal")
     }
@@ -220,7 +220,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         XCTAssertEqual(current["editorID"] as? String, baseline["editorID"] as? String, phase)
         XCTAssertEqual(current["draft"] as? String, baseline["draft"] as? String, phase)
         XCTAssertEqual(current["selection"] as? [Int], baseline["selection"] as? [Int], phase)
-        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         screenshot.name = phase
         screenshot.lifetime = .keepAlways
         add(screenshot)
@@ -239,7 +239,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         headerFrames.lifetime = .keepAlways
         add(headerFrames)
         func keep(_ phase: String) {
-            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            let screenshot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
             screenshot.name = phase
             screenshot.lifetime = .keepAlways
             add(screenshot)
@@ -262,7 +262,7 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         XCTAssertTrue(app.buttons[key].waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons[key].isSelected, "the chosen permission must be checked on reopening")
         keep("detail permission checked")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
         app.barButton.tap()
         let back = try waitForState { $0["ready"] as? Bool == true }
@@ -276,34 +276,28 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         XCTAssertEqual(restored["draft"] as? String, draft, "normal Back must preserve the synthetic draft")
     }
 
-    func testCompactLandscapeModelsEffortAndAttachmentsKeepKeyboard() throws {
+    func testEffortPanelPreservesKeyboardDraftAndSelection() throws {
+        let baseline = try startAgent()
+        try tapChip("effort", state: baseline)
+        _ = try waitForState { self.hasPanel("picker-efforts", $0) }
+        let opened = try preserve(baseline, phase: "effort panel open")
+        try assertPanel("picker-efforts", in: opened)
+        let choices = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "picker-row:effort\t"))
+        try XCTUnwrap(choices.allElementsBoundByIndex.first { $0.isEnabled && $0.isHittable }, "no selectable synthetic effort").tap()
+        _ = try waitForState { !self.hasPanel("picker-efforts", $0) }
+        _ = try preserve(baseline, phase: "effort selected")
+    }
+
+    /// A phone held sideways with the keyboard up has room for the one row
+    /// alone: add, the text and send, with no options button or chips. The
+    /// attachment menu gives its keyboard back, and with the keyboard down
+    /// the draft opens the full card, whose chips open the model's and the
+    /// effort's panels.
+    func testCompactLandscapeIsOneRowAttachmentsKeepKeyboardAndTheFullCardHasModelAndEffort() throws {
         let baseline = try startAgent(orientation: .landscapeLeft)
         XCTAssertEqual(baseline["compact"] as? Bool, true)
-        let options = app.buttons["composer-options"]
-        XCTAssertTrue(options.exists)
-        options.tap()
-        _ = try waitForState { self.hasPanel("composer-options-panel", $0) }
-        let opened = try preserve(baseline, phase: "landscape compact options")
-        try assertPanel("composer-options-panel", in: opened)
-        let chips = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "picker-row:chip:"))
-        XCTAssertEqual(chips.count, 2, "compact options contain model and effort only")
-        XCTAssertFalse(chips.allElementsBoundByIndex.contains { $0.label.localizedCaseInsensitiveContains("permission") })
-        app.buttons["picker-row:chip:0"].tap()
-        _ = try waitForState { self.hasPanel("picker-models", $0) }
-        let models = try preserve(baseline, phase: "landscape model panel")
-        try assertPanel("picker-models", in: models)
-        try outsidePanel("picker-models", state: models)
-        _ = try waitForState { !self.hasPanel("picker-models", $0) }
-        options.tap()
-        _ = try waitForState { self.hasPanel("composer-options-panel", $0) }
-        app.buttons["picker-row:chip:1"].tap()
-        _ = try waitForState { self.hasPanel("picker-efforts", $0) }
-        let efforts = try preserve(baseline, phase: "landscape effort panel")
-        try assertPanel("picker-efforts", in: efforts)
-        let choices = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "picker-row:effort\t"))
-        try XCTUnwrap(choices.allElementsBoundByIndex.first { $0.isEnabled && $0.isHittable }).tap()
-        _ = try waitForState { !self.hasPanel("picker-efforts", $0) }
-        _ = try preserve(baseline, phase: "landscape effort selected")
+        XCTAssertFalse(app.buttons["composer-options"].exists, "an options button in the one row")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model: '")).allElementsBoundByIndex.contains { $0.isHittable }, "the model chip in the one row")
         app.buttons["Add a picture"].tap()
         let attachment = try waitForState { self.hasPanel("attach-sheet", $0) && $0["keyboardVisible"] as? Bool == false }
         let panel = try XCTUnwrap((attachment["panels"] as? [[String: Any]])?.first { $0["id"] as? String == "attach-sheet" })
@@ -312,5 +306,22 @@ final class ComposerPanelKeyboardUITests: XCTestCase {
         app.buttons["attach-close"].tap()
         _ = try waitForState { !self.hasPanel("attach-sheet", $0) }
         try restored(baseline, phase: "landscape attachment dismissed")
+
+        // The keyboard dragged away with the transcript.
+        let editor = try rectangle(baseline["editorFrame"])
+        let window = try rectangle(baseline["window"])
+        let corner = app.screen.coordinate(withNormalizedOffset: .zero)
+        corner.withOffset(CGVector(dx: window.midX, dy: max(20, editor.minY - 40))).press(
+            forDuration: 0.05, thenDragTo: corner.withOffset(CGVector(dx: window.midX, dy: window.maxY - 4)), withVelocity: .slow, thenHoldForDuration: 0.2
+        )
+        let full = try waitForState { $0["keyboardVisible"] as? Bool == false && $0["compact"] as? Bool == false }
+        XCTAssertEqual(full["draft"] as? String, baseline["draft"] as? String)
+        for (chip, id) in [("model", "picker-models"), ("effort", "picker-efforts")] {
+            try tapChip(chip, state: try read())
+            let opened = try waitForState { self.hasPanel(id, $0) }
+            try outsidePanel(id, state: opened)
+            _ = try waitForState { !self.hasPanel(id, $0) }
+        }
+        XCTAssertEqual(try read()["draft"] as? String, baseline["draft"] as? String)
     }
 }

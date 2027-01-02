@@ -15,7 +15,7 @@ final class WidgetScriptsUITests: XCTestCase {
     }
 
     private func keep(_ name: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
@@ -44,7 +44,7 @@ final class WidgetScriptsUITests: XCTestCase {
     func testThePageDrawsEveryKindAndTheirTaps() throws {
         let app = launch(["-open", "widgets", "-widgetmeasure"])
         finishRelease(app, "page")
-        app.swipeUp()
+        app.screen.swipeUp()
         let start = app.buttons["Start"].firstMatch
         XCTAssertTrue(start.waitForExistence(timeout: 5), "code only runs once it is seen")
         start.waitToSettle()
@@ -54,7 +54,7 @@ final class WidgetScriptsUITests: XCTestCase {
         keep("page-focus")
         app.buttons["Reset"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Start"].firstMatch.waitForExistence(timeout: 5))
-        app.swipeUp()
+        app.screen.swipeUp()
         XCTAssertTrue(text("45 min late", in: app).waitForExistence(timeout: 10), "the web page's own words")
         keep("page-flight")
     }

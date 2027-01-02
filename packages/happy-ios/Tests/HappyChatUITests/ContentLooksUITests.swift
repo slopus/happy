@@ -30,7 +30,7 @@ final class ContentLooksUITests: XCTestCase {
                     for turn in turns {
                         XCUIDevice.shared.orientation = turn == "portrait" ? .portrait : .landscapeLeft
                         sleep(3)
-                        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                        let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
                         shot.name = [device, turn, kind + (chat ? "-chat" : ""), look].joined(separator: "_")
                         shot.lifetime = .keepAlways
                         add(shot)

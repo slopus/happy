@@ -11,7 +11,7 @@ final class ChannelAgentsUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -36,12 +36,12 @@ final class ChannelAgentsUITests: XCTestCase {
         keep("ios-channel-agents-foot")
         // A hold on the reader's own Happy's message, at its foot (its time):
         // its conversation leads what it offers.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70)).press(forDuration: 1.2)
+        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70)).press(forDuration: 1.2)
         sleep(2)
         keep("ios-channel-agents-hold")
         let open = app.descendants(matching: .any)["Open my Chief of Staff conversation"].firstMatch
         XCTAssertTrue(open.waitForExistence(timeout: 5))
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
         sleep(1)
         let list = app.otherElements["channel-list"]
         list.swipeDown(velocity: .slow)

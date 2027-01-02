@@ -41,6 +41,9 @@ final class ChatUltraQATests: XCTestCase {
     private var flungLast = false
     private var coverage: [[String: String]] = []
     private static var aimThroughSpringboard = true
+    /// An open Duo's window, which SpringBoard's and the app's own frames
+    /// don't match (`XCUIApplication.screen`). Read once: touches read nothing.
+    private lazy var liesOnItsSide = app.liesOnItsSide
 
     /// The start of every test.
     private func prepare() {
@@ -166,7 +169,7 @@ final class ChatUltraQATests: XCTestCase {
     }
 
     private func screenshot(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         attachment.name = "\(clip)-\(name)"
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -284,7 +287,7 @@ final class ChatUltraQATests: XCTestCase {
     private func at(_ point: CGPoint) -> XCUICoordinate {
         // Face up or unknown counts as portrait: only a rotation this suite
         // made moves the app's frame off SpringBoard's.
-        let root: XCUIElement = Self.aimThroughSpringboard && !XCUIDevice.shared.orientation.isLandscape ? springboard : app
+        let root: XCUIElement = liesOnItsSide ? app.screen : Self.aimThroughSpringboard && !XCUIDevice.shared.orientation.isLandscape ? springboard : app
         return root.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y))
     }
 
@@ -306,7 +309,9 @@ final class ChatUltraQATests: XCTestCase {
     /// The header's back button, top left, on the chat and on screens it
     /// pushes; aimed by position so it reads nothing.
     private func back() {
-        tap(CGPoint(x: 36, y: 69))
+        // An open Duo's is at the window's side.
+        let place = app.liesOnItsSide ? app.backButton.frame : .zero
+        tap(place.width > 0 ? CGPoint(x: place.midX, y: place.midY) : CGPoint(x: 36, y: 69))
     }
 
     /// A fling: back through the history (`older`) or towards the newest.
@@ -362,6 +367,12 @@ final class ChatUltraQATests: XCTestCase {
             guard attempt < moves else { break }
             step("seek \(what) \(attempt + 1)", quiet: 1.2, expect: .scroll) { move(older: older, by: size.height * 0.35) }
         }
+        // Gone past on a short window (an open Duo's): back the other way.
+        for attempt in 0..<moves * 2 where app.liesOnItsSide {
+            step("seek \(what) back \(attempt + 1)", quiet: 1.2, expect: .scroll) { move(older: !older, by: size.height * 0.3) }
+            let report = controls()
+            if let hit = hits(report, hold: hold).first(where: { predicate($0) && reachable($0.frame, in: report) }) { return hit }
+        }
         missing(what, moves: moves, required: required)
         return nil
     }
@@ -389,6 +400,13 @@ final class ChatUltraQATests: XCTestCase {
             }
             guard attempt < moves else { break }
             step("seek \(what) \(attempt + 1)", quiet: 1.2, expect: .scroll) { move(older: older, by: size.height * 0.35) }
+        }
+        for attempt in 0..<moves * 2 where app.liesOnItsSide {
+            step("seek \(what) back \(attempt + 1)", quiet: 1.2, expect: .scroll) { move(older: !older, by: size.height * 0.3) }
+            let report = controls()
+            for native in natives(report) where (native["k"] as? String) == kind {
+                if let frame = rect(native["f"]), reachable(frame, in: report), predicate(native, frame) { return (native, frame) }
+            }
         }
         missing(what, moves: moves, required: required)
         return nil
@@ -729,7 +747,9 @@ final class ChatUltraQATests: XCTestCase {
         var tried = Set<String>()
         // Every opened diff's held-back rows, by tool.
         var held: [String: [Int]] = [:]
-        for _ in 0..<12 where !(showMoreDone && stripDone) {
+        // Enough turns to reach the oldest tool from the newest message, where
+        // the search for a group leaves a list that has none.
+        for _ in 0..<24 where !(showMoreDone && stripDone) {
             let report = controls()
             guard let tool = hits(report).first(where: { $0.action.hasPrefix("tool:") && !tried.contains($0.action) && reachable($0.frame, in: report) }) else {
                 step("seek more tools", quiet: 1.2, expect: .scroll) { move(older: true, by: size.height * 0.35) }
@@ -915,7 +935,10 @@ final class ChatUltraQATests: XCTestCase {
         listener.start(queue: .global())
         wait(for: [ready], timeout: 5)
         let port = try XCTUnwrap(listener.port.flatMap { $0 == .any ? nil : $0 })
-        launchChat("markdown", clip: "c4-markdown", extra: ["-qaImagePort", String(port.rawValue)])
+        // The showcase's own code and table fit an iPad's or an open Duo's
+        // column: a line wider than that one is there too.
+        let wide = UIDevice.current.userInterfaceIdiom == .pad || XCUIScreen.screens.count > 1
+        launchChat("markdown", clip: "c4-markdown", extra: ["-qaImagePort", String(port.rawValue)] + (wide ? ["-qa-wide-code"] : []))
         assertReady("open")
         screenshot("01-newest")
 
@@ -1000,7 +1023,9 @@ final class ChatUltraQATests: XCTestCase {
         screenshot("13-after-reuse")
         var opened = false
         var towardsHistory = true
-        for index in 0...4 where !opened {
+        // A short window (an open Duo's) takes more, smaller moves past it.
+        let seeks = app.liesOnItsSide ? 12 : 4
+        for index in 0...seeks where !opened {
             let report = controls()
             if let link = (report["links"] as? [[String: Any]])?.first(where: {
                 guard $0["url"] as? String == "https://notes.invalid/anchoring" else { return false }
@@ -1011,7 +1036,7 @@ final class ChatUltraQATests: XCTestCase {
                 tap(CGPoint(x: point[0].doubleValue, y: point[1].doubleValue))
                 // Public links present Safari over the chat. Its own Close
                 // button is the way back, even when the page is offline.
-                let close = app.buttons["Close"]
+                let close = app.browserClose
                 opened = close.waitForExistence(timeout: 10) && app.state == .runningForeground
                 require("open a link", opened, opened ? "Safari opened over the chat" : "no Safari close button")
                 guard opened else { break }
@@ -1022,14 +1047,14 @@ final class ChatUltraQATests: XCTestCase {
                 screenshot("15-returned")
                 break
             }
-            if index < 4 {
+            if index < seeks {
                 // A fling may already have reached the oldest message,
                 // putting the notes link below the composer.
                 let position = state()
                 if number(position["maxVisibleMinY"]) - number(position["visibleMinY"]) < 1 { towardsHistory = false }
                 step("seek a link \(index + 1)", quiet: 1.2, expect: .scroll) { move(older: towardsHistory, by: size.height * 0.35) }
             } else {
-                require("open a link", false, "no link on screen in 4 moves")
+                require("open a link", false, "no link on screen in \(seeks) moves")
             }
         }
     }
@@ -1371,15 +1396,27 @@ final class ChatUltraQATests: XCTestCase {
         let bars = shownBars()
         require("Home has its one bar \(when)", bars.count == 1, "\(bars.count) bars")
         guard bars.count == 1, let bar = bars.first else { return }
+        // An open Duo keeps the bar's buttons at the window's side, ☰ over
+        // the filter, and the switcher alone in the bar.
+        let side = app.liesOnItsSide
+        let buttons = side ? app.toolbars.buttons : bar.buttons
         let items = [
-            ("drawer-menu", bar.buttons["drawer-menu"]),
+            ("drawer-menu", buttons["drawer-menu"].firstMatch),
             ("account-switcher", bar.buttons["account-switcher"]),
-            ("filter", bar.buttons[Self.homeFilterLabel]),
+            ("filter", buttons[Self.homeFilterLabel].firstMatch),
         ]
         let missing = items.filter { !$0.1.exists }.map(\.0) + (app.buttons["compose"].exists ? [] : ["compose"])
         require("Home has ☰, the switcher, filter and compose \(when)", missing.isEmpty, "missing \(missing)")
         require("Home's bar has no settings gear \(when)", !bar.buttons["settings"].exists, "")
         guard missing.isEmpty else { return }
+        if side {
+            let menu = items[0].1.frame, filter = items[2].1.frame, title = items[1].1.frame
+            require("Home's side bar reads ☰, filter from the top \(when)", menu.maxY <= filter.minY && abs(menu.midX - filter.midX) < 2, "☰ \(menu) filter \(filter)")
+            require("the switcher is the bar's title, centred \(when)", abs(title.midX - bar.frame.midX) < 2, "switcher \(Int(title.midX)) bar \(Int(bar.frame.midX))")
+            let higher = app.toolbars.buttons.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 && $0.frame.maxY <= menu.minY + 0.5 }
+            require("nothing over ☰ on Home's side bar \(when)", higher.isEmpty, "\(higher.map { "\($0.identifier) \($0.frame)" })")
+            return
+        }
         let xs = items.map { $0.1.frame.midX }
         require("Home's bar reads ☰, switcher, filter from the left \(when)",
                 zip(xs, xs.dropFirst()).allSatisfy { $0 < $1 }, "\(zip(items.map(\.0), xs).map { "\($0) \(Int($1))" })")
@@ -1422,12 +1459,15 @@ final class ChatUltraQATests: XCTestCase {
         require("a chat has the bar in portrait", shownBars().count == 1, "\(shownBars().map { $0.frame })")
         screenshot("02-chat-portrait")
 
-        // From the left edge, a third of the way, held still and let go:
-        // a pop that began is cancelled.
+        // From the left edge, as far as a third of an iPhone, held still and
+        // let go: a pop that began is cancelled. The system takes a longer
+        // one, over an open Duo's wider window, for the whole way.
         step("attempted back swipe let go early", quiet: 2) {
-            drag(CGPoint(x: 2, y: size.height * 0.5), CGPoint(x: size.width * 0.3, y: size.height * 0.5), velocity: 300, hold: 0.4)
+            drag(CGPoint(x: 2, y: size.height * 0.5), CGPoint(x: min(size.width * 0.3, 120), y: size.height * 0.5), velocity: 300, hold: 0.4)
         }
         let stayed = !app.buttons["account-switcher"].exists
+        let swiped = number(state()["swipedX"])
+        require("the cancelled back swipe moved the chat", swiped > 40, "by \(swiped)")
         require("still on the chat after an attempted cancelled back swipe", stayed, "Home \(stayed ? "not shown" : "shown")")
         require("the chat has its bar after an attempted cancelled back swipe", shownBars().count == 1, "\(shownBars().map { $0.frame })")
         assertReady("after the attempted cancelled swipe")
@@ -1445,7 +1485,7 @@ final class ChatUltraQATests: XCTestCase {
         screenshot("05-settings")
         // Settings from the drawer is the stack's root, ☰ where back would
         // be: home is the drawer's Home.
-        settings.buttons["drawer-menu"].tap()
+        app.buttons["drawer-menu"].firstMatch.tap()
         app.descendants(matching: .any)["row:space:Home"].tap()
         XCTAssertTrue(app.buttons["account-switcher"].waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 0.8)
@@ -1522,15 +1562,20 @@ final class ChatUltraQATests: XCTestCase {
         let place = number(state()["visibleMinY"])
         screenshot("05-portrait-history-keyboard")
         mark("rotate landscape")
+        let upright = app.windows.firstMatch.frame.size
         XCUIDevice.shared.orientation = .landscapeLeft
         Thread.sleep(forTimeInterval: 2.5)
+        // An open Duo doesn't turn for XCTest: nothing is laid out again.
+        let turned = app.windows.firstMatch.frame.size != upright
+        XCTAssertTrue(turned || app.liesOnItsSide, "the screen didn't turn")
+        if !turned { notCovered("reading position across a turn", "an open Duo doesn't turn for XCTest; iPhone and iPad do"); print("C8 left out on an open Duo, which doesn't turn for XCTest: the action window and reading position after the turn") }
         screenshot("06-landscape")
         attach("\(clip) landscape state", "\(state())")
         mark("rotate portrait")
         XCUIDevice.shared.orientation = .portrait
         Thread.sleep(forTimeInterval: 2.5)
         screenshot("07-portrait-again")
-        step("rotations settled", quiet: 0.5) {}
+        step("rotations settled", quiet: 0.5, requireWindow: turned) {}
         let after = state()
         attach("\(clip) reading position", "before \(place) after \(after["visibleMinY"] ?? "")")
         XCTAssertEqual(after["displayReady"] as? Bool, true, "rows drawn after rotating")

@@ -82,7 +82,7 @@ final class ChannelHeaderUITests: XCTestCase {
     }
 
     private func keep(_ name: String) {
-        let shot = XCUIScreen.main.screenshot()
+        let shot = XCUIScreen.lit.screenshot()
         let image = XCTAttachment(screenshot: shot)
         image.name = name
         image.lifetime = .keepAlways
