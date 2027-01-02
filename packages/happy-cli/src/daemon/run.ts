@@ -6,6 +6,7 @@ import { verifyNativeProcessGroup, awaitNativeProcessGroupExit } from './nativeP
 import { cancelPersistedConversationCandidate } from './cancelPersistedConversationCandidate';
 import { retireUnsentConversationCandidate } from './unsentConversationCandidateRetirement';
 import { captureNativeProcessTree, awaitNativeProcessTreeExit } from './nativeProcessTree';
+import { readUntrackedArchive } from '@/continuation/readUntrackedArchive';
 import { readNativeToolResult } from '@/continuation/recoverToolResult';
 import { PortableContextStore, PORTABLE_CONTEXT_DIRECTORY_NAME } from '@/continuation/portableContextStore';
 import { getProjectPath } from '@/claude/utils/path';
@@ -3806,7 +3807,13 @@ export async function startDaemon(): Promise<void> {
         let store: PortableContextStore | undefined;
         try {
           const tracked = findTrackedSessionById(request.sourceSessionId);
-          if (!tracked?.encryption) throw new Error('The frozen conversation archive is not retained by this machine.');
+          if (!tracked) {
+            return await readUntrackedArchive({
+              directory: join(configuration.happyHomeDir, PORTABLE_CONTEXT_DIRECTORY_NAME),
+              serverUrl: configuration.serverUrl, token: credentials.token,
+            }, request);
+          }
+          if (!tracked.encryption) throw new Error('The frozen conversation archive is not retained by this machine.');
           const allowed = (source: ConversationLaunchSnapshot) => source.metadata.machineId === machineId && !!source.metadata.path
             && !source.metadata.conversationDeletePlan && !source.metadata.application && !retiredAgentMessage(source.metadata.flavor);
           const source = await readConversationSnapshot(request.sourceSessionId);

@@ -1,5 +1,8 @@
 /** Private RPC export preserves exact committed bytes and durable clear authority. */
-import { afterEach, describe, expect, it } from 'vitest';
+import axios from 'axios';
+import { deriveKey } from '@/utils/deriveKey';
+import { readUntrackedArchive } from './readUntrackedArchive';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { promises as fs } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +12,7 @@ import { PortableContextStore, type PortableContextStoreOptions } from './portab
 
 const digest = (text: string): string => createHash('sha256').update(text).digest('hex');
 const cleanups: Array<() => Promise<unknown>> = [];
-afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
+afterEach(async () => { vi.restoreAllMocks(); for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
 function archive(text: string): PortableContextArchive {
     return { snapshot: { version: 1, id: randomUUID(), rootSessionId: 'parent', sourceSessionId: 'parent',
@@ -128,5 +131,61 @@ describe('private immutable archive export', () => {
         const wrongKey = new PortableContextStore({ ...f.options, encryptionKey: new Uint8Array(32).fill(99) });
         cleanups.push(() => wrongKey.dispose());
         await expect(wrongKey.exportPage({})).rejects.toThrow('No committed');
+    });
+});
+
+describe('session archive export after resume cache expiry', () => {
+    async function expired() {
+        const f = await fixture();
+        const { directory, serverUrl, token, sessionId, encryptionKey } = f.options;
+        const value = archive('historical attachment'.repeat(3000));
+        const raw = JSON.stringify(value);
+        const descriptor = await uploadRaw(f.store, raw, value.snapshot.id);
+        const key = await deriveKey(encryptionKey, 'Happy Portable Context', ['storage', serverUrl, sessionId]);
+        const archiveRead = { storageKey: Buffer.from(key).toString('base64'), snapshotId: descriptor.id,
+            sha256: descriptor.sha256, metadataVersion: 7 };
+        const config = { directory, serverUrl, token };
+        const request = { sourceSessionId: sessionId, archiveRead };
+        const snapshot = (version: number) => ({ data: { session: { id: sessionId, metadataVersion: version, dataEncryptionKey: 'sealed' } } });
+        const get = vi.spyOn(axios, 'get').mockResolvedValue(snapshot(7));
+        return { f, raw, config, request, snapshot, get, key };
+    }
+    it('offers only a clean storage origin, then reads the same immutable pages without resuming', async () => {
+        const { raw, config, request, get } = await expired();
+        const first = { sourceSessionId: request.sourceSessionId };
+        expect(await readUntrackedArchive(config, first)).toMatchObject({ success: false, archiveStorageScope: config.serverUrl });
+        expect(await readUntrackedArchive({ ...config, serverUrl: config.serverUrl + '?private' }, first)).not.toHaveProperty('archiveStorageScope');
+        expect(get).not.toHaveBeenCalled();
+        const a = await readUntrackedArchive(config, request);
+        if (!a.success || !a.nextTextOffset) throw new Error('expected a first page');
+        const b = await readUntrackedArchive(config, { ...request, textOffset: a.nextTextOffset });
+        if (!b.success) throw new Error('expected a final page');
+        expect(a.chunk + b.chunk).toBe(raw);
+        expect(get).toHaveBeenCalledTimes(4);
+    });
+    it('rejects stale authority, unrelated keys, altered descriptors and revoked receipts', async () => {
+        const { f, config, request, get, snapshot } = await expired();
+        get.mockResolvedValueOnce(snapshot(7)).mockResolvedValueOnce(snapshot(8));
+        expect((await readUntrackedArchive(config, request)).success).toBe(false);
+        const entries = await fs.readdir(config.directory);
+        for (const change of [{ metadataVersion: 6 }, { storageKey: Buffer.alloc(32).toString('base64') },
+            { snapshotId: randomUUID() }, { sha256: '0'.repeat(64) }]) {
+            const result = await readUntrackedArchive(config, { ...request, archiveRead: { ...request.archiveRead, ...change } });
+            expect(result.success).toBe(false);
+            expect(result).not.toHaveProperty('chunk');
+        }
+        expect(await fs.readdir(config.directory)).toEqual(entries);
+        await f.store.revoke();
+        expect((await readUntrackedArchive(config, request)).success).toBe(false);
+    });
+    it('does not authorize mutations with an archive-only key', async () => {
+        const { config, request, key } = await expired();
+        const reader = new PortableContextStore({ ...config, sessionId: request.sourceSessionId,
+            descriptor: () => undefined, readOnlyStorageKey: key });
+        await reader.initialize();
+        await expect(reader.revoke()).rejects.toThrow('Read-only');
+        await expect(reader.upload({})).rejects.toThrow('Read-only');
+        await reader.dispose();
+        expect((await readUntrackedArchive(config, request)).success).toBe(true);
     });
 });

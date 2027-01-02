@@ -2,7 +2,7 @@ import { CODEX_SPAWN_EFFORTS } from '@/codex/reasoningEffort';
 import { registerAntigravityModelCatalogHandler } from '@/agent/acp/antigravityModelCatalog';
 import type { ConversationSessionLaunchRequest, ConversationSessionCancelRequest, ConversationSessionCancelResult } from '@/daemon/conversationSessionLaunch';
 import { validConversationCodexConfiguration } from '@/daemon/conversationSessionLaunch';
-import { ConversationSubmissionRequestSchema, extractSessionHistoryDependencies, type ConversationSubmissionRequest, type ConversationSubmissionResponse } from '@slopus/happy-wire';
+import { PortableArchiveReadSchema, type PortableArchiveRead, ConversationSubmissionRequestSchema, extractSessionHistoryDependencies, type ConversationSubmissionRequest, type ConversationSubmissionResponse } from '@slopus/happy-wire';
 import type { NativeToolResultPage } from '@/continuation/recoverToolResult';
 import type { PortableContextExportPage } from '@/continuation/portableContextStore';
 import {
@@ -186,7 +186,9 @@ type MachineRpcHandlers = {
     spawnConversationSession?: (request: ConversationSessionLaunchRequest) => Promise<SpawnSessionResult>;
     cancelConversationLaunch?: (request: ConversationSessionCancelRequest) => Promise<ConversationSessionCancelResult>;
     readConversationToolResult?: (request: { sourceSessionId: string; toolCallId: string; textOffset?: number }) => Promise<({ success: true } & NativeToolResultPage) | { success: false; error: string }>;
-    readConversationContext?: (request: { sourceSessionId: string; textOffset?: number; acceptEncoding?: 'gzip-base64' }) => Promise<({ success: true } & PortableContextExportPage) | { success: false; error: string }>;
+    readConversationContext?: (request: {
+        sourceSessionId: string; textOffset?: number; acceptEncoding?: 'gzip-base64'; archiveRead?: PortableArchiveRead;
+    }) => Promise<({ success: true } & PortableContextExportPage) | { success: false; error: string; archiveStorageScope?: string }>;
     resumeSession?: (sessionId: string, options?: { model?: string; permissionMode?: string; effort?: string | null; codexSessionGrant?: string; expectedFailedTurn?: { turnId?: string; updatedAt: number }; expectedWorkerPid?: number; restoreMetadataVersion?: number }) => Promise<SpawnSessionResult>;
     stopSession: (sessionId: string) => boolean;
     requestShutdown: () => void;
@@ -519,7 +521,10 @@ export class ApiMachineClient {
                 || (params.acceptEncoding !== undefined && params.acceptEncoding !== 'gzip-base64')) {
                 return { success: false, error: 'Invalid frozen context request.' };
             }
+            const archiveRead = PortableArchiveReadSchema.optional().safeParse(params.archiveRead);
+            if (!archiveRead.success) return { success: false, error: 'Invalid frozen context request.' };
             return readConversationContext({ sourceSessionId: params.sourceSessionId,
+                ...(archiveRead.data ? { archiveRead: archiveRead.data } : {}),
                 ...(params.textOffset !== undefined ? { textOffset: params.textOffset } : {}),
                 ...(params.acceptEncoding !== undefined ? { acceptEncoding: params.acceptEncoding } : {}) });
         });

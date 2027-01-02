@@ -93,7 +93,14 @@ describe('conversation-only machine RPC boundaries', () => {
         expect(readConversationContext).toHaveBeenCalledWith({ sourceSessionId: 'source', textOffset: 0, acceptEncoding: 'gzip-base64' });
         expect(await handler({ sourceSessionId: 'source', textOffset: -1 })).toMatchObject({ success: false });
         expect(await handler({ sourceSessionId: 'source', acceptEncoding: 'br' })).toMatchObject({ success: false });
-        expect(readConversationContext).toHaveBeenCalledTimes(2);
+        const archiveRead = { storageKey: Buffer.alloc(32).toString('base64'), metadataVersion: 3,
+            snapshotId: '00000000-0000-4000-8000-000000000001', sha256: 'a'.repeat(64) };
+        await handler({ sourceSessionId: 'source', archiveRead, directory: '/untrusted' });
+        expect(readConversationContext).toHaveBeenLastCalledWith({ sourceSessionId: 'source', archiveRead });
+        for (const invalid of [null, {}, { ...archiveRead, directory: '/untrusted' }, { ...archiveRead, storageKey: 'short' }]) {
+            expect(await handler({ sourceSessionId: 'source', archiveRead: invalid })).toMatchObject({ success: false });
+        }
+        expect(readConversationContext).toHaveBeenCalledTimes(3);
     });
 });
 

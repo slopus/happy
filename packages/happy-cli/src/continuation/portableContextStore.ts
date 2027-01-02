@@ -120,12 +120,16 @@ export class PortableContextStore {
     private resetting = false;
     private readonly stagedFootprints = new Map<string, { chunks: number; bytes: number }>();
 
-    constructor(private readonly options: PortableContextStoreOptions) {
+    constructor(private readonly options: PortableContextStoreOptions
+        | (Omit<PortableContextStoreOptions, 'encryptionKey'> & { readOnlyStorageKey: Uint8Array })) {
         this.ready = (async () => {
-            const key = await deriveKey(options.encryptionKey, 'Happy Portable Context', ['storage', options.serverUrl, options.sessionId]);
+            const key = 'readOnlyStorageKey' in options ? options.readOnlyStorageKey
+                : await deriveKey(options.encryptionKey, 'Happy Portable Context', ['storage', options.serverUrl, options.sessionId]);
             const directory = join(options.directory, sha(`${options.serverUrl}\0${options.sessionId}\0${Buffer.from(key).toString('hex')}`));
-            await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-            await fs.chmod(directory, 0o700);
+            if (!('readOnlyStorageKey' in options)) {
+                await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+                await fs.chmod(directory, 0o700);
+            }
             const receipt = await this.readEncrypted(join(directory, 'active.enc'), key);
             if (receipt !== null) {
                 let parsed: unknown;
@@ -157,6 +161,7 @@ export class PortableContextStore {
 
     /** A durable tombstone precedes the acknowledged metadata clear. */
     async revoke(boundary?: PortableContextBoundary): Promise<void> {
+        if ('readOnlyStorageKey' in this.options) throw new Error('Read-only portable history');
         const current = this.getPublishedDescriptor();
         if (current) this.revokedSnapshots.add(current.id);
         this.resetting = true;
@@ -213,6 +218,7 @@ export class PortableContextStore {
     }
 
     async upload(input: unknown): Promise<{ success: true; descriptor?: PortableContextDescriptor }> {
+        if ('readOnlyStorageKey' in this.options) throw new Error('Read-only portable history');
         const result = PortableContextUploadSchema.safeParse(input);
         if (!result.success) throw new Error('Invalid portable history upload');
         const request = result.data;

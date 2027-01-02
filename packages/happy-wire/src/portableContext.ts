@@ -47,6 +47,16 @@ export const PortableContextDescriptorSchema = z.object({
     rootSessionId: z.string().min(1), sourceSessionId: z.string().min(1),
     heads: z.array(PortableContextHeadSchema),
 }).strict();
+/** Only for the encrypted read-conversation-context RPC. This key opens
+ * one session's archive store, never its messages or the account. */
+export const PortableArchiveReadSchema = z.object({
+    storageKey: z.string().length(44).base64(),
+    metadataVersion: z.number().int().nonnegative(),
+    snapshotId: z.string().uuid(),
+    sha256: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict();
+export type PortableArchiveRead = z.infer<typeof PortableArchiveReadSchema>;
+
 export const PortableContextUploadSchema = z.discriminatedUnion('action', [
     z.object({ action: z.literal('append'), snapshotId: z.string().uuid(), index: z.number().int().nonnegative(),
         chunk: z.string().max(48000) }).strict(),

@@ -1,9 +1,10 @@
 import { digestStringAsync, CryptoDigestAlgorithm, randomUUID } from 'expo-crypto';
-import { PortableContextArchiveSchema, PortableContextDescriptorSchema, type PortableContextArchive, type PortableContextDescriptor, type PortableContextHead, type SideChatMetadata } from '@slopus/happy-wire';
+import { PortableContextArchiveSchema, PortableContextDescriptorSchema, type PortableArchiveRead, type PortableContextArchive, type PortableContextDescriptor, type PortableContextHead, type SideChatMetadata } from '@slopus/happy-wire';
 import { assertAccountRuntime, getRuntimeAccountSelection } from '@/auth/accountRuntime';
 import { storage } from './storage';
 import { sync } from './sync';
 import { apiSocket } from './apiSocket';
+import { prepareArchiveRead } from './prepareArchiveRead';
 import { sessionUpdateMetadata } from './ops';
 import { assertPortableContextSourceScope, buildPortableContextPreview, truncatePortableForkArchive, type PortableForkBoundary } from './portableContext';
 import type { Metadata } from './storageTypes';
@@ -93,14 +94,24 @@ export async function readFrozenPrefix(machineId: string, rootId: string, predec
     let descriptor: PortableContextDescriptor | undefined;
     let encoding: PortableContextDownloadEncoding | undefined;
     let sawEncoding = false;
+    let archiveRead: PortableArchiveRead | undefined;
     for (;;) {
         const page = await apiSocket.machineRPC<{ success: boolean; chunk?: string; nextTextOffset?: number | null;
-            descriptor?: PortableContextDescriptor; encoding?: unknown }, object>(machineId, 'read-conversation-context', {
+            descriptor?: PortableContextDescriptor; encoding?: unknown; archiveStorageScope?: unknown }, object>(machineId, 'read-conversation-context', {
             sourceSessionId: rootId,
             textOffset: offset,
             ...(acceptEncoding ? { acceptEncoding } : {}),
+            ...(archiveRead ? { archiveRead } : {}),
         });
         assertCurrent();
+        // Only an explicit first-page cache miss can request a scoped read.
+        // Never fall back on a malformed, cleared or partially read archive.
+        if (page?.success === false && offset === 0 && !archiveRead && expected?.sourceSessionId === predecessor
+            && typeof page.archiveStorageScope === 'string') {
+            archiveRead = await prepareArchiveRead(machineId, rootId, expected, page.archiveStorageScope, assertCurrent);
+            assertCurrent();
+            continue;
+        }
         if (!page?.success || typeof page.chunk !== 'string') throw new Error('portable-context-inherited-history-unavailable');
         const pageEncoding = page.encoding === undefined ? undefined : page.encoding === 'gzip-base64' ? 'gzip-base64' : null;
         if (pageEncoding === null || (pageEncoding === 'gzip-base64' && !acceptEncoding)) {
