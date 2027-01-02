@@ -80,7 +80,7 @@ data class MentionPlaces(
     val vaults: List<MentionVault> = emptyList(),
     /** Every app on the server opens `happy://vaults/<id>` (its `vaultLinks`); else a vault is linked as `happy://surfaces/<id>`. */
     val vaultLinks: Boolean = false,
-    /** A Happy Cloud server's, empty until the first `@` reads them, and always without its `computeLinks`. */
+    /** A Happy Cloud server's, empty until the first `@` or a message naming one reads them. */
     val computers: List<MentionComputer> = emptyList(),
     val repositories: List<MentionRepository> = emptyList(),
 ) {

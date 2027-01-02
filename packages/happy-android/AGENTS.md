@@ -2803,10 +2803,10 @@ change its wire behaviour on Android alone.
 - **Computers and repositories in messages** (Happy Cloud only):
   `happy://computers/<id>` and `happy://repositories/<id>` are references of
   kinds `computer` and `repository`, with no version, file or other suffix.
-  An app from before them shows such a link as "an unavailable reference",
-  its label lost, so an `@` offers them only where the server says
-  `capabilities.computeLinks`; reading, drawing, opening and previewing one
-  never asks that. The lists (`Computers.mentions`, `Repositories.mentions`,
+  No capability gates them: an `@` always offers them there, and never on a
+  local daemon, which is not asked for either. An app from before them (Play's
+  2026.12.7 and older) shows such a link as "an unavailable reference", its
+  label lost. The lists (`Computers.mentions`, `Repositories.mentions`,
   `GET /v0/computers` and `/v0/repositories`) are `OnDemandList`s: read by the
   first `@` or the first message that names one, then again on their events,
   on access changes, and by an ask that finds them 30 s old. A refusal or an
@@ -6431,7 +6431,7 @@ server, five together; then, five of each, the reader's tasks, bots, project
 chats, automata, artifacts (the catalog), Spaces (the joined ones, read as
 Spaces' own list reads them) and vaults (a local daemon's Surfaces), each written as its
 `happy://users|agents|artifacts|spaces|vaults` link (a vault `surfaces/` without `vaultLinks`) (Steve: "just like in
-tasks"). Last, on a Happy Cloud server that says `computeLinks`, come five
+tasks"). Last, on a Happy Cloud server, come five
 computers (system and status beside the name) and five repositories (host and
 path), written `happy://computers|repositories/<id>`; see "Computers and
 repositories in messages" under In-app browser and links. The list follows what loads while it shows (`SuggestionSource.updates`):

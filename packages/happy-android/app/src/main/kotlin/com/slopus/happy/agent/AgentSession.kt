@@ -1682,11 +1682,9 @@ class AgentSession internal constructor(
         val channels = messaging?.let { source -> combine(source.list, source.browsed) { list, browsed -> list.linkable(browsed) } }
             ?: kotlinx.coroutines.flow.flowOf(emptyList())
         val automata = combine(sharesAvailable, shares.state) { on, state -> if (on) state.listed.orEmpty() else emptyList() }.distinctUntilChanged()
-        // Offered only where every app on the server opens their links: an older one shows such a link without its name.
         val mentionCompute = combine(
-            client.conversationFeatures.map { it.computeLinks }.distinctUntilChanged(),
             mentionComputers?.items ?: kotlinx.coroutines.flow.flowOf(null), mentionRepositories?.items ?: kotlinx.coroutines.flow.flowOf(null),
-        ) { offered, computers, repositories -> if (offered) computers.orEmpty() to repositories.orEmpty() else emptyList<com.slopus.happy.autocomplete.MentionComputer>() to emptyList() }
+        ) { computers, repositories -> computers.orEmpty() to repositories.orEmpty() }
         val places = combine(
             combine(catalog, feed, client.conversationFeatures.map { it.vaultLinks }.distinctUntilChanged(), ::Triple), channels, artifacts.state.map { it.items }.distinctUntilChanged(), mentionSpaces, combine(automata, mentionCompute, ::Pair),
         ) { (catalog, feed, vaultLinks), linkable, artifacts, spaces, (automata, compute) ->
@@ -1706,10 +1704,8 @@ class AgentSession internal constructor(
             },
             ask = {
                 readMentionSpaces()
-                if (client.conversationFeatures.value.computeLinks) {
-                    mentionComputers?.ask()
-                    mentionRepositories?.ask()
-                }
+                mentionComputers?.ask()
+                mentionRepositories?.ask()
             },
         ).also { readMentionSpaces() }
     }

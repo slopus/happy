@@ -266,7 +266,6 @@ class CloudVaultsTest {
 
     @Test
     fun computersAndRepositoriesAreReadAsAnAtOpensAndFollowTheServer(): Unit = runBlocking {
-        agent.bootstrap = bootstrap("vaultsApi" to true, "computeLinks" to true)
         serveCompute()
         val session = cloud()
         connect()
@@ -290,31 +289,35 @@ class CloudVaultsTest {
         eventually(shown) { it == "an unavailable computer an unavailable repository" }
     }
 
-    /** Without `computeLinks` an `@` neither offers nor reads them, but a link someone wrote still reads as its name. */
+    /** One list refused leaves its group empty and the other as it is. */
     @Test
-    fun withoutComputeLinksNoneIsOfferedButALinkStillReads(): Unit = runBlocking {
+    fun aRefusedListIsAnEmptyGroup(): Unit = runBlocking {
+        serveCompute()
+        statuses["/v0/computers"] = 403
+        val session = cloud()
+        connect()
+        session.mentionPlaces.ask()
+        eventually({ offered(session) }) { it == listOf("[web](happy://repositories/r1)") }
+        eventually({ computeReads() }) { it == listOf("GET /v0/computers", "GET /v0/repositories") }
+        eventually({ HappyReferences.markdown("[core](happy://computers/c1)", session.references.references.value) }) { it == "an unavailable computer" }
+    }
+
+    /** A link someone wrote reads its list with no `@` open. */
+    @Test
+    fun aLinkInAMessageReadsItsName(): Unit = runBlocking {
         serveCompute()
         val session = cloud()
         connect()
-        eventually({ session.mentionPlaces.places.value.vaults.size }) { it == 2 }
-        session.mentionPlaces.ask()
-        kotlinx.coroutines.delay(500)
-        assertEquals(emptyList<String>(), computeReads())
         val text = "[x](happy://computers/c1) [y](happy://repositories/r1)"
         session.references.read(HappyReferences.linkTags(text, session::isHere))
         eventually({ HappyReferences.markdown(text, session.references.references.value) }) {
             it == "[core](happy://computers/c1 \"mention\") [web](happy://repositories/r1 \"mention\")"
         }
-        // Held for the links, and still not offered; the server turning it on offers them once its snapshot is read again.
-        assertEquals(emptyList<String>(), offered(session))
-        agent.bootstrap = bootstrap("vaultsApi" to true, "computeLinks" to true)
-        agent.frames.send(Wire.hello("c0", gap = true))
-        eventually({ offered(session).size }) { it == 3 }
     }
 
     @Test
     fun aLocalDaemonIsNeverAskedForComputersOrRepositories(): Unit = runBlocking {
-        agent.bootstrap = bootstrap("computeLinks" to true)
+        agent.bootstrap = bootstrap()
         serveCompute()
         val session = local()
         connect()
