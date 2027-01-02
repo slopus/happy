@@ -1073,7 +1073,9 @@ public actor SyncEngine {
                         environmentNews.opened()
                         await clientTools.opened(hello)
                         // Conversations and lists read again only for what they missed.
-                        await spaces.externalOpened(missedBefore: continued ? nil : streamStart)
+                        // By the hello, not `streamStart`: home's own cover has
+                        // cleared that when its read already landed.
+                        await spaces.externalOpened(missedBefore: continued ? nil : hello["cursor"]?.stringValue ?? "")
                         recheckOpenedSpaces()
                         if cloud { await messaging.resync(listCovered: coveredLists) }
                         if arrangementFollowing != nil { await arrangement.resync(layoutCovered: coveredLists) }
