@@ -576,6 +576,22 @@ export async function runAcp(opts: {
     pendingTurn = { resolve, reject, timeout };
   });
 
+  // AcpBackend.cancel reports status 'stopped' ("Cancelled by user"), which
+  // otherwise reads as the agent going away and ends the whole session: a stop
+  // (the app's abort) must only end the turn.
+  let cancellingTurn = false;
+  const cancelTurn = async () => {
+    if (!acpSessionId) {
+      return;
+    }
+    cancellingTurn = true;
+    try {
+      await backend.cancel(acpSessionId);
+    } finally {
+      cancellingTurn = false;
+    }
+  };
+
   const stopRunnerFromBackendStatus = (status: 'error' | 'stopped', detail?: string) => {
     const reason = detail
       ? `${opts.agentName} backend ${status}: ${detail}`
@@ -816,7 +832,9 @@ export async function runAcp(opts: {
       if (msg.status === 'idle') {
         clearPendingTurn();
       }
-      if (msg.status === 'error' || msg.status === 'stopped') {
+      if (msg.status === 'stopped' && cancellingTurn && !shouldExit) {
+        logger.debug(`[${opts.agentName}] Turn cancelled; the session stays up`);
+      } else if (msg.status === 'error' || msg.status === 'stopped') {
         stopRunnerFromBackendStatus(msg.status, msg.detail);
       }
     }
@@ -869,9 +887,7 @@ export async function runAcp(opts: {
 
   async function handleAbort() {
     try {
-      if (acpSessionId) {
-        await backend.cancel(acpSessionId);
-      }
+      await cancelTurn();
       permissionHandler.reset();
       abortController.abort();
     } catch (error) {
