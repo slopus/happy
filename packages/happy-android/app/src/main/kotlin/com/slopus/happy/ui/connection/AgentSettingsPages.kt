@@ -535,7 +535,6 @@ fun agentAppearanceSections(
         listOf(
             SettingsEntry(
                 id = AgentPagesTags.ALWAYS_BUBBLES_ROW,
-                control = com.slopus.happy.analytics.Control.SettingAlwaysBubbles,
                 title = stringResource(R.string.agent_settings_always_bubbles),
                 icon = { SettingsTile(Ionicon.ChatbubblesOutline, SettingsTiles.blue) },
                 toggle = alwaysBubbles,

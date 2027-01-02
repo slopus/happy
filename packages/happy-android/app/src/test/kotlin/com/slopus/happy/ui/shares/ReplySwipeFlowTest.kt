@@ -44,6 +44,7 @@ import com.slopus.happy.ui.conversation.ConversationComposerTags
 import com.slopus.happy.ui.conversation.ConversationScreenTags
 import com.slopus.happy.ui.conversation.openConversation
 import com.slopus.happy.ui.messaging.ChannelTags
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -60,9 +61,12 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ReplySwipeFlowTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    /** Holds what the person may do until completed, as a slow network does. */
+    private var permissions = CompletableDeferred(Unit)
     private val app = AutomataAppServer(System.currentTimeMillis())
     private val server = object : Transport by app {
         override suspend fun request(method: String, path: String, credential: String, body: ByteArray?, headers: Map<String, String>, category: RequestCategory): TransportResponse {
+            if (path == "/v0/permissions") permissions.await()
             if (path.endsWith("/send")) sent += body!!.decodeToString()
             return app.request(method, path, credential, body, headers, category)
         }
@@ -92,7 +96,8 @@ class ReplySwipeFlowTest {
         File(dir, "$name${if (dark) "-dark" else ""}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    private fun swiped(name: String, agent: String, message: String, text: String, author: String, dark: Boolean) {
+    /** Agent [agent]'s chat, open and showing [text]. */
+    private fun open(agent: String, text: String) {
         val connection = runBlocking {
             graph.agentConnections.addServer(
                 tenantOrigin, OAuthCredential("happy-accounts", CloudAccount.CLIENT_ID, "${HappyCloud.api!!.value}/token", "kept-refresh", "${tenantOrigin.value}/", AutomataAppServer.ME),
@@ -104,13 +109,27 @@ class ReplySwipeFlowTest {
         waitFor("home") { nav?.currentBackStackEntry?.destination?.hasRoute<HomeRoute>() == true }
         rule.runOnUiThread { nav!!.openConversation(connection, agent) }
         waitFor("the message") { words(text).fetchSemanticsNodes().isNotEmpty() }
-        val quote = if (message == "t2") "The coupon was taken off after tax" else text
-        val page = nav!!.currentBackStackEntry
+    }
+
+    private fun drag(text: String) {
         words(text).onFirst().performTouchInput { down(center); repeat(20) { moveBy(Offset(-4.dp.toPx(), 0f)) } }
         rule.waitForIdle()
+    }
+
+    private fun lift(text: String) = words(text).onFirst().performTouchInput { up() }
+
+    /** Reply is offered where the composer stands, once the server has said that the person may write: the messages can be there before. */
+    private fun waitForComposer() = waitFor("the composer") { rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun swiped(name: String, agent: String, message: String, text: String, author: String, dark: Boolean) {
+        open(agent, text)
+        waitForComposer()
+        val quote = if (message == "t2") "The coupon was taken off after tax" else text
+        val page = nav!!.currentBackStackEntry
+        drag(text)
         assertFalse("nothing before the finger lifts", exists(ChannelTags.REPLYING))
         shot("swipe-$name", dark)
-        words(text).onFirst().performTouchInput { up() }
+        lift(text)
         waitFor("the bar") { exists(ChannelTags.REPLYING) && shows("Replying to $author") }
         assertTrue("the same page", page == nav!!.currentBackStackEntry)
         rule.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Thank you")
@@ -126,6 +145,23 @@ class ReplySwipeFlowTest {
 
     private fun task(dark: Boolean) = swiped("task", AutomataAppServer.TASK_AGENT, "t2", "I moved it before tax", "Happy", dark)
     private fun automation(dark: Boolean) = swiped("automation", AutomataFixtures.SCOUT_AGENT, "s6", "Any time.", "Market Scout", dark)
+
+    /** The messages come before the server says what the person may do: until it has, a swipe answers nothing. */
+    @Test fun itRepliesOnceThePersonMayWrite() {
+        val text = "I moved it before tax"
+        permissions = CompletableDeferred()
+        open(AutomataAppServer.TASK_AGENT, text)
+        drag(text)
+        lift(text)
+        rule.waitForIdle()
+        assertFalse("not yet", exists(ChannelTags.REPLYING))
+        permissions.complete(Unit)
+        waitForComposer()
+        assertFalse("nothing was kept from the first", exists(ChannelTags.REPLYING))
+        drag(text)
+        lift(text)
+        waitFor("the bar") { exists(ChannelTags.REPLYING) && shows("Replying to Happy") }
+    }
 
     @Test fun inATasksChat() = task(false)
     @Test @Config(qualifiers = "+night") fun inATasksChatInDark() = task(true)

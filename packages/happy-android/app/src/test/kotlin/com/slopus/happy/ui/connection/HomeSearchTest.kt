@@ -214,6 +214,28 @@ class HomeSearchTest {
         settle()
     }
 
+    /** The tap's ripple, unseen while the pill is away, doesn't wait there to play when it is back. */
+    @Test
+    fun itComesBackWithoutTheTapsRipple() {
+        show()
+        val rest = rule.node(AgentHomeTags.SEARCH).bounds
+        rule.mainClock.autoAdvance = false
+        rule.node(AgentHomeTags.SEARCH).performTouchInput { down(center); up() }
+        // No picture is taken on the way: each one draws, which lets a ripple run.
+        frames(8)
+        rule.mainClock.advanceTimeBy(1_000)
+        back()
+        frames(50)
+        gone(AgentSearchTags.PILL)
+        repeat(12) { i ->
+            val image = rule.onRoot().captureToImage()
+            val density = image.width / 411f
+            assertEquals("back, frame $i", com.slopus.happy.ui.theme.LightColors.surfaceHigh, image.toPixelMap()[(100 * density).toInt(), ((rest.top.value + 6) * density).toInt()])
+            frames(1)
+        }
+        settle()
+    }
+
     @Test
     fun turnedRoundEitherWayItGoesOnFromWhereItIs() {
         show()

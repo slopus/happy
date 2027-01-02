@@ -2,6 +2,7 @@ package com.slopus.happy.ui.clienttools
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertIsOff
@@ -49,6 +50,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.Duration
 
 /** An agent acting in the whole app, over an in-memory server with client tools. */
 @RunWith(AndroidJUnit4::class)
@@ -143,7 +145,15 @@ class ClientToolsFlowTest {
         launch()
         val gate = CompletableDeferred<Unit>()
         server.holdConversations = gate
-        assertEquals("""completed {"saved":true,"shown":false,"sent":false}""", run("create_draft", """{"text":"Later.","agentId":"launch"}"""))
+        val id = server.call("launch", "create_draft", """{"text":"Later.","agentId":"launch"}""")
+        waitFor("its page opens") { at<ConversationRoute>() }
+        assertEquals("no answer while the page may still load", null, ended(id))
+        // The app waits for the page by the main looper's clock, which Robolectric holds still: real time alone never ends it.
+        waitFor("create_draft ends") {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+            ended(id) != null
+        }
+        assertEquals("""$id completed {"saved":true,"shown":false,"sent":false}""", ended(id))
         assertEquals("launch", nav!!.currentBackStackEntry!!.toRoute<ConversationRoute>().agentId)
         assertFalse(draft().orEmpty().endsWith("Later."))
         gate.complete(Unit)

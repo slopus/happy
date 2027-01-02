@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -279,7 +280,8 @@ internal fun HomeSearchRest(travel: HomeSearchTravel, away: Boolean, onOpen: () 
                 .onGloballyPositioned { travel.restPlaced(owner, it) }
                 .graphicsLayer { alpha = if (away && !travel.still) 0f else 1f }
                 .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onOpen)
+                // Away it has no ripple: the tap's own, never drawn while it is hidden, would play once it is back.
+                .clickable(interactionSource = null, indication = if (away && !travel.still) null else LocalIndication.current, role = Role.Button, onClick = onOpen)
                 .testTag(AgentHomeTags.SEARCH),
         )
     }
