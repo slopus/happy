@@ -125,12 +125,44 @@ extension Strings {
         static var copySignInLink: String { L.native_plugins_copySignInLink }
         static var copySignInLinkHint: String { L.native_plugins_copySignInLinkHint }
         static func enterFields(_ label: String) -> String { L.native_plugins_enterFields(label: label) }
+        static var change: String { L.native_plugins_change }
+        static var currentFailed: String { L.native_plugins_currentFailed }
         static var connected: String { L.native_plugins_connected }
         static var howToGet: String { L.native_plugins_howToGet }
         static func groupsOn(_ on: Int, of total: Int) -> String { L.native_plugins_groupsOn(on: on, total: total) }
         static var groupsFailed: String { L.native_plugins_groupsFailed }
         static var groupsNeedSetup: String { L.native_plugins_groupsNeedSetup }
         static var done: String { L.native_plugins_done }
+
+        /// An endpoint field's list.
+        enum Endpoints {
+            static var choose: String { L.native_plugins_endpoints_choose }
+            static var loading: String { L.native_plugins_endpoints_loading }
+            static var loadFailed: String { L.native_plugins_endpoints_loadFailed }
+            static var search: String { L.native_plugins_endpoints_search }
+            static var noResults: String { L.native_plugins_endpoints_noResults }
+            static var none: String { L.native_plugins_endpoints_none }
+            static var about: String { L.native_plugins_endpoints_about }
+            static var add: String { L.native_plugins_endpoints_add }
+
+            /// Under its name: its address, how it is reached, and why it can't be picked.
+            static func detail(_ endpoint: PluginEndpoint) -> String {
+                let route: String? = if let tunnel = endpoint.tunnel {
+                    tunnel.online ? L.native_plugins_endpoints_tunnelOnline(tunnel: tunnel.name) : L.native_plugins_endpoints_tunnelOffline(tunnel: tunnel.name)
+                } else {
+                    // A removed tunnel's route has none, and isn't direct.
+                    endpoint.reason == .tunnelRemoved ? nil : L.native_plugins_endpoints_direct
+                }
+                let reason: String? = switch endpoint.reason {
+                case nil: nil
+                case .personal: L.native_plugins_endpoints_personal
+                case .severalHosts: L.native_plugins_endpoints_severalHosts
+                case .tunnelRemoved: L.native_plugins_endpoints_tunnelRemoved
+                case .other: L.native_plugins_endpoints_unusable
+                }
+                return [endpoint.address, route, reason].compactMap { $0 }.joined(separator: "\n")
+            }
+        }
 
         static func words(_ error: any Error) -> String {
             if let refusal = Strings.refusal(error) { return refusal }

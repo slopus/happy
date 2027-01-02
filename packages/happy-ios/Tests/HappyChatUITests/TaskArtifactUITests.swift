@@ -25,7 +25,7 @@ final class TaskArtifactUITests: XCTestCase {
     }
 
     private func shot(_ name: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         shot.name = (pad ? "ipad-" : "iphone-") + name
         shot.lifetime = .keepAlways
         add(shot)

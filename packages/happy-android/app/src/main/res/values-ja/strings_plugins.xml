@@ -121,4 +121,17 @@
     <plurals name="plugins_installed_count">
         <item quantity="other">%1$d 件インストール済み</item>
     </plurals>
+    <string name="plugins_endpoint_pick">エンドポイントを選択</string>
+    <string name="plugins_endpoint_direct">直接</string>
+    <string name="plugins_endpoint_personal">自分専用のため、チームでは使えません</string>
+    <string name="plugins_endpoint_several_hosts">複数のホストが対象ですが、必要なのは 1 つだけです</string>
+    <string name="plugins_endpoint_tunnel_removed">トンネルが削除されました</string>
+    <string name="plugins_endpoint_unusable">ここでは使えません</string>
+    <string name="plugins_endpoints_loading">エンドポイントを読み込み中…</string>
+    <string name="plugins_endpoints_failed">エンドポイントを読み込めませんでした</string>
+    <string name="plugins_endpoints_search">エンドポイントを検索</string>
+    <string name="plugins_endpoints_search_empty">「%1$s」に一致するエンドポイントはありません。</string>
+    <string name="plugins_endpoints_empty">エンドポイントはまだありません</string>
+    <string name="plugins_endpoints_about">エンドポイントは、エージェントがアクセスできる接続先です。必要な認証情報は Happy に保管されます。Web 上のサービスのほか、Happy トンネル経由で自分のネットワーク内のサービスも使えます。</string>
+    <string name="plugins_endpoints_add">追加は Happy Desktop で行います。トンネルのルートは「設定 › トンネル」、エンドポイントのシークレットは「設定 › シークレット」で追加すると、ここに表示されます。</string>
 </resources>

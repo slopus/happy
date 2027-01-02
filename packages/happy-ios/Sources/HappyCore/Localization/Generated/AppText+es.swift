@@ -4557,6 +4557,27 @@ extension SpanishText {
     public var native_plugins_groupsFailed: String { "No se pudo cambiar lo que pueden hacer los agentes" }
     public var native_plugins_groupsNeedSetup: String { "Conecta primero y luego elige lo que pueden hacer los agentes." }
     public var native_plugins_done: String { "Listo" }
+    public var native_plugins_change: String { "Cambiar" }
+    public var native_plugins_currentFailed: String { "No se pudo cargar la configuración actual." }
+    public var native_plugins_endpoints_choose: String { "Elige un endpoint" }
+    public var native_plugins_endpoints_loading: String { "Cargando endpoints…" }
+    public var native_plugins_endpoints_loadFailed: String { "No se pudieron cargar los endpoints." }
+    public var native_plugins_endpoints_search: String { "Buscar endpoints" }
+    public var native_plugins_endpoints_noResults: String { "Ningún endpoint coincide con tu búsqueda." }
+    public var native_plugins_endpoints_none: String { "Aún no hay endpoints" }
+    public var native_plugins_endpoints_about: String { "Un endpoint es una dirección a la que se conecta el plugin, como tu servidor de Prometheus. Si necesita credenciales, se guardan en el servidor." }
+    public var native_plugins_endpoints_add: String { "Para añadir uno, abre Happy Desktop: añade una ruta en Ajustes › Túneles o un secreto de endpoint en Ajustes › Secretos. Aparecerá aquí automáticamente." }
+    public func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String {
+        "a través de \(tunnel) · En línea"
+    }
+    public func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String {
+        "a través de \(tunnel) · Sin conexión"
+    }
+    public var native_plugins_endpoints_direct: String { "Directo" }
+    public var native_plugins_endpoints_personal: String { "Es solo tuyo y no se puede usar para el equipo" }
+    public var native_plugins_endpoints_severalHosts: String { "Abarca varios hosts y no se puede elegir" }
+    public var native_plugins_endpoints_tunnelRemoved: String { "Se eliminó su túnel" }
+    public var native_plugins_endpoints_unusable: String { "No se puede usar aquí" }
     public var native_plugins_words_let: String { "Se rechazaron algunos campos." }
     public var native_plugins_words_AgentClientError: String { "Este servidor aún no admite inicios de sesión como este." }
     public var native_plugins_status: String { "No disponible" }
@@ -6746,6 +6767,8 @@ extension SpanishText {
     public var native_happyCards_directMessage: String { "Mensaje directo" }
     public var native_happyCards_channel: String { "Canal" }
     public var native_happyCards_vault: String { "Bóveda" }
+    public var native_happyCards_computer: String { "Ordenador" }
+    public var native_happyCards_repository: String { "Repositorio" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.spanish(count, one: "\(TextNumber.format(count, "es")) miembro", many: "\(TextNumber.format(count, "es")) de miembros", other: "\(TextNumber.format(count, "es")) miembros")

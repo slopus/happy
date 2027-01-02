@@ -182,6 +182,27 @@ class HappyReferencesTest {
     }
 
     @Test
+    fun aComputerAndARepositoryReadAsTheirNamesNowAndHiddenAsGone() {
+        val text = "[old](happy://computers/c1) [x](happy://repositories/r1) [secret](happy://computers/c2) [secret](happy://repositories/r2)"
+        val held = References(cloud = true, computers = mapOf("c1" to "core"), repositories = mapOf("r1" to "web"))
+        assertEquals(
+            "[core](happy://computers/c1 \"mention\") [web](happy://repositories/r1 \"mention\") an unavailable computer an unavailable repository",
+            markdown(text, held),
+        )
+        // Until the lists are read: what each is, never the name it was written with, and nothing to open.
+        val unread = held.copy(computers = null, repositories = null)
+        assertEquals("computer repository computer repository", markdown(text, unread))
+        assertNull(unread.resolve("happy://computers/c1") { true })
+        assertEquals(HappyReferences.Reference("repository", "r1"), held.resolve("happy://repositories/r1") { true })
+        // A tag names the same link.
+        assertEquals("[core](happy://computers/c1) [web](happy://repositories/r1)", markdown("<happy-computer id=\"c1\"/> <happy-repository id=\"r1\"/>", held))
+        // What asks for the lists: a name they don't hold.
+        val tags = HappyReferences.linkTags(text, null)
+        assertTrue(unread.unknownComputers(tags) && unread.unknownRepositories(tags) && held.unknownComputers(tags))
+        assertTrue(!held.unknownComputers("<happy-computer id=\"c1\"/>") && !unread.unknownRepositories("<happy-computer id=\"c1\"/>"))
+    }
+
+    @Test
     fun theAppsWordsReadWhereNothingNamesIt() {
         val words = ReferenceWords("artefacto", "Artefacto sin título", "Agente sin título", "Espacio sin título", "Subagente", mapOf("agent" to "un agente no disponible"), "una referencia no disponible")
         val references = owners().copy(words = words)

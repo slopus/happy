@@ -241,7 +241,10 @@ final class ArtifactsViewController: UIViewController, UISearchResultsUpdating {
         }
     }
 
-    @objc private func dayChanged() { updateInput() }
+    /// Midnight, said on whatever thread the system posts it from.
+    @objc nonisolated private func dayChanged() {
+        Task { @MainActor [weak self] in self?.updateInput() }
+    }
 
     nonisolated static func derive(_ input: ArtifactListInput, applied: Applied) -> (output: Output, state: Applied)? {
         let next = ArtifactListItems.items(input)

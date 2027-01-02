@@ -23,7 +23,7 @@ final class GenUIFormsUITests: XCTestCase {
     }
 
     private func shoot(_ name: String) {
-        let shot = XCUIScreen.main.screenshot()
+        let shot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -40,7 +40,10 @@ final class GenUIFormsUITests: XCTestCase {
     private var send: XCUIElement {
         let all = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Send"))
         _ = all.firstMatch.waitForExistence(timeout: 20)
-        return all.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY < app.frame.height * 0.8 } ?? all.firstMatch
+        // The composer's own Send is beside or below its text; on an iPad the
+        // card's can be just above the composer, low on the screen.
+        let composer = app.textViews["composer"].firstMatch.frame.minY
+        return all.allElementsBoundByIndex.first { $0.frame.maxY < composer && $0.isHittable } ?? all.firstMatch
     }
 
     private func field(_ id: String) -> XCUIElement {
@@ -57,10 +60,10 @@ final class GenUIFormsUITests: XCTestCase {
             // Under the bar or the composer still counts as hittable: drag
             // gently toward the open middle of the screen.
             let frame = element.frame
-            let below = element.isHittable ? frame.midY > app.frame.height / 2 : !up
+            let below = frame.height > 0 ? frame.midY > app.screen.frame.height / 2 : !up
             // Drag on the chat margin. Date fields and multiline editors
             // in the middle of the card can consume the gesture themselves.
-            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5))
+            let start = app.point(app.clearSides.maxX - 8, app.screen.frame.midY)
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: below ? -220 : 220)),
                         withVelocity: .slow, thenHoldForDuration: 0.1)
             sleep(1)
@@ -71,9 +74,9 @@ final class GenUIFormsUITests: XCTestCase {
 
     /// Hittable and clear of the bar above and the composer below.
     private func inView(_ element: XCUIElement) -> Bool {
-        guard element.isHittable else { return false }
+        // By its place first: XCTest fails, not answers, for one off the screen.
         let frame = element.frame, bar = app.navigationBars.firstMatch.frame
-        return frame.minY > bar.maxY && frame.maxY < app.textViews["composer"].firstMatch.frame.minY - 12
+        return frame.minY > bar.maxY && frame.maxY < app.textViews["composer"].firstMatch.frame.minY - 12 && element.isHittable
     }
 
     /// Opens the start date's calendar, picks a day in it, and closes it
@@ -92,8 +95,13 @@ final class GenUIFormsUITests: XCTestCase {
         let day = days[max(0, days.count - 8)]
         day.tap()
         sleep(1)
-        // Away from the calendar, high on the screen.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        // Away from the calendar: high on the screen, or on an iPad, where
+        // the calendar can reach up there, in the chat beside it.
+        let screen = app.screen.frame, calendarAt = calendar.frame.insetBy(dx: -24, dy: -24)
+        let high = CGPoint(x: screen.midX, y: screen.height * 0.15)
+        let away = calendarAt.contains(high) ? CGPoint(x: (calendarAt.maxX + screen.maxX) / 2, y: high.y) : high
+        XCTAssertFalse(calendarAt.contains(away), "nowhere to tap beside the calendar")
+        app.point(away.x, away.y).tap()
         XCTAssertTrue(calendar.waitForNonExistence(timeout: 5), "the calendar stayed")
         XCTAssertNotNil(start.value as? String, "no day picked")
         XCTAssertNotEqual(start.value as? String, "", "no day picked")
@@ -219,9 +227,9 @@ final class GenUIFormsUITests: XCTestCase {
         keyboardShows()
         shoot("ios-form-field-keyboard")
         // From the chat above the card's field, down past the screen's foot.
-        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
+        let top = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0))
         let from = top.withOffset(CGVector(dx: 0, dy: app.navigationBars.firstMatch.frame.maxY + 24))
-        from.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: app.frame.height - 4)), withVelocity: 250, thenHoldForDuration: 0.3)
+        from.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: app.screen.frame.height - 4)), withVelocity: 250, thenHoldForDuration: 0.3)
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "a drag down the chat left the field's keyboard up")
         sleep(1)
         shoot("ios-form-field-keyboard-dragged-away")

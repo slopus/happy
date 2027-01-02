@@ -23,7 +23,47 @@ enum PluginStoreFixture {
         var methods: String = "[]"
     }
 
-    static let entries: [Entry] = [
+    /// Which endpoints Prometheus's setup may pick (`-endpoints <mode>`),
+    /// which lists Prometheus too: `all` (each kind of row), `many` (enough
+    /// to search), `empty`, `fail`, `slow` (never answers) or `none` (a
+    /// server without the list).
+    static let endpoints: String? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.firstIndex(of: "-endpoints").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    }()
+
+    static var endpointOptions: String {
+        func option(_ id: String, _ name: String, _ host: String, port: Int = 443, tunnel: (String, Bool)? = nil, reason: String? = nil) -> String {
+            let through = tunnel.map { #"{"id":"t-\#($0.0)","name":"\#($0.0)","online":\#($0.1)}"# } ?? "null"
+            return #"{"secretId":"\#(id)","name":"\#(name)","host":"\#(host)","port":\#(port),"owner":"team","tunnel":\#(through),"usable":\#(reason == nil),"reason":\#(quoted(reason))}"#
+        }
+        var options: [String] = []
+        if endpoints != "empty" {
+            options = [
+                option("s-cloud", "Grafana Cloud", "prometheus-prod-13.grafana.net"),
+                option("s-lab", "Lab Prometheus", "lab.tunnel", port: 9090, tunnel: ("Lab", false)),
+                option("s-office", "Office Prometheus", "prometheus.tunnel", tunnel: ("Office", true)),
+                option("s-wide", "All of example.com", "*.example.com", reason: "several_hosts"),
+                option("s-mine", "My Prometheus", "metrics.example.net", reason: "personal"),
+                option("s-old", "Old data center", "old.tunnel", reason: "tunnel_removed"),
+            ]
+        }
+        if endpoints == "many" { options = (1...12).map { option("s-\($0)", "Cluster \($0)", "prometheus-\($0).tunnel", tunnel: ("Region \($0 % 3 + 1)", $0 % 4 != 0)) } + options }
+        return #"{"options":[\#(options.joined(separator: ","))]}"#
+    }
+
+    static let entries: [Entry] = base + (endpoints == nil ? [] : [
+        // Its two ways in, as the plugin itself words them.
+        Entry(id: "prometheus", name: "Prometheus", tagline: "Ask your own Prometheus, even a private one", category: ("cloud", "Cloud", 2),
+              pricing: ("ownAccount", "Uses your own Prometheus"), about: "Agents query your metrics with PromQL, find the metric that answers a question, see which scrape targets are down, and explain what fires and why.",
+              groups: [("query", "Queries", "stats-chart-outline", "Run PromQL now, at a moment or over a time range.", ["Run a PromQL query", "Query a time range"]),
+                       ("explore", "Metrics and labels", "search-outline", "Find what there is to query: metrics, their meaning, labels and series.", ["List label values", "List label names", "List series"]),
+                       ("status", "Targets, rules and alerts", "notifications-outline", "See which targets are down, and which rules fire.", ["List scrape targets", "List rules", "List alerts"])],
+              auth: #"{"required":true,"methods":[{"id":"url","label":"Public HTTPS address","type":"fields","fields":[{"key":"url","label":"Prometheus URL","help":"Its public HTTPS address, with its subpath if it has one. No credentials in it.","required":true,"secret":false,"multiline":false},{"key":"token","label":"Bearer token","help":"Sent as Authorization: Bearer. Leave it empty to use a username and password.","required":false,"secret":true,"multiline":false},{"key":"username","label":"Username","help":"For basic authentication, with the password.","required":false,"secret":false,"multiline":false},{"key":"password","label":"Password","help":"For basic authentication, with the username.","required":false,"secret":true,"multiline":false}]},{"id":"endpoint","label":"Private network or saved endpoint","type":"fields","fields":[{"key":"secret_id","label":"Endpoint","help":"The Happy tunnel route or endpoint secret that reaches Prometheus.","required":true,"secret":false,"multiline":false,"kind":"endpoint"},{"key":"base_path","label":"Base path","help":"Only if Prometheus is served under a subpath, such as /prometheus.","required":false,"secret":false,"multiline":false}]}]}"#,
+              methods: ###"[{"id":"url","summary":"For a Prometheus with a public HTTPS address. Enter it with a token or password.","recommended":false,"setupGuide":{"markdown":"## Connect a public Prometheus\n\n1. Copy the address your Prometheus opens at, such as `https://prometheus.example.com`.\n2. Get the credential the proxy or service in front of it expects.\n3. Enter them here.","link":null,"assets":[]}},{"id":"endpoint","summary":"For a Prometheus in a private network, through a Happy tunnel, or one whose credential is already saved as an endpoint.","recommended":false,"setupGuide":{"markdown":"## Connect through a Happy tunnel\n\n1. Open **Settings → Tunnels** and add a tunnel on a machine that reaches Prometheus.\n2. Add a route to it.\n3. Pick the route here.","link":null,"assets":[]}}]"###),
+    ])
+
+    private static let base: [Entry] = [
         Entry(id: "image", name: "Image", tagline: "Make and edit pictures right in the chat", category: ("create", "Create", 0),
               pricing: ("payPerUse", "Varies by model and size"),
               about: "Ask for a picture and get it in the conversation, four at a time. Edit one by **saying what to change**: restyle it, swap the background, fix one detail.",

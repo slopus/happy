@@ -36,7 +36,10 @@ public struct CallBarLayout: Equatable, Sendable {
     public enum Metrics {
         /// The row at the bar's foot the words and buttons share.
         public static let row: CGFloat = 24
-        /// The bar never gets shorter than this, upright or on an iPad.
+        /// The bar never gets shorter than this, upright or on an iPad. An
+        /// iPad's is its status bar and the row under it where that is more:
+        /// the system keeps the touches on the status bar, and a shorter
+        /// bar's buttons stand in it.
         public static let minHeight: CGFloat = 40
         /// A phone on its side, where the status bar is gone.
         public static let compactLandscapeMinHeight: CGFloat = 22
@@ -73,10 +76,11 @@ public struct CallBarLayout: Equatable, Sendable {
     ///     height where one shows).
     ///   - statusBar: the status bar's height; 0 where it is hidden.
     ///   - compactWidth: the window's horizontal size class is compact.
+    ///   - pad: on an iPad, whose row stands below the status bar.
     ///   - titleSize, subtitleSize: the words, measured unconstrained.
-    public init(width: CGFloat, safeArea: LayoutInsets, statusBar: CGFloat, compactWidth: Bool, landscape: Bool,
+    public init(width: CGFloat, safeArea: LayoutInsets, statusBar: CGFloat, compactWidth: Bool, landscape: Bool, pad: Bool = false,
                 titleSize: CGSize, subtitleSize: CGSize, overhang: CGFloat = CallWaves.overhang) {
-        let height = Self.height(safeArea: safeArea, statusBar: statusBar, compactWidth: compactWidth, landscape: landscape)
+        let height = Self.height(safeArea: safeArea, statusBar: statusBar, compactWidth: compactWidth, landscape: landscape, pad: pad)
         bar = CGRect(x: 0, y: 0, width: width, height: height)
         waves = CGRect(x: 0, y: 0, width: width, height: height + overhang)
         row = CGRect(x: 0, y: height - Metrics.row, width: width, height: Metrics.row)
@@ -105,9 +109,11 @@ public struct CallBarLayout: Equatable, Sendable {
                           width: subtitleWidth, height: subtitleSize.height)
     }
 
-    /// The bar's height: the status bar's, never under `minHeight`, and
+    /// The bar's height: an iPad's status bar and the row under it; on a phone
+    /// the status bar's, never under `minHeight`, and
     /// upright a little more below a notch or the island, as Telegram's.
-    public static func height(safeArea: LayoutInsets, statusBar: CGFloat, compactWidth: Bool, landscape: Bool) -> CGFloat {
+    public static func height(safeArea: LayoutInsets, statusBar: CGFloat, compactWidth: Bool, landscape: Bool, pad: Bool = false) -> CGFloat {
+        if pad { return max(Metrics.minHeight, max(safeArea.top, statusBar > 0 ? statusBar + Metrics.row : 0)) }
         let minHeight = compactWidth && landscape ? Metrics.compactLandscapeMinHeight : Metrics.minHeight
         var height = max(statusBar, max(minHeight, safeArea.top))
         if !landscape {

@@ -29,6 +29,8 @@
     <string name="share_kind_workspace">工作区</string>
     <string name="share_kind_project">项目</string>
     <string name="share_kind_quest">征程</string>
+    <string name="share_kind_computer">电脑</string>
+    <string name="share_kind_repository">代码仓库</string>
     <plurals name="share_preview_members">
         <item quantity="other">%d 位成员</item>
     </plurals>

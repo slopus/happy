@@ -271,7 +271,8 @@ public final class ShellViewController: UIViewController {
             safeArea: LayoutInsets(view.safeAreaInsets),
             statusBar: view.window?.windowScene?.statusBarManager?.statusBarFrame.height ?? view.safeAreaInsets.top,
             compactWidth: traitCollection.horizontalSizeClass == .compact,
-            landscape: landscape
+            landscape: landscape,
+            pad: traitCollection.userInterfaceIdiom == .pad
         )
         let waves = CGRect(x: 0, y: 0, width: bounds.width, height: callBar.barHeight + CallWaves.overhang)
         callBar.bounds = CGRect(origin: .zero, size: waves.size)

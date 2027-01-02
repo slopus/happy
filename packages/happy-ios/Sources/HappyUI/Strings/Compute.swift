@@ -74,22 +74,12 @@ extension Strings {
 
         static func status(_ status: Computer.Status, full: Bool) -> String {
             switch status {
-            case .online: full ? L.native_compute_status_full : L.native_compute_status_online
-            case .offline: L.native_compute_status_offline
-            case .draining: L.native_compute_status_draining
-            case .enrolling: L.native_compute_status_joining
-            case .revoked: L.native_compute_status_removed
+            case .online where full: L.native_compute_status_full
+            default: status.label
             }
         }
         /// Systems keep their names in every language.
-        static func platform(_ os: String?) -> String? {
-            switch os {
-            case "macos": "macOS"
-            case "linux": "Linux"
-            case "windows": "Windows"
-            default: os
-            }
-        }
+        static func platform(_ os: String?) -> String? { ComputePlatform.name(os) }
 
         // Adding a computer.
         static var create: String { L.native_compute_create }

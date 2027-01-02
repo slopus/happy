@@ -503,7 +503,7 @@ public final class AppCoordinator {
     }
 
     /// The linked entity, pushed over its connection's home once that is
-    /// the root. An artifact, a conversation, a quest or a settings page opens;
+    /// the root. An artifact, a conversation, a quest, a computer or a settings page opens;
     /// anything else (a workspace, a file, a service) shows that
     /// connection's home.
     private func openInstanceTarget() {
@@ -554,6 +554,10 @@ public final class AppCoordinator {
             ServerDocumentScreens.openQuest(reference.id, session: session, from: top)
         case .folder:
             FolderLinks.open(reference.id, session: session, shell: shell)
+        case .computer, .repository:
+            guard session.isCloud, let top = shell.topViewController else { break }
+            top.openReference(.init(kind: reference.kind.rawValue, id: reference.id), references: session.snapshot.references,
+                              rows: session.snapshot.allRows, session: session)
         case .surface, .vault:
             // A vault, a channel or a DM, or what a Surface kept as an artifact.
             shell.topViewController?.openReference(.init(kind: reference.kind.rawValue, id: reference.id), references: session.snapshot.references,

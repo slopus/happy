@@ -29,6 +29,8 @@
     <string name="share_kind_workspace">Espai de treball</string>
     <string name="share_kind_project">Projecte</string>
     <string name="share_kind_quest">Missió</string>
+    <string name="share_kind_computer">Ordinador</string>
+    <string name="share_kind_repository">Repositori</string>
     <plurals name="share_preview_members">
         <item quantity="one">%d membre</item>
         <item quantity="many">%d membres</item>

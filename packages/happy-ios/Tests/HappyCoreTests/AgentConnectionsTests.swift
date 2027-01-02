@@ -423,6 +423,7 @@ final class AgentConnectionsTests: XCTestCase {
             func add(_ id: String) { ids.append(id) }
         }
         let manager = AgentConnections(credentials: InMemoryAgentConnectionCredentialStore(), directory: nil, makeTransport: { _ in IdentityTransport() })
+        manager.tokens = OAuthTokenClient(http: FailingHTTP())
         await manager.setForeground(false)
         let method = OAuthMethod(id: "jwt", name: "Happy Cloud", authorizationUrl: "https://auth.example/authorize", tokenUrl: "https://auth.example/token", clientId: "happy")
         // No refresh token: nothing is revoked over the network here.

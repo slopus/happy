@@ -90,6 +90,10 @@ final class HostedStickerComposerTests: XCTestCase {
         let composer = StickerComposer(session: session, card: card, host: host)
         addTeardownBlock { @MainActor in
             card.textView.resignFirstResponder()
+            // The chat's part (`ChatViewController`), which this host has
+            // not: the panel goes with the caret. Left open, the app takes
+            // every later keyboard for the panel and keeps no height.
+            composer.focusChanged()
             window.isHidden = true
             previous?.makeKey()
         }

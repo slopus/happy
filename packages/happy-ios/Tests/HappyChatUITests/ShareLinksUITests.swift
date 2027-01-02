@@ -39,7 +39,7 @@ final class ShareLinksUITests: XCTestCase {
         // Back home: the detail, then the conversation.
         app.barButton.tap()
         pause(1)
-        app.barButton.tap()
+        app.leaveForHome()
         pause(1.5)
 
         // The reply's links: Happy's and the task's by their live names.
@@ -84,7 +84,7 @@ final class ShareLinksUITests: XCTestCase {
     private func pause(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
     private func keep(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

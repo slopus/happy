@@ -124,4 +124,17 @@
         <item quantity="one">%1$d installiert</item>
         <item quantity="other">%1$d installiert</item>
     </plurals>
+    <string name="plugins_endpoint_pick">Endpunkt auswählen</string>
+    <string name="plugins_endpoint_direct">Direkt</string>
+    <string name="plugins_endpoint_personal">Gehört nur dir, daher kann das Team ihn nicht nutzen</string>
+    <string name="plugins_endpoint_several_hosts">Umfasst mehrere Hosts, hier wird genau einer benötigt</string>
+    <string name="plugins_endpoint_tunnel_removed">Sein Tunnel wurde entfernt</string>
+    <string name="plugins_endpoint_unusable">Kann hier nicht verwendet werden</string>
+    <string name="plugins_endpoints_loading">Endpunkte werden geladen…</string>
+    <string name="plugins_endpoints_failed">Endpunkte konnten nicht geladen werden</string>
+    <string name="plugins_endpoints_search">Endpunkte durchsuchen</string>
+    <string name="plugins_endpoints_search_empty">Keine Endpunkte passen zu „%1$s“.</string>
+    <string name="plugins_endpoints_empty">Noch keine Endpunkte</string>
+    <string name="plugins_endpoints_about">Ein Endpunkt ist eine Adresse, die Agenten erreichen können; nötige Anmeldedaten bleiben in Happy gespeichert: ein Dienst im Web oder einer in deinem eigenen Netzwerk über einen Happy-Tunnel.</string>
+    <string name="plugins_endpoints_add">Hinzufügen kannst du einen in Happy Desktop: eine Tunnel-Route unter Einstellungen › Tunnel oder ein Endpunkt-Secret unter Einstellungen › Secrets. Danach erscheint er hier.</string>
 </resources>

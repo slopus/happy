@@ -4557,6 +4557,27 @@ extension FrenchText {
     public var native_plugins_groupsFailed: String { "Impossible de modifier ce que les agents peuvent faire" }
     public var native_plugins_groupsNeedSetup: String { "Connectez-le d’abord, puis choisissez ce que les agents peuvent faire." }
     public var native_plugins_done: String { "OK" }
+    public var native_plugins_change: String { "Modifier" }
+    public var native_plugins_currentFailed: String { "Impossible de charger les réglages actuels." }
+    public var native_plugins_endpoints_choose: String { "Choisir un point de terminaison" }
+    public var native_plugins_endpoints_loading: String { "Chargement des points de terminaison…" }
+    public var native_plugins_endpoints_loadFailed: String { "Impossible de charger les points de terminaison." }
+    public var native_plugins_endpoints_search: String { "Rechercher des points de terminaison" }
+    public var native_plugins_endpoints_noResults: String { "Aucun point de terminaison ne correspond à votre recherche." }
+    public var native_plugins_endpoints_none: String { "Aucun point de terminaison pour l’instant" }
+    public var native_plugins_endpoints_about: String { "Un point de terminaison est une adresse à laquelle le plug-in se connecte, comme votre serveur Prometheus. Les identifiants nécessaires restent sur le serveur." }
+    public var native_plugins_endpoints_add: String { "Pour en ajouter un, ouvrez Happy Desktop : ajoutez une route dans Réglages › Tunnels ou un secret de point de terminaison dans Réglages › Secrets. Il apparaîtra ici automatiquement." }
+    public func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String {
+        "via \(tunnel) · En ligne"
+    }
+    public func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String {
+        "via \(tunnel) · Hors ligne"
+    }
+    public var native_plugins_endpoints_direct: String { "Direct" }
+    public var native_plugins_endpoints_personal: String { "Il n’est qu’à vous et ne peut pas servir à l’équipe" }
+    public var native_plugins_endpoints_severalHosts: String { "Il couvre plusieurs hôtes et ne peut pas être choisi" }
+    public var native_plugins_endpoints_tunnelRemoved: String { "Son tunnel a été supprimé" }
+    public var native_plugins_endpoints_unusable: String { "Inutilisable ici" }
     public var native_plugins_words_let: String { "Certains champs ont été refusés." }
     public var native_plugins_words_AgentClientError: String { "Ce serveur ne gère pas encore ce type de connexion." }
     public var native_plugins_status: String { "Indisponible" }
@@ -6746,6 +6767,8 @@ extension FrenchText {
     public var native_happyCards_directMessage: String { "Message direct" }
     public var native_happyCards_channel: String { "Canal" }
     public var native_happyCards_vault: String { "Coffre" }
+    public var native_happyCards_computer: String { "Ordinateur" }
+    public var native_happyCards_repository: String { "Dépôt" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.french(count, one: "\(TextNumber.format(count, "fr")) membre", many: "\(TextNumber.format(count, "fr")) de membres", other: "\(TextNumber.format(count, "fr")) membres")

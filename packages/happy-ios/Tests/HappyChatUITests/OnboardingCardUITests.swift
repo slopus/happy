@@ -40,7 +40,7 @@ final class OnboardingCardUITests: XCTestCase {
     /// For review, only where `HAPPY_SHOTS_DIR` is set (`TEST_RUNNER_HAPPY_SHOTS_DIR`).
     private func shoot(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"] else { return }
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        try? XCUIScreen.lit.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
     }
 
     func testTheOfferIsSaidAndComingBackFromStripeMovesOn() {
@@ -54,7 +54,7 @@ final class OnboardingCardUITests: XCTestCase {
         shoot("card-offer")
         app.buttons["onboarding-primary"].tap()
         // SFSafariViewController's own Close.
-        let close = app.buttons["Close"]
+        let close = app.browserClose
         XCTAssertTrue(close.waitForExistence(timeout: 10), "Stripe's page in the app's browser")
         sleep(1)
         shoot("card-browser")

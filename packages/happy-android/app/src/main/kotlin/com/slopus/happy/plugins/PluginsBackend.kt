@@ -62,6 +62,15 @@ interface PluginsBackend {
         throw PluginsException(PluginRefusal.Unsupported)
     }
 
+    /** The endpoints a setup may use, for the person's [own] installation or the team's; null where the server doesn't list them. */
+    suspend fun endpoints(own: Boolean): List<EndpointOption>? = null
+
+    /** What an installation is set up with now, to start its form from; empty where the server doesn't say. */
+    suspend fun currentSetup(installationId: String): CurrentSetup = CurrentSetup()
+
+    /** Whether [event] may have changed what [endpoints] answers. */
+    fun changesEndpoints(event: AgentEvent): Boolean = false
+
     /** Whether [event] may have changed what [read] answers. */
     fun changes(event: AgentEvent): Boolean
 }
@@ -183,6 +192,23 @@ class ClusterPlugins(
             )
         }
     }
+
+    override suspend fun endpoints(own: Boolean): List<EndpointOption>? = try {
+        client.decode<JsonObject>("GET", "/v0/plugins/endpoint-options?owner=${if (own) "me" else "team"}")["options"].arr.orEmpty()
+            .mapNotNull { it.obj?.let(::endpoint) }.distinctBy { it.secretId }
+    } catch (e: AgentApiException) {
+        if (e.status == 404 || e.status == 405 || e.status == 501) null else throw e
+    }
+
+    override suspend fun currentSetup(installationId: String): CurrentSetup {
+        val answer = client.decode<JsonObject>("GET", installation(installationId))
+        fun texts(key: String) = answer[key].obj.orEmpty().mapNotNull { (field, value) -> value.str?.takeIf { it.isNotEmpty() }?.let { field to it } }.toMap()
+        return CurrentSetup(texts("endpoints"), texts("values"))
+    }
+
+    // A change of policy may send none of these: the list is read again whenever it opens too.
+    override fun changesEndpoints(event: AgentEvent): Boolean = event.type == AgentEvent.HELLO || event.type == "tunnels.changed" ||
+        event.type == "cluster_secrets.changed" || event.type.startsWith("cluster_secret.") || event.type == "policies.changed"
 
     override fun changes(event: AgentEvent): Boolean = event.type == AgentEvent.HELLO || event.type == "plugins.changed" ||
         event.type.startsWith("team.") || event.type.startsWith("role.") || event.type == "member.updated"
@@ -370,11 +396,30 @@ class ClusterPlugins(
                             required = field["required"].bool == true,
                             secret = field["secret"].bool == true,
                             multiline = field["multiline"].bool == true,
+                            kind = if (field["kind"].str == "endpoint") PluginFieldKind.Endpoint else PluginFieldKind.Text,
                         )
                     },
                 )
                 else -> null
             }
+        }
+
+        fun endpoint(json: JsonObject): EndpointOption? {
+            val id = json["secretId"].str?.takeIf { it.isNotEmpty() } ?: return null
+            val host = json["host"].str.orEmpty()
+            return EndpointOption(
+                secretId = id,
+                name = json["name"].str?.takeIf { it.isNotBlank() } ?: host,
+                host = host,
+                port = json["port"].num?.toInt() ?: 443,
+                tunnel = json["tunnel"].obj?.let { EndpointTunnel(it["name"].str.orEmpty(), it["online"].bool == true) },
+                problem = if (json["usable"].bool == true) null else when (json["reason"].str) {
+                    "personal" -> EndpointProblem.Personal
+                    "several_hosts" -> EndpointProblem.SeveralHosts
+                    "tunnel_removed" -> EndpointProblem.TunnelRemoved
+                    else -> EndpointProblem.Other
+                },
+            )
         }
 
         fun installation(json: JsonObject): PluginInstallation? {
@@ -433,7 +478,8 @@ class ClusterPlugins(
                     e.status == 403 -> PluginRefusal.Forbidden
                     e.status == 404 -> PluginRefusal.NotFound
                     e.status == 501 -> PluginRefusal.Unsupported
-                    e.status in 400..499 && !e.message.isNullOrBlank() -> PluginRefusal.Said(e.message!!)
+                    // What it was to reach isn't there (a tunnel offline, a service down): the server says which.
+                    (e.status in 400..499 || e.code == "provider_unavailable") && !e.message.isNullOrBlank() -> PluginRefusal.Said(e.message!!)
                     else -> PluginRefusal.Failed
                 },
             )

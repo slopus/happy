@@ -52,6 +52,8 @@
     <string name="artifact_card_kind_document">문서</string>
     <string name="artifact_card_version">%1$s · 버전 %2$d</string>
     <string name="reference_artifact">아티팩트</string>
+    <string name="reference_computer">컴퓨터</string>
+    <string name="reference_repository">저장소</string>
     <string name="reference_untitled_agent">제목 없는 에이전트</string>
     <string name="reference_untitled_workspace">제목 없는 작업 공간</string>
     <string name="reference_unavailable_artifact">사용할 수 없는 아티팩트</string>
@@ -64,6 +66,8 @@
     <string name="reference_unavailable_surface">사용할 수 없는 서피스</string>
     <string name="reference_unavailable_vault">사용할 수 없는 볼트</string>
     <string name="reference_unavailable_channel">사용할 수 없는 채널</string>
+    <string name="reference_unavailable_computer">사용할 수 없는 컴퓨터</string>
+    <string name="reference_unavailable_repository">사용할 수 없는 저장소</string>
     <string name="reference_unavailable">사용할 수 없는 참조</string>
     <string name="reference_no_access_agent">접근 권한이 없는 에이전트</string>
     <string name="reference_no_access_agent_note">이 대화에 접근할 권한이 없습니다.</string>

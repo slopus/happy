@@ -74,4 +74,18 @@ final class NewTabLayoutTests: XCTestCase {
         XCTAssertEqual(without.icon, with.icon)
         XCTAssertEqual(without.name.minX, with.name.minX)
     }
+
+    /// A count's room is at the row's end, and the words stop short of it
+    /// whether there is a count or not.
+    func testACountHasItsOwnRoomAtTheEnd() {
+        let size = CGSize(width: 560, height: 56)
+        let row = NewTabLayout.row(size: size, name: 20, detail: 16, hasAccessory: false, countWidth: 30, pixel: 0.5)
+        XCTAssertEqual(row.count, CGRect(x: 514, y: 0, width: 30, height: 56))
+        XCTAssertEqual(row.name.maxX, 502)
+        XCTAssertEqual(row.detail.maxX, 502)
+        let plain = NewTabLayout.row(size: size, name: 20, detail: 16, hasAccessory: false, pixel: 0.5)
+        XCTAssertEqual(row.name.origin, plain.name.origin)
+        XCTAssertEqual(row.detail.origin, plain.detail.origin)
+        XCTAssertEqual(plain.count.width, 0)
+    }
 }

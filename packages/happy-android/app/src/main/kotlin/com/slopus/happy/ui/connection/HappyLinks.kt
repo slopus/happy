@@ -105,7 +105,7 @@ class HappyLinks internal constructor(
     /**
      * Whether [url], shown in [connectionId]'s screens, opens anything: false
      * for one that isn't a Happy URL or is malformed, and for a settings page
-     * the phone has nowhere for on the connection it names.
+     * the phone has nowhere for on the connection it names, a computer or a repository among them.
      */
     fun opens(url: String, connectionId: String): Boolean {
         val parsed = HappyUrls.parse(HappyShareLinks.parse(url)?.url ?: url) ?: CloudWebLinks.parse(url) ?: return false
@@ -115,14 +115,14 @@ class HappyLinks internal constructor(
         if (parsed.link is HappyLink.Folder && !parsed.locked) {
             return graph.agentSessions.session(connectionId)?.sidebarFoldersAvailable?.value == true
         }
-        val settings = parsed.link as? HappyLink.Settings ?: return true
+        val page = (parsed.link as? HappyLink.Settings)?.page ?: parsed.link.settingsPage ?: return true
         val accounts = graph.agentConnections.accounts.value
         val id = when {
             parsed.instanceId != null -> connectionFor(accounts, parsed.instanceId, openConnection) ?: return true
             parsed.server != null -> cloudConnectionFor(accounts, parsed.server, openConnection) ?: return true
             else -> connectionId
         }
-        return SettingsLinks.place(graph, id, settings.page) != null
+        return SettingsLinks.place(graph, id, page) != null
     }
 
     private fun open(instanceId: String, link: HappyLink, pushUserId: String? = null) {
@@ -169,10 +169,26 @@ class HappyLinks internal constructor(
         // A quest from before they were tasks has no conversation to open.
         if (link is HappyLink.Reference && link.kind == HappyReferenceKind.Quest &&
             graph.agentSessions.session(connectionId)?.quests?.quests?.value?.any { it.id == link.id && it.taskId == null } == true) return
+        link.settingsPage?.let { page ->
+            // Only a Happy Cloud server has them; anywhere else the link opens nothing.
+            if (SettingsLinks.place(graph, connectionId, page) == null) return
+            // The phone has no page of its own for repositories: the web app's, as `happy://settings/repositories` opens.
+            if (page == REPOSITORIES) return nav.openSettingsLink(graph, connectionId, HappyLink.Settings(page), scope, openWeb)
+        }
         nav.openHappyLink(connectionId, link)
     }
 
+    /** The settings page that holds what this link names: a computer's or a repository's; null for any other link. */
+    private val HappyLink.settingsPage: String?
+        get() = when ((this as? HappyLink.Reference)?.kind) {
+            HappyReferenceKind.Computer -> "compute"
+            HappyReferenceKind.Repository -> REPOSITORIES
+            else -> null
+        }
+
     companion object {
+        private const val REPOSITORIES = "repositories"
+
         /** The connection an external link for [instanceId] opens on: the open one if it is that installation, else the first that is; null if none. */
         fun connectionFor(connections: List<AgentConnection>, instanceId: String, open: String?): String? {
             val matches = connections.filter { it.instanceId == instanceId }
@@ -246,6 +262,10 @@ fun NavHostController.openHappyLink(connectionId: String, link: HappyLink) {
             HappyReferenceKind.Vault -> navigate(VaultRoute(connectionId, link.id))
             HappyReferenceKind.Channel -> openChannel(connectionId, link.id)
             HappyReferenceKind.User -> navigate(MemberProfileRoute(connectionId, link.id))
+            // Its page in Settings › Compute, which says so when the reader doesn't see one.
+            HappyReferenceKind.Computer -> navigate(CloudComputerRoute(connectionId, link.id))
+            // The web app's settings: HappyLinks opens them (openSettingsLink).
+            HappyReferenceKind.Repository -> Unit
             else -> popBackStack(HomeRoute, inclusive = false)
         }
         // Settings need the app's graph: HappyLinks opens them (openSettingsLink).

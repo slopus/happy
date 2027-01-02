@@ -201,6 +201,9 @@ extension AgentWire {
             public var vaultsApi: Bool?
             /// Its clients open `happy://vaults/<id>` (`Vaults.linksCapability`).
             public var vaultLinks: Bool?
+            /// Its clients open `happy://computers/<id>` and
+            /// `happy://repositories/<id>`: an `@` offers both.
+            public var computeLinks: Bool?
         }
         public var ready: Bool
         public var capabilities: Capabilities?

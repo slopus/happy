@@ -209,6 +209,78 @@ final class PluginsTests: XCTestCase {
         XCTAssertEqual(plugin.orderedMethods.map(\.id), ["server"])
     }
 
+    func testAFieldsKindIsTextUnlessItIsAnEndpoint() throws {
+        let fields = try JSONDecoder().decode([PluginAuthMethod.Field].self, from: Data(#"""
+        [{"key":"secret_id","label":"Endpoint","required":true,"kind":"endpoint"},{"key":"url","label":"URL"},{"key":"a","kind":"text"},{"key":"b","kind":"color"},{"key":"c","kind":7}]
+        """#.utf8))
+        XCTAssertEqual(fields.map(\.kind), [.endpoint, .text, .text, .text, .text])
+        XCTAssertEqual(fields[0], .init(key: "secret_id", label: "Endpoint", required: true, kind: .endpoint))
+    }
+
+    func testEndpointOptionsSayHowEachIsReachedAndWhyOneCantBePicked() async throws {
+        let server = ProvidersServer()
+        await server.answer("GET /v0/plugins/endpoint-options?owner=team", 200, #"""
+        {"options":[
+          {"secretId":"s1","name":"Office Prometheus","host":"prometheus.tunnel","port":443,"owner":"team","tunnel":{"id":"t1","name":"Office","online":true},"usable":true,"reason":null},
+          {"secretId":"s2","name":"Lab","host":"lab.tunnel","port":9090,"owner":"team","tunnel":{"id":"t2","name":"Lab","online":false},"usable":true,"reason":null},
+          {"secretId":"s3","name":"","host":"metrics.example.com","port":443,"owner":"team","tunnel":null,"usable":true,"reason":null},
+          {"name":"No secret","host":"x"},
+          {"secretId":"s4","name":"Mine","host":"me.example.com","port":443,"owner":"me","tunnel":null,"usable":false,"reason":"personal"},
+          {"secretId":"s5","name":"Wide","host":"*.example.com","port":443,"owner":"team","tunnel":null,"usable":false,"reason":"several_hosts"},
+          {"secretId":"s6","name":"Gone","host":"gone.tunnel","port":443,"owner":"team","tunnel":{"id":"t3","name":"Old","online":false},"usable":false,"reason":"tunnel_removed"},
+          {"secretId":"s7","name":"Later","host":"later.tunnel","port":443,"owner":"team","tunnel":null,"usable":false,"reason":"a_new_one"}]}
+        """#)
+        let listed = try await AgentClient(transport: server, token: "t").pluginEndpoints(own: false)
+        let options = try XCTUnwrap(listed)
+        XCTAssertEqual(options, [
+            .init(id: "s1", name: "Office Prometheus", host: "prometheus.tunnel", tunnel: .init(name: "Office", online: true)),
+            .init(id: "s2", name: "Lab", host: "lab.tunnel", port: 9090, tunnel: .init(name: "Lab", online: false)),
+            .init(id: "s3", name: "metrics.example.com", host: "metrics.example.com"),
+            .init(id: "s4", name: "Mine", host: "me.example.com", reason: .personal),
+            .init(id: "s5", name: "Wide", host: "*.example.com", reason: .severalHosts),
+            .init(id: "s6", name: "Gone", host: "gone.tunnel", tunnel: .init(name: "Old", online: false), reason: .tunnelRemoved),
+            .init(id: "s7", name: "Later", host: "later.tunnel", reason: .other),
+        ], "the server's order, without the entry that names no secret")
+        XCTAssertEqual(options.prefix(4).map(\.usable), [true, true, true, false], "an offline tunnel stays selectable")
+        XCTAssertEqual(options.prefix(2).map(\.address), ["prometheus.tunnel", "lab.tunnel:9090"])
+        XCTAssertEqual(options.filter { $0.matches("office prom") }.map(\.id), ["s1"])
+        XCTAssertEqual(options.filter { $0.matches("9090") }.map(\.id), ["s2"])
+        XCTAssertEqual(options.filter { $0.matches(" ") }.count, options.count)
+    }
+
+    func testAServerWithoutTheEndpointListHasNone() async throws {
+        let server = ProvidersServer()
+        let client = AgentClient(transport: server, token: "t")
+        let missing = try await client.pluginEndpoints(own: true)
+        XCTAssertNil(missing, "404: the field is typed")
+        let asked = await server.routes
+        XCTAssertEqual(asked, ["GET /v0/plugins/endpoint-options?owner=me"])
+        await server.answer("GET /v0/plugins/endpoint-options?owner=me", 200, #"{"options":[]}"#)
+        let empty = try await client.pluginEndpoints(own: true)
+        XCTAssertEqual(empty, [], "an empty list is not a missing one")
+        await server.answer("GET /v0/plugins/endpoint-options?owner=me", 500, #"{"error":"Boom.","code":"internal"}"#)
+        do {
+            _ = try await client.pluginEndpoints(own: true)
+            XCTFail("a failed read was taken for an answer")
+        } catch let error as AgentClientError { XCTAssertEqual(error.status, 500) }
+    }
+
+    func testAnInstallationSaysWhatItIsSetUpWith() async throws {
+        let server = ProvidersServer()
+        let client = AgentClient(transport: server, token: "t")
+        await server.answer("GET /v0/plugins/installations/i1", 200, #"{"installation":{"id":"i1","plugin":"prometheus"},"connections":[],"endpoints":{"secret_id":"s1"},"values":{"base_path":"/prometheus"}}"#)
+        let set = try await client.currentPluginSetup("i1")
+        XCTAssertEqual(set, ["secret_id": "s1", "base_path": "/prometheus"])
+        await server.answer("GET /v0/plugins/installations/i1", 200, #"{"installation":{"id":"i1","plugin":"prometheus"},"connections":[]}"#)
+        let older = try await client.currentPluginSetup("i1")
+        XCTAssertEqual(older, [:])
+        await server.answer("GET /v0/plugins/installations/i1", 500, #"{"error":"Boom.","code":"internal"}"#)
+        do {
+            _ = try await client.currentPluginSetup("i1")
+            XCTFail("a failed read was taken for nothing set, which would clear it")
+        } catch let error as AgentClientError { XCTAssertEqual(error.status, 500) }
+    }
+
     func testConnectTakesOnlyAnHttpsPage() async throws {
         let server = ProvidersServer()
         let client = AgentClient(transport: server, token: "t")

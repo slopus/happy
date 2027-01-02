@@ -15,7 +15,7 @@ final class ViewersUITests: XCTestCase {
     }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -45,6 +45,8 @@ final class ViewersUITests: XCTestCase {
     }
 
     func testEachTierOnEachHeaderAndTheirList() {
+        // The fixture's days are in 2026: another year's says so.
+        let year = Calendar(identifier: .gregorian).component(.year, from: Date()) == 2026 ? "" : ", 2026"
         for screen in ["chat", "todo", "document"] {
             for dark in [false, true] {
                 let app = launch(screen, "tiers", dark: dark)
@@ -55,7 +57,7 @@ final class ViewersUITests: XCTestCase {
                 keep("viewers-tiers-\(screen)-\(dark ? "dark" : "light")")
                 if !dark {
                     slot.tap()
-                    for row in ["Kirill · here now", "Anna · 4 min ago", "Max · Nov 12", "Ada · Nov 11"] {
+                    for row in ["Kirill · here now", "Anna · 4 min ago", "Max · Nov 12\(year)", "Ada · Nov 11\(year)"] {
                         XCTAssertTrue(app.buttons[row].waitForExistence(timeout: 5), "no \(row) on \(screen)")
                     }
                     Thread.sleep(forTimeInterval: 0.6)

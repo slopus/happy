@@ -126,4 +126,17 @@
     <plurals name="plugins_installed_count">
         <item quantity="other">%1$d개 설치됨</item>
     </plurals>
+    <string name="plugins_endpoint_pick">엔드포인트 선택</string>
+    <string name="plugins_endpoint_direct">직접 연결</string>
+    <string name="plugins_endpoint_personal">내 전용이라 팀에서 사용할 수 없습니다</string>
+    <string name="plugins_endpoint_several_hosts">여러 호스트가 포함되어 있지만 정확히 하나만 필요합니다</string>
+    <string name="plugins_endpoint_tunnel_removed">터널이 제거되었습니다</string>
+    <string name="plugins_endpoint_unusable">여기서는 사용할 수 없습니다</string>
+    <string name="plugins_endpoints_loading">엔드포인트 불러오는 중…</string>
+    <string name="plugins_endpoints_failed">엔드포인트를 불러오지 못했습니다</string>
+    <string name="plugins_endpoints_search">엔드포인트 검색</string>
+    <string name="plugins_endpoints_search_empty">“%1$s”와(과) 일치하는 엔드포인트가 없습니다.</string>
+    <string name="plugins_endpoints_empty">아직 엔드포인트가 없습니다</string>
+    <string name="plugins_endpoints_about">엔드포인트는 에이전트가 접속할 수 있는 주소이며, 필요한 로그인 정보는 Happy에 보관됩니다. 웹 서비스는 물론 Happy 터널을 통해 내 네트워크의 서비스도 사용할 수 있습니다.</string>
+    <string name="plugins_endpoints_add">추가하려면 Happy Desktop을 여세요. 터널 경로는 설정 › 터널에서, 엔드포인트 시크릿은 설정 › 시크릿에서 추가하면 여기에 표시됩니다.</string>
 </resources>

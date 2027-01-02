@@ -13,7 +13,7 @@ final class ClientToolsUITests: XCTestCase {
     }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -112,7 +112,7 @@ final class ClientToolsUITests: XCTestCase {
         hears("settings3:completed", app)
         Thread.sleep(forTimeInterval: 1)
         let privacy = app.descendants(matching: .any)["settings:privacy-settings"].firstMatch
-        for _ in 0..<6 where !privacy.exists || !privacy.isHittable { app.swipeUp() }
+        for _ in 0..<6 where !privacy.exists || !privacy.isHittable { app.screen.swipeUp() }
         privacy.waitToSettle()
         privacy.tap()
         let row = app.descendants(matching: .any)["settings:agent-actions"].firstMatch

@@ -59,6 +59,8 @@
     <string name="artifact_card_version">%1$s · 版本 %2$d</string>
 
     <string name="reference_artifact">工件</string>
+    <string name="reference_computer">電腦</string>
+    <string name="reference_repository">程式碼儲存庫</string>
     <string name="reference_untitled_agent">無標題代理</string>
     <string name="reference_untitled_workspace">無標題工作區</string>
     <string name="reference_unavailable_artifact">無法使用的工件</string>
@@ -71,6 +73,8 @@
     <string name="reference_unavailable_surface">無法使用的空間</string>
     <string name="reference_unavailable_vault">無法使用的保險庫</string>
     <string name="reference_unavailable_channel">無法使用的頻道</string>
+    <string name="reference_unavailable_computer">無法使用的電腦</string>
+    <string name="reference_unavailable_repository">無法使用的程式碼儲存庫</string>
     <string name="reference_unavailable">無法使用的參照</string>
     <string name="reference_no_access_agent">你無權存取的代理</string>
     <string name="reference_no_access_agent_note">你無權存取此對話。</string>

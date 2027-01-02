@@ -306,6 +306,12 @@ final class CallController {
         guard let shell else { return }
         let bar = shell.callBar
         bar.onMute = { [weak self] in Task { await self?.session?.toggleMute() } }
+        #if DEBUG
+        // A drawn call has no session: Mute changes what is drawn.
+        if fixture != nil, case .active(let activity, let muted, let since) = state {
+            bar.onMute = { [weak self] in self?.show(.active(activity, muted: !muted, since: since)) }
+        }
+        #endif
         bar.onEnd = { [weak self] in self?.close() }
         bar.onTap = { [weak self] in
             switch self?.state {

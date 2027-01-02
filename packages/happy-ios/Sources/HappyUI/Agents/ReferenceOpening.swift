@@ -120,6 +120,15 @@ extension UIViewController {
             ServerDocumentScreens.openQuest(reference.id, session: session, from: self)
             return
         }
+        if reference.kind == "computer" {
+            ComputeViewController.open(reference.id, session: session, from: self)
+            return
+        }
+        if reference.kind == "repository" {
+            // The app has no page of them: where a link to Settings › Repositories goes.
+            SettingsLinks.open(.repositories, session: session, from: self)
+            return
+        }
         if reference.kind == "vault" {
             let screen = references.surfaces[reference.id].map { SurfaceScreens.make(session: session, surface: $0) }
                 ?? SurfaceElsewhereViewController(title: Strings.Vaults.title, message: Strings.Surfaces.notAvailable, identifier: "vault-not-available")

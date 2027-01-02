@@ -3,7 +3,7 @@ import HappyWire
 
 /// Something besides a person that an `@` or a `#` names: a task's, bot's,
 /// project chat's or automaton's conversation, an artifact, a Space, a
-/// Surface, or a channel.
+/// Surface, a channel, or a Happy Cloud server's computer or repository.
 public struct MentionPlace: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         case task
@@ -20,13 +20,16 @@ public struct MentionPlace: Equatable, Sendable {
         case vault
         /// A channel; `private` when only its members see it.
         case channel(private: Bool)
+        case computer
+        case repository
     }
 
     public var kind: Kind
     /// The conversation's agent's, the artifact's, Space's, Surface's or channel's ID.
     public var id: String
     public var name: String
-    /// What the row says under the name: a channel's topic, a chat's project.
+    /// What the row says under the name: a channel's topic, a chat's
+    /// project, a computer's system and status, a repository's host and path.
     public var detail: String?
 
     public init(kind: Kind, id: String, name: String, detail: String? = nil) {
@@ -45,6 +48,8 @@ public struct MentionPlace: Equatable, Sendable {
         case .surface: .surface
         case .vault: .vault
         case .channel: .channel
+        case .computer: .computer
+        case .repository: .repository
         }
     }
 
@@ -60,8 +65,10 @@ public struct MentionPlace: Equatable, Sendable {
 /// What an `@` in a composer offers (desktop's `happyAgentMentionPlaces`):
 /// the reader's teammates, from the bootstrap's `teammates`, whose names
 /// hold what follows the `@`, those already there first, then in the
-/// team's name order; then the reader's Surfaces; then their bots' and
-/// tasks' conversations, five at most of each. A pick writes the person
+/// team's name order; then the reader's conversations, artifacts, Spaces
+/// and Surfaces; then, on a Happy Cloud server with
+/// `computeLinks`, the computers and repositories the
+/// server lists to them, five at most of each. A pick writes the person
 /// as the Happy link that names them, `[Name](happy://users/<id>)`, which
 /// a message reads as "@" and their live name and Happy Agent reads as a
 /// mention that loops them into a task; a Surface or conversation as its
@@ -95,30 +102,36 @@ public enum Mentions {
         public var artifacts: [MentionPlace]
         public var spaces: [MentionPlace]
         public var surfaces: [MentionPlace]
+        public var computers: [MentionPlace]
+        public var repositories: [MentionPlace]
         /// The channels, joined first (`MessagingRules.mentionable`).
         public var channels: [MessagingWire.Channel]
         /// The conversation the draft is written in, never offered to itself.
         public var current: String?
 
         public init(tasks: [MentionPlace] = [], bots: [MentionPlace] = [], chats: [MentionPlace] = [], artifacts: [MentionPlace] = [],
-                    spaces: [MentionPlace] = [], surfaces: [MentionPlace] = [], channels: [MessagingWire.Channel] = [], current: String? = nil) {
+                    spaces: [MentionPlace] = [], surfaces: [MentionPlace] = [], computers: [MentionPlace] = [], repositories: [MentionPlace] = [],
+                    channels: [MessagingWire.Channel] = [], current: String? = nil) {
             self.tasks = tasks
             self.bots = bots
             self.chats = chats
             self.artifacts = artifacts
             self.spaces = spaces
             self.surfaces = surfaces
+            self.computers = computers
+            self.repositories = repositories
             self.channels = channels
             self.current = current
         }
 
         /// The groups after the people, in the order an `@` offers them.
-        public var groups: [[MentionPlace]] { [tasks, bots, chats, artifacts, spaces, surfaces] }
+        public var groups: [[MentionPlace]] { [tasks, bots, chats, artifacts, spaces, surfaces, computers, repositories] }
 
         /// What the app lists: the home's rows (bots, tasks, projects'
         /// conversations and automata, as the sidebar holds them, from the
         /// computer's sidebar and the account's home alike), `references`'
-        /// bots and tasks the rows lack and its Surfaces, the artifact
+        /// bots and tasks the rows lack, its Surfaces and the server's
+        /// computers and repositories it has read, the artifact
         /// catalog, the Spaces the person joined, and the channels.
         public init(rows: [Row], references: References, automata: [Automaton] = [], artifacts: [ArtifactSummary] = [], spaces: [SpaceApp] = [],
                     channels: [MessagingWire.Channel] = [], current: String? = nil) {
@@ -157,11 +170,18 @@ public enum Mentions {
             }
             let surfaces = references.surfaces.values.filter { SurfaceKinds.shown($0.type) }.sorted { byName(($0.name, $0.id), ($1.name, $1.id)) }
                 .map { MentionPlace(kind: references.writesVaultLinks ? .vault : .surface(type: $0.type), id: $0.id, name: $0.name) }
+            // Read for links whatever the server says, offered only where it says so.
+            let (computers, repositories) = references.writesComputeLinks ? (references.computers ?? [:], references.repositories ?? [:]) : ([:], [:])
             self.init(
                 tasks: tasks, bots: bots, chats: chats,
                 artifacts: artifacts.filter { !$0.deleted }.map { MentionPlace(kind: .artifact(type: $0.type), id: $0.id, name: $0.title) },
                 spaces: spaces.map { MentionPlace(kind: .space, id: $0.id, name: $0.title) },
-                surfaces: surfaces, channels: channels, current: current
+                surfaces: surfaces,
+                computers: computers.sorted { byName(($0.value.name, $0.key), ($1.value.name, $1.key)) }
+                    .map { MentionPlace(kind: .computer, id: $0.key, name: $0.value.name, detail: $0.value.detail) },
+                repositories: repositories.values.sorted { byName(($0.name, $0.id), ($1.name, $1.id)) }
+                    .map { MentionPlace(kind: .repository, id: $0.id, name: $0.name, detail: $0.detail) },
+                channels: channels, current: current
             )
         }
     }
@@ -210,7 +230,7 @@ public enum Mentions {
     }
 
     /// The places for `activeWord`: after an `@`, the tasks, bots, chats,
-    /// artifacts, Spaces and Surfaces whose names hold the rest of the
+    /// artifacts, Spaces, Surfaces, computers and repositories whose names hold the rest of the
     /// word, five at most of each; after a `#`, the channels whose names do, five at most.
     public static func places(_ activeWord: String, in places: Places) -> [MentionPlace] {
         guard let prefix = activeWord.first, prefix == "@" || prefix == "#" else { return [] }

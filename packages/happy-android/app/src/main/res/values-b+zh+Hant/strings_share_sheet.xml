@@ -29,6 +29,8 @@
     <string name="share_kind_workspace">工作區</string>
     <string name="share_kind_project">專案</string>
     <string name="share_kind_quest">征程</string>
+    <string name="share_kind_computer">電腦</string>
+    <string name="share_kind_repository">程式碼儲存庫</string>
     <plurals name="share_preview_members">
         <item quantity="other">%d 位成員</item>
     </plurals>

@@ -877,7 +877,27 @@ final class HostedCloudSignInMotionTests: XCTestCase {
         XCTAssertTrue(navigation.topViewController is ServersViewController)
         XCTAssertEqual(navigation.viewControllers.count, 1, "nothing to go back to: no welcome, no email steps")
         XCTAssertTrue(navigation.topViewController?.navigationItem.leftBarButtonItem === close, "the flow's Close came with it")
-        XCTAssertTrue(frames.keyboardStartsWith("code"), "the keyboard goes down with the push\n" + frames.log(["code"]))
+        // The code screen gone, and the servers whole in its place.
+        XCTAssertNil(navigation.transitionCoordinator, "the push never ended")
+        XCTAssertNil(code.view.window, "the code screen is left behind")
+        let servers = try XCTUnwrap(navigation.topViewController?.view)
+        XCTAssertEqual(servers.convert(servers.bounds, to: navigation.view), navigation.view.bounds, "the servers' screen isn't in its place")
+        func labels(_ view: UIView) -> [UILabel] { view.isHidden || view.alpha < 1 ? [] : (view as? UILabel).map { [$0] } ?? view.subviews.flatMap(labels) }
+        let row = try XCTUnwrap(labels(servers).first { $0.text == "acme" }, "the server isn't there")
+        XCTAssertTrue(servers.bounds.contains(row.convert(row.bounds, to: servers)), "the server is off its screen")
+        if window.isOpenDuo {
+            // UIKit itself takes the keyboard away at once here when a push
+            // goes with it, and the push follows: 15 to 46 ms later for two
+            // empty screens, up to 100 for these.
+            let keyboard = try XCTUnwrap(frames.keyboardMotion, "the keyboard never went\n" + frames.log(["code"]))
+            let push = try XCTUnwrap(frames.firstMove("code", sideways: true), "the push never started\n" + frames.log(["code"]))
+            XCTAssertGreaterThanOrEqual(push, keyboard.lowerBound, "the push started before the keyboard went\n" + frames.log(["code"]))
+            let after = frames.seconds(from: keyboard.lowerBound, to: push)
+            print("SIGN-IN the push follows the keyboard by \(Int((after * 1000).rounded())) ms")
+            SpeedLimit.atMost(after, 0.12, "the push came late after the keyboard\n" + frames.log(["code"]))
+        } else {
+            XCTAssertTrue(frames.keyboardStartsWith("code"), "the keyboard goes down with the push\n" + frames.log(["code"]))
+        }
     }
 
     /// Create your profile saved: the server opens from it. Nothing pops

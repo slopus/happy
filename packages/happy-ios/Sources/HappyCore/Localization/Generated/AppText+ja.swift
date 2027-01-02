@@ -4557,6 +4557,27 @@ extension JapaneseText {
     public var native_plugins_groupsFailed: String { "エージェントに許可する内容を変更できませんでした。" }
     public var native_plugins_groupsNeedSetup: String { "先に接続してから、エージェントに許可する内容を選んでください。" }
     public var native_plugins_done: String { "完了" }
+    public var native_plugins_change: String { "変更" }
+    public var native_plugins_currentFailed: String { "現在の設定を読み込めませんでした。" }
+    public var native_plugins_endpoints_choose: String { "エンドポイントを選択" }
+    public var native_plugins_endpoints_loading: String { "エンドポイントを読み込み中…" }
+    public var native_plugins_endpoints_loadFailed: String { "エンドポイントを読み込めませんでした。" }
+    public var native_plugins_endpoints_search: String { "エンドポイントを検索" }
+    public var native_plugins_endpoints_noResults: String { "検索に一致するエンドポイントはありません。" }
+    public var native_plugins_endpoints_none: String { "エンドポイントはまだありません" }
+    public var native_plugins_endpoints_about: String { "エンドポイントは、Prometheus サーバーなど、プラグインの接続先アドレスです。必要な認証情報はサーバーに保管されます。" }
+    public var native_plugins_endpoints_add: String { "追加するには Happy Desktop を開き、「設定 › トンネル」でルートを追加するか、「設定 › シークレット」でエンドポイントのシークレットを追加します。追加すると自動的にここに表示されます。" }
+    public func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String {
+        "\(tunnel) 経由 · オンライン"
+    }
+    public func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String {
+        "\(tunnel) 経由 · オフライン"
+    }
+    public var native_plugins_endpoints_direct: String { "直接接続" }
+    public var native_plugins_endpoints_personal: String { "自分専用のため、チームでは使用できません" }
+    public var native_plugins_endpoints_severalHosts: String { "複数のホストが対象のため、選択できません" }
+    public var native_plugins_endpoints_tunnelRemoved: String { "トンネルが削除されました" }
+    public var native_plugins_endpoints_unusable: String { "ここでは使用できません" }
     public var native_plugins_words_let: String { "一部の項目が受け付けられませんでした。" }
     public var native_plugins_words_AgentClientError: String { "このサーバーでは、まだこの方法でのサインインに対応していません。" }
     public var native_plugins_status: String { "利用不可" }
@@ -6746,6 +6767,8 @@ extension JapaneseText {
     public var native_happyCards_directMessage: String { "ダイレクトメッセージ" }
     public var native_happyCards_channel: String { "チャンネル" }
     public var native_happyCards_vault: String { "保管庫" }
+    public var native_happyCards_computer: String { "コンピューター" }
+    public var native_happyCards_repository: String { "リポジトリ" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.japanese(count, other: "メンバー \(TextNumber.format(count, "ja")) 人")

@@ -22,7 +22,7 @@ final class GenUIClusterSecretsUITests: XCTestCase {
     /// The screen, kept in the result as `name`, and with `GENUI_SHOTS`
     /// (`TEST_RUNNER_GENUI_SHOTS`) there as `name`.png.
     private func shoot(_ name: String) {
-        let shot = XCUIScreen.main.screenshot()
+        let shot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: shot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -37,7 +37,7 @@ final class GenUIClusterSecretsUITests: XCTestCase {
 
     private func reach(_ element: XCUIElement) {
         XCTAssertTrue(element.waitForExistence(timeout: 20), "\(element) never drawn")
-        for _ in 0..<6 where !element.isHittable { app.swipeDown() }
+        for _ in 0..<6 where !element.isHittable { app.screen.swipeDown() }
         XCTAssertTrue(element.isHittable)
         sleep(2)
     }
@@ -102,7 +102,7 @@ final class GenUIClusterSecretsUITests: XCTestCase {
         XCTAssertEqual(field("repos").value as? String, "slopus/happy")
         shoot("cluster-git")
         let token = secure("token")
-        for _ in 0..<4 where !token.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !token.isHittable { app.screen.swipeUp() }
         sleep(1)
         token.tap()
         token.typeText("ghp_123")

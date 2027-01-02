@@ -37,8 +37,8 @@ final class HomeSearchScopesUITests: XCTestCase {
             XCTAssertTrue(scope(name).isSelected)
             XCTAssertFalse(scope("everything").isSelected)
             XCTAssertGreaterThanOrEqual(scope(name).frame.height, 44)
-            XCTAssertGreaterThanOrEqual(scope(name).frame.minX, app.frame.minX, "\(name) is whole in sight")
-            XCTAssertLessThanOrEqual(scope(name).frame.maxX, app.frame.maxX, "\(name) is whole in sight")
+            XCTAssertGreaterThanOrEqual(scope(name).frame.minX, app.screen.frame.minX, "\(name) is whole in sight")
+            XCTAssertLessThanOrEqual(scope(name).frame.maxX, app.screen.frame.maxX, "\(name) is whole in sight")
             XCTAssertEqual(app.searchFields["search-field"].value as? String, "launch")
             XCTAssertTrue(app.keyboards.firstMatch.exists)
         }

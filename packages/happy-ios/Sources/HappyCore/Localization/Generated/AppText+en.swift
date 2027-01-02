@@ -4557,6 +4557,27 @@ extension EnglishText {
     public var native_plugins_groupsFailed: String { "Couldn’t change what agents may do" }
     public var native_plugins_groupsNeedSetup: String { "Connect first, then choose what agents may do." }
     public var native_plugins_done: String { "Done" }
+    public var native_plugins_change: String { "Change" }
+    public var native_plugins_currentFailed: String { "Couldn’t load the current settings." }
+    public var native_plugins_endpoints_choose: String { "Choose an endpoint" }
+    public var native_plugins_endpoints_loading: String { "Loading endpoints…" }
+    public var native_plugins_endpoints_loadFailed: String { "Couldn’t load the endpoints." }
+    public var native_plugins_endpoints_search: String { "Search endpoints" }
+    public var native_plugins_endpoints_noResults: String { "No endpoints match your search." }
+    public var native_plugins_endpoints_none: String { "No endpoints yet" }
+    public var native_plugins_endpoints_about: String { "An endpoint is an address the plugin connects to, such as your Prometheus server, with any credential it needs kept on the server." }
+    public var native_plugins_endpoints_add: String { "To add one, open Happy Desktop: add a route in Settings › Tunnels, or an endpoint secret in Settings › Secrets. It appears here by itself." }
+    public func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String {
+        "via \(tunnel) · Online"
+    }
+    public func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String {
+        "via \(tunnel) · Offline"
+    }
+    public var native_plugins_endpoints_direct: String { "Direct" }
+    public var native_plugins_endpoints_personal: String { "Only yours, so it can’t be used for the team" }
+    public var native_plugins_endpoints_severalHosts: String { "Covers several hosts, so it can’t be picked" }
+    public var native_plugins_endpoints_tunnelRemoved: String { "Its tunnel was removed" }
+    public var native_plugins_endpoints_unusable: String { "Can’t be used here" }
     public var native_plugins_words_let: String { "Some fields were refused." }
     public var native_plugins_words_AgentClientError: String { "This server can’t do sign-ins like this yet." }
     public var native_plugins_status: String { "Unavailable" }
@@ -6746,6 +6767,8 @@ extension EnglishText {
     public var native_happyCards_directMessage: String { "Direct message" }
     public var native_happyCards_channel: String { "Channel" }
     public var native_happyCards_vault: String { "Vault" }
+    public var native_happyCards_computer: String { "Computer" }
+    public var native_happyCards_repository: String { "Repository" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.english(count, one: "\(TextNumber.format(count, "en")) member", other: "\(TextNumber.format(count, "en")) members")

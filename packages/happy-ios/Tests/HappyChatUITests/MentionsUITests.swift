@@ -60,6 +60,39 @@ final class MentionsUITests: XCTestCase {
         keep("sent")
     }
 
+    /// A computer picked and sent reads as its name; an agent's link to one
+    /// opens its page, and one to a repository the web's Repositories.
+    func testAComputerIsMentionedAndLinksOpen() {
+        app = XCUIApplication()
+        app.launchArguments = ["-screen", "mentions"]
+        app.launch()
+        let composer = app.textViews["composer"]
+        XCTAssertTrue(composer.waitForExistence(timeout: 30), "no composer")
+        composer.tap()
+        composer.typeText("Build it on @acme")
+        XCTAssertTrue(row("acme-builder").waitForExistence(timeout: 5), "no computer offered")
+        XCTAssertTrue(row("acme-app").exists, "no repository offered")
+        row("acme-builder").tap()
+        composer.typeText("please")
+        app.buttons["Send"].firstMatch.tap()
+        let sent = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Build it on acme-builder please")).firstMatch
+        XCTAssertTrue(sent.waitForExistence(timeout: 5), "nothing was sent: \(app.debugDescription)")
+        Thread.sleep(forTimeInterval: 1)
+        keep("sent computer")
+
+        // The transcript draws its words: its links are tapped where they stand.
+        let reply = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'message' AND label BEGINSWITH 'Here is a first plan'")).firstMatch
+        reply.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.775)).tap()
+        XCTAssertTrue(app.navigationBars["acme-builder"].waitForExistence(timeout: 5), "its page never opened: \(app.debugDescription)")
+        keep("computer page")
+        app.navigationBars.buttons.firstMatch.tap()
+
+        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        reply.coordinate(withNormalizedOffset: CGVector(dx: 0.592, dy: 0.643)).tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 15) || app.buttons["Done"].exists || app.buttons["Close"].exists, "the web's Repositories never opened: \(app.debugDescription)")
+        keep("repositories")
+    }
+
     func testNewWorkOnAHappyAgentDaemonMentionsATeammate() {
         _ = mention(["-server", "agent", "-open", "new"])
     }

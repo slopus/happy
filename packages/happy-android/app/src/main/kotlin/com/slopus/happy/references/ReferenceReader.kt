@@ -65,6 +65,12 @@ class ReferenceReader(
     chats: Flow<Map<String, String>> = flowOf(emptyMap()),
     /** A Happy Cloud server's quests, by ID, as named ([References.quests]); none where it shows none. */
     quests: Flow<Map<String, String>> = flowOf(emptyMap()),
+    /** A Happy Cloud server's computers and repositories the reader sees, by ID, as named ([References.computers]); null until read. */
+    computers: Flow<Map<String, String>?> = flowOf(emptyMap()),
+    repositories: Flow<Map<String, String>?> = flowOf(emptyMap()),
+    /** Asks for the computers, and for the repositories, when a message names one they don't hold. */
+    private val readComputers: () -> Unit = {},
+    private val readRepositories: () -> Unit = {},
     /** Whether the server's links are on ([References.links]). */
     links: Flow<Boolean> = flowOf(false),
     /** A Happy Cloud server's: its vaults are the catalog's own, and it has no Surfaces ([References.cloud]). */
@@ -83,6 +89,8 @@ class ReferenceReader(
     private val agentReads = HashSet<String>()
 
     private data class Places(val channels: Map<String, String>, val spaces: Map<String, String>, val chats: Map<String, String>, val quests: Map<String, String>, val links: Boolean)
+
+    private data class Compute(val computers: Map<String, String>?, val repositories: Map<String, String>?)
 
     private class Entities(
         val agents: Map<String, References.Entity>,
@@ -104,14 +112,16 @@ class ReferenceReader(
     val references: StateFlow<References> = combine(
         catalog.map(::entities).distinctUntilChanged(),
         combine(combine(artifacts, summaries, agentTitles, ::Triple), combine(channels.distinctUntilChanged(), spaces.distinctUntilChanged(), chats.distinctUntilChanged(), quests.distinctUntilChanged(), links, ::Places), ::Pair),
-        combine(directory.distinctUntilChanged(), users) { known, read -> known + read }, missingUsers, wordState,
-    ) { entities, (read, places), users, missing, words ->
+        combine(directory.distinctUntilChanged(), users) { known, read -> known + read },
+        combine(missingUsers, combine(computers, repositories, ::Compute).distinctUntilChanged(), ::Pair), wordState,
+    ) { entities, (read, places), users, (missing, compute), words ->
         val (channels, spaces, chats, quests, links) = places
         val (artifacts, summaries, agentTitles) = read
         References(
             entities.agents, entities.workspaces, artifacts, summaries, users = users, me = entities.me, missingUsers = missing, words = words,
             surfaces = chats + entities.surfaces, agentTitles = agentTitles, channels = channels, spaces = spaces, quests = quests,
             vaults = entities.vaultNames, cloud = cloud, vaultsUnread = cloud && !entities.vaults.loaded, links = links,
+            computers = compute.computers, repositories = compute.repositories,
         )
     }
         .distinctUntilChanged()
@@ -151,6 +161,8 @@ class ReferenceReader(
         if (agents.isNotEmpty()) readAgents(agents)
         if (now.unknownChannels(text)) readChannels()
         if (now.unknownSpaces(text)) readSpaces()
+        if (now.unknownComputers(text)) readComputers()
+        if (now.unknownRepositories(text)) readRepositories()
     }
 
     /**

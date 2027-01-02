@@ -10,7 +10,7 @@ final class FeedUITests: XCTestCase {
     private var style: String { ProcessInfo.processInfo.environment["HAPPY_STYLE"] ?? "light" }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -30,16 +30,30 @@ final class FeedUITests: XCTestCase {
 
     func testTheFeed() {
         let app = XCUIApplication()
-        app.launchArguments = ["-screen", "agentFeed", "-liveOnAll", "-open", "drawer"]
+        let drawer = app.hasDrawer
+        app.launchArguments = ["-screen", "agentFeed", "-liveOnAll"] + (drawer ? ["-open", "drawer"] : [])
         app.launch()
 
         // Only one open entry is a highlight. Unread non-highlights don't
         // inflate the drawer's badge.
         let row = app.descendants(matching: .any)["row:space:Activity"]
-        XCTAssertTrue(row.waitForExistence(timeout: 20), "the drawer has no Activity row")
-        until("the Activity row should count its one unread highlight") { value(row) == "1 unread" }
-        keep("feed-home")
-        row.tap()
+        let place = app.descendants(matching: .any)["new-tab-go-activity"].firstMatch
+        if drawer {
+            XCTAssertTrue(row.waitForExistence(timeout: 20), "the drawer has no Activity row")
+            until("the Activity row should count its one unread highlight") { value(row) == "1 unread" }
+            keep("feed-home")
+            row.tap()
+        } else {
+            // An iPad has it in compose's New Tab, with the same count.
+            XCTAssertTrue(app.buttons["compose"].firstMatch.waitForExistence(timeout: 20))
+            sleep(1)
+            app.buttons["compose"].firstMatch.tap()
+            XCTAssertTrue(place.waitForExistence(timeout: 8), "New Tab has no Activity")
+            until("New Tab's Activity should count its one unread highlight") { value(place).hasPrefix("1 unread, ") }
+            sleep(1)
+            keep("feed-new-tab")
+            place.tap()
+        }
 
         let list = app.descendants(matching: .any)["feed-list"]
         XCTAssertTrue(list.waitForExistence(timeout: 10))
@@ -98,6 +112,13 @@ final class FeedUITests: XCTestCase {
         highlights.tap()
         until("All's ordinary todo stayed in Highlights") { !arrived.exists && revenue.exists }
         XCTAssertTrue(highlights.isSelected)
+        guard drawer else {
+            app.buttons["compose"].firstMatch.tap()
+            XCTAssertTrue(place.waitForExistence(timeout: 8), "New Tab has no Activity")
+            until("New Tab's count didn't clear after reading Activity") { !value(place).isEmpty && !value(place).contains("unread") }
+            keep("feed-new-tab-read")
+            return
+        }
         app.buttons["drawer-menu"].firstMatch.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         until("the drawer's badge didn't clear after reading Activity") { value(row).isEmpty }

@@ -2800,6 +2800,23 @@ change its wire behaviour on Android alone.
   a labelled Happy link as written, resolving or not, still opening and
   shimmering by its address; `[](…)` still reads as the name. Bold and italic are
   parsed again inside (`addSpans`), so `**[](url)**` is one bold link.
+- **Computers and repositories in messages** (Happy Cloud only):
+  `happy://computers/<id>` and `happy://repositories/<id>` are references of
+  kinds `computer` and `repository`, with no version, file or other suffix.
+  An app from before them shows such a link as "an unavailable reference",
+  its label lost, so an `@` offers them only where the server says
+  `capabilities.computeLinks`; reading, drawing, opening and previewing one
+  never asks that. The lists (`Computers.mentions`, `Repositories.mentions`,
+  `GET /v0/computers` and `/v0/repositories`) are `OnDemandList`s: read by the
+  first `@` or the first message that names one, then again on their events,
+  on access changes, and by an ask that finds them 30 s old. A refusal or an
+  absent route is an empty list. Until read, a link is the word "computer" or
+  "repository"; then its name now, or "an unavailable computer", the same for
+  hidden and deleted: never the label, which would name a hidden one. Opening
+  a computer is its page in Settings › Compute (`CloudComputerRoute`); a
+  repository, which the phone has no page for, is the web app's
+  Settings › Repositories, as `happy://settings/repositories`. Neither opens
+  anything off Happy Cloud.
 - **Settings links and buttons** (API.md "Happy links", `ui/connection/SettingsLinks.kt`):
   `happy://settings/<page>` is a closed list of pages (`HappyUrls.SETTINGS_PAGES`).
   The Markdown parser splits a link's title from its destination; a well-formed
@@ -5713,6 +5730,19 @@ words are `strings_plugins.xml` in every locale.
   Open goes to setup for a manager, else to the installation's page
   (`PluginInstallationScreen`: sign-ins, disconnect, remove).
   Store words are `strings_plugins.xml`, every locale.
+- **Endpoint fields** (`EndpointPicker.kt`): a setup field of `kind:
+  "endpoint"` is a box that opens a sheet of the server's endpoint secrets and
+  tunnel routes (`GET /v0/plugins/endpoint-options`), in setup and on the
+  installation's page. Its value is the secret's ID, which is never shown or
+  typed. `EndpointsSource` follows the secrets' and tunnels' events and reads
+  again each time the sheet opens. The one it is connected through comes
+  picked, and plain text fields come prefilled, when it is set up again with
+  the same method (`SetupFields`); neither is an edit by itself. Saving
+  replaces the whole setup, so it sends all the form shows and waits until
+  what is saved has been read. A server without the route gets
+  the text field. What the server says of the whole form (a tunnel offline,
+  `502 provider_unavailable`) stands over the fields. Adding an endpoint is done in Happy Desktop, which the
+  sheet says.
 - **Policies:** each installation the reader may see has a Policies row
   after what agents can do (`PoliciesItem`), and on its own page after the
   sign-ins, on a Happy Cloud server only: policies never come before the
@@ -6401,7 +6431,10 @@ server, five together; then, five of each, the reader's tasks, bots, project
 chats, automata, artifacts (the catalog), Spaces (the joined ones, read as
 Spaces' own list reads them) and vaults (a local daemon's Surfaces), each written as its
 `happy://users|agents|artifacts|spaces|vaults` link (a vault `surfaces/` without `vaultLinks`) (Steve: "just like in
-tasks"). The list follows what loads while it shows (`SuggestionSource.updates`):
+tasks"). Last, on a Happy Cloud server that says `computeLinks`, come five
+computers (system and status beside the name) and five repositories (host and
+path), written `happy://computers|repositories/<id>`; see "Computers and
+repositories in messages" under In-app browser and links. The list follows what loads while it shows (`SuggestionSource.updates`):
 a composer opened from launch or a push, before the places are derived, fills
 in as they come. `#` (at the start or after a space; a space closes it, so `# Heading`
 stays Markdown) offers every channel the reader can open (`searchChannels`):

@@ -32,8 +32,27 @@ final class CallBarLayoutTests: XCTestCase {
         XCTAssertEqual(CallBarLayout.height(safeArea: LayoutInsets(top: 20), statusBar: 20, compactWidth: true, landscape: false), 40)
         // Sideways the status bar is gone: Telegram's 22, and nothing added.
         XCTAssertEqual(CallBarLayout.height(safeArea: LayoutInsets(top: 0, left: 47), statusBar: 0, compactWidth: true, landscape: true), 22)
-        // An iPad on its side keeps its status bar and the 40.
-        XCTAssertEqual(CallBarLayout.height(safeArea: LayoutInsets(top: 24), statusBar: 24, compactWidth: false, landscape: true), 40)
+    }
+
+    /// An iPad's row stands below its status bar, whose touches are the
+    /// system's: whatever that is, either way up, wide or narrow.
+    func testAnIPadsRowStandsBelowItsStatusBar() {
+        for (status, height) in [(24, 48), (32, 56)] as [(CGFloat, CGFloat)] {
+            for (landscape, compact) in [(false, false), (true, false), (false, true), (true, true)] {
+                let layout = CallBarLayout(width: 834, safeArea: LayoutInsets(top: status, bottom: 20), statusBar: status, compactWidth: compact,
+                                           landscape: landscape, pad: true, titleSize: title, subtitleSize: subtitle)
+                XCTAssertEqual(layout.bar, CGRect(x: 0, y: 0, width: 834, height: height))
+                XCTAssertEqual(layout.row, CGRect(x: 0, y: status, width: 834, height: 24))
+                for glyph in [layout.muteGlyph, layout.endGlyph] { XCTAssertGreaterThanOrEqual(glyph.minY, status) }
+                for button in [layout.mute, layout.end] {
+                    XCTAssertEqual(button.size, CGSize(width: 44, height: 44))
+                    XCTAssertEqual(button.maxY, height)
+                }
+                XCTAssertEqual(CallBarLayout.contentTopInset(barHeight: layout.bar.height, safeTop: status), 24)
+            }
+        }
+        // No status bar over the window: the least a bar is.
+        XCTAssertEqual(CallBarLayout.height(safeArea: LayoutInsets(), statusBar: 0, compactWidth: false, landscape: true, pad: true), 40)
     }
 
     func testTheEdgeIsReadFromTheSafeArea() {

@@ -63,6 +63,8 @@
     <string name="artifact_card_version">%1$s · Versión %2$d</string>
 
     <string name="reference_artifact">artefacto</string>
+    <string name="reference_computer">ordenador</string>
+    <string name="reference_repository">repositorio</string>
     <string name="reference_untitled_agent">Agente sin título</string>
     <string name="reference_untitled_workspace">Espacio de trabajo sin título</string>
     <string name="reference_unavailable_artifact">un artefacto no disponible</string>
@@ -75,6 +77,8 @@
     <string name="reference_unavailable_surface">un espacio no disponible</string>
     <string name="reference_unavailable_vault">una bóveda no disponible</string>
     <string name="reference_unavailable_channel">un canal no disponible</string>
+    <string name="reference_unavailable_computer">un ordenador no disponible</string>
+    <string name="reference_unavailable_repository">un repositorio no disponible</string>
     <string name="reference_unavailable">una referencia no disponible</string>
     <string name="reference_no_access_agent">un agente al que no tienes acceso</string>
     <string name="reference_no_access_agent_note">No tienes acceso a esta conversación.</string>

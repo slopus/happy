@@ -1,5 +1,6 @@
 package com.slopus.happy.agent
 
+import com.slopus.happy.autocomplete.MentionComputer
 import com.slopus.happy.chat.arr
 import com.slopus.happy.chat.bool
 import com.slopus.happy.chat.long
@@ -228,6 +229,17 @@ object Computers {
     /** The names of the computers the person can see, by ID. */
     suspend fun names(client: AgentClient): Map<String, String> = list(client.decode<JsonObject>("GET", ROOT), "computers")
         .mapNotNull { node -> node["id"].text?.let { it to (node["name"].text ?: node["hostname"].text ?: it.take(8)) } }.toMap()
+
+    /**
+     * The computers the person can see, as an `@` offers them: online first, then by name.
+     * Read leniently, so one Settings can't draw in full is still named.
+     */
+    suspend fun mentions(client: AgentClient): List<MentionComputer> = list(client.decode<JsonObject>("GET", ROOT), "computers")
+        .mapNotNull { node ->
+            val id = node["id"].text ?: return@mapNotNull null
+            MentionComputer(id, node["name"].text ?: node["hostname"].text ?: id.take(8), node["os"].text, ComputeStatus.of(node["status"].str))
+        }
+        .sortedWith(compareBy({ it.status != ComputeStatus.Online }, { it.name.lowercase() }))
 
     /** Mints the computer's single-use join token and its install commands; concurrency only where the person picked one. */
     suspend fun create(client: AgentClient, draft: ComputeDraft): ComputeInstall? {

@@ -20,7 +20,7 @@ final class ServerDocumentUITests: XCTestCase {
     }
 
     private func shot(_ name: String) {
-        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
@@ -97,24 +97,33 @@ final class ServerDocumentUITests: XCTestCase {
     private func back(_ app: XCUIApplication) { app.barButton.tap() }
 
     private func edgeSwipe(_ app: XCUIApplication) {
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
-        from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        let from = app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        from.press(forDuration: 0.05, thenDragTo: app.screen.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
     }
 
-    /// On a phone it is a screen of its own over the content: Back and the
-    /// edge's swipe go back to it, and what was being written is there the next time.
+    /// On a phone it is a screen of its own over the content, Back and the
+    /// edge's swipe going back to it; on an open Duo and an iPad it stands
+    /// beside the content, which is ticked there. What was being written is there the next time.
     func testTheAgentsChatIsAScreenOverTheList() {
         let app = launch(["-open", "todolist:listlaunch"])
         let icon = any(app, "server-document-sidebar")
         XCTAssertTrue(icon.waitForExistence(timeout: 60))
         icon.tap()
         XCTAssertTrue(any(app, "chat-about-0").waitForExistence(timeout: 20), "what to ask first")
-        XCTAssertTrue(any(app, "todo:t0" + String(repeating: "x", count: 22)).waitForNonExistence(timeout: 5), "the whole screen")
+        let todo = any(app, "todo:t0" + String(repeating: "x", count: 22))
+        let beside = app.chatIsBeside
+        XCTAssertEqual(beside, app.liesOnItsSide || !app.hasDrawer, "beside the list only where there is room for both")
+        if beside {
+            XCTAssertLessThanOrEqual(todo.frame.maxX, any(app, "server-document-sidebar-panel").frame.minX + 1, "beside the list, not over it")
+            XCTAssertTrue(todo.isHittable, "the list is in reach")
+        } else {
+            XCTAssertTrue(todo.waitForNonExistence(timeout: 5), "the whole screen")
+        }
         shot("chat-screen")
         app.textViews["composer"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.typeText("Half a thought")
-        back(app)
+        app.leaveContentChat()
         let first = any(app, "todo:t0" + String(repeating: "x", count: 22))
         XCTAssertTrue(first.waitForExistence(timeout: 10), "the list")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
@@ -122,7 +131,7 @@ final class ServerDocumentUITests: XCTestCase {
         XCTAssertTrue(app.textViews["composer"].waitForExistence(timeout: 10))
         let kept = expectation(for: NSPredicate(format: "value == 'Half a thought'"), evaluatedWith: app.textViews["composer"])
         wait(for: [kept], timeout: 10)
-        edgeSwipe(app)
+        if !beside { edgeSwipe(app) }
         XCTAssertTrue(first.waitForExistence(timeout: 10), "the list, by the swipe")
         XCTAssertTrue(first.isHittable)
         first.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 43, dy: 0)).tap()
@@ -136,18 +145,18 @@ final class ServerDocumentUITests: XCTestCase {
         let page = any(app, "document.text")
         XCTAssertTrue(page.waitForExistence(timeout: 60))
         sleep(2)
-        app.swipeUp()
-        app.swipeUp()
+        app.screen.swipeUp()
+        app.screen.swipeUp()
         sleep(5)
-        let before = XCUIScreen.main.screenshot()
+        let before = XCUIScreen.lit.screenshot()
         shot("scrolled-before")
         any(app, "server-document-sidebar").tap()
         XCTAssertTrue(any(app, "chat-about-0").waitForExistence(timeout: 20))
-        back(app)
+        app.leaveContentChat()
         XCTAssertTrue(any(app, "server-document-sidebar").waitForExistence(timeout: 10))
         sleep(2)
         shot("scrolled-after")
-        XCTAssertTrue(Self.same(before, XCUIScreen.main.screenshot()), "the same lines in the same place")
+        XCTAssertTrue(Self.same(before, XCUIScreen.lit.screenshot()), "the same lines in the same place")
     }
 
     /// The middle of the screen, clear of the bar and the clock, pixel for pixel.
@@ -198,7 +207,7 @@ final class ServerDocumentUITests: XCTestCase {
         let asks = app.staticTexts["Ask anything about this list."]
         XCTAssertTrue(asks.waitForExistence(timeout: 30), "what a reader may ask")
         shot("viewer-chat")
-        back(app)
+        app.leaveContentChat()
         XCTAssertTrue(any(app, "server-document-note").waitForExistence(timeout: 10))
         XCTAssertEqual(any(app, "server-document-note").label, "View only")
     }
@@ -291,7 +300,7 @@ final class ServerDocumentUITests: XCTestCase {
 
     /// A plain conversation, with a message half written, becomes a
     /// document: the same screen stays, keyboard and caret included, and
-    /// Back is the document now.
+    /// Back is the document now, or the document stands beside it.
     func testAnOpenConversationBecomesADocumentAndKeepsTheMessage() {
         let app = launch(["-open", "agentlink:offsite", "-becomes", "document", "20"])
         let field = app.textViews["composer"]
@@ -307,7 +316,7 @@ final class ServerDocumentUITests: XCTestCase {
         app.typeText(" more")
         XCTAssertEqual(field.value as? String, "Half a thought more")
         shot("becomes-after")
-        back(app)
+        app.leaveContentChat()
         let title = app.textFields["server-document-title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10), "the document")
         XCTAssertEqual(title.value as? String, "Offsite")

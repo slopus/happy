@@ -292,6 +292,10 @@ class PluginsTest {
                     200 to """{"authorizeUrl":"http://evil.example/"}""",
                 ),
                 "POST /v0/plugins/installations" to listOf(403 to """{"error":"This needs the mcp.manage permission.","code":"forbidden"}"""),
+                "POST /v0/plugins/installations/i2/configure" to listOf(
+                    502 to """{"error":"The tunnel Lab is offline.","code":"provider_unavailable"}""",
+                    502 to "<html>Bad gateway</html>",
+                ),
                 "DELETE /v0/plugins/installations/gone" to listOf(404 to """{"error":"Not found","code":"not_found"}"""),
             ),
         )
@@ -305,6 +309,9 @@ class PluginsTest {
         }
         assertEquals(PluginRefusal.Fields(mapOf("token" to "GitHub didn't accept this token.")), refusal { plugins.configure("i1", "token", mapOf("token" to "bad")) })
         assertEquals(PluginRefusal.Unsupported, refusal { plugins.connect("i1", "install") })
+        // An offline tunnel is said in the server's words; a proxy's own 502 has none worth showing.
+        assertEquals(PluginRefusal.Said("The tunnel Lab is offline."), refusal { plugins.configure("i2", "endpoint", mapOf("secret_id" to "s1")) })
+        assertEquals(PluginRefusal.Failed, refusal { plugins.configure("i2", "endpoint", mapOf("secret_id" to "s1")) })
         // Only an https page is opened.
         assertEquals(PluginRefusal.Failed, refusal { plugins.connect("i1", "install") })
         val github = ClusterPlugins.plugin(kotlinx.serialization.json.Json.parseToJsonElement("""{"id":"github"}""") as JsonObject)!!
@@ -430,5 +437,93 @@ class PluginsTest {
         assertNull(snapshot.plugin("github")!!.store)
         assertNull(snapshot.plugin("github")!!.install)
         assertEquals(PluginInstall.State.NeedsSetup, snapshot.installOf(snapshot.plugin("github")!!).state)
+    }
+
+    /** A field's `kind` (the endpoint picker's contract): `endpoint` is picked; none, or one this app doesn't know, is typed. */
+    @Test
+    fun aFieldSaysWhetherItPicksAnEndpoint() = runBlocking {
+        fun field(key: String, kind: String) = """{"key":"$key","label":"L","help":"","required":true,"secret":false,"multiline":false$kind}"""
+        val listed = """{"plugins":[{"id":"prometheus","name":"Prometheus","auth":{"required":true,"methods":[{"id":"endpoint","label":"Endpoint","type":"fields","fields":[
+            ${field("secret_id", ""","kind":"endpoint"""")},${field("base_path", "")},${field("later", ""","kind":"calendar"""")},${field("none", ""","kind":null""")}]}]}},
+            {"id":"github","name":"GitHub","auth":{"required":true,"methods":[{"id":"token","type":"fields","fields":[${field("token", "")}]}]}}]}"""
+        val snapshot = backend(Server(mapOf("GET /v0/plugins" to listOf(200 to listed), "GET /v0/plugins/installations" to listOf(200 to installations)))).read()!!
+        val method = snapshot.plugin("prometheus")!!.authMethods.single() as PluginAuthMethod.Fields
+        assertEquals(listOf(PluginFieldKind.Endpoint, PluginFieldKind.Text, PluginFieldKind.Text, PluginFieldKind.Text), method.fields.map { it.kind })
+        assertTrue(snapshot.plugin("prometheus")!!.picksEndpoint)
+        assertFalse(snapshot.plugin("github")!!.picksEndpoint)
+    }
+
+    @Test
+    fun endpointsReadAsTheServerListsThem() = runBlocking {
+        val options = """{"options":[
+            {"secretId":"s1","name":"Office Prometheus","host":"prometheus.tunnel","port":443,"owner":"team","tunnel":{"id":"t1","name":"Office","online":true},"usable":true,"reason":null},
+            {"secretId":"s2","name":"Lab","host":"lab.tunnel","port":9090,"owner":"team","tunnel":{"id":"t2","name":"Lab","online":false},"usable":true,"reason":null},
+            {"secretId":"s3","name":"Cloud","host":"api.example.com","port":443,"owner":"me","tunnel":null,"usable":false,"reason":"personal"},
+            {"secretId":"s4","name":"Wide","host":"*.example.com","port":443,"owner":"team","tunnel":null,"usable":false,"reason":"several_hosts"},
+            {"secretId":"s5","name":"Old","host":"old.tunnel","port":443,"owner":"team","tunnel":null,"usable":false,"reason":"tunnel_removed"},
+            {"secretId":"s6","name":"Odd","host":"odd.example.com","port":443,"owner":"team","tunnel":null,"usable":false,"reason":"moon_phase"},
+            {"name":"No ID"}]}"""
+        val server = Server(
+            mapOf(
+                "GET /v0/plugins/endpoint-options?owner=team" to listOf(200 to options),
+                "GET /v0/plugins/endpoint-options?owner=me" to listOf(200 to """{"options":[]}"""),
+                "GET /v0/plugins/installations/i1" to listOf(200 to """{"installation":{"id":"i1"},"connections":[],"endpoints":{"secret_id":"s1"},"values":{"base_path":"/prometheus","blank":""}}"""),
+                "GET /v0/plugins/installations/i2" to listOf(200 to """{"installation":{"id":"i2"},"connections":[]}"""),
+            ),
+        )
+        val plugins = backend(server)
+        assertEquals(
+            listOf(
+                EndpointOption("s1", "Office Prometheus", "prometheus.tunnel", 443, EndpointTunnel("Office", true), null),
+                // Offline, it can still be picked.
+                EndpointOption("s2", "Lab", "lab.tunnel", 9090, EndpointTunnel("Lab", false), null),
+                EndpointOption("s3", "Cloud", "api.example.com", 443, null, EndpointProblem.Personal),
+                EndpointOption("s4", "Wide", "*.example.com", 443, null, EndpointProblem.SeveralHosts),
+                EndpointOption("s5", "Old", "old.tunnel", 443, null, EndpointProblem.TunnelRemoved),
+                EndpointOption("s6", "Odd", "odd.example.com", 443, null, EndpointProblem.Other),
+            ),
+            plugins.endpoints(own = false),
+        )
+        assertEquals(emptyList<EndpointOption>(), plugins.endpoints(own = true))
+        assertEquals(CurrentSetup(mapOf("secret_id" to "s1"), mapOf("base_path" to "/prometheus")), plugins.currentSetup("i1"))
+        assertEquals("a server that doesn't say", CurrentSetup(), plugins.currentSetup("i2"))
+    }
+
+    /** No route is no list, and the field is typed; any other failure is one to try again. */
+    @Test
+    fun aServerWithoutTheEndpointListFallsBack() = runTest {
+        val events = MutableSharedFlow<AgentEvent>()
+        val before = PluginsSource(backend(Server(emptyMap())), events, backgroundScope).endpoints(own = false, backgroundScope)
+        runCurrent()
+        assertEquals(EndpointsState.Unsupported, before.state.value)
+        val path = "GET /v0/plugins/endpoint-options?owner=team"
+        val down = PluginsSource(backend(Server(mapOf(path to listOf(500 to "{}", 200 to """{"options":[]}""", 500 to "{}")))), events, backgroundScope).endpoints(own = false, backgroundScope)
+        runCurrent()
+        assertEquals(EndpointsState.Failed, down.state.value)
+        down.refresh()
+        runCurrent()
+        assertEquals(EndpointsState.Loaded(emptyList()), down.state.value)
+        down.refresh()
+        runCurrent()
+        assertEquals("what was read stays", EndpointsState.Loaded(emptyList()), down.state.value)
+    }
+
+    @Test
+    fun endpointsAreReadAgainWhenSecretsOrTunnelsChange() = runTest {
+        val path = "GET /v0/plugins/endpoint-options?owner=me"
+        val server = Server(mapOf(path to listOf(200 to """{"options":[]}""")))
+        val events = MutableSharedFlow<AgentEvent>()
+        PluginsSource(backend(server), events, backgroundScope).endpoints(own = true, backgroundScope)
+        runCurrent()
+        fun reads() = server.asked.count { it == path }
+        assertEquals(1, reads())
+        for ((index, type) in listOf("tunnels.changed", "cluster_secrets.changed", "cluster_secret.created", "cluster_secret.removed").withIndex()) {
+            events.emit(AgentEvent("c$index", type, JsonObject(mapOf())))
+            runCurrent()
+            assertEquals(type, index + 2, reads())
+        }
+        events.emit(AgentEvent("c9", "skills.updated", JsonObject(mapOf())))
+        runCurrent()
+        assertEquals(5, reads())
     }
 }

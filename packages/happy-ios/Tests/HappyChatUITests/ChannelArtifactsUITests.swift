@@ -8,7 +8,7 @@ final class ChannelArtifactsUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -27,7 +27,8 @@ final class ChannelArtifactsUITests: XCTestCase {
         keep("ios-channel-artifacts")
 
         // The last message is the tag alone: its card sits above the composer.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.66)).tap()
+        let input = app.descendants(matching: .any)["input"].firstMatch.frame
+        app.point(input.midX, input.minY - 120).tap()
         let stats = app.staticTexts["model-stats"]
         XCTAssertTrue(stats.waitForExistence(timeout: 20))
         XCTAssertEqual(stats.label, "6,060 triangles")

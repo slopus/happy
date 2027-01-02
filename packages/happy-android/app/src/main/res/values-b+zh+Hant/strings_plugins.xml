@@ -121,4 +121,17 @@
     <plurals name="plugins_installed_count">
         <item quantity="other">已安裝 %1$d 個</item>
     </plurals>
+    <string name="plugins_endpoint_pick">選擇端點</string>
+    <string name="plugins_endpoint_direct">直接連線</string>
+    <string name="plugins_endpoint_personal">僅屬於你，團隊無法使用</string>
+    <string name="plugins_endpoint_several_hosts">涵蓋多個主機，而這裡只能用一個</string>
+    <string name="plugins_endpoint_tunnel_removed">其通道已被移除</string>
+    <string name="plugins_endpoint_unusable">無法在此使用</string>
+    <string name="plugins_endpoints_loading">正在載入端點…</string>
+    <string name="plugins_endpoints_failed">無法載入端點</string>
+    <string name="plugins_endpoints_search">搜尋端點</string>
+    <string name="plugins_endpoints_search_empty">沒有符合「%1$s」的端點。</string>
+    <string name="plugins_endpoints_empty">還沒有端點</string>
+    <string name="plugins_endpoints_about">端點是智慧體可以存取的位址，所需的登入資訊保存在 Happy 中：可以是網路上的服務，也可以是透過 Happy 通道存取的你自己網路中的服務。</string>
+    <string name="plugins_endpoints_add">如需新增，請開啟 Happy Desktop：在「設定 › 通道」中新增通道路由，或在「設定 › 機密」中新增端點機密。新增後會顯示在這裡。</string>
 </resources>

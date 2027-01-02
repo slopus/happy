@@ -90,6 +90,19 @@ final class MentionRowTests: XCTestCase {
         XCTAssertNotNil(ChatPlanner.mentioning(plain, item: mine, people: people, in: nil).attribute(.font, at: token.location, effectiveRange: nil))
     }
 
+    func testAComputersAndARepositorysRowsSayWhereTheyAre() {
+        var references = References()
+        references.writesComputeLinks = true
+        references.computers = ["c-1": .init(name: "core", os: "linux", status: .online)]
+        references.repositories = ["r1": .init(id: "r1", name: "happy", host: "github.com", path: "slopus/happy"), "r2": .init(id: "r2", name: "web")]
+        let rows = Mentions.suggestions("@", in: [], me: nil, places: Mentions.Places(rows: [], references: references)).map { row($0) }
+
+        XCTAssertEqual(rows.map { labels(in: $0) }, [["core", "Linux · Online"], ["happy", "github.com/slopus/happy"], ["web", "Repository"]])
+        XCTAssertEqual(rows[0].accessibilityLabel, "core, Linux · Online")
+        XCTAssertEqual(ComposerSuggestionRowView.glyph(.computer), .ionicons("desktop-outline"))
+        XCTAssertEqual(ComposerSuggestionRowView.glyph(.repository), .ionicons("git-branch-outline"))
+    }
+
     private func row(_ user: TeamUser) -> ComposerSuggestionRowView {
         row(Mentions.suggestions("@", in: [user], me: nil)[0])
     }
