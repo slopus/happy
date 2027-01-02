@@ -208,6 +208,84 @@ final class CloudSignInLoopbackTests: XCTestCase {
         XCTAssertFalse(after)
     }
 
+    func testAnOldListenerThatNeverSaysItStoppedIsNotWaitedForForever() async throws {
+        let heard = Heard()
+        let bound = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [0], path: "/auth/callback")) { heard.add($0) }
+        let listener = try XCTUnwrap(bound)
+        defer { listener.close() }
+        listener.expect(state: "s-42")
+        listener.leavingLimit = 0.2
+        listener.dropped(silently: true)
+        let rebound = await listener.resume()
+        XCTAssertTrue(rebound)
+        XCTAssertFalse(listener.lost)
+        let (ok, _) = try await Self.get("http://127.0.0.1:\(listener.port)/auth/callback?code=c-1&state=s-42")
+        XCTAssertEqual(ok, 200)
+        try await eventually { heard.urls.count == 1 }
+        XCTAssertFalse(listener.lost, "it came: done, not lost")
+    }
+
+    func testAPortTakenMeanwhileIsToldAsLost() async throws {
+        let bound = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [0], path: "/auth/callback")) { _ in }
+        let listener = try XCTUnwrap(bound)
+        defer { listener.close() }
+        let port = listener.port
+        listener.dropped()
+        let holder = try await Self.take(port)
+        defer { holder.close() }
+        let rebound = await listener.resume()
+        XCTAssertFalse(rebound)
+        XCTAssertTrue(listener.lost)
+        listener.close()
+        try await eventually { !listener.lost }
+    }
+
+    func testClosedWhileItWaitsForThePortItOpensNothing() async throws {
+        let bound = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [0], path: "/auth/callback")) { _ in }
+        let listener = try XCTUnwrap(bound)
+        let port = listener.port
+        // Long enough that only `close` can end the wait.
+        listener.leavingLimit = 600
+        listener.dropped(silently: true)
+        let resumed = Task { await listener.resume() }
+        try await eventually { listener.waitingForPort }
+        listener.close()
+        let rebound = await resumed.value
+        XCTAssertFalse(rebound)
+        XCTAssertFalse(listener.listening)
+        // Nothing of it is left on the port: another has it.
+        try await Self.take(port).close()
+    }
+
+    func testComingBackAgainWhileItWaitsBindsOnce() async throws {
+        let heard = Heard()
+        let bound = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [0], path: "/auth/callback")) { heard.add($0) }
+        let listener = try XCTUnwrap(bound)
+        defer { listener.close() }
+        listener.expect(state: "s-42")
+        listener.leavingLimit = 0.3
+        listener.dropped(silently: true)
+        let first = Task { await listener.resume() }
+        try await eventually { listener.waitingForPort }
+        async let second = listener.resume()
+        async let third = listener.resume()
+        let all = await [first.value, second, third]
+        XCTAssertEqual(all, [true, true, true])
+        XCTAssertEqual(listener.binds, 2, "the first, and once more")
+        let (ok, _) = try await Self.get("http://127.0.0.1:\(listener.port)/auth/callback?code=c-1&state=s-42")
+        XCTAssertEqual(ok, 200)
+        try await eventually { heard.urls.count == 1 }
+    }
+
+    /// Another listener on `port`, once whoever had it has let go.
+    private static func take(_ port: Int) async throws -> LoopbackCallbackListener {
+        for _ in 0..<200 {
+            if let taken = await LoopbackCallbackListener.bind(CloudSignInLoopback(ports: [port], path: "/"), heard: { _ in }) { return taken }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        throw URLError(.cannotConnectToHost)
+    }
+
     /// One GET over a fresh connection: its status and body.
     private static func get(_ address: String) async throws -> (Int, String) {
         let configuration = URLSessionConfiguration.ephemeral

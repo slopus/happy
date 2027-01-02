@@ -36,7 +36,7 @@ final class ChatGPTSignIn: NSObject, ASWebAuthenticationPresentationContextProvi
     private let forwarder: CloudSignInCallbackForwarder
     private let sleep: @Sendable (Double) async throws -> Void
     private weak var anchor: UIView?
-    private var listener: LoopbackCallbackListener?
+    private(set) var listener: LoopbackCallbackListener?
     private var browser: ASWebAuthenticationSession?
     /// OpenAI's page was opened for this run: once.
     private var opened = false
@@ -65,10 +65,10 @@ final class ChatGPTSignIn: NSObject, ASWebAuthenticationPresentationContextProvi
         self.listener = listener
         defer { close() }
         guard !Task.isCancelled else { throw CancellationError() }
-        watchForeground()
-        let started = try await client.startCloudSignIn(.codex, container: container, loopbackPort: listener.port)
         let (stream, events) = AsyncStream<Event>.makeStream()
         self.events = events
+        watchForeground()
+        let started = try await client.startCloudSignIn(.codex, container: container, loopbackPort: listener.port)
         follow = Task { [client, sleep] in
             do {
                 let end = try await client.waitForCloudSignIn(started, sleep: sleep, tick: { events.yield(.reading($0)) })
@@ -198,11 +198,15 @@ final class ChatGPTSignIn: NSObject, ASWebAuthenticationPresentationContextProvi
 
     /// Suspended in the background (the person went to Mail for a code),
     /// the listener may have been taken away: bind the same port again.
+    /// Where it can't be, the callback has nowhere to come: it fails.
     private func watchForeground() {
         foreground = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let listener = self?.listener else { return }
-                Task { _ = await listener.resume() }
+                Task { @MainActor [weak self] in
+                    guard await !listener.resume(), let self, self.listener === listener, listener.lost else { return }
+                    self.events?.yield(.failed(Failure.noPort))
+                }
             }
         }
     }

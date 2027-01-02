@@ -45,7 +45,7 @@ final class OnboardingProviderSheetViewController: UIViewController, UITextField
     /// Bedrock signs with AWS access keys rather than a Bedrock API key.
     private var awsKeys = false
     private var follow: Task<Void, Never>?
-    private lazy var chatGPT = ChatGPTSignIn(client: client, anchor: view)
+    private(set) lazy var chatGPT = ChatGPTSignIn(client: client, anchor: view)
 
     private let scroll = UIScrollView()
     private let column = UIStackView()

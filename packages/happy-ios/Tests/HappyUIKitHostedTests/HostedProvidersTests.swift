@@ -290,6 +290,50 @@ final class HostedProvidersTests: XCTestCase {
         XCTAssertEqual(starts.count, 2)
     }
 
+    /// The system took the listener while the app was behind: back in
+    /// front, the same port is had again and the sign-in goes on.
+    func testChatGPTsCallbackStillArrivesAfterTheAppWasBehind() async throws {
+        let server = CloudProvidersServer()
+        let (list, _, _, _) = try await host(server)
+        list.open(.providersAddOpenAI, destination: .mine)
+        let sheet = try await chatGPTSheet(over: list)
+        try XCTUnwrap(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" }).sendActions(for: .touchUpInside)
+        _ = try await until { pages.urls.first }
+        let listener = try XCTUnwrap(sheet.chatGPT.listener)
+        listener.dropped()
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: UIApplication.shared)
+        _ = try await until { listener.listening ? true : nil }
+        let callback = "http://127.0.0.1:\(server.loopbackPort)/auth/callback?code=c-1&state=s-42"
+        let (_, response) = try await Self.direct.data(from: URL(string: callback)!)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        _ = try await until(seconds: 8) { Self.find(UILabel.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-sheet-connected" } }
+        XCTAssertNil(sheet.presentedViewController, "no alert")
+    }
+
+    /// Something else has the port by then: the callback has nowhere to
+    /// come, so the sign-in says so instead of spinning on.
+    func testChatGPTSaysSoWhenItsPortIsGone() async throws {
+        let server = CloudProvidersServer()
+        let (list, _, window, _) = try await host(server)
+        list.open(.providersAddOpenAI, destination: .mine)
+        let sheet = try await chatGPTSheet(over: list)
+        try XCTUnwrap(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" }).sendActions(for: .touchUpInside)
+        _ = try await until { pages.urls.first }
+        try XCTUnwrap(sheet.chatGPT.listener).dropped()
+        let port = CloudSignInLoopback(ports: [server.loopbackPort], path: "/")
+        let holder = try await until { await LoopbackCallbackListener.bind(port) { _ in } }
+        defer { holder.close() }
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: UIApplication.shared)
+        let alert = try await until { sheet.presentedViewController as? UIAlertController }
+        XCTAssertEqual(alert.title, Strings.ChatGPTSignIn.failed)
+        XCTAssertEqual(alert.message, Strings.ChatGPTSignIn.noPort)
+        _ = try await until { await server.cancellations == 1 ? true : nil }
+        _ = try await until { alert.transitionCoordinator == nil ? true : nil }
+        capture(window, "providers-chatgpt-port-gone")
+        XCTAssertNotNil(Self.find(UIButton.self, in: sheet.view) { $0.accessibilityIdentifier == "provider-chatgpt-sign-in" && $0.configuration?.showsActivityIndicator == false }, "it can be tried again")
+        XCTAssertNil(sheet.chatGPT.listener)
+    }
+
     func testClosingTheSheetCancelsChatGPTOnTheServer() async throws {
         let server = CloudProvidersServer()
         let (list, _, _, _) = try await host(server)

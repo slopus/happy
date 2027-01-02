@@ -18,6 +18,14 @@ public final class LoopbackCallbackListener: @unchecked Sendable {
     private var listener: NWListener?
     private var state: String?
     private var finished = false
+    /// Told to stop, and still holding the port until it says it has.
+    private var leaving: NWListener?
+    private var left: [Answer] = []
+    private var started = 0
+    /// The last `resume`: the next one starts after it, never beside it.
+    private var resuming: Task<Bool, Never>?
+    /// How long the one leaving is waited for before its port is tried anyway.
+    var leavingLimit = 2.0
 
     private init(port: Int, path: String, heard: @escaping @Sendable (String) -> Void) {
         self.port = port
@@ -49,16 +57,70 @@ public final class LoopbackCallbackListener: @unchecked Sendable {
         queue.sync { listener?.state == .ready }
     }
 
+    /// Whether the callback can no longer reach it, though the sign-in
+    /// still waits: after a `resume` that couldn't have the port again.
+    public var lost: Bool {
+        queue.sync { !finished && listener?.state != .ready }
+    }
+
     /// After the app comes back to the front: binds the same port again
     /// when the system took the listener away while it was suspended.
     /// False when it is closed or the port can't be had again.
     public func resume() async -> Bool {
+        let next: Task<Bool, Never> = queue.sync {
+            let before = resuming
+            let next = Task {
+                _ = await before?.value
+                return await self.listenAgain()
+            }
+            resuming = next
+            return next
+        }
+        return await next.value
+    }
+
+    private func listenAgain() async -> Bool {
         let needed: Bool? = queue.sync {
             if finished { return nil }
             return listener?.state != .ready
         }
         guard let needed else { return false }
-        return needed ? await listen() : true
+        guard needed else { return true }
+        await portLeft()
+        return await listen()
+    }
+
+    /// The old listener keeps the port a moment after it is told to stop,
+    /// and a new one is refused it until then. Ends when it has stopped, on
+    /// `close`, or at `leavingLimit`.
+    private func portLeft() async {
+        _ = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let answer = Answer(continuation)
+            queue.async { [self] in
+                leave()
+                guard let old = leaving, !finished else { return answer.give(true) }
+                left.append(answer)
+                queue.asyncAfter(deadline: .now() + leavingLimit) { [weak self, weak old] in
+                    if let self, let old, self.leaving === old { self.hasLeft() }
+                    answer.give(true)
+                }
+            }
+        }
+    }
+
+    /// On `queue`.
+    private func leave() {
+        guard let listener else { return }
+        leaving = listener
+        self.listener = nil
+        listener.cancel()
+    }
+
+    /// On `queue`.
+    private func hasLeft() {
+        leaving = nil
+        left.forEach { $0.give(true) }
+        left = []
     }
 
     /// Stops listening for good: on success, cancel, failure, expiry, or
@@ -66,19 +128,26 @@ public final class LoopbackCallbackListener: @unchecked Sendable {
     public func close() {
         queue.async {
             self.finished = true
-            self.listener?.cancel()
-            self.listener = nil
+            self.leave()
+            // Nobody waits for the port any more.
+            self.hasLeft()
         }
     }
 
     /// What the system does to a suspended app's listener: gone, though
-    /// the sign-in still waits. For tests.
-    func dropped() {
+    /// the sign-in still waits. `silently`: it never says it has stopped.
+    /// For tests.
+    func dropped(silently: Bool = false) {
         queue.sync {
-            listener?.cancel()
-            listener = nil
+            if silently { listener?.stateUpdateHandler = nil }
+            leave()
         }
     }
+
+    /// For tests: whether a `resume` waits for the old one's port, and how
+    /// many listeners were started in all.
+    var waitingForPort: Bool { queue.sync { !left.isEmpty } }
+    var binds: Int { queue.sync { started } }
 
     private func listen() async -> Bool {
         guard let raw = UInt16(exactly: port), let port = NWEndpoint.Port(rawValue: raw) else { return false }
@@ -105,7 +174,9 @@ public final class LoopbackCallbackListener: @unchecked Sendable {
                     answer.give(false)
                 case .cancelled:
                     answer.give(false)
-                    if let self, self.listener === listener { self.listener = nil }
+                    guard let self, let listener else { break }
+                    if self.listener === listener { self.listener = nil }
+                    if self.leaving === listener { self.hasLeft() }
                 default:
                     break
                 }
@@ -115,6 +186,7 @@ public final class LoopbackCallbackListener: @unchecked Sendable {
                 guard !finished else { return answer.give(false) }
                 self.listener?.cancel()
                 self.listener = listener
+                started += 1
                 listener.start(queue: queue)
             }
         }
