@@ -120,7 +120,8 @@ struct ForwardPreview {
 
     mutating func append(_ piece: ChatItem.Piece) {
         switch piece {
-        case .text, .sentFile: break
+        // The missing-image notice is local UI, not part of the forwarded message.
+        case .text, .sentFile, .mediaUnavailable: break
         case .picture(_, let mime, let data):
             append(.init(kind: "image", name: "", mimeType: mime, size: Double(data.count)))
         case .gallery(let media, _), .tree(let media, _):

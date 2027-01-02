@@ -954,6 +954,12 @@ actor ChatPlanner {
                 drafts.append(.sticker(sticker))
                 parts.append(.sticker(sticker.art.pixels))
                 spoken.append(sticker.art.label)
+            case .mediaUnavailable:
+                let line = Strings.mediaUnavailable
+                let markdown = MarkdownPiece(line, color: Palette.cardDetail, diagrams: ChatMermaidHeights(row: item.id), syntax: syntax, in: environment, body: ChatTextStyles.text, header: ChatTextStyles.header)
+                drafts.append(.line(markdown))
+                parts.append(.markdown(markdown.blocks))
+                spoken.append(line)
             case .picture, .sentFile:
                 break
             }

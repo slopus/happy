@@ -91,7 +91,7 @@ final class MediaLoader: NSObject, ChatMediaSource, ChatMediaSharing {
                 case .genUI(let toolCallId, _, let pictures, _, _), .widget(_, _, .genUI(let toolCallId, _, let pictures, _, _)):
                     // A card's pictures are its call's media, read as the chat's own are.
                     for one in pictures.values.map({ GenUIMessageFiles.media(toolCallId: toolCallId, $0) }) { register(one) }
-                case .text, .artifact, .sidebarProposal, .space, .widget: break
+                case .text, .artifact, .sidebarProposal, .space, .widget, .mediaUnavailable: break
                 }
             }
         }
