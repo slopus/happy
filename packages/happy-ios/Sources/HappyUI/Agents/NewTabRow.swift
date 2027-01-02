@@ -15,8 +15,23 @@ final class NewTabRow: UIControl {
     private let iconBox = UIView()
     private let name = UILabel()
     private let detail = UILabel()
+    private let words: String
+    private let countView = NewTabCountView()
+
+    /// Room at the row's end for a count, held whether there is one or not,
+    /// so the words never move.
+    var holdsCount = false { didSet { if holdsCount != oldValue { setNeedsLayout() } } }
+    /// What is unread there, as the drawer's row says it; nil for none.
+    var count: Int? {
+        didSet {
+            guard count != oldValue else { return }
+            countView.count = count
+            accessibilityValue = [count.map(Strings.Feed.unreadCount), words].compactMap { $0 }.joined(separator: ", ")
+        }
+    }
 
     init(name text: String, detail words: String, scene: StateScene) {
+        self.words = words
         icon = AnimatedSceneView(scene: scene, size: NewTabLayout.Metrics.icon, play: .onAppear, replayLabel: text, immediate: true)
         super.init(frame: .zero)
         iconBox.accessibilityElementsHidden = true
@@ -27,7 +42,7 @@ final class NewTabRow: UIControl {
         detail.text = words
         detail.textColor = UIColor(Palette.textSecondary)
         detail.lineBreakMode = .byTruncatingTail
-        for view in [iconBox, name, detail] {
+        for view in [iconBox, name, detail, countView] {
             view.isUserInteractionEnabled = false
             addSubview(view)
         }
@@ -87,11 +102,34 @@ final class NewTabRow: UIControl {
         super.layoutSubviews()
         let text = TextEnvironment(traitCollection)
         (name.font, detail.font) = (Self.nameFont(at: text.scale), Self.detailFont(at: text.scale))
-        let parts = NewTabLayout.row(size: bounds.size, name: name.font.lineHeight, detail: detail.font.lineHeight, hasAccessory: false, pixel: 1 / text.displayScale)
+        let parts = NewTabLayout.row(size: bounds.size, name: name.font.lineHeight, detail: detail.font.lineHeight, hasAccessory: false,
+                                     countWidth: holdsCount ? SidebarLineChanges.width(count: 1000, textScale: text.scale.multiplier) : 0, pixel: 1 / text.displayScale)
         iconBox.frame = parts.icon
         icon.frame = iconBox.bounds
         name.frame = parts.name
         detail.frame = parts.detail
+        countView.textScale = text.scale.multiplier
+        countView.frame = parts.count
+    }
+}
+
+/// The row's count, in the figures and grey of the drawer's.
+private final class NewTabCountView: UIView {
+    var count: Int? { didSet { if count != oldValue { setNeedsDisplay() } } }
+    var textScale: CGFloat = 1 { didSet { if textScale != oldValue { setNeedsDisplay() } } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        contentMode = .redraw
+        registerForTraitChanges([UITraitUserInterfaceStyle.self, ThemeTrait.self]) { (view: Self, _) in view.setNeedsDisplay() }
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ rect: CGRect) {
+        guard let count else { return }
+        SidebarLineChanges.draw(count: count, alone: bounds, textScale: textScale, scale: traitCollection.displayScale)
     }
 }
 #endif

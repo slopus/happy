@@ -35,12 +35,29 @@ enum SidebarLineChanges {
     /// A row's count (the Feed's unread entries), in the lane the line
     /// counts take, in their figures and grey, as iOS's lists end a row
     /// with one.
-    nonisolated static func text(count: Int) -> NSAttributedString {
-        NSAttributedString(string: count > 999 ? "999+" : String(count), attributes: [.font: font, .foregroundColor: UIColor(Palette.settingsSecondary)])
+    /// `textScale` is for a row whose words grow with the text size.
+    nonisolated static func text(count: Int, textScale: CGFloat = 1) -> NSAttributedString {
+        NSAttributedString(string: count > 999 ? "999+" : String(count), attributes: [.font: font.withSize(font.pointSize * textScale), .foregroundColor: UIColor(Palette.settingsSecondary)])
     }
 
-    nonisolated static func width(count: Int) -> CGFloat {
-        inkBounds(text(count: count)).width.rounded(.up)
+    nonisolated static func width(count: Int) -> CGFloat { width(count: count, textScale: 1) }
+
+    nonisolated static func width(count: Int, textScale: CGFloat) -> CGFloat {
+        inkBounds(text(count: count, textScale: textScale)).width.rounded(.up)
+    }
+
+    /// A count alone in `box`: its figures end at the box's end, in its middle.
+    nonisolated static func draw(count: Int, alone box: CGRect, textScale: CGFloat, scale: CGFloat) {
+        guard box.width > 0, let context = UIGraphicsGetCurrentContext() else { return }
+        let text = text(count: count, textScale: textScale)
+        let pixels = max(1, scale)
+        context.saveGState()
+        context.textMatrix = .identity
+        context.translateBy(x: box.maxX - inkBounds(text).maxX, y: ((box.midY + font.capHeight * textScale / 2) * pixels).rounded() / pixels)
+        context.scaleBy(x: 1, y: -1)
+        context.textPosition = .zero
+        CTLineDraw(CTLineCreateWithAttributedString(text), context)
+        context.restoreGState()
     }
 
     /// A draft task's marker, in the same lane, face and grey as a count.

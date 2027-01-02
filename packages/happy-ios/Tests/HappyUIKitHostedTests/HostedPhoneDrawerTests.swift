@@ -474,6 +474,88 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertNil(rig.shell.agentHome)
     }
 
+    private func newTab(_ rig: Rig) async throws -> (NewTabViewController, NewTabRow) {
+        let list = NewTabViewController(session: rig.session)
+        rig.shell.setStack(rig.shell.stack + [list], animated: false)
+        rig.window.layoutIfNeeded()
+        try await settled(rig.navigation)
+        func find(_ view: UIView) -> UIView? { view.accessibilityIdentifier == "new-tab-go-activity" ? view : view.subviews.lazy.compactMap(find).first }
+        return (list, try XCTUnwrap(find(list.view) as? NewTabRow))
+    }
+
+    /// Beside an iPad's sidebar, which has no Activity row, New Tab's row
+    /// counts what is unread there, as it changes; its words stay where they
+    /// are, and a narrow window, which has the drawer, leaves it to that.
+    func testAnIPadsNewTabCountsActivity() async throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "an iPhone's drawer counts it")
+        let rig = try await rig(splits: true)
+        try await wait("split") { rig.shell.isExpanded }
+        func unread(_ count: Int) async { await rig.session.engine.feed.bootstrap(unread: count, highlights: count, cursor: nil, capabilities: FeedCapabilities(feed: true, highlights: true)) }
+        await unread(0)
+        let (_, row) = try await newTab(rig)
+        try await wait("Activity") { row.isEnabled }
+        func words() -> [CGRect] { row.layoutIfNeeded(); return row.subviews.compactMap { ($0 as? UILabel)?.frame } }
+        let detail = NewTabViewController.Option.activity.detail, still = words()
+        XCTAssertNil(row.count)
+        XCTAssertEqual(row.accessibilityValue, detail)
+        try await Task.sleep(for: .milliseconds(600))
+        capture(rig.window, "new-tab-0")
+
+        for (count, style) in [(3, UIUserInterfaceStyle.light), (1200, .dark)] {
+            await unread(count)
+            try await wait("\(count) unread") { row.count == count }
+            XCTAssertEqual(row.accessibilityLabel, "Activity")
+            XCTAssertEqual(row.accessibilityValue, "\(Strings.Feed.unreadCount(count)), \(detail)")
+            XCTAssertEqual(words(), still, "the words moved for \(count)")
+            for next in [style, style == .dark ? .light : .dark] {
+                rig.window.overrideUserInterfaceStyle = next
+                try await Task.sleep(for: .milliseconds(600))
+                capture(rig.window, "new-tab-\(count)")
+            }
+        }
+
+        // The largest text, and right to left: the count has its own room.
+        rig.window.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        rig.window.overrideUserInterfaceStyle = .light
+        rig.window.layoutIfNeeded()
+        (row.superview as? UIScrollView)?.scrollRectToVisible(row.frame.insetBy(dx: 0, dy: -row.frame.height), animated: false)
+        try await Task.sleep(for: .milliseconds(600))
+        let end = try XCTUnwrap(row.subviews.last?.frame)
+        XCTAssertGreaterThanOrEqual(end.width, SidebarLineChanges.width(count: 1200, textScale: TextEnvironment(row.traitCollection).scale.multiplier))
+        for frame in words() { XCTAssertLessThan(frame.maxX, end.minX) }
+        capture(rig.window, "new-tab-1200-largest")
+        rig.window.traitOverrides.layoutDirection = .rightToLeft
+        rig.window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(600))
+        for frame in words() { XCTAssertFalse(frame.intersects(row.subviews.last?.frame ?? .infinite)) }
+        capture(rig.window, "new-tab-1200-largest-rtl")
+        rig.window.traitOverrides.remove(UITraitLayoutDirection.self)
+        rig.window.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)
+        rig.window.layoutIfNeeded()
+
+        await unread(0)
+        try await wait("nothing unread") { row.count == nil }
+        XCTAssertEqual(row.accessibilityValue, detail)
+        XCTAssertEqual(words(), still, "the words moved as the count went")
+
+        await unread(3)
+        try await wait("3 unread again") { row.count == 3 }
+        rig.window.frame.size.width = 390
+        rig.window.layoutIfNeeded()
+        try await wait("one column, with the drawer's count alone") { !rig.shell.isExpanded && row.count == nil }
+    }
+
+    /// An iPhone's New Tab leaves the count to its drawer.
+    func testAPhonesNewTabCountsNothing() async throws {
+        let rig = try await rig()
+        await rig.session.engine.feed.bootstrap(unread: 3, highlights: 3, cursor: nil, capabilities: FeedCapabilities(feed: true, highlights: true))
+        try await wait("the drawer's count") { rig.session.home.allRows.first { $0.targetKind == "feed" }?.count == 3 }
+        let (_, row) = try await newTab(rig)
+        XCTAssertTrue(row.isEnabled)
+        XCTAssertNil(row.count)
+        XCTAssertFalse(row.holdsCount)
+    }
+
     /// Another root on the stack (another account's home, Start) lets the
     /// drawer go.
     func testAnotherRootLetsTheDrawerGo() async throws {
