@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -111,6 +113,28 @@ class SidebarChromeTest {
         rule.onNode(hasTestTag(SidebarTags.VOICE)).assertContentDescriptionEquals("Start voice call").performClick()
         assertEquals(1, voiced)
         assertEquals(0, composed)
+    }
+
+    /** A sheet to open puts feedback after settings in one capsule; a pill whose words don't fit what is left is its + alone. */
+    @Test
+    fun feedbackSharesSettingsCapsuleAndThePillGivesWay() {
+        val sheet = com.slopus.happy.ui.feedback.FeedbackSheetState()
+        var title by androidx.compose.runtime.mutableStateOf("New Tab")
+        rule.setHappyContent {
+            CompositionLocalProvider(com.slopus.happy.ui.feedback.LocalFeedback provides sheet) {
+                Box(Modifier.width(360.dp).fillMaxHeight()) { SidebarFootBar(title, { settings++ }, { composed++ }, onVoice = {}) }
+            }
+        }
+        assertBox("settings", rule.node(SidebarTags.SETTINGS).bounds, 16.dp, (800 - 16 - 48).dp, 48.dp, 48.dp)
+        assertBox("feedback", rule.node(SidebarTags.FEEDBACK).bounds, 64.dp, (800 - 16 - 48).dp, 48.dp, 48.dp)
+        rule.onNode(hasTestTag(SidebarTags.COMPOSE)).assertTextContains("New Tab")
+        rule.onNode(hasTestTag(SidebarTags.FEEDBACK)).assertContentDescriptionEquals("Send feedback").performClick()
+        assertTrue(sheet.shown)
+        title = "Новая вкладка и ещё"
+        rule.waitForIdle()
+        assertBox("compose", rule.node(SidebarTags.COMPOSE).bounds, (360 - 16 - 48).dp, (800 - 16 - 48).dp, 48.dp, 48.dp)
+        rule.onNode(hasTestTag(SidebarTags.COMPOSE)).assertContentDescriptionEquals(title).performClick()
+        assertEquals(1, composed)
     }
 
     @Test
