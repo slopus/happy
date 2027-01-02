@@ -92,7 +92,6 @@ final class MentionRowTests: XCTestCase {
 
     func testAComputersAndARepositorysRowsSayWhereTheyAre() {
         var references = References()
-        references.writesComputeLinks = true
         references.computers = ["c-1": .init(name: "core", os: "linux", status: .online)]
         references.repositories = ["r1": .init(id: "r1", name: "happy", host: "github.com", path: "slopus/happy"), "r2": .init(id: "r2", name: "web")]
         let rows = Mentions.suggestions("@", in: [], me: nil, places: Mentions.Places(rows: [], references: references)).map { row($0) }

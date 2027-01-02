@@ -1132,7 +1132,6 @@ public actor Store {
         references.missingUsers = usersMissing
         references.agentsRead = agentsRead
         references.writesVaultLinks = client.cluster && capabilities.vaultLinks == true
-        references.writesComputeLinks = client.cluster && capabilities.computeLinks == true
         references.surfaces = Dictionary((bootstrapped?.surfaces ?? surfaces).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         references.channels = channelNames
         references.computers = client.cluster ? computersListed : [:]

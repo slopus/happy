@@ -141,10 +141,6 @@ public struct References: Equatable, Sendable {
     /// Whether a vault is written `happy://vaults/<id>` where others read it
     /// (`Vaults.linksCapability`), not `happy://surfaces/<id>`.
     public var writesVaultLinks = false
-    /// Whether an `@` offers computers and repositories
-    /// (`capabilities.computeLinks`): without it, others may read a link to
-    /// one as words without its name. One already written always reads and opens.
-    public var writesComputeLinks = false
     /// The channels the person can see, by ID, as named (never a DM): a
     /// channel link reads as "#" and the name, and opens it.
     public var channels: [String: String] = [:]
@@ -163,8 +159,8 @@ public struct References: Equatable, Sendable {
     public var quests: [String: String]?
     /// The Happy Cloud server's computers and repositories this person may
     /// see, by ID, as its own lists say (`Store.read(_:)`). Nil while a list
-    /// hasn't been read; empty where the server has none or refuses it. One
-    /// it leaves out is unavailable, hidden and missing alike.
+    /// hasn't been read; empty where the server has none or refuses it, and
+    /// always on a local Happy Agent. One it leaves out is unavailable, hidden and missing alike.
     public var computers: [String: ListedComputer]? = [:]
     public var repositories: [String: ListedRepository]? = [:]
     /// The server previews Happy links for the reader
