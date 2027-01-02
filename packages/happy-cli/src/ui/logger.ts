@@ -84,6 +84,7 @@ class Logger {
     object: unknown,
     maxStringLength: number = 100,
     maxArrayLength: number = 10,
+    maxObjectKeys: number = 20,
   ): void {
     if (!process.env.DEBUG) {
       this.debug(`In production, skipping message inspection`)
@@ -107,11 +108,14 @@ class Logger {
       
       if (obj && typeof obj === 'object') {
         const result: Record<string, unknown> = {}
-        for (const [key, value] of Object.entries(obj)) {
-          if (key === 'usage') {
-            // Drop usage, not generally useful for debugging
-            continue
-          }
+        // Maps keyed by id (agent state's completedRequests) grow without bound:
+        // keep the newest keys, like the array cap keeps the first items.
+        const entries = Object.entries(obj).filter(([key]) => key !== 'usage') // usage: not useful for debugging
+        const kept = entries.length > maxObjectKeys ? entries.slice(-maxObjectKeys) : entries
+        if (kept.length < entries.length) {
+          result['...'] = `[${entries.length - kept.length} older keys truncated for logs]`
+        }
+        for (const [key, value] of kept) {
           result[key] = truncateStrings(value)
         }
         return result
