@@ -63,6 +63,7 @@ public final class LegacyHomeViewController: UIViewController, ComposeHosting {
     private(set) lazy var bottomBar = SidebarBottomBar(
         composeTitle: Strings.Tablet.newSession,
         onSettings: { [weak self] in self?.openSettings() },
+        onFeedback: { [weak self] in if let self { FeedbackScreens.open(from: self) } },
         onCompose: { [weak self] in self?.compose() }
     )
     /// The list whose foot the bottom bar shades.

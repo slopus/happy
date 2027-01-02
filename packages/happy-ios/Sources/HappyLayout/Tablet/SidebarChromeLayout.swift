@@ -4,25 +4,26 @@ import CoreGraphics
 #endif
 
 /// Home's bar at the foot of the iPad's sidebar (docs/IPAD.md): settings
-/// at the bottom left, and compose at the bottom right as the column's one
+/// at the bottom left with feedback beside it, and compose at the bottom right as the column's one
 /// prominent action, a pill that says what it does. Both are held off the
 /// floating sidebar's edges and its foot by `side` and `bottom`, or the
 /// safe area where that is more. The list keeps clear of `bar`.
 ///
 /// `composeWidth` is the pill's measured width, nil where nothing can be
 /// started (a Happy CLI home with no computer); it is held to what is left
-/// beside settings.
+/// beside the circles.
 public struct SidebarBottomBarLayout: Equatable, Sendable {
     public enum Metrics {
         public static let side: CGFloat = GroupedSidebarMetrics.side
         public static let bottom: CGFloat = 16
-        /// Both controls' height: settings is a circle this wide.
+        /// Every control's height: settings and feedback are circles this wide.
         public static let height: CGFloat = 48
-        /// The least room between settings and the pill.
+        /// Between the circles, and the least room before the pill.
         public static let spacing: CGFloat = 12
     }
 
     public var settings: CGRect
+    public var feedback: CGRect
     public var compose: CGRect?
     /// Everything the bar covers, for the list's bottom inset.
     public var bar: CGRect
@@ -31,14 +32,16 @@ public struct SidebarBottomBarLayout: Equatable, Sendable {
         typealias M = Metrics
         let top = size.height - max(safeArea.bottom, M.bottom) - M.height
         let settings = CGRect(x: M.side, y: top, width: M.height, height: M.height)
+        let feedback = settings.offsetBy(dx: M.height + M.spacing, dy: 0)
         let compose = composeWidth.map { measured in
-            let room = max(0, size.width - 2 * M.side - M.height - M.spacing)
+            let room = max(0, size.width - M.side - feedback.maxX - M.spacing)
             let width = min(measured.rounded(.up), room)
             return CGRect(x: size.width - M.side - width, y: top, width: width, height: M.height)
         }
         self.settings = settings
+        self.feedback = feedback
         self.compose = compose
-        bar = compose.map { settings.union($0) } ?? settings
+        bar = settings.union(compose ?? feedback)
     }
 }
 

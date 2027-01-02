@@ -459,6 +459,7 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         sidebarVisited(previewing || newTask != nil ? nil : .conversation(agentId: shownAgentId), session: session)
         NotificationCenter.default.addObserver(self, selector: #selector(reportFailures), name: UIApplication.didBecomeActiveNotification, object: nil)
         view.insertSubview(wallpaper, at: 0)
+        registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in self.showHeader(animated: false) }
         showGround()
         introView.accessibilityIdentifier = "intro"
         ultra.host = self
@@ -1548,10 +1549,13 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
         if !previewing, let share = automatonShare?.barItem(from: self) ?? (media.agentId.isEmpty || about != nil || !offersShare ? nil : conversationShare) { items[.share] = share }
         sharesShown = offersShare
         if let automaton, automaton.hasCanvas { items[.canvas] = automaton.toggleItem }
+        if !previewing, FeedbackScreens.fitsHeader(traitCollection) { items[.feedback] = feedbackItem }
         let pending: [UIBarButtonItem] = offersPrivate && !newWorkPanelGone ? [privateItem] : []
         ConversationHeader.show(headerShown, title: header, items: HeaderBar.trailing(items), pending: pending, on: navigationItem, animated: animated)
         updateViewers(animated: animated)
     }
+
+    private lazy var feedbackItem = FeedbackScreens.barItem(from: self)
 
     /// This conversation's row in the sidebar.
     private var ownRow: Row? {

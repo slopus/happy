@@ -355,6 +355,7 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
         view.addSubview(scrim)
         registerForTraitChanges([UITraitHorizontalSizeClass.self]) { (self: Self, _) in
             self.dockChanged()
+            self.showHeader(animated: false)
         }
     }
 
@@ -1587,12 +1588,16 @@ final class LegacyChatViewController: UIViewController, ChatListViewDelegate, Ch
     /// starts the session (`ConversationHeader`). A refused start is
     /// empty again.
     private var headerShown: Bool?
+    private var headerFits: Bool?
+    private lazy var feedbackItem = FeedbackScreens.barItem(from: self)
 
     private func showHeader(animated: Bool) {
         let shown = !isComposing || composing?.isStarting == true
-        guard shown != headerShown else { return }
+        let fits = FeedbackScreens.fitsHeader(traitCollection)
+        guard shown != headerShown || fits != headerFits else { return }
         headerShown = shown
-        ConversationHeader.show(shown, title: header, items: [], on: navigationItem, animated: animated)
+        headerFits = fits
+        ConversationHeader.show(shown, title: header, items: fits ? [feedbackItem] : [], on: navigationItem, animated: animated)
     }
 
     /// What the first send makes and where it goes; while it starts the

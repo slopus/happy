@@ -56,6 +56,8 @@ public struct HomeSnapshot: Equatable, Sendable {
     /// The capability flags the server's health says are on
     /// (`reactions`, `messagePins`, `typing`…): a feature shows only when its flag does.
     public var capabilities: Set<String> = []
+    /// The Happy Agent the server says it runs, sent with feedback.
+    public var agentVersion: String?
     /// What was shared with the person (`Shares`), newest first, as home
     /// lists it in Recent; empty without `capabilities.shares`.
     public var shares: [Shares.Entry] = []
@@ -2462,6 +2464,7 @@ public actor SyncEngine {
             sayActivity(desktop.health?.supports("viewersPresence") == true, deviceId: desktop.health?.supports(UserLocation.capability) == true)
             serveClientTools(desktop.health?.supports(ClientToolWire.capability) == true)
             snapshot.capabilities = Set((desktop.health?.capabilities ?? [:]).filter(\.value).map(\.key))
+            snapshot.agentVersion = desktop.health?.agentVersion
             snapshot.shares = sharesShown
             snapshot.automata = automataHeld
             snapshot.automataListed = automataListed

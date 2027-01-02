@@ -16,9 +16,10 @@ final class DrawerLayoutTests: XCTestCase {
         XCTAssertEqual(layout.footer, CGRect(x: 0, y: 734, width: 327, height: 76))
     }
 
-    /// Settings' card: one 48 row, 8 over it and 24 under, as the list lays it out.
-    func testTheFooterHoldsOneRowWithTheListsRoom() {
-        XCTAssertEqual(DrawerLayout.footerHeight(width: 327), 80)
+    /// The foot's card: 48 rows, 8 over them and 24 under, as the list lays it out.
+    func testTheFooterHoldsItsRowsWithTheListsRoom() {
+        XCTAssertEqual(DrawerLayout.footerHeight(width: 327, rows: 1), 80)
+        XCTAssertEqual(DrawerLayout.footerHeight(width: 327, rows: 2), 128)
     }
 
     func testALongNameStopsInsideThePanel() {

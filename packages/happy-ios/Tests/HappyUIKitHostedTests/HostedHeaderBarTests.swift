@@ -347,8 +347,10 @@ final class HostedHeaderBarTests: XCTestCase {
             sidebar.tap(row, at: CGPoint(x: row.box.midX, y: row.box.midY))
             try await settle(navigation)
             let chat = try XCTUnwrap(navigation.topViewController as? ChatViewController)
-            // Back, the name and Share: no More menu, no Compose (home's alone).
-            XCTAssertEqual(chat.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier) ?? [], ["chat-share"])
+            // Back, the name and Share, feedback before it where there is
+            // room: no More menu, no Compose (home's alone).
+            XCTAssertEqual(chat.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier) ?? [],
+                           chat.traitCollection.horizontalSizeClass == .regular ? ["chat-share", "feedback-button"] : ["chat-share"])
             XCTAssertNil(chat.navigationItem.leftBarButtonItems, "Back alone at the left")
             // The name and status sit on one capsule of the system's glass,
             // the bar's 44 tall, inside the room the bar gave the title.

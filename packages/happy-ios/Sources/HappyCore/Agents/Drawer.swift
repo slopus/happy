@@ -13,6 +13,7 @@ public enum Drawer {
     public static let placeKinds = ["inbox", "feed", "artifacts", "automations", "plugins", "pipelines", "widgets", "handbook", "memory", "files", Quest.pageKind]
     public static let homeId = "drawer:home"
     public static let settingsId = "drawer:settings"
+    public static let feedbackId = "drawer:feedback"
     public static let surfacesId = "drawer:surfaces"
 
     /// A shared section below the navigation and bot rows.
@@ -28,7 +29,12 @@ public enum Drawer {
         Row(id: homeId, nodeId: homeId, kind: .space, label: label, mark: .glyph("home"), targetKind: "home")
     }
 
-    /// The row at the drawer's foot.
+    /// Feedback to the Happy team, over Settings at the drawer's foot.
+    public static func feedbackRow(label: String) -> Row {
+        Row(id: feedbackId, nodeId: feedbackId, kind: .space, label: label, mark: .glyph("feedback"), targetKind: "feedback")
+    }
+
+    /// The last row at the drawer's foot.
     public static func settingsRow(label: String) -> Row {
         Row(id: settingsId, nodeId: settingsId, kind: .space, label: label, mark: .glyph("settings-outline"), targetKind: "settings")
     }

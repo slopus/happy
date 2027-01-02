@@ -113,6 +113,8 @@ public enum Glyphs {
         case "home": .ionicons("home-outline")
         // Desktop's `feed`: Activity, as GitHub draws its pulse.
         case "feed": .octicons("pulse")
+        // Feedback to the Happy team, as desktop draws it.
+        case "feedback": .octicons("megaphone")
         case "plugin": .ionicons("extension-puzzle-outline")
         // Desktop's `pipeline`: a fixed graph of steps, branching.
         case "pipeline": .ionicons("git-network-outline")

@@ -11,6 +11,7 @@ final class SidebarChromeLayoutTests: XCTestCase {
         let layout = SidebarBottomBarLayout(size: sidebar, safeArea: LayoutInsets(top: 0, bottom: 10), composeWidth: 139.3)
         // 16 off the foot (more than its 10 of safe area) and the sides.
         XCTAssertEqual(layout.settings, CGRect(x: 16, y: 1265, width: 48, height: 48))
+        XCTAssertEqual(layout.feedback, CGRect(x: 76, y: 1265, width: 48, height: 48))
         XCTAssertEqual(layout.compose, CGRect(x: 184, y: 1265, width: 140, height: 48))
         XCTAssertEqual(layout.bar, CGRect(x: 16, y: 1265, width: 308, height: 48))
     }
@@ -21,17 +22,17 @@ final class SidebarChromeLayoutTests: XCTestCase {
         XCTAssertEqual(layout.compose?.minY, 1329 - 34 - 48)
     }
 
-    func testComposeIsHeldToTheRoomBesideSettings() {
+    func testComposeIsHeldToTheRoomBesideTheCircles() {
         let layout = SidebarBottomBarLayout(size: sidebar, safeArea: .zero, composeWidth: 500)
-        // 340 - 16 - 48 - 12 - 16.
-        XCTAssertEqual(layout.compose, CGRect(x: 76, y: 1265, width: 248, height: 48))
-        XCTAssertEqual(layout.compose.map { $0.minX - layout.settings.maxX }, 12)
+        // 340 - 16 - 48 - 12 - 48 - 12 - 16.
+        XCTAssertEqual(layout.compose, CGRect(x: 136, y: 1265, width: 188, height: 48))
+        XCTAssertEqual(layout.compose.map { $0.minX - layout.feedback.maxX }, 12)
     }
 
-    func testWithNothingToStartOnlySettings() {
+    func testWithNothingToStartOnlyTheCircles() {
         let layout = SidebarBottomBarLayout(size: sidebar, safeArea: .zero, composeWidth: nil)
         XCTAssertNil(layout.compose)
-        XCTAssertEqual(layout.bar, layout.settings)
+        XCTAssertEqual(layout.bar, CGRect(x: 16, y: 1265, width: 108, height: 48))
     }
 
     func testTheSearchFieldRestsUnderTheBarAndTheListUnderIt() {

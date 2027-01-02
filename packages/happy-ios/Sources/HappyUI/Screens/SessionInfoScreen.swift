@@ -330,6 +330,7 @@ final class SessionInfoViewController: UIViewController, UIScrollViewDelegate {
                 )]))
             }
             shown += frame.sections.flatMap { groups[$0] ?? [] }
+            shown.append(ProfileSection(id: "feedback", rows: [FeedbackScreens.row(from: self)]))
         }
         sections.show(shown)
         view.setNeedsLayout()

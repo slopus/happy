@@ -19,7 +19,7 @@ import UIKit
 /// as the conversation's events come.
 final class SessionDetailViewController: UIViewController, UIScrollViewDelegate {
     private let session: Session
-    private let agentId: String
+    let agentId: String
     private let spaceId: String?
     private let feed: SessionDetailFeed
     /// The conversation as its screen holds it: what it shared, at once.
@@ -66,7 +66,7 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
         didSet { receipts?.policyChanged = { [weak self] in self?.view.setNeedsLayout() } }
     }
     /// The cards under the tiles: the chat's controls.
-    private lazy var sections = ProfileSections(in: scroll)
+    private(set) lazy var sections = ProfileSections(in: scroll)
     private let mediaHeading = DetailTileView.heading()
     private let mediaCard = DetailMediaCardView()
     private let linksHeading = DetailTileView.heading()
@@ -466,6 +466,7 @@ final class SessionDetailViewController: UIViewController, UIScrollViewDelegate 
                 },
             ]))
         }
+        shownSections.append(ProfileSection(id: "feedback", rows: [FeedbackScreens.row(from: self)]))
         sections.show(shownSections)
         let layout = SessionDetailLayout(
             width: width, nameHeight: header.nameHeight, nameWidth: header.nameWidth,

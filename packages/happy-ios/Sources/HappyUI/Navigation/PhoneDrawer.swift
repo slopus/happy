@@ -7,7 +7,8 @@ import UIKit
 /// leading edge over the dimmed screen. At its top the account's switcher
 /// (its picture and name; a tap opens the accounts' menu), then Home, the
 /// places (Activity, Artifacts, a server's Plugins and Pipelines) and the
-/// Surfaces the person is in, and Settings at its foot (`Drawer`).
+/// Surfaces the person is in, and Send feedback and Settings at its foot
+/// (`Drawer`).
 ///
 /// It opens from ☰ in the bar (home's, beside its account, which switches;
 /// a place's, where back would be), and from a swipe over a root: from the
@@ -27,7 +28,7 @@ import UIKit
 ///
 /// A Happy CLI account's home (`LegacyHomeViewController`) has one too, as
 /// a Happy Cluster home does: it has no places, so its drawer is the
-/// account's switcher, Home and Settings.
+/// account's switcher, Home, Send feedback and Settings.
 ///
 /// Plugins is a place here and on the iPad's sidebar, and a row of
 /// Settings too (Steve: desktop has it in Settings alone).
@@ -144,7 +145,7 @@ final class PhoneDrawer: NSObject {
         panel.addSubview(list)
         panel.addSubview(foot)
         panel.addSubview(switcher.view)
-        foot.apply([Drawer.settingsRow(label: Strings.Drawer.settings)])
+        foot.apply([Drawer.feedbackRow(label: Strings.Feedback.title), Drawer.settingsRow(label: Strings.Drawer.settings)])
         navigation.view.addSubview(container)
         edge.edges = navigation.view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .right : .left
         edge.delegate = self
@@ -250,7 +251,7 @@ final class PhoneDrawer: NSObject {
         let width = DrawerLayout.width(for: bounds.width)
         switcher.maximumWidth = max(0, width - 2 * DrawerLayout.Metrics.side)
         let header = switcher.view.sizeThatFits(.zero)
-        let layout = DrawerLayout(size: bounds.size, safeArea: safe, header: header, footerHeight: DrawerLayout.footerHeight(width: width), rightToLeft: rightToLeft)
+        let layout = DrawerLayout(size: bounds.size, safeArea: safe, header: header, footerHeight: DrawerLayout.footerHeight(width: width, rows: 2), rightToLeft: rightToLeft)
         self.layout = layout
         dim.frame = bounds
         // The panel's own coordinates: everything in it moves with it.
@@ -344,6 +345,10 @@ final class PhoneDrawer: NSObject {
             show(root, rowId: row.id)
         case Drawer.homeId:
             show(home, rowId: row.id)
+        case Drawer.feedbackId:
+            guard let navigation else { return }
+            close()
+            FeedbackScreens.open(from: navigation)
         case Drawer.settingsId:
             let settings = SettingsViewController(context: context, computer: id)
             settings.navigationItem.leftBarButtonItem = menuItem()

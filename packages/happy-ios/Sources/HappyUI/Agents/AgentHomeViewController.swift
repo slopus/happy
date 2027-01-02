@@ -44,6 +44,7 @@ final class AgentHomeViewController: UIViewController, ComposeHosting {
     private(set) lazy var bottomBar = SidebarBottomBar(
         composeTitle: Strings.newWork,
         onSettings: { [weak self] in self?.openSettings() },
+        onFeedback: { [weak self] in if let self { FeedbackScreens.open(from: self) } },
         onCompose: { [weak self] in self?.compose() }
     )
     /// Prominent in the round button's fill, black in light and white in

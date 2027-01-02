@@ -111,6 +111,7 @@ final class HarnessSceneDelegate: UIResponder, UIWindowSceneDelegate {
         if arguments.contains("-chatDark") { window.overrideUserInterfaceStyle = .dark }
         if arguments.contains("-chatLight") { window.overrideUserInterfaceStyle = .light }
         #if DEBUG || HAPPY_FIXTURES
+        FeedbackHarness.prepare(arguments)
         OnboardingGallery.prepare(window, arguments)
         // `-forms pending|resolved|trust|home|large`: GenUI Forms from fixtures, for any screen.
         if let index = arguments.firstIndex(of: "-forms"), arguments.indices.contains(index + 1), let set = FormFixtures.Set(rawValue: arguments[index + 1]) {

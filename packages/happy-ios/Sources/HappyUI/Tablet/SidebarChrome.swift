@@ -1,9 +1,11 @@
 #if canImport(UIKit)
+import HappyIcons
 import HappyLayout
 import UIKit
 
 /// Home's bar at the foot of the iPad's sidebar (`SidebarBottomBarLayout`):
-/// settings at the bottom left in a glass circle, and compose at the
+/// settings at the bottom left in a glass circle, feedback in another
+/// beside it, and compose at the
 /// bottom right as the column's prominent action, a pill in the app's
 /// primary (`Palette.composeFill`, the send button's: black on light,
 /// light on dark) that says what it starts. The phone keeps compose in its
@@ -14,8 +16,9 @@ import UIKit
 @MainActor
 final class SidebarBottomBar: UIView {
     let settings = UIButton(configuration: .glass())
+    let feedback = UIButton(configuration: .glass())
     let compose = UIButton(configuration: .prominentGlass())
-    /// Nothing can be started from here: settings alone.
+    /// Nothing can be started from here: the circles alone.
     var showsCompose = true {
         didSet {
             compose.isHidden = !showsCompose
@@ -24,13 +27,19 @@ final class SidebarBottomBar: UIView {
     }
     private var edge: UIInteraction?
 
-    init(composeTitle: String, onSettings: @escaping () -> Void, onCompose: @escaping () -> Void) {
+    init(composeTitle: String, onSettings: @escaping () -> Void, onFeedback: @escaping () -> Void, onCompose: @escaping () -> Void) {
         super.init(frame: .zero)
-        settings.configuration?.image = .icon(.ionicons("settings-outline"), size: 22)
-        settings.configuration?.cornerStyle = .capsule
-        settings.tintColor = UIColor(Palette.headerTint)
         settings.accessibilityLabel = Strings.openSettings
         settings.accessibilityIdentifier = "settings"
+        feedback.accessibilityLabel = Strings.Feedback.title
+        feedback.accessibilityIdentifier = "feedback-button"
+        for (circle, icon) in [(settings, Icon.ionicons("settings-outline")), (feedback, Glyphs.icon("feedback"))] {
+            circle.configuration?.image = .icon(icon, size: 22)
+            circle.configuration?.cornerStyle = .capsule
+            circle.tintColor = UIColor(Palette.headerTint)
+            addSubview(circle)
+        }
+        feedback.addAction(UIAction { _ in onFeedback() }, for: .primaryActionTriggered)
         settings.addAction(UIAction { _ in onSettings() }, for: .primaryActionTriggered)
 
         compose.configuration?.image = .newWorkIcon(size: 20)
@@ -48,7 +57,6 @@ final class SidebarBottomBar: UIView {
         compose.accessibilityLabel = composeTitle
         compose.accessibilityIdentifier = "compose"
         compose.addAction(UIAction { _ in onCompose() }, for: .primaryActionTriggered)
-        addSubview(settings)
         addSubview(compose)
     }
 
@@ -64,6 +72,7 @@ final class SidebarBottomBar: UIView {
     func apply(_ layout: SidebarBottomBarLayout, in bounds: CGRect) {
         setLayoutFrame(bounds)
         settings.setLayoutFrame(layout.settings)
+        feedback.setLayoutFrame(layout.feedback)
         compose.setLayoutFrame(layout.compose ?? .zero)
     }
 

@@ -43,16 +43,32 @@ public struct ConversationRead: Codable, Equatable, Sendable {
 /// bootstrap carries it: a feature shows only where its flag is true.
 public struct ServerHealth: Codable, Equatable, Sendable {
     public var capabilities: [String: Bool]
+    /// The Happy Agent it runs (`version.daemon`); nil when it doesn't say.
+    public var agentVersion: String?
 
-    public init(capabilities: [String: Bool] = [:]) { self.capabilities = capabilities }
+    public init(capabilities: [String: Bool] = [:], agentVersion: String? = nil) {
+        self.capabilities = capabilities
+        self.agentVersion = agentVersion
+    }
 
-    enum CodingKeys: String, CodingKey { case capabilities }
+    enum CodingKeys: String, CodingKey { case capabilities, version }
+    private enum VersionKeys: String, CodingKey { case daemon }
 
     /// A flag it can't read is off.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let raw = (try? container.decodeIfPresent([String: JSONValue].self, forKey: .capabilities)) ?? nil
         capabilities = (raw ?? [:]).compactMapValues(\.boolValue)
+        let version = try? container.nestedContainer(keyedBy: VersionKeys.self, forKey: .version)
+        agentVersion = (try? version?.decodeIfPresent(String.self, forKey: .daemon)) ?? nil
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(capabilities, forKey: .capabilities)
+        guard let agentVersion else { return }
+        var version = container.nestedContainer(keyedBy: VersionKeys.self, forKey: .version)
+        try version.encode(agentVersion, forKey: .daemon)
     }
 
     public func supports(_ flag: String) -> Bool { capabilities[flag] == true }

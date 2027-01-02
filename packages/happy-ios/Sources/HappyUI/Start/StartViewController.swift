@@ -272,10 +272,11 @@ enum StartMenu {
                 }
                 Alerts.help(on: controller)
             },
+            FeedbackScreens.menuAction(from: controller),
         ])
     }
 
-    /// A bar's ⋯ with Get help after any actions specific to this screen.
+    /// A bar's ⋯ with Get help and feedback after any actions specific to this screen.
     static func helpButton(from controller: UIViewController, identifier: String, actions: [UIMenuElement] = []) -> UIBarButtonItem {
         let more = UIBarButtonItem(image: UIImage(systemName: "ellipsis"), menu: UIMenu(children: actions + [help(from: controller)]))
         more.accessibilityLabel = Strings.Start.more

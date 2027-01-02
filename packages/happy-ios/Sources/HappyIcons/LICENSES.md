@@ -20,7 +20,7 @@ License: MIT (below).
 - Font family: Ionicons
 - Font version: Version 001.000
 
-### Octicons (`Octicons.ttf`, 31 icons)
+### Octicons (`Octicons.ttf`, 32 icons)
 
 ```
 Octicons, https://github.com/primer/octicons

@@ -27,8 +27,8 @@ FONTS = [
     ("octicons", "Octicons", [
         "alert", "arrow-down", "arrow-right", "arrow-up", "check", "check-circle-fill", "chevron-right", "circle",
         "code", "comment-discussion", "cpu", "diff-added", "diff-modified", "diff-removed", "eye", "file",
-        "file-diff", "file-directory", "gear", "git-branch", "git-compare", "light-bulb", "pencil", "plus",
-        "pulse", "rocket", "screen-full", "search", "stop", "terminal", "x",
+        "file-diff", "file-directory", "gear", "git-branch", "git-compare", "light-bulb", "megaphone",
+        "pencil", "plus", "pulse", "rocket", "screen-full", "search", "stop", "terminal", "x",
     ]),
     ("materialCommunityIcons", "MaterialCommunityIcons", ["tree"]),
     ("materialIcons", "MaterialIcons", [

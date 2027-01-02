@@ -1030,6 +1030,7 @@ final class SettingsViewController: UIViewController, UIScrollViewDelegate, UISe
         typealias Index = SettingsIndex
         return ([
             Row(Index.whatsNew, action: { [weak self] in self?.show(ChangelogViewController()) }),
+            FeedbackScreens.row(from: self),
             Row(Index.githubRepo, value: Strings.Links.githubDetail, action: { [weak self] in self?.openBrowser(Strings.Links.github) }),
             Row(Index.reportIssue, action: { [weak self] in self?.openBrowser(Strings.Links.issues) }),
             Row(Index.privacy, action: { [weak self] in self?.openBrowser(Strings.Links.privacy) }),

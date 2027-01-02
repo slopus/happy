@@ -104,6 +104,8 @@ enum SettingsIndex {
     static var connectAgent: Entry { Entry(id: "connect-agent", title: Strings.SettingsActions.addAgent, glyph: "add-outline", tile: .action) }
     static var addAccount: Entry { Entry(id: "add-account", title: Strings.addHappyAccount, glyph: "person-add-outline", tile: .gray) }
     static var whatsNew: Entry { Entry(id: "whats-new", title: Strings.Settings.whatsNew, glyph: "sparkles-outline", tile: .orange) }
+    /// To the Happy team; on a conversation's own page too.
+    static var feedback: Entry { Entry(id: "send-feedback", title: Strings.Feedback.title, glyph: "feedback", tile: .green) }
     static var githubRepo: Entry { Entry(id: "github-repo", title: Strings.Settings.github, glyph: "logo-github", tile: .gray) }
     static var reportIssue: Entry { Entry(id: "report-issue", title: Strings.Settings.reportIssue, glyph: "bug-outline", tile: .red) }
     static var privacy: Entry { Entry(id: "privacy", title: Strings.Settings.privacyPolicy, glyph: "shield-checkmark-outline", tile: .blue) }
@@ -139,7 +141,7 @@ enum SettingsIndex {
     }
 
     /// The About page's rows.
-    static var aboutRows: [Entry] { [whatsNew, githubRepo, reportIssue, privacy, terms, eula, version] }
+    static var aboutRows: [Entry] { [whatsNew, feedback, githubRepo, reportIssue, privacy, terms, eula, version] }
 }
 
 extension SettingsRow {

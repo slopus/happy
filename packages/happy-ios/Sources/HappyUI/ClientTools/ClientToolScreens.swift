@@ -64,9 +64,8 @@ final class ClientToolScreens: ClientToolHost {
 
     // MARK: What it can do now
 
-    private var tabs: [ClientToolScope.Tab] {
-        Drawer.sections(session.home.allRows, home: Strings.Drawer.home, settings: Strings.Drawer.settings)
-    }
+    private var screens: ScreenPlace { ScreenPlace(session: session) }
+    private var tabs: [ClientToolScope.Tab] { screens.tabs }
     private var scope: ClientToolScope { ClientToolScope(tabs: tabs, writes: session.gate.allows(.contentWrite)) }
     private var toldScope: ClientToolScope?
 
@@ -128,11 +127,7 @@ final class ClientToolScreens: ClientToolHost {
     /// The conversation by the app's own title for it.
     private func title(_ agentId: String) -> String { known(agentId) ?? Strings.ClientTools.untitledConversation }
 
-    private func known(_ agentId: String) -> String? {
-        if let row = session.home.allRows.first(where: { $0.agentId == agentId }) { return row.label.isEmpty ? Strings.untitled : row.label }
-        let reference = HappyReferences.Reference(kind: "agent", id: agentId), references = session.snapshot.references
-        return references.entity(reference) == nil ? nil : references.view(reference).label
-    }
+    private func known(_ agentId: String) -> String? { screens.known(agentId) }
 
     private func name(of link: String) -> String? {
         guard case .reference(let named)? = HappyLink(link)?.target else { return nil }
@@ -149,49 +144,7 @@ final class ClientToolScreens: ClientToolHost {
 
     func currentView() throws -> ClientToolView {
         let (shell, home) = try place()
-        var top: UIViewController = CallScreens.presented(over: shell) ?? shell.topViewController ?? home
-        if let navigation = top as? UINavigationController, let inside = navigation.topViewController { top = inside }
-        if top === shell.placeholder { top = home }
-        return describe(top, home: home)
-    }
-
-    private func describe(_ screen: UIViewController, home: UIViewController) -> ClientToolView {
-        func link(_ target: HappyLink.Target) -> String? { HappyLink(target).url }
-        func reference(_ kind: HappyLink.Kind, _ id: String) -> String? { link(.reference(.init(kind: kind, id: id))) }
-        let title = screen.title ?? screen.navigationItem.title
-        switch screen {
-        case home: return ClientToolView(kind: "home", title: Strings.Drawer.home)
-        case let chat as ChatViewController:
-            if chat.unmadeChoice != nil || chat.shownAgentId.isEmpty { return ClientToolView(kind: "new_task", title: Strings.ClientTools.newTask) }
-            return ClientToolView(url: reference(.agent, chat.shownAgentId), kind: "conversation", title: known(chat.shownAgentId) ?? title)
-        case let channel as ChannelViewController: return ClientToolView(url: reference(.channel, channel.channelId), kind: "channel", title: title)
-        case let viewer as ArtifactViewController where viewer.source.isTask:
-            // A file of a task's artifact: its task's.
-            return ClientToolView(url: reference(.agent, viewer.source.id), kind: ServerDocument.Kind.artifact.wire, title: known(viewer.source.id) ?? title)
-        case let viewer as ArtifactViewController: return ClientToolView(url: reference(.artifact, viewer.artifact.id), kind: "artifact", title: viewer.artifact.title.isEmpty ? title : viewer.artifact.title)
-        case let content as any ServerDocumentShowing where content.server != nil:
-            guard let page = content.server else { return ClientToolView(kind: "other", title: title) }
-            return ClientToolView(url: reference(.agent, page.ref.id), kind: page.ref.kind.wire, title: page.shownTitle)
-        case let document as DocumentViewController: return ClientToolView(url: reference(.artifact, document.artifactId), kind: "document", title: title)
-        case let todos as TodoListViewController: return ClientToolView(url: reference(.artifact, todos.artifactId), kind: "todo_list", title: title)
-        case let space as SpaceViewController: return ClientToolView(url: reference(.space, space.id), kind: "space", title: title)
-        case let vault as VaultViewController: return ClientToolView(url: reference(session.snapshot.references.writesVaultLinks ? .vault : .surface, vault.surfaceId), kind: "vault", title: title)
-        case is SettingsViewController: return ClientToolView(url: link(.settings(.general)), kind: "settings", title: Strings.Drawer.settings)
-        case is SFSafariViewController, is BrowserViewController: return ClientToolView(kind: "web_page", title: title)
-        case is InboxViewController: return place("inbox")
-        case is FeedViewController: return place("feed")
-        case is ArtifactsViewController: return place("artifacts")
-        case is AutomationsViewController: return place("automations")
-        case is PluginsViewController: return place("plugins")
-        case is PipelinesViewController: return place("pipelines")
-        case is WidgetsViewController: return place("widgets")
-        case is HandbookViewController: return place("handbook")
-        case is MemoryViewController: return place("memory")
-        case is FilesViewController: return place("files")
-        case is QuestsViewController: return place(Quest.pageKind)
-        default: return ClientToolView(kind: "other", title: title)
-        }
-        func place(_ tab: String) -> ClientToolView { ClientToolView(kind: tab, title: tabs.first { $0.id == tab }?.label ?? title) }
+        return screens.top(in: shell, home: home)
     }
 
     func open(link: HappyLink) async throws {
@@ -345,6 +298,75 @@ final class ClientToolScreens: ClientToolHost {
         let (shell, _) = try await clear()
         guard let top = shell.topViewController else { throw ClientToolError.away }
         top.openBrowser(page, session: session)
+    }
+}
+
+/// What a server's screen shows: the link to it, its kind and its title,
+/// for an agent that asks (`current_view`) and for feedback, which says
+/// where it was written.
+@MainActor
+struct ScreenPlace {
+    let session: Session
+
+    var tabs: [ClientToolScope.Tab] {
+        Drawer.sections(session.home.allRows, home: Strings.Drawer.home, settings: Strings.Drawer.settings)
+    }
+
+    func top(in shell: ShellViewController, home: UIViewController) -> ClientToolView {
+        describe(Self.screen(in: shell, home: home), home: home)
+    }
+
+    /// The screen on top of `shell`, presented or pushed.
+    static func screen(in shell: ShellViewController, home: UIViewController) -> UIViewController {
+        var top: UIViewController = CallScreens.presented(over: shell) ?? shell.topViewController ?? home
+        if let navigation = top as? UINavigationController, let inside = navigation.topViewController { top = inside }
+        return top === shell.placeholder ? home : top
+    }
+
+    /// A conversation by the app's own title for it.
+    func known(_ agentId: String) -> String? {
+        if let row = session.home.allRows.first(where: { $0.agentId == agentId }) { return row.label.isEmpty ? Strings.untitled : row.label }
+        let reference = HappyReferences.Reference(kind: "agent", id: agentId), references = session.snapshot.references
+        return references.entity(reference) == nil ? nil : references.view(reference).label
+    }
+
+    private func describe(_ screen: UIViewController, home: UIViewController) -> ClientToolView {
+        func link(_ target: HappyLink.Target) -> String? { HappyLink(target).url }
+        func reference(_ kind: HappyLink.Kind, _ id: String) -> String? { link(.reference(.init(kind: kind, id: id))) }
+        let title = screen.title ?? screen.navigationItem.title
+        switch screen {
+        case home: return ClientToolView(kind: "home", title: Strings.Drawer.home)
+        case let chat as ChatViewController:
+            if chat.unmadeChoice != nil || chat.shownAgentId.isEmpty { return ClientToolView(kind: "new_task", title: Strings.ClientTools.newTask) }
+            return ClientToolView(url: reference(.agent, chat.shownAgentId), kind: "conversation", title: known(chat.shownAgentId) ?? title)
+        case let channel as ChannelViewController: return ClientToolView(url: reference(.channel, channel.channelId), kind: "channel", title: title)
+        case let viewer as ArtifactViewController where viewer.source.isTask:
+            // A file of a task's artifact: its task's.
+            return ClientToolView(url: reference(.agent, viewer.source.id), kind: ServerDocument.Kind.artifact.wire, title: known(viewer.source.id) ?? title)
+        case let viewer as ArtifactViewController: return ClientToolView(url: reference(.artifact, viewer.artifact.id), kind: "artifact", title: viewer.artifact.title.isEmpty ? title : viewer.artifact.title)
+        case let content as any ServerDocumentShowing where content.server != nil:
+            guard let page = content.server else { return ClientToolView(kind: "other", title: title) }
+            return ClientToolView(url: reference(.agent, page.ref.id), kind: page.ref.kind.wire, title: page.shownTitle)
+        case let document as DocumentViewController: return ClientToolView(url: reference(.artifact, document.artifactId), kind: "document", title: title)
+        case let todos as TodoListViewController: return ClientToolView(url: reference(.artifact, todos.artifactId), kind: "todo_list", title: title)
+        case let space as SpaceViewController: return ClientToolView(url: reference(.space, space.id), kind: "space", title: title)
+        case let vault as VaultViewController: return ClientToolView(url: reference(session.snapshot.references.writesVaultLinks ? .vault : .surface, vault.surfaceId), kind: "vault", title: title)
+        case is SettingsViewController: return ClientToolView(url: link(.settings(.general)), kind: "settings", title: Strings.Drawer.settings)
+        case is SFSafariViewController, is BrowserViewController: return ClientToolView(kind: "web_page", title: title)
+        case is InboxViewController: return place("inbox")
+        case is FeedViewController: return place("feed")
+        case is ArtifactsViewController: return place("artifacts")
+        case is AutomationsViewController: return place("automations")
+        case is PluginsViewController: return place("plugins")
+        case is PipelinesViewController: return place("pipelines")
+        case is WidgetsViewController: return place("widgets")
+        case is HandbookViewController: return place("handbook")
+        case is MemoryViewController: return place("memory")
+        case is FilesViewController: return place("files")
+        case is QuestsViewController: return place(Quest.pageKind)
+        default: return ClientToolView(kind: "other", title: title)
+        }
+        func place(_ tab: String) -> ClientToolView { ClientToolView(kind: tab, title: tabs.first { $0.id == tab }?.label ?? title) }
     }
 }
 

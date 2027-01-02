@@ -4,8 +4,8 @@ import CoreGraphics
 #endif
 
 /// The phone's drawer: a panel from the leading edge over a dimmed screen,
-/// the account's switcher at its top, the places under it, Settings at its
-/// foot. Everything here is in the container's coordinates, the panel open;
+/// the account's switcher at its top, the places under it, Send feedback and
+/// Settings at its foot. Everything here is in the container's coordinates, the panel open;
 /// `offset` slides it shut.
 public struct DrawerLayout: Equatable, Sendable {
     public enum Metrics {
@@ -39,10 +39,10 @@ public struct DrawerLayout: Equatable, Sendable {
     public var header: CGRect
     /// The places' list, under the header and above the foot.
     public var list: CGRect
-    /// Settings' card at the foot, over the home indicator.
+    /// The foot's card, over the home indicator.
     public var footer: CGRect
 
-    /// `header`: the switcher's own size. `footerHeight`: Settings' card
+    /// `header`: the switcher's own size. `footerHeight`: the foot's card
     /// with its room above and below, as its list lays it out.
     public init(size: CGSize, safeArea: LayoutInsets, header: CGSize, footerHeight: CGFloat, rightToLeft: Bool = false) {
         typealias M = Metrics
@@ -63,11 +63,11 @@ public struct DrawerLayout: Equatable, Sendable {
         list = CGRect(x: contentX, y: listY, width: contentWidth, height: max(0, footerY - listY))
     }
 
-    /// Settings' one card at the foot, as its grouped list lays it out:
-    /// the row with the list's room above and below it.
-    public static func footerHeight(width: CGFloat) -> CGFloat {
+    /// The one card at the foot, as its grouped list lays it out: its
+    /// rows (Send feedback and Settings) with the list's room above and below.
+    public static func footerHeight(width: CGFloat, rows: Int) -> CGFloat {
         typealias G = GroupedSidebarMetrics
-        return SidebarLayout.layout([SidebarLayout.Row(kind: .row)], width: width, top: G.contentTop, bottom: G.contentBottom, style: .grouped).contentHeight
+        return SidebarLayout.layout(Array(repeating: SidebarLayout.Row(kind: .row), count: rows), width: width, top: G.contentTop, bottom: G.contentBottom, style: .grouped).contentHeight
     }
 
     public static func width(for screen: CGFloat) -> CGFloat {

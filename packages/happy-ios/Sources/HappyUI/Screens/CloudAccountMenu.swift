@@ -39,7 +39,9 @@ enum CloudAccountMenu {
         item.menu = UIMenu(children: [UIDeferredMenuElement.uncached { [weak controller] completion in
             MainActor.assumeIsolated {
                 guard let controller else { return completion([]) }
-                completion(items(context: context, from: controller))
+                // The waitlist has no ⋯, where the other steps offer it.
+                let feedback = controller is CloudWaitlistViewController ? [UIMenu(options: .displayInline, children: [FeedbackScreens.menuAction(from: controller)])] : []
+                completion(items(context: context, from: controller) + feedback)
             }
         }])
         return item

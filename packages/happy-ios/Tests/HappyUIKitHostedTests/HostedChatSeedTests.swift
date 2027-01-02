@@ -70,7 +70,7 @@ final class HostedChatSeedTests: XCTestCase {
         XCTAssertTrue(installed)
         XCTAssertEqual(chat.navigationItem.title, "chat-nav", "the header names the checkout")
         // Nothing at the right (compose is home's); the title opens info, permissions and all.
-        XCTAssertEqual(chat.navigationItem.rightBarButtonItems ?? [], [])
+        XCTAssertEqual(chat.navigationItem.rightBarButtonItems?.map(\.accessibilityIdentifier) ?? [], chat.traitCollection.horizontalSizeClass == .regular ? ["feedback-button"] : [])
         let strip = try XCTUnwrap(Self.subview(ChatWorktreeTabStrip.self, in: chat.view))
         XCTAssertFalse(strip.isHidden, "the strip")
 

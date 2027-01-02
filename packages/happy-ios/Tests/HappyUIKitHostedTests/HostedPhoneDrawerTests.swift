@@ -223,7 +223,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         if #available(iOS 26.0, *) {
             XCTAssertTrue(drawer.list.edge.topEdgeEffect.isHidden, "The navigation bar must not shade the drawer's Home row")
         }
-        XCTAssertEqual(drawn(drawer.foot), [Drawer.settingsId])
+        XCTAssertEqual(drawn(drawer.foot), [Drawer.feedbackId, Drawer.settingsId])
         XCTAssertEqual(drawer.progress, 1)
         try await Task.sleep(for: .milliseconds(450))
         capture(rig.window, "drawer-open")
@@ -268,7 +268,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
 
         // Settings at the foot is a place too: the root, with ☰, and the drawer opens over it.
         drawer.open(animated: false)
-        drawer.select(try XCTUnwrap(drawer.foot.rows.first))
+        drawer.select(try XCTUnwrap(drawer.foot.rows.last))
         try await settled(rig.navigation)
         let settings = try XCTUnwrap(rig.navigation.topViewController as? SettingsViewController)
         XCTAssertEqual(rig.navigation.viewControllers.count, 1)
@@ -321,7 +321,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         let hit = rig.window.hitTest(CGPoint(x: box.midX, y: box.midY), with: nil)
         XCTAssertTrue(hit.map { $0.isDescendant(of: drawer.foot) } == true, "a tap in Settings lands on \(String(describing: hit))")
         capture(rig.window, "drawer-settings-capsule")
-        drawer.select(try XCTUnwrap(drawer.foot.rows.first))
+        drawer.select(try XCTUnwrap(drawer.foot.rows.last))
         try await settled(rig.navigation)
         XCTAssertTrue(rig.navigation.topViewController is SettingsViewController)
     }
@@ -691,7 +691,7 @@ final class HostedPhoneDrawerTests: HostedTodoCase {
         XCTAssertTrue(drawer.isOut)
         XCTAssertEqual(drawn(drawer.list), [Drawer.homeId], "a Happy CLI home has no places")
         XCTAssertEqual(drawer.list.selectedRowId, Drawer.homeId)
-        drawer.select(try XCTUnwrap(drawer.foot.rows.first))
+        drawer.select(try XCTUnwrap(drawer.foot.rows.last))
         try await settled(navigation)
         let settings = try XCTUnwrap(navigation.topViewController as? SettingsViewController)
         XCTAssertEqual(navigation.viewControllers.count, 1)

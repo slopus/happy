@@ -382,6 +382,7 @@ final class HostedSidebarChromeTests: XCTestCase {
         let compose = frame(bar.compose, in: home.view)
         XCTAssertEqual(settings, layout.settings, file: file, line: line)
         XCTAssertEqual(compose, layout.compose, file: file, line: line)
+        XCTAssertEqual(frame(bar.feedback, in: home.view), layout.feedback, file: file, line: line)
         XCTAssertEqual(settings.minX, 16, "off the sidebar's leading edge", file: file, line: line)
         XCTAssertEqual(size.width - compose.maxX, 16, "off its trailing edge", file: file, line: line)
         XCTAssertGreaterThanOrEqual(size.height - compose.maxY, 16, "off its foot", file: file, line: line)
