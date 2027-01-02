@@ -35,4 +35,7 @@
     <string name="link_status_waiting_for_network">ネットワーク待機中…</string>
     <string name="link_status_restarting">エージェント再起動中…</string>
     <string name="message_select">選択</string>
+    <plurals name="chat_tool_run_count">
+        <item quantity="other">ツール呼び出し %1$d 件</item>
+    </plurals>
 </resources>

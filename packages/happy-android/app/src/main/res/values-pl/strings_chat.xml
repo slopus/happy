@@ -35,4 +35,10 @@
     <string name="link_status_waiting_for_network">oczekiwanie na sieć…</string>
     <string name="link_status_restarting">restart agenta…</string>
     <string name="message_select">Zaznacz</string>
+    <plurals name="chat_tool_run_count">
+        <item quantity="one">%1$d wywołanie narzędzia</item>
+        <item quantity="few">%1$d wywołania narzędzi</item>
+        <item quantity="many">%1$d wywołań narzędzi</item>
+        <item quantity="other">%1$d wywołania narzędzi</item>
+    </plurals>
 </resources>
