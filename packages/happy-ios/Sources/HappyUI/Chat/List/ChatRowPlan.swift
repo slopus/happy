@@ -353,6 +353,9 @@ struct ChatMedia: Equatable, Sendable {
     /// Each corner's own radius, as a channel rounds its bubbles (nil:
     /// the chat's tile).
     var corners: MessageLayout.Corners? = nil
+    /// How many of its message's pictures past this one aren't shown: "+N"
+    /// over it, and said after its name.
+    var more = 0
     /// Small in the quote of a message: a picture only, with no ring,
     /// badge or element of its own.
     var thumbnail = false

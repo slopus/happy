@@ -1887,6 +1887,9 @@ extension TraditionalChineseText {
     public var native_agents_picture: String { "圖片" }
     public var native_agents_video: String { "影片" }
     public var native_agents_playVideo: String { "播放影片" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.chinese(count, other: "另外 \(TextNumber.format(count, "zh-Hant")) 張圖片")
+    }
     public var native_agents_addPicture: String { "新增圖片" }
     public var native_agents_close: String { "關閉" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

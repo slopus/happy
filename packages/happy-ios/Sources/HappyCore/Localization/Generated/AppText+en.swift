@@ -1887,6 +1887,9 @@ extension EnglishText {
     public var native_agents_picture: String { "Picture" }
     public var native_agents_video: String { "Video" }
     public var native_agents_playVideo: String { "Play video" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.english(count, one: "\(TextNumber.format(count, "en")) more image", other: "\(TextNumber.format(count, "en")) more images")
+    }
     public var native_agents_addPicture: String { "Add a picture" }
     public var native_agents_close: String { "Close" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

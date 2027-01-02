@@ -45,6 +45,9 @@ public enum MediaFlow {
     public static let message = Limits(singleMaxHeight: 360, cellMaxHeight: 320, rowMaxHeight: 280)
     /// The most photos a message shows inline.
     public static let messageMax = 4
+    /// How many of a message's `count` photos it doesn't show: the "+N"
+    /// over the last one it does. The viewer pages through them all.
+    public static func messageMore(_ count: Int) -> Int { max(0, count - messageMax) }
     /// A message's photos stay a bubble's width, not the transcript's.
     public static let messageMaxWidth: CGFloat = 560
 

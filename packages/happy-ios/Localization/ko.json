@@ -591,6 +591,9 @@
   "native.agents.picture": "사진",
   "native.agents.video": "비디오",
   "native.agents.playVideo": "비디오 재생",
+  "native.agents.morePictures": {
+    "other": "사진 ${count}장 더"
+  },
   "native.agents.addPicture": "사진 추가",
   "native.agents.close": "닫기",
   "native.agents.pictureNumber": "${number} / ${count}",

@@ -970,6 +970,15 @@
     "t": "Play video",
     "note": "Under a long message cut to its first lines, and opened (desktop's)."
   },
+  "native.agents.morePictures": {
+    "params": {
+      "count": "Int"
+    },
+    "plural": "count",
+    "one": "${count} more image",
+    "other": "${count} more images",
+    "note": "After the name of the last picture a message shows, for VoiceOver: how many more it has (\"+6\" over it)."
+  },
   "native.agents.addPicture": {
     "t": "Add a picture",
     "note": "Under a long message cut to its first lines, and opened (desktop's)."

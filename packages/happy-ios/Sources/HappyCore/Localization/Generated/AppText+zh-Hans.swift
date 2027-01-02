@@ -1887,6 +1887,9 @@ extension SimplifiedChineseText {
     public var native_agents_picture: String { "图片" }
     public var native_agents_video: String { "视频" }
     public var native_agents_playVideo: String { "播放视频" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.chinese(count, other: "另外 \(TextNumber.format(count, "zh-Hans")) 张图片")
+    }
     public var native_agents_addPicture: String { "添加图片" }
     public var native_agents_close: String { "关闭" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

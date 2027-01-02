@@ -591,6 +591,9 @@
   "native.agents.picture": "画像",
   "native.agents.video": "動画",
   "native.agents.playVideo": "動画を再生",
+  "native.agents.morePictures": {
+    "other": "ほか ${count} 枚の画像"
+  },
   "native.agents.addPicture": "画像を追加",
   "native.agents.close": "閉じる",
   "native.agents.pictureNumber": "${count} 枚中 ${number} 枚目",

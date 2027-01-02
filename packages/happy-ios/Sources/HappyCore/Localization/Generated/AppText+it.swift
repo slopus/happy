@@ -1887,6 +1887,9 @@ extension ItalianText {
     public var native_agents_picture: String { "Immagine" }
     public var native_agents_video: String { "Video" }
     public var native_agents_playVideo: String { "Riproduci video" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.italian(count, one: "\(TextNumber.format(count, "it")) altra immagine", many: "altri \(TextNumber.format(count, "it")) di immagini", other: "altre \(TextNumber.format(count, "it")) immagini")
+    }
     public var native_agents_addPicture: String { "Aggiungi un’immagine" }
     public var native_agents_close: String { "Chiudi" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

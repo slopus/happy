@@ -627,6 +627,12 @@
   "native.agents.picture": "Картинка",
   "native.agents.video": "Видео",
   "native.agents.playVideo": "Воспроизвести видео",
+  "native.agents.morePictures": {
+    "one": "ещё ${count} картинка",
+    "few": "ещё ${count} картинки",
+    "many": "ещё ${count} картинок",
+    "other": "ещё ${count} картинки"
+  },
   "native.agents.addPicture": "Добавить картинку",
   "native.agents.close": "Закрыть",
   "native.agents.pictureNumber": "${number} из ${count}",

@@ -183,6 +183,8 @@ extension Strings {
     public static var video: String { L.native_agents_video }
     public static var playVideo: String { L.native_agents_playVideo }
     public static func media(isVideo: Bool, name: String) -> String { "\(isVideo ? video : picture): \(name)" }
+    /// How many of a message's pictures it doesn't show, for VoiceOver.
+    public static func morePictures(_ count: Int) -> String { L.native_agents_morePictures(count: count) }
     public static var addPicture: String { L.native_agents_addPicture }
     public static var close: String { L.native_agents_close }
     /// Where the viewer is among the conversation's pictures.

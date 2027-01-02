@@ -64,6 +64,8 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
     private(set) var ring: MediaRingView?
     /// The size, a video's length, how much is here.
     private(set) var badge: MediaBadgeView?
+    /// "+N" over the last picture a message shows, for the ones it doesn't.
+    private(set) var more: UILabel?
     private var failed = false
     private var media: ChatMedia?
     private var loadedPixels = 0
@@ -147,6 +149,7 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
             self.media = media
             follow(media.upload)
             followDownload()
+            showMore()
             return
         }
         task?.cancel()
@@ -183,6 +186,7 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
         accessibilityValue = Strings.mediaLoading
         follow(media?.upload)
         followDownload()
+        showMore()
         setNeedsLayout()
         loadIfNeeded()
     }
@@ -192,8 +196,28 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
         let ring = MediaRingView()
         insertSubview(ring, belowSubview: outline)
         self.ring = ring
+        ring.isHidden = more?.isHidden == false
         setNeedsLayout()
         return ring
+    }
+
+    /// "+N" darkens the tile, in place of its ring and glyph. While the
+    /// picture is still going to the computer, its ring is what shows.
+    private func showMore() {
+        let count = media?.upload == nil ? media?.more ?? 0 : 0
+        if count > 0, more == nil {
+            let more = UILabel()
+            more.font = Fonts.ui(.semiBold, size: 22)
+            more.textColor = UIColor(Palette.mediaBadgeText)
+            more.backgroundColor = UIColor(Palette.mediaBadge)
+            more.textAlignment = .center
+            more.isAccessibilityElement = false
+            insertSubview(more, aboveSubview: failure)
+            self.more = more
+        }
+        more?.text = count > 0 ? "+\(count)" : nil
+        more?.isHidden = count == 0
+        ring?.isHidden = count > 0
     }
 
     // MARK: Uploading
@@ -338,6 +362,7 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
         shapeCorners()
         failure.frame = MediaFlow.playButton(in: bounds.size)
         dim.frame = bounds
+        more?.frame = bounds
         ring?.frame = UploadRingLayout.disc(in: bounds.size)
         if let badge, !badge.isHidden {
             badge.apply(MediaStatusLayout.badge(in: bounds.size, lines: badge.lineSizes()))
@@ -413,7 +438,7 @@ final class ChatMediaView: UIView, UploadRingTile, DownloadShowing {
 
     private func setFailed(_ value: Bool) {
         failed = value
-        failure.isHidden = !value || media?.isVideo == true
+        failure.isHidden = !value || media?.isVideo == true || (media?.more ?? 0) > 0
         if value { accessibilityValue = Strings.mediaFailed } else if picture.image == nil { accessibilityValue = Strings.mediaLoading }
     }
 

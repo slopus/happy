@@ -1887,6 +1887,9 @@ extension JapaneseText {
     public var native_agents_picture: String { "画像" }
     public var native_agents_video: String { "動画" }
     public var native_agents_playVideo: String { "動画を再生" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.japanese(count, other: "ほか \(TextNumber.format(count, "ja")) 枚の画像")
+    }
     public var native_agents_addPicture: String { "画像を追加" }
     public var native_agents_close: String { "閉じる" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

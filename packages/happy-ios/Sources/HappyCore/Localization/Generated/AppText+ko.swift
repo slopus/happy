@@ -1887,6 +1887,9 @@ extension KoreanText {
     public var native_agents_picture: String { "사진" }
     public var native_agents_video: String { "비디오" }
     public var native_agents_playVideo: String { "비디오 재생" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.korean(count, other: "사진 \(TextNumber.format(count, "ko"))장 더")
+    }
     public var native_agents_addPicture: String { "사진 추가" }
     public var native_agents_close: String { "닫기" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

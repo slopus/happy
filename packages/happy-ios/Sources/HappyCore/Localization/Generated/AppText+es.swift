@@ -1887,6 +1887,9 @@ extension SpanishText {
     public var native_agents_picture: String { "Imagen" }
     public var native_agents_video: String { "Vídeo" }
     public var native_agents_playVideo: String { "Reproducir vídeo" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.spanish(count, one: "\(TextNumber.format(count, "es")) imagen más", many: "\(TextNumber.format(count, "es")) de imágenes más", other: "\(TextNumber.format(count, "es")) imágenes más")
+    }
     public var native_agents_addPicture: String { "Añadir una imagen" }
     public var native_agents_close: String { "Cerrar" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

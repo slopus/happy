@@ -1887,6 +1887,9 @@ extension CatalanText {
     public var native_agents_picture: String { "Imatge" }
     public var native_agents_video: String { "Vídeo" }
     public var native_agents_playVideo: String { "Reprodueix el vídeo" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) imatge més", many: "\(TextNumber.format(count, "ca")) d’imatges més", other: "\(TextNumber.format(count, "ca")) imatges més")
+    }
     public var native_agents_addPicture: String { "Afegeix una imatge" }
     public var native_agents_close: String { "Tanca" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

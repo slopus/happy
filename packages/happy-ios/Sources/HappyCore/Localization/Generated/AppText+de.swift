@@ -1887,6 +1887,9 @@ extension GermanText {
     public var native_agents_picture: String { "Bild" }
     public var native_agents_video: String { "Video" }
     public var native_agents_playVideo: String { "Video abspielen" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.german(count, one: "\(TextNumber.format(count, "de")) weiteres Bild", other: "\(TextNumber.format(count, "de")) weitere Bilder")
+    }
     public var native_agents_addPicture: String { "Bild hinzufügen" }
     public var native_agents_close: String { "Schließen" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

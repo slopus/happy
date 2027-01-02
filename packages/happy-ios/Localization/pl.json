@@ -626,6 +626,12 @@
   "native.agents.picture": "Zdjęcie",
   "native.agents.video": "Wideo",
   "native.agents.playVideo": "Odtwórz wideo",
+  "native.agents.morePictures": {
+    "one": "jeszcze ${count} zdjęcie",
+    "few": "jeszcze ${count} zdjęcia",
+    "many": "jeszcze ${count} zdjęć",
+    "other": "jeszcze ${count} zdjęcia"
+  },
   "native.agents.addPicture": "Dodaj zdjęcie",
   "native.agents.close": "Zamknij",
   "native.agents.pictureNumber": "${number} z ${count}",

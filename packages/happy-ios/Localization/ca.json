@@ -614,6 +614,11 @@
   "native.agents.picture": "Imatge",
   "native.agents.video": "Vídeo",
   "native.agents.playVideo": "Reprodueix el vídeo",
+  "native.agents.morePictures": {
+    "one": "${count} imatge més",
+    "many": "${count} d’imatges més",
+    "other": "${count} imatges més"
+  },
   "native.agents.addPicture": "Afegeix una imatge",
   "native.agents.close": "Tanca",
   "native.agents.pictureNumber": "${number} de ${count}",

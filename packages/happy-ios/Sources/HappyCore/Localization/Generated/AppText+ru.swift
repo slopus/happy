@@ -1887,6 +1887,9 @@ extension RussianText {
     public var native_agents_picture: String { "Картинка" }
     public var native_agents_video: String { "Видео" }
     public var native_agents_playVideo: String { "Воспроизвести видео" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.russian(count, one: "ещё \(TextNumber.format(count, "ru")) картинка", few: "ещё \(TextNumber.format(count, "ru")) картинки", many: "ещё \(TextNumber.format(count, "ru")) картинок", other: "ещё \(TextNumber.format(count, "ru")) картинки")
+    }
     public var native_agents_addPicture: String { "Добавить картинку" }
     public var native_agents_close: String { "Закрыть" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

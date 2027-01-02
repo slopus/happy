@@ -549,21 +549,26 @@ actor ChatPlanner {
             // name's bar the top row's corners are the bar's, square.
             let barFoot = layout.mediaBubble.flatMap { _ in layout.pictures.map(\.minY).min() }
             let pictureCorners = corners(blocks - 1)
-            for (picture, frame) in zip(pictures, layout.pictures) {
+            for (index, (picture, frame)) in zip(pictures, layout.pictures).enumerated() {
+                // The last one shown says how many more there are.
+                let more = index == layout.pictures.count - 1 ? MediaFlow.messageMore(pictures.count) : 0
+                func label(_ name: String) -> String { more > 0 ? "\(name), \(Strings.morePictures(more))" : name }
                 let squareTop = barFoot.map { frame.minY <= $0 + 0.5 } ?? false
                 let tileCorners = squareTop ? pictureCorners.squareTop : pictureCorners
                 if let media = picture.attached {
-                    items.append(.media(ChatMedia(key: media.key, isVideo: media.isVideo, thumbhash: media.item.thumbhash, label: Strings.media(isVideo: media.isVideo, name: media.item.name),
-                                                  covers: true, squareTop: squareTop, corners: tileCorners), frame: frame))
+                    items.append(.media(ChatMedia(key: media.key, isVideo: media.isVideo, thumbhash: media.item.thumbhash, label: label(Strings.media(isVideo: media.isVideo, name: media.item.name)),
+                                                  covers: true, squareTop: squareTop, corners: tileCorners, more: more), frame: frame))
                     hits.insert(ChatHit(frame: frame, action: .openMedia(media.key)), at: 0)
+                    // "+N" stands where the ring would: a tap there opens it.
+                    if more > 0, !media.isVideo { continue }
                     let ring = media.isVideo ? MediaStatusLayout.badgeHit(in: frame) : ChatUpload.ring(in: frame).insetBy(dx: -8, dy: -8)
                     hits.insert(ChatHit(frame: ring, action: .toggleDownload(media.key)), at: 0)
                     continue
                 }
                 let key = MediaLoader.sentKey(picture.id)
                 let upload = uploading ? ChatUpload(key: picture.id, failed: failure) : nil
-                items.append(.media(ChatMedia(key: key, isVideo: picture.isVideo, thumbhash: picture.thumbhash, label: picture.isVideo ? Strings.video : Strings.picture, upload: upload,
-                                              covers: true, squareTop: squareTop, corners: tileCorners), frame: frame))
+                items.append(.media(ChatMedia(key: key, isVideo: picture.isVideo, thumbhash: picture.thumbhash, label: label(picture.isVideo ? Strings.video : Strings.picture), upload: upload,
+                                              covers: true, squareTop: squareTop, corners: tileCorners, more: more), frame: frame))
                 if failure {
                     hits.insert(ChatHit(frame: frame, action: .retry(localId: item.id)), at: 0)
                 } else if uploading {

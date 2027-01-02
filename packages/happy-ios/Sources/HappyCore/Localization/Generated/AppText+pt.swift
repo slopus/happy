@@ -1887,6 +1887,9 @@ extension PortugueseText {
     public var native_agents_picture: String { "Imagem" }
     public var native_agents_video: String { "Vídeo" }
     public var native_agents_playVideo: String { "Reproduzir vídeo" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.portuguese(count, one: "mais \(TextNumber.format(count, "pt")) imagem", many: "mais \(TextNumber.format(count, "pt")) de imagens", other: "mais \(TextNumber.format(count, "pt")) imagens")
+    }
     public var native_agents_addPicture: String { "Adicionar imagem" }
     public var native_agents_close: String { "Fechar" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

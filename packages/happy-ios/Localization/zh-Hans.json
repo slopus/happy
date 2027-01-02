@@ -591,6 +591,9 @@
   "native.agents.picture": "图片",
   "native.agents.video": "视频",
   "native.agents.playVideo": "播放视频",
+  "native.agents.morePictures": {
+    "other": "另外 ${count} 张图片"
+  },
   "native.agents.addPicture": "添加图片",
   "native.agents.close": "关闭",
   "native.agents.pictureNumber": "第 ${number} 张，共 ${count} 张",

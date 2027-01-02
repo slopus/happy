@@ -143,6 +143,18 @@ final class MediaLayoutTests: XCTestCase {
         XCTAssertEqual(alone.size.height, 216)
     }
 
+    /// A message shows its first four photos, and says how many more it has.
+    func testAMessagePastFourPhotosCountsTheRest() {
+        for (count, shown, more) in [(1, 1, 0), (4, 4, 0), (5, 4, 1), (10, 4, 6)] {
+            let photos = Array(repeating: image(1600, 1000), count: count)
+            let layout = MessageLayout.user(width: 390, text: nil, pictures: photos, showsStatus: false)
+            XCTAssertEqual(layout.pictures.count, shown)
+            XCTAssertEqual(MediaFlow.messageMore(count), more)
+            // The ones not shown change nothing about the ones that are.
+            XCTAssertEqual(layout.pictures, MessageLayout.user(width: 390, text: nil, pictures: Array(photos.prefix(4)), showsStatus: false).pictures)
+        }
+    }
+
     func testAPlayButtonSitsInTheMiddleOfItsTile() {
         XCTAssertEqual(MediaFlow.playButton(in: CGSize(width: 380, height: 214)), CGRect(x: 166, y: 83, width: 48, height: 48))
         XCTAssertEqual(MediaFlow.playButton(in: CGSize(width: 161, height: 161)), CGRect(x: 57, y: 57, width: 48, height: 48))

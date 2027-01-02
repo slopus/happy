@@ -1887,6 +1887,9 @@ extension FrenchText {
     public var native_agents_picture: String { "Image" }
     public var native_agents_video: String { "Vidéo" }
     public var native_agents_playVideo: String { "Lire la vidéo" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.french(count, one: "\(TextNumber.format(count, "fr")) image de plus", many: "\(TextNumber.format(count, "fr")) d’images de plus", other: "\(TextNumber.format(count, "fr")) images de plus")
+    }
     public var native_agents_addPicture: String { "Ajouter une image" }
     public var native_agents_close: String { "Fermer" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {

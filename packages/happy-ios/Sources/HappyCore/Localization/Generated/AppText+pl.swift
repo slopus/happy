@@ -1887,6 +1887,9 @@ extension PolishText {
     public var native_agents_picture: String { "Zdjęcie" }
     public var native_agents_video: String { "Wideo" }
     public var native_agents_playVideo: String { "Odtwórz wideo" }
+    public func native_agents_morePictures(count: Int) -> String {
+        Plural.polish(count, one: "jeszcze \(TextNumber.format(count, "pl")) zdjęcie", few: "jeszcze \(TextNumber.format(count, "pl")) zdjęcia", many: "jeszcze \(TextNumber.format(count, "pl")) zdjęć", other: "jeszcze \(TextNumber.format(count, "pl")) zdjęcia")
+    }
     public var native_agents_addPicture: String { "Dodaj zdjęcie" }
     public var native_agents_close: String { "Zamknij" }
     public func native_agents_pictureNumber(number: Int, count: Int) -> String {
