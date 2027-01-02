@@ -29,8 +29,12 @@ public struct HappyLink: Equatable, Sendable {
         /// A sidebar folder, `happy://folders/<id>`: its unguessable ID is
         /// all it takes to join it.
         case folder
+        /// A Happy Cloud server's computer, `happy://computers/<id>`, and
+        /// one of its repositories, `happy://repositories/<id>`. Opening
+        /// one only navigates: it joins, attaches and grants nothing.
+        case computer, repository
 
-        var host: String { rawValue + "s" }
+        var host: String { self == .repository ? "repositories" : rawValue + "s" }
     }
 
     public struct Reference: Equatable, Sendable {
@@ -269,7 +273,7 @@ public struct HappyLink: Equatable, Sendable {
     private static let number = "[1-9][0-9]{0,8}"
     private static let encodedPath = "[A-Za-z0-9\\-._~!$&'*+,;=:@%/]+"
     private static let lines = "#L(\(number))(?:-L(\(number)))?"
-    private static let entity = try! NSRegularExpression(pattern: "^happy://(artifacts|agents|workspaces|projects|quests|surfaces|vaults|users|channels|folders)/(\(id))(?:\\?version=(\(number)))?$")
+    private static let entity = try! NSRegularExpression(pattern: "^happy://(artifacts|agents|workspaces|projects|quests|surfaces|vaults|users|channels|folders|computers|repositories)/(\(id))(?:\\?version=(\(number)))?$")
     private static let space = try! NSRegularExpression(pattern: #"^happy://spaces/([a-z][a-z0-9]{23})(\?preview=true)?\z"#)
     private static let service = try! NSRegularExpression(pattern: "^happy://workspaces/(\(id))/services/(\(id))$")
     private static let file = try! NSRegularExpression(pattern: "^happy://(agents|workspaces|surfaces|vaults)/(\(id))/files/(\(encodedPath))(?:\(lines))?$")
@@ -277,7 +281,7 @@ public struct HappyLink: Equatable, Sendable {
     private static let setting = try! NSRegularExpression(pattern: #"^happy://settings/([a-z-]+)\?setting=([a-z0-9-]+)\z"#)
     private static let message = try! NSRegularExpression(pattern: "^happy://(agents|channels)/(\(id))/messages/(\(id))$")
     private static let owned = try! NSRegularExpression(
-        pattern: "^happy://(artifacts|agents|workspaces|projects|quests|services|surfaces|vaults|users|spaces|settings|channels|folders|[a-z][a-z0-9]{23})(?:[/?#].*)?$",
+        pattern: "^happy://(artifacts|agents|workspaces|projects|quests|services|surfaces|vaults|users|spaces|settings|channels|folders|computers|repositories|[a-z][a-z0-9]{23})(?:[/?#].*)?$",
         options: [.caseInsensitive, .dotMatchesLineSeparators]
     )
     private static let happyFile = try! NSRegularExpression(pattern: "^happy-file://(agents|workspaces)/(\(id))/(\(encodedPath))(?:\(lines))?$")

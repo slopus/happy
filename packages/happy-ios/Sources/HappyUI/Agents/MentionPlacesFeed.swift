@@ -5,7 +5,8 @@ import HappyWire
 
 /// What an `@` or `#` offers besides people, for every composer alike:
 /// the home's bots, tasks, projects' conversations and automata, the
-/// artifact catalog, the Spaces the person joined, their Surfaces and the
+/// artifact catalog, the Spaces the person joined, their Surfaces, the
+/// server's computers and repositories and the
 /// channels (`Mentions.Places`). Followed only while a palette is open:
 /// what arrives then (the home's first read after a launch, the catalog,
 /// the Spaces, the public channels) shows at once, and anything not yet
@@ -34,8 +35,9 @@ final class MentionPlacesFeed {
             session.watch { [weak self] _ in self?.changed() },
             session.watchHome { [weak self] _ in self?.changed() },
         ]
-        let (engine, client, cloud) = (session.engine, session.client, session.isCloud)
+        let (engine, client, store, cloud) = (session.engine, session.client, session.store, session.isCloud)
         let spaces = session.mentionSpaces
+        let compute = session.snapshot.references.writesComputeLinks
         reading = Task { [weak self] in
             await withTaskGroup(of: Void.self) { group in
                 group.addTask {
@@ -52,6 +54,10 @@ final class MentionPlacesFeed {
                         self?.session.mentionSpaces = (Date(), page.spaces.filter { HappyLink.isInstanceID($0.id) })
                         self?.changed()
                     }
+                }
+                if compute {
+                    // They come with the references (`session.watch`).
+                    group.addTask { await store.read(Set(ServerList.allCases), olderThan: .seconds(60)) }
                 }
                 if cloud {
                     group.addTask {

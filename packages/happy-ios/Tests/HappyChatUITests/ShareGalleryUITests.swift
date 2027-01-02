@@ -10,7 +10,7 @@ final class ShareGalleryUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = true; _ = skipsQuiescence }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -172,12 +172,12 @@ final class ShareGalleryUITests: XCTestCase {
         let share = any(app, "hold-menu").descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Share")).firstMatch
         XCTAssertTrue(share.waitForExistence(timeout: 5), "no plain Share in the hold menu")
         sleep(1)
-        let menu = XCUIScreen.main.screenshot().image
+        let menu = XCUIScreen.lit.screenshot().image
         share.tap()
         XCTAssertTrue(any(app, "share-system").waitForExistence(timeout: 8), "no sheet")
         XCTAssertEqual(any(app, "share-system").label, "Share")
         sleep(3)
-        let sheet = XCUIScreen.main.screenshot().image
+        let sheet = XCUIScreen.lit.screenshot().image
         // The two screens next to each other, in one picture.
         let size = CGSize(width: menu.size.width * 2 + 40, height: menu.size.height)
         let both = UIGraphicsImageRenderer(size: size).image { context in

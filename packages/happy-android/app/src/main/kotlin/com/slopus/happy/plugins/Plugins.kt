@@ -22,7 +22,60 @@ data class PluginField(
     val required: Boolean,
     val secret: Boolean,
     val multiline: Boolean,
+    val kind: PluginFieldKind = PluginFieldKind.Text,
 )
+
+/** How a field is filled in: typed, unless the server names a kind this app knows. */
+enum class PluginFieldKind {
+    Text,
+    /** One of the server's endpoints ([EndpointOption]), picked from a list; its value is the endpoint's secret ID, which is never shown. */
+    Endpoint,
+}
+
+/** What an installation's own method is set up with now, by field key; a secret is never among it. */
+@Immutable
+data class CurrentSetup(
+    /** The secret ID each endpoint field is connected through. */
+    val endpoints: Map<String, String> = emptyMap(),
+    /** What its plain text fields hold. */
+    val texts: Map<String, String> = emptyMap(),
+)
+
+/** The Happy tunnel an endpoint is reached through. */
+@Immutable
+data class EndpointTunnel(val name: String, val online: Boolean)
+
+/** Why an endpoint can't be picked. */
+enum class EndpointProblem {
+    /** The person's own, and the installation is the team's. */
+    Personal,
+    SeveralHosts,
+    TunnelRemoved,
+    /** A reason this app doesn't know. */
+    Other,
+}
+
+/** An endpoint secret or a tunnel's route, as a setup form offers it: where it goes, never what it holds. */
+@Immutable
+data class EndpointOption(
+    val secretId: String,
+    val name: String,
+    /** A pattern such as `*.example.com` where it covers several. */
+    val host: String,
+    val port: Int,
+    /** Null for one reached directly. */
+    val tunnel: EndpointTunnel?,
+    /** Null for one that can be picked; one whose tunnel is offline can. */
+    val problem: EndpointProblem?,
+) {
+    val usable: Boolean get() = problem == null
+
+    /** Whether a search for [query] finds it, by its name, its host or its tunnel. */
+    fun matches(query: String): Boolean {
+        val words = query.trim()
+        return words.isEmpty() || listOfNotNull(name, host, tunnel?.name).any { it.contains(words, ignoreCase = true) }
+    }
+}
 
 /** One way an installation signs in to the service its plugin wraps. */
 @Immutable
@@ -109,7 +162,10 @@ data class Plugin(
     val install: PluginInstall? = null,
     /** Whose its installations may be; null from a server that doesn't say, where they are the team's. */
     val sharing: PluginSharing? = null,
-)
+) {
+    /** Whether setting it up picks an endpoint. */
+    val picksEndpoint: Boolean get() = authMethods.any { method -> method is PluginAuthMethod.Fields && method.fields.any { it.kind == PluginFieldKind.Endpoint } }
+}
 
 /** Where one installation stands. */
 @Immutable

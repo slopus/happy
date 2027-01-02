@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyLayout
 import UIKit
 import XCTest
 
@@ -62,6 +63,12 @@ extension UITraitCollection {
         #endif
         return false
     }
+}
+
+extension UIWindow {
+    /// An iPhone Duo, open: its bars stand up its side, and it is as wide
+    /// folded out as no folded one is.
+    var isOpenDuo: Bool { traitCollection.verticalBarEdgeIsSet && min(bounds.width, bounds.height) >= HomeRail.compactBelow }
 }
 
 /// Calls back on every display frame, so a blocked main thread shows as a gap.

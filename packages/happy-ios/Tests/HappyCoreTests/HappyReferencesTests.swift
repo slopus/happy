@@ -177,4 +177,74 @@ final class HappyReferencesTests: XCTestCase {
         XCTAssertEqual(HappyReferences.droppingPartialTag("Ask [](https://link.happy.page/#1/kaaaaaaaaaaaaaaaaaaaaaaa/agents/a) now"), "Ask [](https://link.happy.page/#1/kaaaaaaaaaaaaaaaaaaaaaaa/agents/a) now")
         XCTAssertEqual(HappyReferences.droppingPartialTag("See [docs](https://a.io/x"), "See [docs](https://a.io/x")
     }
+
+    // MARK: Computers and repositories
+
+    private static let compute: References = {
+        var references = References()
+        references.server = "acme"
+        references.computers = ["c-1": .init(name: "core [x86]", os: "linux", status: .online)]
+        references.repositories = ["r1": .init(id: "r1", name: "happy", host: "github.com", path: "slopus/happy")]
+        return references
+    }()
+
+    func testAComputerAndARepositoryReadAsTheirNamesNow() {
+        let text = "On [old name](happy://computers/c-1) from [x](happy://repositories/r1), <happy-computer id=\"c-1\"/>."
+        XCTAssertEqual(HappyReferences.markdown(text, server: "acme", view: Self.compute.view),
+                       "On [core (x86)](happy://computers/c-1) from [happy](happy://repositories/r1), [core (x86)](happy://computers/c-1).")
+        XCTAssertEqual(HappyReferences.plain("[x](happy://repositories/r1)", server: "acme", view: Self.compute.view), "happy")
+        for url in ["happy://computers/c-1", "happy://repositories/r1", "https://acme.\(HappyCloud.web)/repositories/r1"] {
+            guard case .here(let link, busy: false) = ChatLinks.kind(url, references: Self.compute) else { XCTFail(url); continue }
+            XCTAssertEqual(link.target, ChatLinks.happyLink(url)?.target)
+        }
+    }
+
+    /// Hidden and missing read alike, and the written name isn't shown.
+    func testOneTheServerDoesNotListIsUnavailable() {
+        let text = "On [secret-box](happy://computers/c-9) from [secret](happy://repositories/r9)"
+        XCTAssertEqual(HappyReferences.markdown(text, server: "acme", view: Self.compute.view),
+                       "On [an unavailable computer](happy://computers/c-9) from [an unavailable repository](happy://repositories/r9)")
+        for url in ["happy://computers/c-9", "happy://repositories/r9"] {
+            XCTAssertEqual(ChatLinks.kind(url, references: Self.compute), .words)
+            // And on a connection without them (Happy Agent).
+            XCTAssertEqual(ChatLinks.kind(url, references: References()), .words)
+        }
+    }
+
+    func testUntilItsListIsReadALinkKeepsItsWordsAndAsksForThatListOnly() {
+        var references = Self.compute
+        references.computers = nil
+        let text = "On [core](happy://computers/c-1) from [x](happy://repositories/r1)"
+        XCTAssertEqual(HappyReferences.markdown(text, server: "acme", view: references.view),
+                       "On [core](happy://computers/c-1) from [happy](happy://repositories/r1)")
+        XCTAssertEqual(references.unreadLists(in: text), [.computers])
+        references.repositories = nil
+        XCTAssertEqual(references.unreadLists(in: text), [.computers, .repositories])
+        XCTAssertEqual(references.unreadLists(in: "<happy-repository id=\"r1\"/>"), [.repositories])
+        XCTAssertEqual(references.unreadLists(in: "`[x](happy://computers/c-1)` and https://a.io/computers/1"), [])
+        XCTAssertEqual(Self.compute.unreadLists(in: text), [])
+    }
+
+    func testTheirCardsSayWhatTheyAreAndNothingOfOneNotListed() throws {
+        func card(_ path: String, _ references: References = HappyReferencesTests.compute) -> LinkPreview? {
+            references.happyCard(in: "https://acme.\(HappyCloud.web)/\(path)")
+        }
+        let computer = try XCTUnwrap(card("computers/c-1"))
+        XCTAssertEqual([computer.siteName, computer.title, computer.description], ["Computer", "core [x86]", "Linux · Online"])
+        let repository = try XCTUnwrap(card("repositories/r1"))
+        XCTAssertEqual([repository.siteName, repository.title, repository.description], ["Repository", "happy", "github.com/slopus/happy"])
+        XCTAssertEqual(card("computers/c-9")?.title, "No access")
+        XCTAssertEqual(card("repositories/r9")?.title, "No access")
+        var unread = Self.compute
+        unread.computers = nil
+        XCTAssertEqual(card("computers/c-1", unread)?.title, "Loading…")
+    }
+
+    func testTheServersPreviewsOfThemAreNamed() throws {
+        func read(_ json: String) throws -> LinkPreview? { LinkPreview.read("u", try JSONValue.decode(Data(json.utf8))) }
+        let computer = try read(#"{"kind":"happy","happy":{"type":"computer","access":true,"title":"core","subtitle":"Linux · Online"}}"#)
+        XCTAssertEqual([computer?.siteName, computer?.title, computer?.description], ["Computer", "core", "Linux · Online"])
+        let hidden = try read(#"{"kind":"happy","happy":{"type":"repository","access":false}}"#)
+        XCTAssertEqual([hidden?.siteName, hidden?.title], ["Repository", "No access"])
+    }
 }

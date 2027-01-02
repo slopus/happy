@@ -10,7 +10,7 @@ final class HappyLinkTests: XCTestCase {
 
     func testEntitiesParseAndFormat() {
         for kind in HappyLink.Kind.allCases where kind != .service {
-            let url = "happy://\(kind.rawValue)s/\(id)"
+            let url = "happy://\(kind == .repository ? "repositories" : kind.rawValue + "s")/\(id)"
             XCTAssertEqual(HappyLink(url), HappyLink(.reference(.init(kind: kind, id: id))), url)
             XCTAssertEqual(HappyLink(.reference(.init(kind: kind, id: id))).url, url)
         }
@@ -20,6 +20,21 @@ final class HappyLinkTests: XCTestCase {
         let service = HappyLink(.reference(.init(kind: .service, id: "web", workspaceId: workspace)))
         XCTAssertEqual(HappyLink("happy://workspaces/\(workspace)/services/web"), service)
         XCTAssertEqual(service.url, "happy://workspaces/\(workspace)/services/web")
+    }
+
+    func testComputersAndRepositoriesTakeAnIDAndNothingElse() {
+        let computer = "01a24d4f-c3c4-73bb-8856-99259eac94fd"
+        XCTAssertEqual(HappyLink("happy://computers/\(computer)")?.target, .reference(.init(kind: .computer, id: computer)))
+        let here = HappyLink("happy://\(instance)/repositories/\(id)")
+        XCTAssertEqual(here, HappyLink(.reference(.init(kind: .repository, id: id)), instanceId: instance))
+        XCTAssertEqual(here?.url, "happy://\(instance)/repositories/\(id)")
+        for host in ["computers", "repositories"] {
+            for rest in ["", "/", "/\(id)/", "/\(id)?version=1", "/\(id)/files/a.md", "/\(id)/services/web", "/\(id)#top", "/a.b", "/\(String(repeating: "a", count: 129))"] {
+                XCTAssertNil(HappyLink("happy://\(host)\(rest)"), host + rest)
+            }
+            XCTAssertTrue(HappyLink.owns("happy://\(host)/a b"))
+        }
+        for url in ["happy://repositorys/\(id)", "happy://repository/\(id)", "happy://computer/\(id)"] { XCTAssertNil(HappyLink(url), url) }
     }
 
     func testMalformedEntitiesAreRefused() {

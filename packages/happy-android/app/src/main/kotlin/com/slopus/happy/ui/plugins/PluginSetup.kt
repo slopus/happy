@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,8 +39,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -75,6 +80,8 @@ import com.slopus.happy.ui.theme.happyTextStyle
 object PluginSetupTags {
     const val SCREEN = "pluginSetup.screen"
     const val SAVE = "pluginSetup.save"
+    /** What the server said of the whole form, over its fields. */
+    const val PROBLEM = "pluginSetup.problem"
     const val CONNECTED = "pluginSetup.connected"
     const val GUIDE = "pluginSetup.guide"
     const val GUIDE_LINK = "pluginSetup.guideLink"
@@ -122,6 +129,7 @@ object PluginSetupSpec {
  * when they changed; the page closes once it worked, or goes on to the
  * sign-in [next] names when the server the form named signs people in.
  * [onCopyLink] copies a sign-in's address, to finish in any browser.
+ * [setup] is what the fields start from.
  */
 @Composable
 fun PluginSetupScreen(
@@ -138,6 +146,7 @@ fun PluginSetupScreen(
     onClose: () -> Unit,
     next: PluginSignInNext? = null,
     onCopyLink: (PluginAuthMethod.OAuth) -> Unit = {},
+    setup: SetupFields = SetupFields.None,
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val plugin = snapshot?.plugin(pluginKey)
@@ -149,23 +158,32 @@ fun PluginSetupScreen(
     // Only the person's own pick is kept: the default is read again each time, since the page opens before its plugins are read.
     var chosen by rememberSaveable(installationId) { mutableStateOf<String?>(null) }
     LaunchedEffect(next) { if (next != null) chosen = next.methodId }
+    val choose = { id: String ->
+        // What was refused in one form isn't about another.
+        if (id != chosen) acts.refusal = null
+        chosen = id
+    }
     val picked = chosen?.takeIf { id -> methods.any { it.id == id } }
         ?: installation?.authMethod?.takeIf { id -> methods.any { it.id == id } }
         ?: store?.methods?.firstOrNull { it.recommended }?.id?.takeIf { id -> methods.any { it.id == id } }
         ?: pickable.firstOrNull()?.id
     val method = methods.firstOrNull { it.id == picked }
-    val values = remember(installationId) { mutableStateMapOf<String, String>() }
+    // Each method's form keeps its own: switching takes nothing along, and coming back finds what was typed.
+    val typedIn = remember(installationId) { mutableMapOf<String, MutableMap<String, String>>() }
+    val values = typedIn.getOrPut(method?.id.orEmpty()) { mutableStateMapOf() }
     val switches = remember(installationId) { mutableStateMapOf<String, Boolean>() }
     var groupsChanged by rememberSaveable(installationId) { mutableStateOf(false) }
     val storeGroups = store?.toolGroups.orEmpty()
     if (groups != null && switches.isEmpty()) storeGroups.forEach { switches[it.id] = groups[it.id] != GroupState.Off }
     val fields = method as? PluginAuthMethod.Fields
-    val typed = fields != null && fields.fields.any { values[it.key].orEmpty().isNotBlank() }
-    val ready = fields == null || !typed || fields.fields.all { !it.required || values[it.key].orEmpty().isNotBlank() }
+    // What it is set up with already is shown, but is nothing to save until the person changes something.
+    val start = setup.of(method?.id.orEmpty())
+    val typed = fields != null && start.edited(fields, values)
+    val ready = fields == null || !typed || start.ready(fields, values)
     val save = {
         onSave(
             fields.takeIf { typed },
-            if (typed) fields!!.fields.associate { it.key to values[it.key].orEmpty().trim() }.filterValues { it.isNotEmpty() } else emptyMap(),
+            if (typed) start.sent(fields!!, values) else emptyMap(),
             if (groupsChanged) storeGroups.filter { switches[it.id] == true }.map { it.id } else null,
         )
     }
@@ -178,7 +196,7 @@ fun PluginSetupScreen(
             ) {
                 if (installation != null && snapshot.mayChange(installation)) {
                     TextButton(onClick = save, enabled = ready && acts.pending == null, modifier = Modifier.testTag(PluginSetupTags.SAVE)) {
-                        if (acts.pending == PluginActionTags.SAVE) {
+                        if (acts.pending == PluginActionTags.SAVE || (typed && start.current == null)) {
                             CircularProgressIndicator(Modifier.size(18.dp), color = HappyTheme.colors.text, strokeWidth = 2.dp)
                         } else {
                             Text(
@@ -215,7 +233,7 @@ fun PluginSetupScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         pickable.forEach { each ->
                             val about = store?.method(each.id)
-                            MethodCard(each.id, each.label, about?.summary, about?.recommended == true, each.id == (method?.continues ?: picked)) { chosen = each.id }
+                            MethodCard(each.id, each.label, about?.summary, about?.recommended == true, each.id == (method?.continues ?: picked)) { choose(each.id) }
                         }
                     }
                 }
@@ -224,12 +242,13 @@ fun PluginSetupScreen(
                     is PluginAuthMethod.OAuth -> {
                         Step(++step, stringResource(R.string.plugins_step_connect))
                         ConnectCard(plugin.name, method, connected, acts.pending == PluginActionTags.method(method.id), acts.pending == null) { onConnect(method) }
-                        if (!connected) CopySignInLink(method, acts, { onCopyLink(method) }, method.after?.let { form -> { chosen = form } })
+                        if (!connected) CopySignInLink(method, acts, { onCopyLink(method) }, method.after?.let { form -> { choose(form) } })
                         if (signingIn && !connected) Text(stringResource(R.string.plugins_signed_in_browser), style = StoreSpec.note, color = colors.textSecondary, modifier = Modifier.padding(top = 8.dp))
                     }
                     is PluginAuthMethod.Fields -> {
                         Step(++step, stringResource(R.string.plugins_step_fields))
-                        FieldsForm(method, values, acts)
+                        (acts.refusal as? PluginRefusal.Said)?.let { FormProblem(it) }
+                        key(method.id) { FieldsForm(method, values, acts, start) }
                         if (connected) Connected(plugin.name, Modifier.padding(top = 12.dp))
                     }
                     null -> Unit
@@ -272,7 +291,8 @@ fun PluginSetupScreen(
             }
         }
     }
-    RefusalAlert(acts)
+    // A form says what the server said of it itself; anything else is an alert.
+    if (fields == null || acts.refusal !is PluginRefusal.Said) RefusalAlert(acts)
 }
 
 @Composable
@@ -327,7 +347,7 @@ private fun MethodCard(id: String, label: String, summary: String?, recommended:
 }
 
 @Composable
-private fun Radio(on: Boolean) {
+internal fun Radio(on: Boolean) {
     val ink = HappyTheme.colors.text
     Box(
         Modifier.padding(top = 1.dp).size(PluginSetupSpec.radio).clip(RoundedCornerShape(50))
@@ -405,16 +425,32 @@ private fun Connected(name: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** What the server said of the whole form (a tunnel offline): its words on the error tint, 12 over the fields, brought into view and read out as it comes. */
+@Composable
+private fun FormProblem(problem: PluginRefusal.Said) {
+    val colors = HappyTheme.colors
+    val view = remember { BringIntoViewRequester() }
+    LaunchedEffect(problem) { view.bringIntoView() }
+    Row(
+        Modifier.padding(bottom = 12.dp).fillMaxWidth().bringIntoViewRequester(view).clip(RoundedCornerShape(12.dp)).background(colors.boxError.background).padding(12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.testTag(PluginSetupTags.PROBLEM),
+    ) {
+        Icon(Ionicon.AlertCircleOutline, 20.dp, colors.boxError.text)
+        Spacer(Modifier.width(10.dp))
+        Text(problem.message, style = PluginSetupSpec.body, color = colors.text, modifier = Modifier.weight(1f))
+    }
+}
+
 /** A fields method: each field's label over its 48 box, the server's word on it after a refusal, then its help. */
 @Composable
-private fun FieldsForm(method: PluginAuthMethod.Fields, values: MutableMap<String, String>, acts: PluginActs) {
+private fun FieldsForm(method: PluginAuthMethod.Fields, values: MutableMap<String, String>, acts: PluginActs, setup: SetupFields) {
     val refused = (acts.refusal as? PluginRefusal.Fields)?.fields.orEmpty()
     val colors = HappyTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (field in method.fields) {
             Text(field.label, style = happyTextStyle(fontSize = 14, lineHeight = 20, weight = FontWeight.Medium), color = colors.text)
-            HappyTextField(
-                value = values[field.key].orEmpty(),
+            if (setup.picks(field)) EndpointField(field, setup, values, acts) else HappyTextField(
+                value = setup.text(field, values),
                 onValueChange = { values[field.key] = it },
                 placeholder = field.label,
                 textStyle = happyTextStyle(fontSize = 16, lineHeight = 22),

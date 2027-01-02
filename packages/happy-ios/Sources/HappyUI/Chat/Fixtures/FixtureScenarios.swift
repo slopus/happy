@@ -302,7 +302,7 @@ enum FixtureScenarios {
         b.tool("Edit", [
             "file_path": "/Users/fixture/happy/packages/happy-ios/Sources/HappyUI/Navigation/Route.swift",
             "old_string": "case .session:\n    return PlaceholderViewController(title: \"\")",
-            "new_string": "case .session(let id):\n    return ChatViewController(context: context, session: session, sessionId: id)",
+            "new_string": "case .session(let id):\n    return ChatViewController(context: context, session: session, sessionId: id, prefetch: prefetch, opening: .init(tapped: tapped, from: home), draft: drafts[id], places: places)",
         ], result: "The file has been updated.")
         b.tool("MultiEdit", [
             "file_path": "/Users/fixture/happy/packages/happy-ios/Sources/HappyUI/Chat/ChatViewController.swift",
@@ -449,6 +449,8 @@ enum FixtureScenarios {
     }
 
     static func live(_ b: inout Builder) {
+        // `-longLive`: turns before it, so the history is taller than an iPad.
+        if ProcessInfo.processInfo.arguments.contains("-longLive") { long(&b, turns: 12) }
         b.user("Walk me through the keyboard handling, step by step.")
         b.tool("Read", ["file_path": "/Users/fixture/happy/packages/happy-ios/Sources/HappyLayout/Chat/ChatScreenLayout.swift"], result: "…")
     }

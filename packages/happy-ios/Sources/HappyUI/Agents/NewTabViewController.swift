@@ -85,8 +85,13 @@ final class NewTabViewController: UIViewController, ComposeStep {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        // A window made narrower has the drawer, and one made wider loses it.
+        showUnread()
         scroll.frame = view.bounds
-        let layout = NewTabLayout(width: view.bounds.width, sides: LayoutInsets(view.safeAreaInsets),
+        // In the screen's middle beside an open Duo's side bar too, as the
+        // conversation a row opens is.
+        let sides = ChatScreenLayout.sides(size: view.bounds.size, safeArea: LayoutInsets(view.safeAreaInsets))
+        let layout = NewTabLayout(width: view.bounds.width, sides: sides,
                                   rowHeight: NewTabRow.height(at: TextEnvironment(traitCollection).scale), count: rows.count)
         for (row, frame) in zip(rows, layout.rows) { row.setLayoutFrame(frame) }
         // The rows keep clear of the safe area's sides themselves.
@@ -140,6 +145,16 @@ final class NewTabViewController: UIViewController, ComposeStep {
             }
             if row.isEnabled != has { row.isEnabled = has }
         }
+        showUnread()
+    }
+
+    /// Activity's count, as the drawer's row has it, where there is no
+    /// drawer: beside an iPad's sidebar, which by default lists no places.
+    private func showUnread() {
+        guard let index = options.firstIndex(of: .activity) else { return }
+        let beside = ShellViewController.over(self)?.isExpanded == true
+        rows[index].holdsCount = beside
+        rows[index].count = beside ? session.home.allRows.first { $0.targetKind == "feed" }?.count : nil
     }
 
     // MARK: Opening

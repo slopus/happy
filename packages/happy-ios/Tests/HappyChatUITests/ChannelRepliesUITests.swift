@@ -9,7 +9,7 @@ final class ChannelRepliesUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false; _ = skipsQuiescence }
 
     private func keep(_ name: String) {
-        let screenshot = XCUIScreen.main.screenshot()
+        let screenshot = XCUIScreen.lit.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
@@ -29,6 +29,17 @@ final class ChannelRepliesUITests: XCTestCase {
 
     private func element(_ app: XCUIApplication, _ words: String) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
+    }
+
+    /// On the bubble of a message of one's own, which stands at its row's
+    /// right: the row's middle is beside it on an iPad and an open Duo.
+    private func ownBubble(_ row: XCUIElement) -> XCUICoordinate {
+        row.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -80, dy: 0))
+    }
+
+    /// `x` from the left of someone else's row, where its bubble stands.
+    private func bubble(_ row: XCUIElement, x: CGFloat, dy: CGFloat) -> XCUICoordinate {
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: dy)).withOffset(CGVector(dx: x, dy: 0))
     }
 
     private func screens(_ suffix: String, _ more: [String] = []) {
@@ -66,7 +77,7 @@ final class ChannelRepliesUITests: XCTestCase {
         let app = launch()
         let row = element(app, "See you at the demo.")
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.press(forDuration: 1.2)
+        ownBubble(row).press(forDuration: 1.2)
         XCTAssertTrue(app.descendants(matching: .any)["Reply"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["Forward"].firstMatch.exists)
         XCTAssertFalse(app.descendants(matching: .any)["Edit"].firstMatch.exists)
@@ -107,12 +118,17 @@ final class ChannelRepliesUITests: XCTestCase {
 
     func testAQuotesTapReadsAMessageFarUp() {
         let app = launch()
-        app.otherElements["channel-list"].swipeDown(velocity: .slow)
-        sleep(1)
         let row = element(app, "I can take that one.")
+        // Further up than one swipe takes a short window (an open Duo's).
+        for _ in 0..<4 {
+            app.otherElements["channel-list"].swipeDown(velocity: .slow)
+            sleep(1)
+            if row.exists { break }
+        }
         XCTAssertTrue(row.waitForExistence(timeout: 5))
+        app.bringIntoReach(row, dy: row.frame.height * 0.45)
         // The quote is over the words, under the name.
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45)).tap()
+        bubble(row, x: 120, dy: 0.45).tap()
         XCTAssertTrue(element(app, "Message 6, long ago.").waitForExistence(timeout: 8))
         let original = element(app, "Who can write the release notes for Friday?")
         XCTAssertTrue(original.waitForExistence(timeout: 5))
@@ -180,7 +196,7 @@ final class ChannelRepliesUITests: XCTestCase {
         // #release again, with no bar of its own.
         XCTAssertTrue(element(app, "See you at the demo.").waitForExistence(timeout: 5))
         XCTAssertFalse(bar(app).isHittable)
-        app.barButton.tap()
+        app.leaveForHome()
         let general = element(app, "general")
         XCTAssertTrue(general.waitForExistence(timeout: 5))
         general.tap()
@@ -212,7 +228,7 @@ final class ChannelRepliesUITests: XCTestCase {
         let row = element(app, "And the release checklist.")
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         // The line is over the words, under the name.
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.45)).tap()
+        bubble(row, x: 140, dy: 0.45).tap()
         XCTAssertTrue(element(app, "Here are the hero shot and the walkthrough.").waitForExistence(timeout: 8))
         XCTAssertTrue(element(app, "And the release checklist.").waitForExistence(timeout: 5))
         sleep(1)
@@ -228,7 +244,7 @@ final class ChannelRepliesUITests: XCTestCase {
         let answer = element(app, "The release notes are ready for review.")
         XCTAssertTrue(answer.waitForExistence(timeout: 20))
         sleep(1)
-        answer.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: 0.29)).press(forDuration: 1.2)
+        bubble(answer, x: 96, dy: 0.29).press(forDuration: 1.2)
         let action = app.descendants(matching: .any)["Forward"].firstMatch
         XCTAssertTrue(action.waitForExistence(timeout: 5))
         if destination == "channel-general" { keep("task-menu-\(suffix)") }
@@ -259,6 +275,7 @@ final class ChannelRepliesUITests: XCTestCase {
         let row = element(app, words)
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         sleep(2)
+        app.bringIntoReach(row, dy: automation ? 45 : 18)
         let start = row.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 110, dy: automation ? 45 : 18))
         start.press(forDuration: 1.2)
         let action = app.buttons["Reply"].firstMatch
@@ -301,7 +318,8 @@ final class ChannelRepliesUITests: XCTestCase {
         let row = element(app, words)
         XCTAssertTrue(row.waitForExistence(timeout: 25))
         sleep(1)
-        let start = kind == "channel" ? row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)) :
+        app.bringIntoReach(row, dy: kind == "channel" ? row.frame.height / 2 : kind == "task" ? 18 : 45)
+        let start = kind == "channel" ? ownBubble(row) :
             row.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 155, dy: kind == "task" ? 18 : 45))
         start.press(forDuration: 0.06, thenDragTo: start.withOffset(CGVector(dx: -27, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.15)
         XCTAssertFalse(bar(app).exists)
@@ -437,7 +455,7 @@ final class ChannelRepliesUITests: XCTestCase {
         XCTAssertTrue(bar(app).waitForExistence(timeout: 8))
         app.barButton.tap()
         XCTAssertTrue(element(app, "See you at the demo.").waitForExistence(timeout: 5))
-        app.barButton.tap()
+        app.leaveForHome()
         let task = element(app, "Plan the launch")
         XCTAssertTrue(task.waitForExistence(timeout: 5))
         task.tap()

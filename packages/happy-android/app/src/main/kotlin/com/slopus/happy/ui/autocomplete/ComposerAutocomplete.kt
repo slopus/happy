@@ -349,6 +349,8 @@ private fun SuggestionCard(suggestions: List<Suggestion>, selected: Int, onSelec
                     Suggestion.Happy -> HappySuggestion()
                     Suggestion.Channel -> ChannelSuggestion()
                     is Suggestion.VaultPlace -> VaultSuggestion(suggestion.vault.name)
+                    is Suggestion.ComputerPlace -> ComputerSuggestion(suggestion.computer)
+                    is Suggestion.RepositoryPlace -> RepositorySuggestion(suggestion.repository)
                     is Suggestion.SurfacePlace -> SurfaceSuggestion(suggestion.surface)
                     is Suggestion.AgentPlace -> AgentSuggestion(suggestion.agent)
                     is Suggestion.ArtifactPlace -> ArtifactSuggestion(suggestion.artifact)
@@ -606,6 +608,31 @@ private fun RowScope.PlaceWords(name: String, detail: String?) {
 private fun RowScope.VaultSuggestion(name: String) {
     PlaceMark { Icon(Ionicon.FolderOutline, AutocompleteSpec.icon, HappyTheme.colors.textSecondary) }
     PlaceWords(name, stringResource(R.string.vaults_kind))
+}
+
+/** A computer, as `@` offers it: a screen, 18 in the circle; its name, then its system and where it stands ("macOS · Online"). */
+@Composable
+private fun RowScope.ComputerSuggestion(computer: com.slopus.happy.autocomplete.MentionComputer) {
+    PlaceMark { Icon(Ionicon.DesktopOutline, AutocompleteSpec.icon, HappyTheme.colors.textSecondary) }
+    val status = computer.status?.let { stringResource(com.slopus.happy.ui.connection.statusWord(it)) }
+    PlaceWords(computer.name, listOfNotNull(computer.os?.let { com.slopus.happy.ui.connection.systemName(it) }, status).joinToString(" · ").ifEmpty { null })
+}
+
+/** A repository, as `@` offers it: a branch, 18 in the circle; its name whole, then its host and path in what is left of the line. */
+@Composable
+private fun RowScope.RepositorySuggestion(repository: com.slopus.happy.autocomplete.MentionRepository) {
+    val colors = HappyTheme.colors
+    PlaceMark { Icon(Ionicon.GitBranchOutline, AutocompleteSpec.icon, colors.textSecondary) }
+    Text(repository.name, style = AutocompleteSpec.command, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(
+        repository.place.orEmpty(),
+        style = AutocompleteSpec.label,
+        color = colors.textSecondary,
+        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.weight(1f).padding(start = AutocompleteSpec.labelGap).testTag(AutocompleteTags.LABEL),
+    )
 }
 
 /** One of the reader's Surfaces on a local daemon, as `@` offers it: a vault as [VaultSuggestion], else layers and its name. */

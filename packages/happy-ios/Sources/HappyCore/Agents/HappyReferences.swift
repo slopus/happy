@@ -32,7 +32,7 @@ public enum HappyReferences {
     }
 
     /// The kinds a reader resolves; any other well-formed kind reads as inert text.
-    public static let knownKinds: Set<String> = ["artifact", "agent", "workspace", "project", "quest", "service", "surface", "vault", "user", "channel"]
+    public static let knownKinds: Set<String> = ["artifact", "agent", "workspace", "project", "quest", "service", "surface", "vault", "user", "channel", "computer", "repository"]
 
     static let maxTagLength = 512
     static let maxValueLength = 256
@@ -221,6 +221,8 @@ public enum HappyReferences {
             if let other = link.instanceId, other != instanceId { return placeholder(reference, server: server) }
             if let other = link.server, other != server { return placeholder(reference, server: server) }
             if named.kind == .space { return written.isEmpty ? (named.preview ? L.native_happyReferences_spacePreview : L.native_happyReferences_space) : written }
+            // Its list not read yet (offline, say), a computer or repository keeps the words it was written with.
+            if named.kind == .computer || named.kind == .repository, case .link(_, reading: true) = view(reference), !written.isEmpty { return written }
             let name = view(reference).label.trimmingCharacters(in: .whitespacesAndNewlines)
             // A channel the reader doesn't see is "#" and the words it was written with.
             if named.kind == .channel, view(reference) == .text(placeholder(reference, server: server)) {

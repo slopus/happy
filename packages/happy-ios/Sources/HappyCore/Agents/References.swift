@@ -141,6 +141,10 @@ public struct References: Equatable, Sendable {
     /// Whether a vault is written `happy://vaults/<id>` where others read it
     /// (`Vaults.linksCapability`), not `happy://surfaces/<id>`.
     public var writesVaultLinks = false
+    /// Whether an `@` offers computers and repositories
+    /// (`capabilities.computeLinks`): without it, others may read a link to
+    /// one as words without its name. One already written always reads and opens.
+    public var writesComputeLinks = false
     /// The channels the person can see, by ID, as named (never a DM): a
     /// channel link reads as "#" and the name, and opens it.
     public var channels: [String: String] = [:]
@@ -157,6 +161,12 @@ public struct References: Equatable, Sendable {
     /// `quests` flag is on (`Quest`): `happy://quests/<id>`
     /// opens one. Nil while it is off, where such a link is inert.
     public var quests: [String: String]?
+    /// The Happy Cloud server's computers and repositories this person may
+    /// see, by ID, as its own lists say (`Store.read(_:)`). Nil while a list
+    /// hasn't been read; empty where the server has none or refuses it. One
+    /// it leaves out is unavailable, hidden and missing alike.
+    public var computers: [String: ListedComputer]? = [:]
+    public var repositories: [String: ListedRepository]? = [:]
     /// The server previews Happy links for the reader
     /// (`capabilities.happyLinkPreviews`): their cards are its, and the
     /// phone's own fill (`happyCard`) only stands in where it doesn't.
@@ -443,6 +453,10 @@ public struct References: Equatable, Sendable {
             // Set apart as a person is, and it opens; one the reader can't see is its words.
             guard let name = channels[reference.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return inert }
             return .mention("#" + name, me: false)
+        case "computer":
+            return listed(computers.map { $0[reference.id]?.name }, L.native_happyCards_computer, inert)
+        case "repository":
+            return listed(repositories.map { $0[reference.id]?.name }, L.native_happyCards_repository, inert)
         case "quest" where quests != nil:
             // A Happy Cloud server's quest (`Quest`), by its name;
             // one not read yet still opens, and reads itself.
@@ -452,6 +466,26 @@ public struct References: Equatable, Sendable {
             // Happy Agent's projects aren't on this phone; services open nowhere yet.
             return inert
         }
+    }
+
+    /// What a computer or repository reads as: `name` nil while its list is
+    /// read, and holding nil where the list leaves it out.
+    private func listed(_ name: String??, _ kind: String, _ inert: View) -> View {
+        guard let read = name else { return .link(kind, reading: true) }
+        guard let name = read?.trimmingCharacters(in: .whitespacesAndNewlines) else { return inert }
+        return .link(name.isEmpty ? kind : name)
+    }
+
+    /// The lists `text` needs, by tag or link, that haven't been read.
+    public func unreadLists(in text: String) -> Set<ServerList> {
+        let unread = ServerList.allCases.filter { $0 == .computers ? computers == nil : repositories == nil }
+        guard !unread.isEmpty else { return [] }
+        var kinds: Set<String> = []
+        if Self.holds(text, "<happy-computer") || Self.holds(text, "<happy-repository") {
+            for case .reference(let reference, _) in HappyReferences.parse(text) { kinds.insert(reference.kind) }
+        }
+        if Self.holds(text, "/computers/") || Self.holds(text, "/repositories/") { kinds.formUnion(linked(in: text).map(\.kind.rawValue)) }
+        return Set(unread.filter { kinds.contains($0.kind.rawValue) })
     }
 
     /// Whether `reference` names an agent that is there but private to the

@@ -33,7 +33,7 @@ final class LiveDriverUITests: XCTestCase {
             log.append("\(index): \(step)")
             if let name = step["tap"] as? String { try find(app, name).tap() }
             if let point = step["tapAt"] as? [Double] {
-                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point[0], dy: point[1])).tap()
+                app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point[0], dy: point[1])).tap()
             }
             if let name = step["button"] as? String {
                 let button = app.buttons.matching(NSPredicate(format: "label == %@", name)).element(boundBy: max(0, app.buttons.matching(NSPredicate(format: "label == %@", name)).count - 1))
@@ -43,7 +43,7 @@ final class LiveDriverUITests: XCTestCase {
             if let name = step["toggle"] as? String { app.switches.matching(NSPredicate(format: "label == %@", name)).firstMatch.tap() }
             if let name = step["hold"] as? String { try find(app, name).press(forDuration: 1.0) }
             if let point = step["holdAt"] as? [Double] {
-                app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point[0], dy: point[1])).press(forDuration: 1.0)
+                app.screen.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point[0], dy: point[1])).press(forDuration: 1.0)
             }
             if let name = step["drag"] as? String, let onto = step["to"] as? String {
                 try find(app, name).press(forDuration: 0.8, thenDragTo: try find(app, onto), withVelocity: .slow, thenHoldForDuration: 0.6)
@@ -61,14 +61,14 @@ final class LiveDriverUITests: XCTestCase {
             }
             if let seconds = step["sleep"] as? Double { Thread.sleep(forTimeInterval: seconds) }
             if let name = step["shot"] as? String {
-                try XCUIScreen.main.screenshot().pngRepresentation.write(to: out.appendingPathComponent("\(name).png"))
+                try XCUIScreen.lit.screenshot().pngRepresentation.write(to: out.appendingPathComponent("\(name).png"))
             }
             if let direction = step["swipe"] as? String {
                 switch direction {
-                case "up": app.swipeUp()
-                case "down": app.swipeDown()
-                case "left": app.swipeLeft()
-                default: app.swipeRight()
+                case "up": app.screen.swipeUp()
+                case "down": app.screen.swipeDown()
+                case "left": app.screen.swipeLeft()
+                default: app.screen.swipeRight()
                 }
             }
             if let line = step["run"] as? String { try handOff(line, file: out.appendingPathComponent("pending")) }

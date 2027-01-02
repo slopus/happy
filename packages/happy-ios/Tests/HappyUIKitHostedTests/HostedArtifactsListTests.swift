@@ -179,6 +179,24 @@ final class HostedArtifactsListTests: XCTestCase {
         screen.list.items.filter { $0.kind == .heading }.map(\.accessibilityLabel)
     }
 
+    /// Midnight's `.NSCalendarDayChanged` comes on whatever thread the system
+    /// posts it from: the lists grouped by day take it there, and live.
+    func testTheDayChangingOffTheMainThreadIsTaken() async throws {
+        let opened = try await open(ArtifactCatalogDaemon(items: Self.fixture()))
+        let screen = opened.screen
+        try await wait("the catalog") { rows(screen).count == 7 }
+        let others = [FeedViewController(session: opened.session), VaultViewController(session: opened.session, surfaceId: "designs", vaultName: "Designs")]
+        for other in others { other.loadViewIfNeeded() }
+        await withCheckedContinuation { done in
+            DispatchQueue.global().async {
+                NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+                done.resume()
+            }
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(rows(screen).count, 7)
+    }
+
     func testTheCatalogInDateGroupsWithAThumbnailLightAndDark() async throws {
         let daemon = ArtifactCatalogDaemon(items: Self.fixture())
         let opened = try await open(daemon)

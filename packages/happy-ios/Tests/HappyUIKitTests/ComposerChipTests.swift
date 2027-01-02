@@ -38,6 +38,14 @@ final class ComposerChipTests: XCTestCase {
         XCTAssertNotNil(editor.textLayoutManager, "still TextKit 2")
     }
 
+    func testAComputerAndARepositoryAreChips() {
+        let saved = "Build [happy](happy://repositories/r1) on [core](happy://computers/01a24d4f-c3c4-73bb-8856-99259eac94fd)"
+        card.setMarkdown(saved, animatesHeight: false)
+        XCTAssertEqual(card.text, "Build \u{202F}@happy\u{202F}\u{2060} on \u{202F}@core\u{202F}\u{2060}")
+        XCTAssertEqual(card.markdown, saved)
+        XCTAssertNotNil(editor.textStorage.attribute(.composerChip, at: 7, effectiveRange: nil))
+    }
+
     func testBackspaceTakesItWholeAndUndoPutsItBack() throws {
         card.setMarkdown("See \(link)", animatesHeight: false)
         XCTAssertTrue(editor.becomeFirstResponder())

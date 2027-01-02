@@ -226,6 +226,8 @@ final class ClientToolScreens: ClientToolHost {
             case .space: return references.servesSpaces
             case .user: return UserProfileViewController.offered(session)
             case .quest: return references.quests != nil
+            case .computer: return ComputeViewController.offered(session)
+            case .repository: return session.isCloud
             case .workspace, .project, .service: return false
             // Joined or shown in the sidebar, where the server keeps folders.
             case .folder: return session.home.serves(SidebarArrangementStore.foldersCapability)

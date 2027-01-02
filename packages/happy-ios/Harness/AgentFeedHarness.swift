@@ -577,7 +577,9 @@ final class AgentFeedHarness {
             let home = AgentHomeViewController(context: context, id: connection.id)
             let navigation = UINavigationController(rootViewController: home)
             AppCoordinator.applyAppearance(to: navigation.navigationBar)
-            window.rootViewController = navigation
+            // Under the app's own shell, which puts home in an iPad's sidebar.
+            let shell = ShellViewController(context: context, phone: navigation)
+            window.rootViewController = shell
             window.layoutIfNeeded()
             if arguments.contains("-dark") { window.overrideUserInterfaceStyle = .dark }
             if arguments.contains("-script") {
@@ -592,22 +594,23 @@ final class AgentFeedHarness {
                 PhoneDrawer.of(navigation)?.open(animated: false)
                 return
             case "artifacts":
-                navigation.pushViewController(ArtifactsViewController(session: session), animated: false)
+                shell.setStack(shell.stack + [ArtifactsViewController(session: session)], animated: false)
                 return
             case "todo":
                 let groceries = Artifact(id: "groceries", version: 1, type: "todo", title: "Groceries", followsLatest: true)
-                navigation.pushViewController(ArtifactScreens.make(session: session, artifact: groceries), animated: false)
+                shell.setStack(shell.stack + [ArtifactScreens.make(session: session, artifact: groceries)], animated: false)
                 return
             case "settings":
                 SettingsViewController.open(context: context, computer: connection.id, reveal: SettingsIndex.systemMonitor.id, from: home)
                 return
             case "monitor":
-                navigation.pushViewController(await MonitorScreens.make(session: session), animated: false)
+                let monitor = await MonitorScreens.make(session: session)
+                shell.setStack(shell.stack + [monitor], animated: false)
                 return
             default: return
             }
             let feed = FeedViewController(session: session)
-            navigation.pushViewController(feed, animated: false)
+            shell.setStack(shell.stack + [feed], animated: false)
             if let index = arguments.firstIndex(of: "-filter"), arguments.indices.contains(index + 1), let filter = FeedFilter(rawValue: arguments[index + 1]) {
                 feed.loadViewIfNeeded()
                 feed.choose(filter)

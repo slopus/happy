@@ -18,7 +18,7 @@ final class AppModeUITests: XCTestCase {
     }
 
     private func keep(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
@@ -89,8 +89,10 @@ final class AppModeUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 20), "the conversation never showed")
         // The app's card says so once the page's head is read.
         sleep(3)
+        // On a short window (an open Duo's) it starts above the newest message.
+        app.bringIntoReach(card, dy: 60)
         keep(shot)
-        card.tap()
+        card.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: min(100, card.frame.width / 2), dy: 60)).tap()
     }
 
     func testTheCardOpensTheAppFullScreenAndOnlyTheCloseButtonClosesIt() throws {

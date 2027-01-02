@@ -2588,6 +2588,12 @@ final class ChatViewController: UIViewController, ComposeHosting, KeyboardPushed
             let store = session.store
             Task { await store.readAgents(agents) }
         }
+        // And the server's computers and repositories, once one is named.
+        let lists = fresh.reduce(into: Set<ServerList>()) { $0.formUnion(known.unreadLists(in: $1.text)) }
+        if !lists.isEmpty {
+            let store = session.store
+            Task { await store.read(lists) }
+        }
         let copiedId = copied?.id
         let shown = proposals.shown
         let widgetsHeld = widgetsHeld

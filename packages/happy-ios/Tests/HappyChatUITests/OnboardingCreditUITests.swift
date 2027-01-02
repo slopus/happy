@@ -17,7 +17,7 @@ final class OnboardingCreditUITests: XCTestCase {
     /// For review, only where `HAPPY_SHOTS_DIR` is set (`TEST_RUNNER_HAPPY_SHOTS_DIR`).
     private func shoot(_ name: String) {
         guard let dir = ProcessInfo.processInfo.environment["HAPPY_SHOTS_DIR"] else { return }
-        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        try? XCUIScreen.lit.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
     }
 
     func testTheAmountsAreChosenAndComingBackFromStripeMovesOn() {
@@ -36,7 +36,7 @@ final class OnboardingCreditUITests: XCTestCase {
         XCTAssertEqual(add.label, "Add $20")
         shoot("credit-20")
         add.tap()
-        let close = app.buttons["Close"]
+        let close = app.browserClose
         XCTAssertTrue(close.waitForExistence(timeout: 10), "Stripe's page in the app's browser")
         sleep(1)
         close.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()

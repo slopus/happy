@@ -110,6 +110,10 @@ public struct PluginImage: Decodable, Equatable, Sendable {
 /// provider's page (`oauth`), or values typed here (`fields`).
 public enum PluginAuthMethod: Decodable, Equatable, Sendable {
     public struct Field: Decodable, Equatable, Sendable {
+        /// `endpoint`: picked from the server's endpoints (`PluginEndpoint`),
+        /// its secret's ID sent. Anything else is typed.
+        public enum Kind: String, Equatable, Sendable { case text, endpoint }
+
         public var key: String
         public var label: String
         public var help: String
@@ -117,12 +121,14 @@ public enum PluginAuthMethod: Decodable, Equatable, Sendable {
         /// Typed into a secure field, sent once and never shown again.
         public var secret: Bool
         public var multiline: Bool
+        /// A kind this app doesn't know, or none, is text.
+        public var kind: Kind
 
-        public init(key: String, label: String? = nil, help: String = "", required: Bool = false, secret: Bool = false, multiline: Bool = false) {
-            self.key = key; self.label = label ?? key; self.help = help; self.required = required; self.secret = secret; self.multiline = multiline
+        public init(key: String, label: String? = nil, help: String = "", required: Bool = false, secret: Bool = false, multiline: Bool = false, kind: Kind = .text) {
+            self.key = key; self.label = label ?? key; self.help = help; self.required = required; self.secret = secret; self.multiline = multiline; self.kind = kind
         }
 
-        enum CodingKeys: String, CodingKey { case key, label, help, required, secret, multiline }
+        enum CodingKeys: String, CodingKey { case key, label, help, required, secret, multiline, kind }
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             key = try c.decode(String.self, forKey: .key)
@@ -131,6 +137,7 @@ public enum PluginAuthMethod: Decodable, Equatable, Sendable {
             required = (try? c.decodeIfPresent(Bool.self, forKey: .required)) ?? false
             secret = (try? c.decodeIfPresent(Bool.self, forKey: .secret)) ?? false
             multiline = (try? c.decodeIfPresent(Bool.self, forKey: .multiline)) ?? false
+            kind = (try? c.decodeIfPresent(String.self, forKey: .kind)).flatMap(Kind.init(rawValue:)) ?? .text
         }
     }
 

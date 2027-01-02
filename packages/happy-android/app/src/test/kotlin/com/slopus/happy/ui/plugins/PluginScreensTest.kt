@@ -15,9 +15,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.plugins.CurrentSetup
+import com.slopus.happy.plugins.EndpointsState
 import com.slopus.happy.plugins.GroupState
 import com.slopus.happy.plugins.Installability
 import com.slopus.happy.plugins.InstallationStatus
@@ -517,5 +521,338 @@ class PluginScreensTest {
         assertEquals(PluginInstall(PluginInstall.State.Ready, "i2"), ready.installOf(github))
         val said = github.copy(install = PluginInstall(PluginInstall.State.NotInstalled, null))
         assertEquals(PluginInstall.State.NotInstalled, ready.installOf(said).state)
+    }
+
+    private val prometheus = PluginsState.Loaded(StoreFixtures.withPrometheus())
+    private val saves = mutableListOf<Map<String, String>>()
+
+    /** Prometheus's setup with its endpoint method picked, its fields starting from what [choices] says when it is drawn. */
+    private fun endpointSetup(acts: PluginActs = PluginActs(), state: PluginsState = prometheus, choices: () -> SetupFields) {
+        prometheusSetup(acts, state, choices)
+        rule.node(PluginSetupTags.method("endpoint")).performClick()
+        rule.waitForIdle()
+    }
+
+    private fun prometheusSetup(acts: PluginActs = PluginActs(), state: PluginsState = prometheus, choices: () -> SetupFields) = rule.setHappyContent {
+        PluginSetupScreen(state, "prometheus", "i-prometheus", null, acts, false, {}, { m, v, _ -> savedWith += m?.id; saves += v }, {}, {}, {}, setup = choices())
+    }
+
+    private val savedWith = mutableListOf<String?>()
+    private val endpointField get() = rule.node(PluginActionTags.field("secret_id"))
+    private fun option(id: String) = rule.node(EndpointPickerTags.option(id))
+    private fun text(words: String) = rule.onNodeWithText(words, useUnmergedTree = true)
+
+    @Test
+    fun anEndpointIsPickedFromAListAndItsIdSavedUnseen() {
+        var reads = 0
+        endpointSetup { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), onRefresh = { reads++ }) }
+        text("Choose an endpoint").assertExists()
+        endpointField.performClick()
+        rule.waitForIdle()
+        assertEquals("opening reads the list again", 1, reads)
+        for (words in listOf("prometheus.tunnel", "via Office · Online", "prometheus-lab.tunnel:9090", "via Lab · Offline", "*.example.com")) text(words).assertExists()
+        rule.onAllNodesWithText("Direct", useUnmergedTree = true).assertCountEquals(1)
+        for (words in listOf("Only yours, so the team can’t use it", "Covers several hosts, and this needs exactly one", "Its tunnel was removed")) text(words).assertExists()
+        for (id in listOf("s-wide", "s-mine", "s-old")) option(id).assertIsNotEnabled()
+        // An offline tunnel's route can be picked; connecting says it is offline.
+        option("s-lab").assertIsEnabled()
+        rule.onAllNodesWithTag(EndpointPickerTags.SEARCH, useUnmergedTree = true).assertCountEquals(0)
+        option("s-office").performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(EndpointPickerTags.SHEET, useUnmergedTree = true).assertCountEquals(0)
+        text("Office Prometheus").assertExists()
+        rule.onAllNodesWithText("s-office", substring = true, useUnmergedTree = true).assertCountEquals(0)
+        rule.node(PluginSetupTags.SAVE).performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-office")), saves)
+    }
+
+    /** What it is connected through comes picked, is nothing to save by itself, and goes along once something else is filled in. */
+    @Test
+    fun theEndpointItIsConnectedThroughComesPicked() {
+        endpointSetup(state = PluginsState.Loaded(StoreFixtures.withPrometheus(InstallationStatus.Active))) {
+            SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), CurrentSetup(mapOf("secret_id" to "s-office")), "endpoint")
+        }
+        text("Office Prometheus").assertExists()
+        rule.onNodeWithText("Done").performClick()
+        assertEquals(listOf(emptyMap<String, String>()), saves)
+        rule.node(PluginActionTags.field("base_path")).performTextInput("/prometheus")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(mapOf("secret_id" to "s-office", "base_path" to "/prometheus"), saves.last())
+    }
+
+    @Test
+    fun anOpenListFollowsTheServer() {
+        var options by mutableStateOf(emptyList<com.slopus.happy.plugins.EndpointOption>())
+        endpointSetup { SetupFields(EndpointsState.Loaded(options)) }
+        endpointField.performClick()
+        rule.waitForIdle()
+        text("No endpoints yet").assertExists()
+        rule.node(EndpointPickerTags.ADD).assertExists()
+        // A route added elsewhere comes into the open list.
+        options = StoreFixtures.endpoints
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(EndpointPickerTags.EMPTY, useUnmergedTree = true).assertCountEquals(0)
+        option("s-office").performClick()
+        rule.waitForIdle()
+        rule.node(PluginSetupTags.SAVE).assertIsEnabled()
+        // Removed elsewhere, it is no longer picked and can't be sent.
+        options = options.filter { it.secretId != "s-office" }
+        rule.waitForIdle()
+        text("Choose an endpoint").assertExists()
+        rule.node(PluginActionTags.field("base_path")).performTextInput("/prometheus")
+        rule.node(PluginSetupTags.SAVE).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aLongListIsSearchedByNameHostAndTunnel() {
+        endpointSetup { SetupFields(EndpointsState.Loaded(StoreFixtures.manyEndpoints)) }
+        endpointField.performClick()
+        rule.waitForIdle()
+        rule.node(EndpointPickerTags.SEARCH_FIELD).performTextInput("cluster 7")
+        rule.waitForIdle()
+        option("s-7").assertExists()
+        rule.onAllNodesWithTag(EndpointPickerTags.option("s-office"), useUnmergedTree = true).assertCountEquals(0)
+        rule.node(EndpointPickerTags.SEARCH_FIELD).performTextInput("zz")
+        rule.waitForIdle()
+        text("No endpoints match “cluster 7zz”.").assertExists()
+    }
+
+    @Test
+    fun theEndpointFieldWaitsRetriesAndFallsBackToTyping() {
+        var state by mutableStateOf<EndpointsState>(EndpointsState.Loading)
+        var retries = 0
+        endpointSetup { SetupFields(state, onRefresh = { retries++ }) }
+        text("Loading endpoints…").assertExists()
+        endpointField.assertIsNotEnabled()
+        state = EndpointsState.Failed
+        text("Endpoints couldn’t be loaded").assertExists()
+        endpointField.performClick()
+        assertEquals(1, retries)
+        rule.onAllNodesWithTag(EndpointPickerTags.SHEET, useUnmergedTree = true).assertCountEquals(0)
+        // A server without the list: the plain field, typed as before.
+        state = EndpointsState.Unsupported
+        endpointField.performTextInput(" prometheus.tunnel ")
+        rule.node(PluginSetupTags.SAVE).performClick()
+        assertEquals(listOf(mapOf("secret_id" to "prometheus.tunnel")), saves)
+    }
+
+    @Test
+    fun aRefusedEndpointSaysWhyUntilAnotherIsPicked() {
+        val acts = PluginActs()
+        endpointSetup(acts) { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), CurrentSetup(mapOf("secret_id" to "s-lab")), "endpoint") }
+        acts.refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("secret_id" to "This endpoint doesn't allow /api/v1."))
+        rule.waitForIdle()
+        rule.node(PluginActionTags.fieldError("secret_id")).assertTextEquals("This endpoint doesn't allow /api/v1.")
+        assertEquals("This endpoint doesn't allow /api/v1.", endpointField.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Error])
+        endpointField.performClick()
+        rule.waitForIdle()
+        option("s-office").performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(PluginActionTags.fieldError("secret_id"), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun theInstallationsPagePicksAnEndpointToo() {
+        val configured = mutableListOf<Map<String, String>>()
+        rule.setHappyContent {
+            PluginInstallationScreen(
+                prometheus, "i-prometheus", emptyList(), PluginActs(), false, { _, _ -> }, { _, _, v -> configured += v }, { _, _ -> }, {}, {},
+                setup = SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints)),
+            )
+        }
+        rule.node(PluginActionTags.method("endpoint")).performClick()
+        rule.node(PluginActionTags.SAVE).assertIsNotEnabled()
+        endpointField.performClick()
+        rule.waitForIdle()
+        option("s-cloud").performClick()
+        rule.waitForIdle()
+        rule.node(PluginActionTags.SAVE).performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-cloud")), configured)
+    }
+
+    @Test
+    fun theEndpointPickersSizes() {
+        endpointSetup { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints)) }
+        val box = endpointField.bounds
+        assertDp("an empty field is a text field's 48", PluginSetupSpec.fieldHeight, box.bottom - box.top)
+        assertDp("on the keylines", PHONE_WIDTH - 32, box.right - box.left)
+        endpointField.performClick()
+        rule.waitForIdle()
+        val row = option("s-office").bounds
+        assertTrue("a row is at least 64", row.bottom - row.top >= EndpointPickerSpec.optionMinHeight)
+        assertDp("the whole width is the target", PHONE_WIDTH, row.right - row.left)
+    }
+
+    private val connected = PluginsState.Loaded(StoreFixtures.withPrometheus(InstallationStatus.Active))
+    private fun setUp(texts: Map<String, String> = mapOf("base_path" to "/prometheus"), method: String = "endpoint") =
+        SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), CurrentSetup(mapOf("secret_id" to "s-office"), texts), method)
+    private val basePath get() = rule.node(PluginActionTags.field("base_path"))
+
+    private fun pick(id: String) {
+        endpointField.performClick()
+        rule.waitForIdle()
+        option(id).performClick()
+        rule.waitForIdle()
+    }
+
+    /** Set up again, the form starts from what is saved, which is nothing to save until it changes. */
+    @Test
+    fun savedTextComesPrefilledAndIsNoEdit() {
+        endpointSetup(state = connected) { setUp() }
+        basePath.assertTextEquals("/prometheus")
+        rule.onNodeWithText("Done").performClick()
+        assertEquals(listOf(emptyMap<String, String>()), saves)
+        // Typed and put back is no edit either.
+        basePath.performTextReplacement("/other")
+        rule.onNodeWithText("Save").assertExists()
+        basePath.performTextReplacement("/prometheus")
+        rule.onNodeWithText("Done").assertExists()
+    }
+
+    @Test
+    fun changingTheEndpointAloneKeepsThePath() {
+        endpointSetup(state = connected) { setUp() }
+        pick("s-cloud")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-cloud", "base_path" to "/prometheus")), saves)
+    }
+
+    @Test
+    fun aClearedPathIsSentEmpty() {
+        endpointSetup(state = connected) { setUp() }
+        basePath.performTextClearance()
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-office", "base_path" to "")), saves)
+    }
+
+    /** A server that doesn't say, or a form of another method than the saved one: blank, and not sent. */
+    @Test
+    fun withoutSavedTextThePathStartsBlank() {
+        var setup by mutableStateOf(setUp(texts = emptyMap()))
+        endpointSetup(state = connected) { setup }
+        rule.onAllNodesWithText("/prometheus", useUnmergedTree = true).assertCountEquals(0)
+        pick("s-cloud")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-cloud")), saves)
+        setup = setUp(method = "url")
+        rule.waitForIdle()
+        rule.onAllNodesWithText("/prometheus", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** Nothing is saved over what hasn't been read yet, and what comes in late leaves what the person did alone. */
+    @Test
+    fun savingWaitsForWhatIsSaved() {
+        var setup by mutableStateOf(SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), current = null, method = "endpoint"))
+        endpointSetup(state = connected) { setup }
+        pick("s-cloud")
+        rule.node(PluginSetupTags.SAVE).assertIsNotEnabled()
+        setup = setUp()
+        rule.waitForIdle()
+        rule.node(PluginSetupTags.SAVE).performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-cloud", "base_path" to "/prometheus")), saves)
+    }
+
+    @Test
+    fun theInstallationsPageStartsFromWhatIsSavedToo() {
+        val configured = mutableListOf<Map<String, String>>()
+        rule.setHappyContent {
+            PluginInstallationScreen(connected, "i-prometheus", emptyList(), PluginActs(), false, { _, _ -> }, { _, _, v -> configured += v }, { _, _ -> }, {}, {}, setup = setUp())
+        }
+        rule.node(PluginActionTags.method("endpoint")).performClick()
+        basePath.assertTextEquals("/prometheus")
+        basePath.performTextClearance()
+        rule.node(PluginActionTags.SAVE).performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-office", "base_path" to "")), configured)
+    }
+
+    /** A public or a private Prometheus: one card each, its own form and guide under them, and only the picked form is sent. */
+    @Test
+    fun publicAndPrivateAreTwoFormsThatShareNothing() {
+        val acts = PluginActs()
+        prometheusSetup(acts) { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints)) }
+        for (words in listOf("Public HTTPS address", "Private network or saved endpoint", "Connect a public Prometheus")) text(words).assertExists()
+        rule.node(PluginActionTags.field("url")).performScrollTo().performTextInput("http://prometheus.example.com")
+        rule.node(PluginActionTags.field("token")).performScrollTo().performTextInput("t0ken")
+        acts.refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("url" to "Enter an https:// address."))
+        rule.waitForIdle()
+        rule.node(PluginActionTags.fieldError("url")).assertExists()
+
+        rule.node(PluginSetupTags.method("endpoint")).performScrollTo().performClick()
+        rule.waitForIdle()
+        for (gone in listOf("url", "token", "username", "password")) rule.onAllNodesWithTag(PluginActionTags.field(gone), useUnmergedTree = true).assertCountEquals(0)
+        text("Connect through a Happy tunnel").assertExists()
+        rule.onNodeWithText("Done").assertExists()
+        pick("s-office")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(listOf<String?>("endpoint"), savedWith)
+        assertEquals(listOf(mapOf("secret_id" to "s-office")), saves)
+
+        // Back: what was typed is still there, what was said of it is not.
+        rule.node(PluginSetupTags.method("url")).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(PluginActionTags.fieldError("url"), useUnmergedTree = true).assertCountEquals(0)
+        rule.node(PluginActionTags.field("url")).assertTextEquals("http://prometheus.example.com")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals("url", savedWith.last())
+        assertEquals(mapOf("url" to "http://prometheus.example.com", "token" to "t0ken"), saves.last())
+    }
+
+    /** Two methods with a field of the same key: what is typed, or saved, in one never shows in the other. */
+    @Test
+    fun aFieldTwoMethodsShareKeepsToItsOwn() {
+        fun method(id: String) = com.slopus.happy.plugins.PluginAuthMethod.Fields(
+            id, "Method $id", listOf(com.slopus.happy.plugins.PluginField("host", "Host", "", required = true, secret = false, multiline = false)),
+        )
+        val shared = StoreFixtures.withPrometheus(InstallationStatus.Active).let { snapshot ->
+            snapshot.copy(
+                plugins = snapshot.plugins.map { if (it.key == "prometheus") it.copy(authMethods = listOf(method("a"), method("b"))) else it },
+                installations = snapshot.installations.map { if (it.id == "i-prometheus") it.copy(authMethod = "a") else it },
+            )
+        }
+        prometheusSetup(state = PluginsState.Loaded(shared)) { SetupFields(EndpointsState.Unsupported, CurrentSetup(texts = mapOf("host" to "saved")), "a") }
+        val host = { rule.node(PluginActionTags.field("host")) }
+        host().assertTextEquals("saved")
+        host().performTextReplacement("typed")
+        rule.node(PluginSetupTags.method("b")).performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithText("typed").assertCountEquals(0)
+        rule.onAllNodesWithText("saved").assertCountEquals(0)
+        rule.onNodeWithText("Done").assertExists()
+        rule.node(PluginSetupTags.method("a")).performClick()
+        rule.waitForIdle()
+        host().assertTextEquals("typed")
+    }
+
+    /** An offline tunnel (`502 provider_unavailable`) is about the whole form: said over its fields, all that was entered kept, until it is tried or changed. */
+    @Test
+    fun anOfflineTunnelIsSaidInTheFormWhichKeepsWhatWasEntered() {
+        val acts = PluginActs()
+        prometheusSetup(acts) { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints)) }
+        rule.node(PluginSetupTags.method("endpoint")).performClick()
+        rule.waitForIdle()
+        pick("s-lab")
+        basePath.performTextInput("/prometheus")
+        fun refuse() {
+            kotlinx.coroutines.runBlocking {
+                acts.run(PluginActionTags.SAVE) { throw com.slopus.happy.plugins.PluginsException(com.slopus.happy.plugins.PluginRefusal.Said("The tunnel Lab is offline.")) }
+            }
+            rule.waitForIdle()
+        }
+        refuse()
+        rule.node(PluginSetupTags.PROBLEM).assertIsDisplayed()
+        text("The tunnel Lab is offline.").assertIsDisplayed()
+        rule.onAllNodesWithTag(PluginActionTags.fieldError("secret_id"), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithText("OK").assertCountEquals(0)
+        text("Lab Prometheus").assertExists()
+        basePath.assertTextEquals("/prometheus")
+        rule.node(PluginSetupTags.SAVE).assertIsEnabled().performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-lab", "base_path" to "/prometheus")), saves)
+        // Another endpoint, or the other form, and it is gone.
+        pick("s-office")
+        rule.onAllNodesWithTag(PluginSetupTags.PROBLEM, useUnmergedTree = true).assertCountEquals(0)
+        refuse()
+        rule.node(PluginSetupTags.method("url")).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(PluginSetupTags.PROBLEM, useUnmergedTree = true).assertCountEquals(0)
     }
 }

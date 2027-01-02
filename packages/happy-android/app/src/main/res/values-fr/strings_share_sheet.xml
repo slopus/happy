@@ -29,6 +29,8 @@
     <string name="share_kind_workspace">Espace de travail</string>
     <string name="share_kind_project">Projet</string>
     <string name="share_kind_quest">Quête</string>
+    <string name="share_kind_computer">Ordinateur</string>
+    <string name="share_kind_repository">Dépôt</string>
     <plurals name="share_preview_members">
         <item quantity="one">%d membre</item>
         <item quantity="many">%d membres</item>

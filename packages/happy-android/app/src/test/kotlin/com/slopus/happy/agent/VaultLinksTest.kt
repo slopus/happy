@@ -84,6 +84,19 @@ class VaultLinksTest {
     }
 
     @Test
+    fun aComputersAndARepositorysCardSayWhatTheyAre() {
+        val held = LinkPreviews.Held(References(cloud = true, computers = mapOf("c1" to "core"), repositories = mapOf("r1" to "web")), cloud = true)
+        fun card(url: String) = LinkPreviews.of(url, held) { true }!!.let { it.kind to it.title }
+        assertEquals(LinkKind.Computer to "core", card("happy://computers/c1"))
+        assertEquals(LinkKind.Repository to "web", card("happy://repositories/r1"))
+        assertEquals(LinkKind.Computer to null, card("happy://computers/gone"))
+        val server = com.slopus.happy.shares.HappyPreview("happy://computers/c1", "computer", access = true, title = "core", subtitle = "Linux · Online")
+        assertEquals(LinkKind.Computer to "Linux · Online", LinkPreviews.of(server, cloud = true).let { it.kind to it.subtitle })
+        val hidden = LinkPreviews.of(server.copy(type = "repository", access = false), cloud = true)
+        assertEquals(com.slopus.happy.ui.shares.LinkPreview(LinkKind.Repository, noAccess = true), hidden)
+    }
+
+    @Test
     fun aSidebarsOldKeyIsTheVaultsItem() {
         assertEquals("vault:v1", SidebarItem.read("surface:v1"))
         assertEquals("vault:v1", SidebarItem.read("vault:v1"))

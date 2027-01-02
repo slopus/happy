@@ -12,7 +12,7 @@ import java.nio.charset.CodingErrorAction
  * on what a link names: `happy://artifacts/<id>?version=2`,
  * `happy://workspaces/<w>/services/<s>`, `happy://agents/<a>/files/<path>#L3-L9`,
  * `happy://settings/providers`, `happy://channels/<c>`, `happy://quests/<q>`, `happy://agents/<a>/messages/<m>`, a vault
- * `happy://vaults/<v>` and its file `happy://vaults/<v>/files/<path>` (both also `surfaces/`, as before vaults had their own), a sidebar's tab folder `happy://folders/<f>` and the API's
+ * `happy://computers/<c>` and `happy://repositories/<r>` of a Happy Cloud server, `happy://vaults/<v>` and its file `happy://vaults/<v>/files/<path>` (both also `surfaces/`, as before vaults had their own), a sidebar's tab folder `happy://folders/<f>` and the API's
  * `happy-file://agents/<a>/<path>`.
  *
  * External links (edge SSO contract §7) are locked to one installation:
@@ -39,6 +39,10 @@ enum class HappyReferenceKind(val host: String) {
     User("users"),
     /** A Happy Messaging channel, never a DM (`happy://channels/<id>`); its messages have their own [HappyLink.Message]. */
     Channel("channels"),
+    /** A computer of a Happy Cloud server, by its ID in `GET /v0/computers`. */
+    Computer("computers"),
+    /** One of a Happy Cloud server's git repositories, by its ID in `GET /v0/repositories`. */
+    Repository("repositories"),
 }
 
 /** What a Happy URL names: an entity, or a file in a workspace. */
@@ -158,7 +162,7 @@ object HappyUrls {
     private val INSTANCE_ID = Regex("[a-z][a-z0-9]{23}")
 
     // matchEntire throughout: Java's `$` would also match before a final line break, JavaScript's doesn't.
-    private val ENTITY = Regex("happy://(artifacts|agents|workspaces|projects|quests|surfaces|vaults|users|channels)/($ID)(?:\\?version=($VERSION))?")
+    private val ENTITY = Regex("happy://(artifacts|agents|workspaces|projects|quests|surfaces|vaults|users|channels|computers|repositories)/($ID)(?:\\?version=($VERSION))?")
     private val SPACE = Regex("""happy://spaces/([a-z][a-z0-9]{23})(\?preview=true)?""")
     private val FOLDER = Regex("happy://folders/($FOLDER_ID)")
     private val SERVICE = Regex("happy://workspaces/($ID)/services/($ID)")
@@ -171,7 +175,7 @@ object HappyUrls {
     private val EXTERNAL = Regex("happy://([a-z][a-z0-9]{23})/(.+)")
 
     /** A host that is this grammar's, well-formed or not: the entity hosts, or anything shaped like an instance id. */
-    private val OWNED = Regex("happy://(artifacts|spaces|folders|agents|channels|workspaces|projects|quests|services|surfaces|vaults|users|settings|[a-z][a-z0-9]{23})(?:[/?#].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val OWNED = Regex("happy://(artifacts|spaces|folders|agents|channels|workspaces|projects|quests|services|surfaces|vaults|users|computers|repositories|settings|[a-z][a-z0-9]{23})(?:[/?#].*)?", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
     /** Whether a link to settings page [page] may name one setting there. */
     private fun namesSettings(page: String): Boolean = '/' !in page

@@ -29,6 +29,8 @@
     <string name="share_kind_workspace">Рабочая область</string>
     <string name="share_kind_project">Проект</string>
     <string name="share_kind_quest">Квест</string>
+    <string name="share_kind_computer">Компьютер</string>
+    <string name="share_kind_repository">Репозиторий</string>
     <plurals name="share_preview_members">
         <item quantity="one">%d участник</item>
         <item quantity="few">%d участника</item>

@@ -10,6 +10,9 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import com.slopus.happy.agent.TeamUser
+import com.slopus.happy.plugins.EndpointOption
+import com.slopus.happy.plugins.EndpointProblem
+import com.slopus.happy.plugins.EndpointTunnel
 import com.slopus.happy.plugins.GroupTool
 import com.slopus.happy.plugins.GuideLink
 import com.slopus.happy.plugins.Installability
@@ -19,6 +22,7 @@ import com.slopus.happy.plugins.Connector
 import com.slopus.happy.plugins.MemberInstallation
 import com.slopus.happy.plugins.PluginAuthMethod
 import com.slopus.happy.plugins.PluginField
+import com.slopus.happy.plugins.PluginFieldKind
 import com.slopus.happy.plugins.PluginImage
 import com.slopus.happy.plugins.PluginInstall
 import com.slopus.happy.plugins.PluginInstallation
@@ -219,6 +223,98 @@ object StoreFixtures {
         it.copy(plugins = (it.plugins + mcp).sortedBy { p -> p.name.lowercase() }, installations = it.installations + mcpInstallations, memberInstallations = if (canManage) memberInstallations else emptyList())
     }
 
+    /**
+     * happy-cluster's Prometheus (`hc-plugins-prometheus`, `lib.rs` and
+     * `store_page.rs`): a public address with its credential, or an endpoint
+     * picked from the list ([PluginFieldKind.Endpoint]); neither recommended.
+     */
+    val prometheus = plugin(
+        "prometheus", "Prometheus",
+        store(
+            "Ask your own Prometheus, even a private one", developer, StorePricing(StorePricing.Kind.OwnAccount, "Uses your own Prometheus"),
+            listOf(
+                group("query", "Queries", "Run PromQL now, at a moment or over a time range.", "stats-chart-outline", "Run a PromQL query", "Query a time range"),
+                group("explore", "Metrics and labels", "Find what there is to query: metrics, their meaning, labels and series.", "search-outline", "List label values", "List label names", "List series", "Read what metrics mean"),
+                group("status", "Targets, rules and alerts", "See which targets are down, and which rules fire.", "notifications-outline", "List scrape targets", "List rules", "List alerts"),
+            ),
+            methods = listOf(
+                StoreMethod(
+                    "url", "For a Prometheus with a public HTTPS address. Enter it with a token or password.", recommended = false,
+                    setupGuide = SetupGuide(
+                        """
+                            ## Connect a public Prometheus
+
+                            1. Copy the address your Prometheus opens at, such as `https://prometheus.example.com`. Include the subpath if it has one.
+                            2. Get the credential the proxy or service in front of it expects: a **bearer token**, or a **username and password**. Make one for Happy that can only read.
+                            3. Enter them here. Happy runs one tiny query to check them.
+
+                            Prometheus has no sign-in of its own. If yours opens without any credential, anyone with the address can read your metrics: keep it private and use a Happy tunnel instead.
+
+                            To cut Happy off, revoke the credential where you made it.
+                        """.trimIndent(),
+                        link = null, assets = emptyList(),
+                    ),
+                ),
+                StoreMethod(
+                    "endpoint", "For a Prometheus in a private network, through a Happy tunnel, or one whose credential is already saved as an endpoint.", recommended = false,
+                    setupGuide = SetupGuide(
+                        """
+                            ## Connect through a Happy tunnel
+
+                            1. Open **Settings → Tunnels**, click **Add tunnel** and run its command on a machine that reaches Prometheus.
+                            2. On the tunnel, click **Add route**. Choose a host name, such as `prometheus.tunnel`, and enter the address that machine reaches Prometheus at, such as `http://10.0.0.5:9090`. Add a header if Prometheus asks for a credential.
+                            3. Choose that route here, with the base path if Prometheus has one.
+
+                            Any other **endpoint secret** with one host works the same way: add it in **Settings → Secrets**. For a plugin the whole team uses, the secret must be the team's.
+                        """.trimIndent(),
+                        link = null, assets = emptyList(),
+                    ),
+                ),
+            ),
+        ),
+        authRequired = true,
+        methods = listOf(
+            PluginAuthMethod.Fields(
+                "url", "Public HTTPS address",
+                listOf(
+                    PluginField("url", "Prometheus URL", "Its public HTTPS address, with its subpath if it has one. No credentials in it.", required = true, secret = false, multiline = false),
+                    PluginField("token", "Bearer token", "Sent as Authorization: Bearer. Leave it empty to use a username and password.", required = false, secret = true, multiline = false),
+                    PluginField("username", "Username", "For basic authentication, with the password.", required = false, secret = false, multiline = false),
+                    PluginField("password", "Password", "For basic authentication, with the username.", required = false, secret = true, multiline = false),
+                ),
+            ),
+            PluginAuthMethod.Fields(
+                "endpoint", "Private network or saved endpoint",
+                listOf(
+                    PluginField("secret_id", "Endpoint", "The Happy tunnel route or endpoint secret that reaches Prometheus.", required = true, secret = false, multiline = false, kind = PluginFieldKind.Endpoint),
+                    PluginField("base_path", "Base path", "Only if Prometheus is served under a subpath, such as /prometheus.", required = false, secret = false, multiline = false),
+                ),
+            ),
+        ),
+        install = PluginInstall.State.NeedsSetup,
+    )
+
+    /** Every kind of endpoint the list answers: a route whose tunnel is online, one offline, one reached directly, and each that can't be used. */
+    val endpoints = listOf(
+        EndpointOption("s-cloud", "Grafana Cloud metrics", "prometheus-prod.grafana.net", 443, null, null),
+        EndpointOption("s-lab", "Lab Prometheus", "prometheus-lab.tunnel", 9090, EndpointTunnel("Lab", online = false), null),
+        EndpointOption("s-office", "Office Prometheus", "prometheus.tunnel", 443, EndpointTunnel("Office", online = true), null),
+        EndpointOption("s-wide", "Internal APIs", "*.example.com", 443, null, EndpointProblem.SeveralHosts),
+        EndpointOption("s-mine", "My Prometheus", "metrics.example.dev", 443, null, EndpointProblem.Personal),
+        EndpointOption("s-old", "Old office", "old.tunnel", 443, null, EndpointProblem.TunnelRemoved),
+    )
+
+    /** More than fit without a search. */
+    val manyEndpoints = endpoints.take(3) + (1..20).map { EndpointOption("s-$it", "Cluster $it", "prometheus-$it.tunnel", 443, EndpointTunnel("Cluster $it", online = it % 3 != 0), null) } + endpoints.drop(3)
+
+    /** The store with Prometheus installed for the team and waiting for its endpoint. */
+    fun withPrometheus(status: InstallationStatus = InstallationStatus.NeedsSetup) = snapshot().let {
+        it.copy(
+            plugins = it.plugins + prometheus,
+            installations = it.installations + PluginInstallation("i-prometheus", "prometheus", "Prometheus", 1, null, status, "endpoint".takeIf { status == InstallationStatus.Active }, null, true),
+        )
+    }
+
     val plugins = listOf(imagePlugin, github, audio, video, appStore, googlePlay, revenueCat, vercel, crm).sortedBy { it.name.lowercase() }
 
     val installations = listOf(
@@ -294,6 +390,12 @@ object StoreFixtures {
                 canvas.drawLine(128f, 60f, 76f, 190f, stroke)
                 canvas.drawLine(128f, 60f, 180f, 190f, stroke)
                 canvas.drawLine(70f, 150f, 186f, 150f, stroke)
+            }
+            "prometheus" -> {
+                canvas.drawColor(0xFFE6522C.toInt())
+                canvas.drawPath(Path().apply { moveTo(128f, 44f); cubicTo(150f, 84f, 186f, 104f, 178f, 150f); lineTo(78f, 150f); cubicTo(70f, 110f, 112f, 96f, 128f, 44f); close() }, white)
+                canvas.drawRoundRect(RectF(74f, 162f, 182f, 178f), 6f, 6f, white)
+                canvas.drawRoundRect(RectF(96f, 190f, 160f, 206f), 8f, 8f, white)
             }
             "google-play" -> {
                 canvas.drawColor(0xFFFFFFFF.toInt())

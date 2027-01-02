@@ -97,7 +97,8 @@ class PluginsFixturesActivity : ComponentActivity() {
 
 /** A Happy Cloud server's plugins in memory, answering after a short wait as a real one would. */
 private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
-    private val catalog = StoreFixtures.plugins
+    private val catalog = StoreFixtures.plugins + StoreFixtures.prometheus
+    private val setups = mutableMapOf<String, com.slopus.happy.plugins.CurrentSetup>()
     private val installations = StoreFixtures.installations.toMutableList()
     private val groups = mutableMapOf<String, Map<String, GroupState>>()
     private var next = 3
@@ -126,6 +127,15 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
         delay(700)
         val token = values.values.firstOrNull().orEmpty()
         if (methodId == "token" && !token.startsWith("ghp_") && !token.startsWith("github_pat_")) throw PluginsException(PluginRefusal.Fields(mapOf("token" to "GitHub didn't accept this token.")))
+        values["secret_id"]?.let { picked ->
+            if (picked == "s-lab") throw PluginsException(PluginRefusal.Said("The tunnel Lab is offline. Start happy-tunnel on its machine, then try again."))
+            setups[installationId] = com.slopus.happy.plugins.CurrentSetup(mapOf("secret_id" to picked), values.filterKeys { it == "base_path" })
+        }
+        values["url"]?.let { url ->
+            if (!url.startsWith("https://")) throw PluginsException(PluginRefusal.Fields(mapOf("url" to "Enter an https:// address without credentials, a query or a fragment.")))
+            // The server tells nothing of the public method: its credential couldn't be shown, so all of it is entered again.
+            setups -= installationId
+        }
         update(installationId) { it.copy(status = InstallationStatus.Active, authMethod = methodId) }
         return null
     }
@@ -155,6 +165,13 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
         val plugin = catalog.first { plugin -> installations.any { it.id == installationId && it.pluginKey == plugin.key } }
         groups[installationId] = plugin.store!!.toolGroups.associate { it.id to if (it.id in groupIds) GroupState.On else GroupState.Off }
     }
+
+    override suspend fun endpoints(own: Boolean): List<com.slopus.happy.plugins.EndpointOption> {
+        delay(600)
+        return StoreFixtures.endpoints
+    }
+
+    override suspend fun currentSetup(installationId: String) = setups[installationId] ?: com.slopus.happy.plugins.CurrentSetup()
 
     override fun changes(event: AgentEvent) = false
 

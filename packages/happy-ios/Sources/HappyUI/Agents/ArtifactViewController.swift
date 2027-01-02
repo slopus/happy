@@ -404,9 +404,11 @@ final class ArtifactViewController: UIViewController, ChatMediaProviding, NoAcce
         let artifacts = references.unread(in: text)
         let users = references.unknownUsers(in: text)
         let agents = references.unreadAgents(in: text)
+        let lists = references.unreadLists(in: text)
         if !artifacts.isEmpty { Task { await store.readArtifacts(artifacts) } }
         if !users.isEmpty { Task { await store.readUsers(users) } }
         if !agents.isEmpty { Task { await store.readAgents(agents) } }
+        if !lists.isEmpty { Task { await store.read(lists) } }
     }
 
     /// The Markdown with each picture it shows registered with the media

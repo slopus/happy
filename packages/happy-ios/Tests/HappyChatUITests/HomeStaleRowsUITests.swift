@@ -35,7 +35,7 @@ final class HomeStaleRowsUITests: XCTestCase {
             app.activate()
         }
         func screenshot(_ name: String) {
-            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
             shot.name = name
             shot.lifetime = .keepAlways
             add(shot)

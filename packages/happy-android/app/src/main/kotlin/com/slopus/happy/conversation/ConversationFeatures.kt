@@ -50,6 +50,8 @@ data class ConversationFeatures(
     val vaults: Boolean = false,
     /** `vaultLinks`: every app here opens `happy://vaults/<id>`, so what others read may be written with it. */
     val vaultLinks: Boolean = false,
+    /** `computeLinks`: every app here opens `happy://computers/<id>` and `happy://repositories/<id>`, so an `@` may write them; reading and opening one never asks. */
+    val computeLinks: Boolean = false,
     /** `userLocation`: where a person is and their last active device are kept, and shown on their profile ([com.slopus.happy.location]). */
     val userLocation: Boolean = false,
 ) {
@@ -62,7 +64,7 @@ data class ConversationFeatures(
                 searchV2 = flag("searchV2"), inbox = flag("inbox"), readReceipts = flag("readReceipts"), shares = flag("shares"),
                 channelMentions = flag("channelMentions"), channelReplies = flag("channelReplies"), channelForwards = flag("channelForwards"),
                 agentForwards = flag("agentForwards"), agentMessageForwards = flag("agentMessageForwards"), agentReplies = flag("agentReplies"), stickers = flag("stickers"), happyLinkPreviews = flag("happyLinkPreviews"),
-                presence = flag("presence"), userStatus = flag("userStatus"), vaults = flag("vaultsApi"), vaultLinks = flag("vaultLinks"),
+                presence = flag("presence"), userStatus = flag("userStatus"), vaults = flag("vaultsApi"), vaultLinks = flag("vaultLinks"), computeLinks = flag("computeLinks"),
                 userLocation = flag("userLocation"),
             )
         }

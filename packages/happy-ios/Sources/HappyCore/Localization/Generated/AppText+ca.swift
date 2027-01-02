@@ -4557,6 +4557,27 @@ extension CatalanText {
     public var native_plugins_groupsFailed: String { "No s’ha pogut canviar què poden fer els agents" }
     public var native_plugins_groupsNeedSetup: String { "Primer connecta i després tria què poden fer els agents." }
     public var native_plugins_done: String { "Fet" }
+    public var native_plugins_change: String { "Canvia" }
+    public var native_plugins_currentFailed: String { "No s’ha pogut carregar la configuració actual." }
+    public var native_plugins_endpoints_choose: String { "Tria un punt final" }
+    public var native_plugins_endpoints_loading: String { "S’estan carregant els punts finals…" }
+    public var native_plugins_endpoints_loadFailed: String { "No s’han pogut carregar els punts finals." }
+    public var native_plugins_endpoints_search: String { "Cerca punts finals" }
+    public var native_plugins_endpoints_noResults: String { "Cap punt final coincideix amb la cerca." }
+    public var native_plugins_endpoints_none: String { "Encara no hi ha punts finals" }
+    public var native_plugins_endpoints_about: String { "Un punt final és una adreça a la qual es connecta el connector, com ara el teu servidor de Prometheus. Si necessita credencials, es guarden al servidor." }
+    public var native_plugins_endpoints_add: String { "Per afegir-ne un, obre Happy Desktop: afegeix una ruta a Configuració › Túnels o un secret de punt final a Configuració › Secrets. Apareixerà aquí automàticament." }
+    public func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String {
+        "a través de \(tunnel) · En línia"
+    }
+    public func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String {
+        "a través de \(tunnel) · Fora de línia"
+    }
+    public var native_plugins_endpoints_direct: String { "Directe" }
+    public var native_plugins_endpoints_personal: String { "És només teu i no es pot fer servir per a l’equip" }
+    public var native_plugins_endpoints_severalHosts: String { "Abasta diversos hosts i no es pot triar" }
+    public var native_plugins_endpoints_tunnelRemoved: String { "El seu túnel s’ha eliminat" }
+    public var native_plugins_endpoints_unusable: String { "No es pot fer servir aquí" }
     public var native_plugins_words_let: String { "Alguns camps s’han rebutjat." }
     public var native_plugins_words_AgentClientError: String { "Aquest servidor encara no admet inicis de sessió com aquest." }
     public var native_plugins_status: String { "No disponible" }
@@ -6746,6 +6767,8 @@ extension CatalanText {
     public var native_happyCards_directMessage: String { "Missatge directe" }
     public var native_happyCards_channel: String { "Canal" }
     public var native_happyCards_vault: String { "Caixa forta" }
+    public var native_happyCards_computer: String { "Ordinador" }
+    public var native_happyCards_repository: String { "Repositori" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.catalan(count, one: "\(TextNumber.format(count, "ca")) membre", many: "\(TextNumber.format(count, "ca")) de membres", other: "\(TextNumber.format(count, "ca")) membres")

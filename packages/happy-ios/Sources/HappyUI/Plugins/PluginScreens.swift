@@ -347,8 +347,10 @@ private extension PluginShelf {
 }
 
 extension FieldsFormViewController.Field {
-    init(_ field: PluginAuthMethod.Field) {
-        self.init(key: field.key, label: field.label, help: field.help, required: field.required, secret: field.secret)
+    /// `endpoints`: what an endpoint field picks from.
+    init(_ field: PluginAuthMethod.Field, endpoints: PluginEndpointsModel?) {
+        self.init(key: field.key, label: field.label, help: field.help, required: field.required, secret: field.secret,
+                  endpoints: field.kind == .endpoint ? endpoints : nil)
     }
 }
 

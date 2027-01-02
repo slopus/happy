@@ -184,6 +184,14 @@ class MessagingShots {
                 com.slopus.happy.autocomplete.MentionChannel("c-ops", "ops", private = true),
                 com.slopus.happy.autocomplete.MentionChannel("c-design", "design", joined = false),
             ),
+            computers = listOf(
+                com.slopus.happy.autocomplete.MentionComputer("m1", "launch-mac-mini", "macos", com.slopus.happy.agent.ComputeStatus.Online),
+                com.slopus.happy.autocomplete.MentionComputer("m2", "launch-builder", "linux", com.slopus.happy.agent.ComputeStatus.Offline),
+            ),
+            repositories = listOf(
+                com.slopus.happy.autocomplete.MentionRepository("r1", "launch-site", "github.com/acme/launch-site"),
+                com.slopus.happy.autocomplete.MentionRepository("r2", "launch-infrastructure", "gitlab.acme-engineering.com/platform/launch-infrastructure"),
+            ),
         )
     }
 
@@ -213,6 +221,33 @@ class MessagingShots {
         save("channel-places")
         rule.node(com.slopus.happy.ui.autocomplete.AutocompleteTags.LIST).performScrollToIndex(6)
         save("channel-places-end")
+    }
+
+    /** Computers and repositories, the last two groups: in the list, as a chip in the draft, and in messages with a card. */
+    @Test fun channelComputePicker() {
+        val references = ChannelReferences(com.slopus.happy.references.References(cloud = true, computers = mapOf("m1" to "launch-mac-mini"), repositories = mapOf("r1" to "launch-site"))) { _: com.slopus.happy.agent.HappyUrl -> true }
+        val words = "[x](happy://computers/m1) builds [y](happy://repositories/r1), not [z](happy://computers/gone) or [w](happy://repositories/gone)."
+        val view = MessagingFixtures.general.let { original ->
+            val theirs = original.messages.last()
+            original.copy(
+                messages = listOf(theirs.copy(text = words, mentions = emptyList()), theirs.copy(id = "own", seq = theirs.seq + 1, authorUserId = MessagingFixtures.ME, text = "Mine: $words", mentions = emptyList(), createdAt = theirs.createdAt + 60_000)),
+                pending = emptyList(), dividerSeq = null,
+            )
+        }
+        show(content = withPlaces {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.slopus.happy.ui.shares.LocalHeldPreviews provides (com.slopus.happy.ui.shares.LinkPreviews.Held(references.references, cloud = true) to { _: com.slopus.happy.agent.HappyUrl -> true }),
+            ) { ChannelScreen(view, MessagingFixtures.ME, team, ChannelScreenActions(), references = references) }
+        })
+        save("compute-messages")
+        typeThenLoad("Build on @launch-")
+        rule.waitForIdle()
+        save("compute-at")
+        rule.onAllNodesWithTag(com.slopus.happy.ui.autocomplete.AutocompleteTags.ROW, useUnmergedTree = true)[0].performClick()
+        rule.node(ChannelTags.FIELD).performTextInput("from @launch-site")
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(com.slopus.happy.ui.autocomplete.AutocompleteTags.ROW, useUnmergedTree = true)[0].performClick()
+        save("compute-chip")
     }
 
     @Test fun channelAtPicker() {

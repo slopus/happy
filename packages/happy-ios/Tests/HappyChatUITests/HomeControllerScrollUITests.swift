@@ -22,7 +22,7 @@ final class HomeControllerScrollUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 2.2)
             app.buttons["home-trace-stop"].tap()
             XCTAssertTrue((probe.value as? String)?.hasPrefix("stopped:") == true)
-            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            let shot = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
             shot.name = "full-home-\(arm)"; shot.lifetime = .keepAlways; add(shot)
             print("HOME_CONTROLLER_TRACE \(arm) \(probe.value ?? "") \(output)")
             app.terminate()

@@ -77,7 +77,7 @@ final class LinkChipsUITests: XCTestCase {
     private func pause(_ seconds: TimeInterval) { Thread.sleep(forTimeInterval: seconds) }
 
     private func keep(_ name: String) {
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        let attachment = XCTAttachment(screenshot: XCUIScreen.lit.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

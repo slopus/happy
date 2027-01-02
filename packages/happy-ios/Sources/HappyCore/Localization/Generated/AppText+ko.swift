@@ -4557,6 +4557,27 @@ extension KoreanText {
     public var native_plugins_groupsFailed: String { "에이전트가 할 수 있는 일을 변경할 수 없습니다" }
     public var native_plugins_groupsNeedSetup: String { "먼저 연결한 다음, 에이전트가 할 수 있는 일을 선택하십시오." }
     public var native_plugins_done: String { "완료" }
+    public var native_plugins_change: String { "변경" }
+    public var native_plugins_currentFailed: String { "현재 설정을 불러올 수 없습니다." }
+    public var native_plugins_endpoints_choose: String { "엔드포인트 선택" }
+    public var native_plugins_endpoints_loading: String { "엔드포인트 불러오는 중…" }
+    public var native_plugins_endpoints_loadFailed: String { "엔드포인트를 불러올 수 없습니다." }
+    public var native_plugins_endpoints_search: String { "엔드포인트 검색" }
+    public var native_plugins_endpoints_noResults: String { "검색과 일치하는 엔드포인트가 없습니다." }
+    public var native_plugins_endpoints_none: String { "아직 엔드포인트가 없습니다" }
+    public var native_plugins_endpoints_about: String { "엔드포인트는 Prometheus 서버처럼 플러그인이 연결하는 주소입니다. 필요한 자격 증명은 서버에 보관됩니다." }
+    public var native_plugins_endpoints_add: String { "추가하려면 Happy Desktop을 열고 설정 › 터널에서 라우트를 추가하거나 설정 › 시크릿에서 엔드포인트 시크릿을 추가하십시오. 추가하면 여기에 자동으로 나타납니다." }
+    public func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String {
+        "\(tunnel) 경유 · 온라인"
+    }
+    public func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String {
+        "\(tunnel) 경유 · 오프라인"
+    }
+    public var native_plugins_endpoints_direct: String { "직접 연결" }
+    public var native_plugins_endpoints_personal: String { "개인용이므로 팀에서 사용할 수 없습니다" }
+    public var native_plugins_endpoints_severalHosts: String { "여러 호스트에 적용되므로 선택할 수 없습니다" }
+    public var native_plugins_endpoints_tunnelRemoved: String { "터널이 제거되었습니다" }
+    public var native_plugins_endpoints_unusable: String { "여기서는 사용할 수 없습니다" }
     public var native_plugins_words_let: String { "일부 필드가 거부되었습니다." }
     public var native_plugins_words_AgentClientError: String { "이 서버는 아직 이러한 로그인을 지원하지 않습니다." }
     public var native_plugins_status: String { "사용 불가" }
@@ -6746,6 +6767,8 @@ extension KoreanText {
     public var native_happyCards_directMessage: String { "다이렉트 메시지" }
     public var native_happyCards_channel: String { "채널" }
     public var native_happyCards_vault: String { "보관함" }
+    public var native_happyCards_computer: String { "컴퓨터" }
+    public var native_happyCards_repository: String { "저장소" }
     public var native_happyCards_surface: String { "Happy" }
     public func native_happyCards_members(count: Int) -> String {
         Plural.korean(count, other: "멤버 \(TextNumber.format(count, "ko"))명")

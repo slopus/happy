@@ -11,6 +11,8 @@ final class ShareAccessTests: XCTestCase {
     private let acme = HappyCloud.server(named: "acme")
     private func manager(_ store: KeychainShareAccessStore, credentials: any AgentConnectionCredentialStore = InMemoryAgentConnectionCredentialStore()) async -> AgentConnections {
         let manager = AgentConnections(credentials: credentials, directory: nil, makeTransport: { _ in Uploads() })
+        // A removed cloud server's session is revoked at Happy Cloud: never for real from here.
+        manager.tokens = OAuthTokenClient(http: FailingHTTP())
         manager.shareAccess = store
         await manager.setForeground(false)
         return manager
@@ -268,10 +270,6 @@ private final class Heard: @unchecked Sendable {
     private var values: [String?] = []
     func add(_ value: String?) { lock.withLock { values.append(value) } }
     var all: [String?] { lock.withLock { values } }
-}
-
-private struct FailingHTTP: HTTPTransport {
-    func send(_ request: HTTPRequest) async throws -> HTTPResponse { throw URLError(.notConnectedToInternet) }
 }
 
 private actor Tokens: ShareAccessSource {
