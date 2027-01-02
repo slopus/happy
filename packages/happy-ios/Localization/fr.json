@@ -2816,6 +2816,8 @@
   "native.plugins.groupsFailed": "Impossible de modifier ce que les agents peuvent faire",
   "native.plugins.groupsNeedSetup": "Connectez-le d’abord, puis choisissez ce que les agents peuvent faire.",
   "native.plugins.done": "OK",
+  "native.plugins.change": "Modifier",
+  "native.plugins.currentFailed": "Impossible de charger les réglages actuels.",
   "native.plugins.endpoints.choose": "Choisir un point de terminaison",
   "native.plugins.endpoints.loading": "Chargement des points de terminaison…",
   "native.plugins.endpoints.loadFailed": "Impossible de charger les points de terminaison.",

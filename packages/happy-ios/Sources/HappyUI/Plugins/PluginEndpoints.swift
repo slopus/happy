@@ -3,7 +3,7 @@ import HappyCore
 import HappyLayout
 import UIKit
 
-/// The endpoints one installation's setup may pick, shared by its form and
+/// The endpoints an installation's setup may pick, shared by its form and
 /// the list the form opens: read while someone watches, again on every
 /// event that may change them and when the list opens. A failed read keeps
 /// what was read.
@@ -23,22 +23,17 @@ final class PluginEndpointsModel {
     }
 
     private(set) var state: State = .loading
-    /// What the installation is set up with, by field key, once read.
-    private(set) var current: [String: String] = [:]
     private let client: AgentClient
     private let store: Store
-    private let installationId: String
     private let own: Bool
-    private var currentRead = false
     private var watchers: [UUID: () -> Void] = [:]
     private var following: Task<Void, Never>?
     private var reading = false
     private var readAgain = false
 
-    init(client: AgentClient, store: Store, installationId: String, own: Bool) {
+    init(client: AgentClient, store: Store, own: Bool) {
         self.client = client
         self.store = store
-        self.installationId = installationId
         self.own = own
     }
 
@@ -75,27 +70,19 @@ final class PluginEndpointsModel {
     private func load() {
         guard !reading else { readAgain = true; return }
         reading = true
-        let (client, id, own, readsCurrent) = (client, installationId, own, !currentRead)
+        let (client, own) = (client, own)
         Task { [weak self] in
-            // What it is set up with only preselects: one that can't be read is none.
-            async let current = readsCurrent ? try? client.currentPluginEndpoints(id) : nil
             let next: State?
             do { next = try await client.pluginEndpoints(own: own).map(State.loaded) ?? .unsupported } catch { next = nil }
-            let set = await current
             guard let self else { return }
             reading = false
-            let before = self.current
-            if let set {
-                self.current = set
-                currentRead = true
-            }
-            adopt(next ?? (state == .loading ? .failed : state), again: self.current != before)
+            adopt(next ?? (state == .loading ? .failed : state))
             if readAgain { readAgain = false; load() }
         }
     }
 
-    private func adopt(_ next: State, again: Bool = false) {
-        guard next != state || again else { return }
+    private func adopt(_ next: State) {
+        guard next != state else { return }
         state = next
         for watcher in watchers.values { watcher() }
     }

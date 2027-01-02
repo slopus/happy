@@ -125,6 +125,8 @@ extension Strings {
         static var copySignInLink: String { L.native_plugins_copySignInLink }
         static var copySignInLinkHint: String { L.native_plugins_copySignInLinkHint }
         static func enterFields(_ label: String) -> String { L.native_plugins_enterFields(label: label) }
+        static var change: String { L.native_plugins_change }
+        static var currentFailed: String { L.native_plugins_currentFailed }
         static var connected: String { L.native_plugins_connected }
         static var howToGet: String { L.native_plugins_howToGet }
         static func groupsOn(_ on: Int, of total: Int) -> String { L.native_plugins_groupsOn(on: on, total: total) }

@@ -4557,6 +4557,8 @@ extension JapaneseText {
     public var native_plugins_groupsFailed: String { "エージェントに許可する内容を変更できませんでした。" }
     public var native_plugins_groupsNeedSetup: String { "先に接続してから、エージェントに許可する内容を選んでください。" }
     public var native_plugins_done: String { "完了" }
+    public var native_plugins_change: String { "変更" }
+    public var native_plugins_currentFailed: String { "現在の設定を読み込めませんでした。" }
     public var native_plugins_endpoints_choose: String { "エンドポイントを選択" }
     public var native_plugins_endpoints_loading: String { "エンドポイントを読み込み中…" }
     public var native_plugins_endpoints_loadFailed: String { "エンドポイントを読み込めませんでした。" }

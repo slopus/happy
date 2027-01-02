@@ -4557,6 +4557,8 @@ extension SimplifiedChineseText {
     public var native_plugins_groupsFailed: String { "无法更改智能体的权限" }
     public var native_plugins_groupsNeedSetup: String { "请先连接，然后选择智能体可以做什么。" }
     public var native_plugins_done: String { "完成" }
+    public var native_plugins_change: String { "更改" }
+    public var native_plugins_currentFailed: String { "无法加载当前设置。" }
     public var native_plugins_endpoints_choose: String { "选择端点" }
     public var native_plugins_endpoints_loading: String { "正在加载端点…" }
     public var native_plugins_endpoints_loadFailed: String { "无法加载端点。" }

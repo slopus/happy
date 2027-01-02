@@ -4557,6 +4557,8 @@ extension GermanText {
     public var native_plugins_groupsFailed: String { "Was Agents dürfen, konnte nicht geändert werden" }
     public var native_plugins_groupsNeedSetup: String { "Verbinde zuerst und wähle dann, was Agents dürfen." }
     public var native_plugins_done: String { "Fertig" }
+    public var native_plugins_change: String { "Ändern" }
+    public var native_plugins_currentFailed: String { "Die aktuellen Einstellungen konnten nicht geladen werden." }
     public var native_plugins_endpoints_choose: String { "Endpunkt auswählen" }
     public var native_plugins_endpoints_loading: String { "Endpunkte werden geladen…" }
     public var native_plugins_endpoints_loadFailed: String { "Die Endpunkte konnten nicht geladen werden." }

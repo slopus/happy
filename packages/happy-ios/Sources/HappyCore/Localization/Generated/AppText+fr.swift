@@ -4557,6 +4557,8 @@ extension FrenchText {
     public var native_plugins_groupsFailed: String { "Impossible de modifier ce que les agents peuvent faire" }
     public var native_plugins_groupsNeedSetup: String { "Connectez-le d’abord, puis choisissez ce que les agents peuvent faire." }
     public var native_plugins_done: String { "OK" }
+    public var native_plugins_change: String { "Modifier" }
+    public var native_plugins_currentFailed: String { "Impossible de charger les réglages actuels." }
     public var native_plugins_endpoints_choose: String { "Choisir un point de terminaison" }
     public var native_plugins_endpoints_loading: String { "Chargement des points de terminaison…" }
     public var native_plugins_endpoints_loadFailed: String { "Impossible de charger les points de terminaison." }

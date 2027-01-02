@@ -4557,6 +4557,8 @@ extension SpanishText {
     public var native_plugins_groupsFailed: String { "No se pudo cambiar lo que pueden hacer los agentes" }
     public var native_plugins_groupsNeedSetup: String { "Conecta primero y luego elige lo que pueden hacer los agentes." }
     public var native_plugins_done: String { "Listo" }
+    public var native_plugins_change: String { "Cambiar" }
+    public var native_plugins_currentFailed: String { "No se pudo cargar la configuración actual." }
     public var native_plugins_endpoints_choose: String { "Elige un endpoint" }
     public var native_plugins_endpoints_loading: String { "Cargando endpoints…" }
     public var native_plugins_endpoints_loadFailed: String { "No se pudieron cargar los endpoints." }

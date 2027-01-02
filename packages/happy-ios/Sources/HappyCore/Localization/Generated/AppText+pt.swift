@@ -4557,6 +4557,8 @@ extension PortugueseText {
     public var native_plugins_groupsFailed: String { "Não foi possível mudar o que os agentes podem fazer" }
     public var native_plugins_groupsNeedSetup: String { "Conecte primeiro e depois escolha o que os agentes podem fazer." }
     public var native_plugins_done: String { "Concluído" }
+    public var native_plugins_change: String { "Alterar" }
+    public var native_plugins_currentFailed: String { "Não foi possível carregar as configurações atuais." }
     public var native_plugins_endpoints_choose: String { "Escolha um endpoint" }
     public var native_plugins_endpoints_loading: String { "Carregando endpoints…" }
     public var native_plugins_endpoints_loadFailed: String { "Não foi possível carregar os endpoints." }

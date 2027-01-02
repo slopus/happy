@@ -2800,6 +2800,8 @@
   "native.plugins.groupsFailed": "No s’ha pogut canviar què poden fer els agents",
   "native.plugins.groupsNeedSetup": "Primer connecta i després tria què poden fer els agents.",
   "native.plugins.done": "Fet",
+  "native.plugins.change": "Canvia",
+  "native.plugins.currentFailed": "No s’ha pogut carregar la configuració actual.",
   "native.plugins.endpoints.choose": "Tria un punt final",
   "native.plugins.endpoints.loading": "S’estan carregant els punts finals…",
   "native.plugins.endpoints.loadFailed": "No s’han pogut carregar els punts finals.",

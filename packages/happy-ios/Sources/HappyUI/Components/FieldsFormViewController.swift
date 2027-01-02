@@ -16,6 +16,8 @@ protocol FieldsRefusal: Error {
 /// list. Connect, in the bar, takes them
 /// once every required one is filled; saved, the page goes back.
 final class FieldsFormViewController: SettingsPageViewController, UITextFieldDelegate {
+    /// What the fields have already, by key: a plain one's text, an endpoint's secret ID.
+    typealias Current = @Sendable () async throws -> [String: String]
     typealias Save = @MainActor ([String: String]) async throws -> Void
 
     struct Field {
@@ -68,6 +70,11 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
     private let failure: String
     private let words: (any Error) -> String
     private let save: Save
+    private enum CurrentState: Equatable { case loading, failed, loaded([String: String]) }
+    private let readCurrent: Current?
+    /// Until it is known nothing is sent: a blank field would clear what it has.
+    private var current: CurrentState
+    private var edited: Set<String> = []
     private var inputs: [String: UITextField] = [:]
     private var refused: [String: String] = [:]
     private var saving = false
@@ -83,7 +90,7 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
     private var endpointWatches: [Watch] = []
     private var focused = false
 
-    init(title: String, fields: [Field], footer: String? = nil, choices: Choices? = nil, action: String, failure: String, words: @escaping (any Error) -> String, save: @escaping Save) {
+    init(title: String, fields: [Field], current: Current? = nil, footer: String? = nil, choices: Choices? = nil, action: String, failure: String, words: @escaping (any Error) -> String, save: @escaping Save) {
         self.fields = fields
         self.choices = choices
         self.footer = footer
@@ -91,6 +98,8 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         self.failure = failure
         self.words = words
         self.save = save
+        readCurrent = current
+        self.current = current == nil ? .loaded([:]) : .loading
         super.init(title: title)
     }
 
@@ -122,6 +131,23 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         navigationItem.rightBarButtonItem?.accessibilityIdentifier = "form-connect"
         endpointWatches = fields.compactMap { field in field.endpoints?.watch { [weak self] in self?.endpointsChanged() } }
         endpointsChanged()
+        loadCurrent()
+    }
+
+    /// Fills the plain fields nobody has typed into yet with what they have.
+    private func loadCurrent() {
+        guard let readCurrent else { return }
+        current = .loading
+        endpointsChanged()
+        Task { @MainActor [weak self] in
+            let read = try? await readCurrent()
+            guard let self else { return }
+            current = read.map(CurrentState.loaded) ?? .failed
+            for field in fields where !field.secret && field.endpoints == nil && !edited.contains(field.key) {
+                if let text = read?[field.key] { inputs[field.key]?.text = text }
+            }
+            endpointsChanged()
+        }
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -154,6 +180,9 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
             return card
         }
         if let choices { cards.append(choiceRows(choices)) }
+        if current == .failed {
+            cards.insert([SettingsRow(id: "current-failed", title: Strings.Plugins.currentFailed, accessory: .none, subtitle: Strings.Plugins.tryAgain, action: { [weak self] in self?.loadCurrent() })], at: 0)
+        }
         return cards
     }
 
@@ -168,7 +197,9 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
 
     /// What `field` has: picked here, else what it is set up with; nil once it isn't listed.
     private func endpoint(_ field: Field) -> PluginEndpoint? {
-        guard let endpoints = field.endpoints, let id = endpointPicks[field.key] ?? endpoints.current[field.key] else { return nil }
+        var set: [String: String] = [:]
+        if case .loaded(let read) = current { set = read }
+        guard let endpoints = field.endpoints, let id = endpointPicks[field.key] ?? set[field.key] else { return nil }
         return endpoints.state.options?.first { $0.id == id }
     }
 
@@ -184,7 +215,7 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
     private func endpointRow(_ field: Field, _ endpoints: PluginEndpointsModel) -> SettingsRow {
         typealias Text = Strings.Plugins.Endpoints
         var row = SettingsRow(id: "field-\(field.key)", title: Text.choose)
-        switch endpoints.state {
+        switch current == .loading ? .loading : endpoints.state {
         case .loading, .unsupported:
             row.title = Text.loading
             row.accessory = .none
@@ -316,12 +347,16 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
     }
 
     private var complete: Bool {
-        fields.allSatisfy { !$0.required || values[$0.key]?.isEmpty == false || ($0.key == choices?.key && !picked.isEmpty) }
+        guard case .loaded = current else { return false }
+        return fields.allSatisfy { !$0.required || values[$0.key]?.isEmpty == false || ($0.key == choices?.key && !picked.isEmpty) }
     }
 
     /// Typed into again, a refused field's refusal goes.
     @objc private func edited(_ input: UITextField) {
-        if let key = fields.first(where: { inputs[$0.key] === input })?.key, refused.removeValue(forKey: key) != nil { reload() }
+        if let key = fields.first(where: { inputs[$0.key] === input })?.key {
+            edited.insert(key)
+            if refused.removeValue(forKey: key) != nil { reload() }
+        }
         updateConnect()
     }
 

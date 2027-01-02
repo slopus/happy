@@ -2815,6 +2815,8 @@
   "native.plugins.groupsFailed": "No se pudo cambiar lo que pueden hacer los agentes",
   "native.plugins.groupsNeedSetup": "Conecta primero y luego elige lo que pueden hacer los agentes.",
   "native.plugins.done": "Listo",
+  "native.plugins.change": "Cambiar",
+  "native.plugins.currentFailed": "No se pudo cargar la configuración actual.",
   "native.plugins.endpoints.choose": "Elige un endpoint",
   "native.plugins.endpoints.loading": "Cargando endpoints…",
   "native.plugins.endpoints.loadFailed": "No se pudieron cargar los endpoints.",

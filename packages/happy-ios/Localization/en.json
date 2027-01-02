@@ -6093,6 +6093,8 @@
   "native.plugins.groupsFailed": "Couldn’t change what agents may do",
   "native.plugins.groupsNeedSetup": "Connect first, then choose what agents may do.",
   "native.plugins.done": "Done",
+  "native.plugins.change": "Change",
+  "native.plugins.currentFailed": "Couldn’t load the current settings.",
   "native.plugins.endpoints.choose": "Choose an endpoint",
   "native.plugins.endpoints.loading": "Loading endpoints…",
   "native.plugins.endpoints.loadFailed": "Couldn’t load the endpoints.",

@@ -2708,6 +2708,8 @@
   "native.plugins.groupsFailed": "エージェントに許可する内容を変更できませんでした。",
   "native.plugins.groupsNeedSetup": "先に接続してから、エージェントに許可する内容を選んでください。",
   "native.plugins.done": "完了",
+  "native.plugins.change": "変更",
+  "native.plugins.currentFailed": "現在の設定を読み込めませんでした。",
   "native.plugins.endpoints.choose": "エンドポイントを選択",
   "native.plugins.endpoints.loading": "エンドポイントを読み込み中…",
   "native.plugins.endpoints.loadFailed": "エンドポイントを読み込めませんでした。",

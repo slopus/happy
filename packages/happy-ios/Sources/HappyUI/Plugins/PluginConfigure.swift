@@ -118,7 +118,7 @@ final class PluginConfigureViewController: SettingsPageViewController {
                 cards.append(choose)
             }
             var connect = connectCard(plugin, method: method, manage: manage)
-            connect[0].header = Text.step(cards.count, method.isFields ? Text.pasteStep : Text.connectStep)
+            connect[0].header = Text.step(cards.count, method.isFields && !method.picksEndpoint ? Text.pasteStep : Text.connectStep)
             cards.append(connect)
         }
         if var allowed = groupsCard(plugin, manage: manage) {
@@ -136,6 +136,10 @@ final class PluginConfigureViewController: SettingsPageViewController {
             var row = SettingsRow(id: "connected-\(method.id)", title: Text.connected, icon: ("checkmark", .green), accessory: .none)
             row.subtitle = method.label
             card.append(row)
+            if manage, method.picksEndpoint {
+                // Another endpoint, without signing out first.
+                card.append(SettingsRow(id: "change-\(method.id)", title: Text.change, icon: ("create-outline", .action), action: { [weak self] in self?.connect(method) }))
+            }
             if manage {
                 card.append(acting(SettingsRow(id: "sign-out", title: Text.signOut, icon: ("log-out-outline", .action), accessory: .none,
                                                action: { [weak self] in self?.signOut() })))
@@ -160,7 +164,8 @@ final class PluginConfigureViewController: SettingsPageViewController {
                 }
                 card[card.count - 1].footer = [Text.connectHint, Text.copySignInLinkHint].joined(separator: "\n\n")
             case .fields:
-                var row = SettingsRow(id: "fields-\(method.id)", title: Text.enterFields(method.label), icon: ("key-outline", .action),
+                var row = SettingsRow(id: "fields-\(method.id)", title: method.picksEndpoint ? Text.Endpoints.choose : Text.enterFields(method.label),
+                                      icon: (method.picksEndpoint ? "link-outline" : "key-outline", .action),
                                       action: manage ? { [weak self] in self?.connect(method) } : nil)
                 row.dimmed = !manage
                 row.footer = Text.setupHint
@@ -250,9 +255,15 @@ final class PluginConfigureViewController: SettingsPageViewController {
         let id = installationId
         switch method {
         case .fields(_, let label, let fields):
-            let endpoints = fields.contains { $0.kind == .endpoint }
-                ? PluginEndpointsModel(client: session.client, store: session.store, installationId: id, own: installation?.isPrivate == true) : nil
-            let form = FieldsFormViewController(title: label, fields: fields.map { .init($0, endpoints: endpoints) }, footer: Strings.Plugins.setupHint,
+            let endpoints = method.picksEndpoint
+                ? PluginEndpointsModel(client: session.client, store: session.store, own: installation?.isPrivate == true) : nil
+            // Set up this way already: its form starts from what it has.
+            var current: FieldsFormViewController.Current?
+            if installation?.authMethod == method.id {
+                let client = session.client
+                current = { try await client.currentPluginSetup(id) }
+            }
+            let form = FieldsFormViewController(title: method.picksEndpoint ? session.plugins.state.catalog?.name(of: pluginId) ?? label : label, fields: fields.map { .init($0, endpoints: endpoints) }, current: current, footer: Strings.Plugins.setupHint,
                                                action: Strings.Plugins.connect, failure: Strings.Plugins.setupFailed, words: Strings.Plugins.words) { [weak self] values in
                 guard let self else { throw CancellationError() }
                 try await SettingsAnalytics.change(.pluginConfigure, on: .pluginConfigure) {
@@ -381,6 +392,11 @@ extension PluginConfigureViewController: @MainActor SFSafariViewControllerDelega
 
 private extension PluginAuthMethod {
     var isFields: Bool { if case .fields = self { true } else { false } }
+
+    /// Its form picks an endpoint: nothing to paste.
+    var picksEndpoint: Bool {
+        if case .fields(_, _, let fields) = self { fields.contains { $0.kind == .endpoint } } else { false }
+    }
 }
 
 /// A plugin's own guide to one way in, pushed from its setup sheet: the

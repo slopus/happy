@@ -89,10 +89,17 @@ extension AgentClient {
         } catch AgentClientError.status(404, _, _) { return nil }
     }
 
-    /// The endpoints an installation is set up with, a secret's ID by field
-    /// key; empty where it has none or the server doesn't say.
-    public func currentPluginEndpoints(_ id: String) async throws -> [String: String] {
-        struct Response: Decodable { var endpoints: [String: String]? }
-        return try await decode(Response.self, "GET", Self.installation(id)).endpoints ?? [:]
+    /// What an installation is set up with, by its method's field keys: an
+    /// endpoint's secret ID, a plain field's text, never a secret's. Empty
+    /// where there is nothing, or the server doesn't say or refuses to.
+    public func currentPluginSetup(_ id: String) async throws -> [String: String] {
+        struct Response: Decodable {
+            var endpoints: [String: String]?
+            var values: [String: String]?
+        }
+        do {
+            let set = try await decode(Response.self, "GET", Self.installation(id))
+            return (set.values ?? [:]).merging(set.endpoints ?? [:]) { _, endpoint in endpoint }
+        } catch AgentClientError.status(let status, _, _) where status == 403 || status == 404 { return [:] }
     }
 }

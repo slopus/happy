@@ -4557,6 +4557,8 @@ extension RussianText {
     public var native_plugins_groupsFailed: String { "Не удалось изменить, что разрешено агентам" }
     public var native_plugins_groupsNeedSetup: String { "Сначала подключитесь, затем выберите, что разрешено агентам." }
     public var native_plugins_done: String { "Готово" }
+    public var native_plugins_change: String { "Изменить" }
+    public var native_plugins_currentFailed: String { "Не удалось загрузить текущие настройки." }
     public var native_plugins_endpoints_choose: String { "Выберите эндпоинт" }
     public var native_plugins_endpoints_loading: String { "Загрузка эндпоинтов…" }
     public var native_plugins_endpoints_loadFailed: String { "Не удалось загрузить эндпоинты." }

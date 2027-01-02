@@ -4557,6 +4557,8 @@ extension EnglishText {
     public var native_plugins_groupsFailed: String { "Couldn’t change what agents may do" }
     public var native_plugins_groupsNeedSetup: String { "Connect first, then choose what agents may do." }
     public var native_plugins_done: String { "Done" }
+    public var native_plugins_change: String { "Change" }
+    public var native_plugins_currentFailed: String { "Couldn’t load the current settings." }
     public var native_plugins_endpoints_choose: String { "Choose an endpoint" }
     public var native_plugins_endpoints_loading: String { "Loading endpoints…" }
     public var native_plugins_endpoints_loadFailed: String { "Couldn’t load the endpoints." }
