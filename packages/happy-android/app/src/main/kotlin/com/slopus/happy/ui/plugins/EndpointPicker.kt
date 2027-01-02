@@ -29,7 +29,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,7 +52,6 @@ import com.slopus.happy.plugins.EndpointOption
 import com.slopus.happy.plugins.EndpointProblem
 import com.slopus.happy.plugins.EndpointsState
 import com.slopus.happy.plugins.PluginField
-import com.slopus.happy.plugins.PluginFieldKind
 import com.slopus.happy.plugins.PluginRefusal
 import com.slopus.happy.ui.call.SheetStatusIcons
 import com.slopus.happy.ui.components.Icon
@@ -83,38 +81,6 @@ object EndpointPickerSpec {
     val dot = 8.dp
     /** With a search the sheet keeps its height, whatever is found. */
     const val SEARCH_HEIGHT = 0.9f
-}
-
-/**
- * What a setup form needs to draw its endpoint fields: the endpoints as they
- * stand, which one each field is connected through now ([current], by field
- * key), and reading them again ([onRefresh], each time the list opens and
- * after a failure). A server without the list draws the plain text field.
- */
-@Immutable
-class EndpointChoices(
-    val state: EndpointsState,
-    val current: Map<String, String> = emptyMap(),
-    val onRefresh: () -> Unit = {},
-) {
-    /** Whether [field] is picked from the list rather than typed. */
-    fun picks(field: PluginField): Boolean = field.kind == PluginFieldKind.Endpoint && state != EndpointsState.Unsupported
-
-    /** The endpoint [field] shows: the one picked, else the one it is connected through; null when neither is listed any more. */
-    fun shown(field: PluginField, picked: String?): EndpointOption? =
-        (state as? EndpointsState.Loaded)?.options?.firstOrNull { it.secretId == (picked ?: current[field.key]) }
-
-    /** What the form sends for [field]. */
-    fun value(field: PluginField, values: Map<String, String>): String =
-        if (picks(field)) shown(field, values[field.key])?.takeIf { it.usable }?.secretId.orEmpty() else values[field.key].orEmpty().trim()
-
-    /** Whether the person filled [field] in, rather than finding it so. */
-    fun entered(field: PluginField, values: Map<String, String>): Boolean = values[field.key] != null && value(field, values).isNotEmpty()
-
-    companion object {
-        /** No endpoints to pick: every field is typed. */
-        val None = EndpointChoices(EndpointsState.Unsupported)
-    }
 }
 
 /** Where it is: its host, with the port unless it is 443. */
@@ -169,10 +135,10 @@ private fun EndpointWords(option: EndpointOption, modifier: Modifier = Modifier)
  * and a chevron. A tap opens the list, or reads it again after a failure.
  */
 @Composable
-internal fun EndpointField(field: PluginField, choices: EndpointChoices, values: MutableMap<String, String>, acts: PluginActs) {
+internal fun EndpointField(field: PluginField, setup: SetupFields, values: MutableMap<String, String>, acts: PluginActs) {
     val colors = HappyTheme.colors
-    val state = choices.state
-    val picked = choices.shown(field, values[field.key])
+    val state = setup.state
+    val picked = setup.shown(field, values[field.key])
     val refused = (acts.refusal as? PluginRefusal.Fields)?.fields?.get(field.key)
     var open by remember(field.key) { mutableStateOf(false) }
     val label = stringResource(if (state == EndpointsState.Failed) R.string.common_retry else R.string.plugins_endpoint_pick)
@@ -184,7 +150,7 @@ internal fun EndpointField(field: PluginField, choices: EndpointChoices, values:
             .clip(RoundedCornerShape(12.dp))
             .background(colors.surfaceHigh)
             .clickable(enabled = acts.pending == null && state != EndpointsState.Loading, onClickLabel = label, role = Role.Button) {
-                choices.onRefresh()
+                setup.onRefresh()
                 if (state is EndpointsState.Loaded) open = true
             }
             .semantics { if (refused != null) error(refused) }

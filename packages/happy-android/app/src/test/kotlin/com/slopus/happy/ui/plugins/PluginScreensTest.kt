@@ -15,9 +15,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.slopus.happy.plugins.CurrentSetup
 import com.slopus.happy.plugins.EndpointsState
 import com.slopus.happy.plugins.GroupState
 import com.slopus.happy.plugins.Installability
@@ -524,8 +527,8 @@ class PluginScreensTest {
     private val saves = mutableListOf<Map<String, String>>()
 
     /** Prometheus's setup, its endpoints as [choices] says when it is drawn. */
-    private fun endpointSetup(acts: PluginActs = PluginActs(), state: PluginsState = prometheus, choices: () -> EndpointChoices) = rule.setHappyContent {
-        PluginSetupScreen(state, "prometheus", "i-prometheus", null, acts, false, {}, { _, v, _ -> saves += v }, {}, {}, {}, endpoints = choices())
+    private fun endpointSetup(acts: PluginActs = PluginActs(), state: PluginsState = prometheus, choices: () -> SetupFields) = rule.setHappyContent {
+        PluginSetupScreen(state, "prometheus", "i-prometheus", null, acts, false, {}, { _, v, _ -> saves += v }, {}, {}, {}, setup = choices())
     }
 
     private val endpointField get() = rule.node(PluginActionTags.field("secret_id"))
@@ -535,7 +538,7 @@ class PluginScreensTest {
     @Test
     fun anEndpointIsPickedFromAListAndItsIdSavedUnseen() {
         var reads = 0
-        endpointSetup { EndpointChoices(EndpointsState.Loaded(StoreFixtures.endpoints), onRefresh = { reads++ }) }
+        endpointSetup { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), onRefresh = { reads++ }) }
         text("Choose an endpoint").assertExists()
         endpointField.performClick()
         rule.waitForIdle()
@@ -560,7 +563,7 @@ class PluginScreensTest {
     @Test
     fun theEndpointItIsConnectedThroughComesPicked() {
         endpointSetup(state = PluginsState.Loaded(StoreFixtures.withPrometheus(InstallationStatus.Active))) {
-            EndpointChoices(EndpointsState.Loaded(StoreFixtures.endpoints), mapOf("secret_id" to "s-office"))
+            SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), CurrentSetup(mapOf("secret_id" to "s-office")), "endpoint")
         }
         text("Office Prometheus").assertExists()
         rule.onNodeWithText("Done").performClick()
@@ -573,7 +576,7 @@ class PluginScreensTest {
     @Test
     fun anOpenListFollowsTheServer() {
         var options by mutableStateOf(emptyList<com.slopus.happy.plugins.EndpointOption>())
-        endpointSetup { EndpointChoices(EndpointsState.Loaded(options)) }
+        endpointSetup { SetupFields(EndpointsState.Loaded(options)) }
         endpointField.performClick()
         rule.waitForIdle()
         text("No endpoints yet").assertExists()
@@ -595,7 +598,7 @@ class PluginScreensTest {
 
     @Test
     fun aLongListIsSearchedByNameHostAndTunnel() {
-        endpointSetup { EndpointChoices(EndpointsState.Loaded(StoreFixtures.manyEndpoints)) }
+        endpointSetup { SetupFields(EndpointsState.Loaded(StoreFixtures.manyEndpoints)) }
         endpointField.performClick()
         rule.waitForIdle()
         rule.node(EndpointPickerTags.SEARCH_FIELD).performTextInput("cluster 7")
@@ -611,7 +614,7 @@ class PluginScreensTest {
     fun theEndpointFieldWaitsRetriesAndFallsBackToTyping() {
         var state by mutableStateOf<EndpointsState>(EndpointsState.Loading)
         var retries = 0
-        endpointSetup { EndpointChoices(state, onRefresh = { retries++ }) }
+        endpointSetup { SetupFields(state, onRefresh = { retries++ }) }
         text("Loading endpoints…").assertExists()
         endpointField.assertIsNotEnabled()
         state = EndpointsState.Failed
@@ -629,7 +632,7 @@ class PluginScreensTest {
     @Test
     fun aRefusedEndpointSaysWhyUntilAnotherIsPicked() {
         val acts = PluginActs().apply { refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("secret_id" to "The tunnel Lab is offline.")) }
-        endpointSetup(acts) { EndpointChoices(EndpointsState.Loaded(StoreFixtures.endpoints), mapOf("secret_id" to "s-lab")) }
+        endpointSetup(acts) { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), CurrentSetup(mapOf("secret_id" to "s-lab")), "endpoint") }
         rule.node(PluginActionTags.fieldError("secret_id")).assertTextEquals("The tunnel Lab is offline.")
         assertEquals("The tunnel Lab is offline.", endpointField.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Error])
         endpointField.performClick()
@@ -645,7 +648,7 @@ class PluginScreensTest {
         rule.setHappyContent {
             PluginInstallationScreen(
                 prometheus, "i-prometheus", emptyList(), PluginActs(), false, { _, _ -> }, { _, _, v -> configured += v }, { _, _ -> }, {}, {},
-                endpoints = EndpointChoices(EndpointsState.Loaded(StoreFixtures.endpoints)),
+                setup = SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints)),
             )
         }
         rule.node(PluginActionTags.SAVE).assertIsNotEnabled()
@@ -659,7 +662,7 @@ class PluginScreensTest {
 
     @Test
     fun theEndpointPickersSizes() {
-        endpointSetup { EndpointChoices(EndpointsState.Loaded(StoreFixtures.endpoints)) }
+        endpointSetup { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints)) }
         val box = endpointField.bounds
         assertDp("an empty field is a text field's 48", PluginSetupSpec.fieldHeight, box.bottom - box.top)
         assertDp("on the keylines", PHONE_WIDTH - 32, box.right - box.left)
@@ -668,5 +671,86 @@ class PluginScreensTest {
         val row = option("s-office").bounds
         assertTrue("a row is at least 64", row.bottom - row.top >= EndpointPickerSpec.optionMinHeight)
         assertDp("the whole width is the target", PHONE_WIDTH, row.right - row.left)
+    }
+
+    private val connected = PluginsState.Loaded(StoreFixtures.withPrometheus(InstallationStatus.Active))
+    private fun setUp(texts: Map<String, String> = mapOf("base_path" to "/prometheus"), method: String = "endpoint") =
+        SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), CurrentSetup(mapOf("secret_id" to "s-office"), texts), method)
+    private val basePath get() = rule.node(PluginActionTags.field("base_path"))
+
+    private fun pick(id: String) {
+        endpointField.performClick()
+        rule.waitForIdle()
+        option(id).performClick()
+        rule.waitForIdle()
+    }
+
+    /** Set up again, the form starts from what is saved, which is nothing to save until it changes. */
+    @Test
+    fun savedTextComesPrefilledAndIsNoEdit() {
+        endpointSetup(state = connected) { setUp() }
+        basePath.assertTextEquals("/prometheus")
+        rule.onNodeWithText("Done").performClick()
+        assertEquals(listOf(emptyMap<String, String>()), saves)
+        // Typed and put back is no edit either.
+        basePath.performTextReplacement("/other")
+        rule.onNodeWithText("Save").assertExists()
+        basePath.performTextReplacement("/prometheus")
+        rule.onNodeWithText("Done").assertExists()
+    }
+
+    @Test
+    fun changingTheEndpointAloneKeepsThePath() {
+        endpointSetup(state = connected) { setUp() }
+        pick("s-cloud")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-cloud", "base_path" to "/prometheus")), saves)
+    }
+
+    @Test
+    fun aClearedPathIsSentEmpty() {
+        endpointSetup(state = connected) { setUp() }
+        basePath.performTextClearance()
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-office", "base_path" to "")), saves)
+    }
+
+    /** A server that doesn't say, or a form of another method than the saved one: blank, and not sent. */
+    @Test
+    fun withoutSavedTextThePathStartsBlank() {
+        var setup by mutableStateOf(setUp(texts = emptyMap()))
+        endpointSetup(state = connected) { setup }
+        rule.onAllNodesWithText("/prometheus", useUnmergedTree = true).assertCountEquals(0)
+        pick("s-cloud")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-cloud")), saves)
+        setup = setUp(method = "url")
+        rule.waitForIdle()
+        rule.onAllNodesWithText("/prometheus", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** Nothing is saved over what hasn't been read yet, and what comes in late leaves what the person did alone. */
+    @Test
+    fun savingWaitsForWhatIsSaved() {
+        var setup by mutableStateOf(SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), current = null, method = "endpoint"))
+        endpointSetup(state = connected) { setup }
+        pick("s-cloud")
+        rule.node(PluginSetupTags.SAVE).assertIsNotEnabled()
+        setup = setUp()
+        rule.waitForIdle()
+        rule.node(PluginSetupTags.SAVE).performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-cloud", "base_path" to "/prometheus")), saves)
+    }
+
+    @Test
+    fun theInstallationsPageStartsFromWhatIsSavedToo() {
+        val configured = mutableListOf<Map<String, String>>()
+        rule.setHappyContent {
+            PluginInstallationScreen(connected, "i-prometheus", emptyList(), PluginActs(), false, { _, _ -> }, { _, _, v -> configured += v }, { _, _ -> }, {}, {}, setup = setUp())
+        }
+        basePath.assertTextEquals("/prometheus")
+        basePath.performTextClearance()
+        rule.node(PluginActionTags.SAVE).performClick()
+        assertEquals(listOf(mapOf("secret_id" to "s-office", "base_path" to "")), configured)
     }
 }

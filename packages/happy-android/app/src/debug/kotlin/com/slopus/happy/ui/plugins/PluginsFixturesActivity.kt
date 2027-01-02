@@ -98,7 +98,7 @@ class PluginsFixturesActivity : ComponentActivity() {
 /** A Happy Cloud server's plugins in memory, answering after a short wait as a real one would. */
 private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
     private val catalog = StoreFixtures.plugins + StoreFixtures.prometheus
-    private val endpoints = mutableMapOf<String, String>()
+    private val setups = mutableMapOf<String, com.slopus.happy.plugins.CurrentSetup>()
     private val installations = StoreFixtures.installations.toMutableList()
     private val groups = mutableMapOf<String, Map<String, GroupState>>()
     private var next = 3
@@ -129,7 +129,7 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
         if (methodId == "token" && !token.startsWith("ghp_") && !token.startsWith("github_pat_")) throw PluginsException(PluginRefusal.Fields(mapOf("token" to "GitHub didn't accept this token.")))
         values["secret_id"]?.let { picked ->
             if (picked == "s-lab") throw PluginsException(PluginRefusal.Fields(mapOf("secret_id" to "The tunnel Lab is offline. Start happy-tunnel on its machine, then try again.")))
-            endpoints[installationId] = picked
+            setups[installationId] = com.slopus.happy.plugins.CurrentSetup(mapOf("secret_id" to picked), values.filterKeys { it == "base_path" })
         }
         update(installationId) { it.copy(status = InstallationStatus.Active, authMethod = methodId) }
         return null
@@ -166,7 +166,7 @@ private class FakePlugins(private val canManage: Boolean) : PluginsBackend {
         return StoreFixtures.endpoints
     }
 
-    override suspend fun currentEndpoints(installationId: String): Map<String, String> = endpoints[installationId]?.let { mapOf("secret_id" to it) }.orEmpty()
+    override suspend fun currentSetup(installationId: String) = setups[installationId] ?: com.slopus.happy.plugins.CurrentSetup()
 
     override fun changes(event: AgentEvent) = false
 

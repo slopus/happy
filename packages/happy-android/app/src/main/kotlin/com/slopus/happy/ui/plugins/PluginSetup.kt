@@ -122,7 +122,7 @@ object PluginSetupSpec {
  * when they changed; the page closes once it worked, or goes on to the
  * sign-in [next] names when the server the form named signs people in.
  * [onCopyLink] copies a sign-in's address, to finish in any browser.
- * [endpoints] are what a field that names one is picked from.
+ * [setup] is what the fields start from.
  */
 @Composable
 fun PluginSetupScreen(
@@ -139,7 +139,7 @@ fun PluginSetupScreen(
     onClose: () -> Unit,
     next: PluginSignInNext? = null,
     onCopyLink: (PluginAuthMethod.OAuth) -> Unit = {},
-    endpoints: EndpointChoices = EndpointChoices.None,
+    setup: SetupFields = SetupFields.None,
 ) {
     val snapshot = (state as? PluginsState.Loaded)?.snapshot
     val plugin = snapshot?.plugin(pluginKey)
@@ -162,13 +162,14 @@ fun PluginSetupScreen(
     val storeGroups = store?.toolGroups.orEmpty()
     if (groups != null && switches.isEmpty()) storeGroups.forEach { switches[it.id] = groups[it.id] != GroupState.Off }
     val fields = method as? PluginAuthMethod.Fields
-    // The endpoint it is connected through already is shown, but is nothing to save until the person fills something in.
-    val typed = fields != null && fields.fields.any { endpoints.entered(it, values) }
-    val ready = fields == null || !typed || fields.fields.all { !it.required || endpoints.value(it, values).isNotEmpty() }
+    // What it is set up with already is shown, but is nothing to save until the person changes something.
+    val start = setup.of(method?.id.orEmpty())
+    val typed = fields != null && start.edited(fields, values)
+    val ready = fields == null || !typed || start.ready(fields, values)
     val save = {
         onSave(
             fields.takeIf { typed },
-            if (typed) fields!!.fields.associate { it.key to endpoints.value(it, values) }.filterValues { it.isNotEmpty() } else emptyMap(),
+            if (typed) start.sent(fields!!, values) else emptyMap(),
             if (groupsChanged) storeGroups.filter { switches[it.id] == true }.map { it.id } else null,
         )
     }
@@ -181,7 +182,7 @@ fun PluginSetupScreen(
             ) {
                 if (installation != null && snapshot.mayChange(installation)) {
                     TextButton(onClick = save, enabled = ready && acts.pending == null, modifier = Modifier.testTag(PluginSetupTags.SAVE)) {
-                        if (acts.pending == PluginActionTags.SAVE) {
+                        if (acts.pending == PluginActionTags.SAVE || (typed && start.current == null)) {
                             CircularProgressIndicator(Modifier.size(18.dp), color = HappyTheme.colors.text, strokeWidth = 2.dp)
                         } else {
                             Text(
@@ -232,7 +233,7 @@ fun PluginSetupScreen(
                     }
                     is PluginAuthMethod.Fields -> {
                         Step(++step, stringResource(R.string.plugins_step_fields))
-                        FieldsForm(method, values, acts, endpoints)
+                        FieldsForm(method, values, acts, start)
                         if (connected) Connected(plugin.name, Modifier.padding(top = 12.dp))
                     }
                     null -> Unit
@@ -410,14 +411,14 @@ private fun Connected(name: String, modifier: Modifier = Modifier) {
 
 /** A fields method: each field's label over its 48 box, the server's word on it after a refusal, then its help. */
 @Composable
-private fun FieldsForm(method: PluginAuthMethod.Fields, values: MutableMap<String, String>, acts: PluginActs, endpoints: EndpointChoices) {
+private fun FieldsForm(method: PluginAuthMethod.Fields, values: MutableMap<String, String>, acts: PluginActs, setup: SetupFields) {
     val refused = (acts.refusal as? PluginRefusal.Fields)?.fields.orEmpty()
     val colors = HappyTheme.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for (field in method.fields) {
             Text(field.label, style = happyTextStyle(fontSize = 14, lineHeight = 20, weight = FontWeight.Medium), color = colors.text)
-            if (endpoints.picks(field)) EndpointField(field, endpoints, values, acts) else HappyTextField(
-                value = values[field.key].orEmpty(),
+            if (setup.picks(field)) EndpointField(field, setup, values, acts) else HappyTextField(
+                value = setup.text(field, values),
                 onValueChange = { values[field.key] = it },
                 placeholder = field.label,
                 textStyle = happyTextStyle(fontSize = 16, lineHeight = 22),

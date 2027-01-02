@@ -460,7 +460,7 @@ class PluginsTest {
             mapOf(
                 "GET /v0/plugins/endpoint-options?owner=team" to listOf(200 to options),
                 "GET /v0/plugins/endpoint-options?owner=me" to listOf(200 to """{"options":[]}"""),
-                "GET /v0/plugins/installations/i1" to listOf(200 to """{"installation":{"id":"i1"},"connections":[],"endpoints":{"secret_id":"s1"}}"""),
+                "GET /v0/plugins/installations/i1" to listOf(200 to """{"installation":{"id":"i1"},"connections":[],"endpoints":{"secret_id":"s1"},"values":{"base_path":"/prometheus","blank":""}}"""),
                 "GET /v0/plugins/installations/i2" to listOf(200 to """{"installation":{"id":"i2"},"connections":[]}"""),
             ),
         )
@@ -478,8 +478,8 @@ class PluginsTest {
             plugins.endpoints(own = false),
         )
         assertEquals(emptyList<EndpointOption>(), plugins.endpoints(own = true))
-        assertEquals(mapOf("secret_id" to "s1"), plugins.currentEndpoints("i1"))
-        assertEquals("a server that doesn't say", emptyMap<String, String>(), plugins.currentEndpoints("i2"))
+        assertEquals(CurrentSetup(mapOf("secret_id" to "s1"), mapOf("base_path" to "/prometheus")), plugins.currentSetup("i1"))
+        assertEquals("a server that doesn't say", CurrentSetup(), plugins.currentSetup("i2"))
     }
 
     /** No route is no list, and the field is typed; any other failure is one to try again. */

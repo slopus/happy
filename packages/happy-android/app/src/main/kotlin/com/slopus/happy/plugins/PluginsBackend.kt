@@ -65,8 +65,8 @@ interface PluginsBackend {
     /** The endpoints a setup may use, for the person's [own] installation or the team's; null where the server doesn't list them. */
     suspend fun endpoints(own: Boolean): List<EndpointOption>? = null
 
-    /** The endpoint each of an installation's fields is connected through, as its secret ID by field key. */
-    suspend fun currentEndpoints(installationId: String): Map<String, String> = emptyMap()
+    /** What an installation is set up with now, to start its form from; empty where the server doesn't say. */
+    suspend fun currentSetup(installationId: String): CurrentSetup = CurrentSetup()
 
     /** Whether [event] may have changed what [endpoints] answers. */
     fun changesEndpoints(event: AgentEvent): Boolean = false
@@ -200,9 +200,11 @@ class ClusterPlugins(
         if (e.status == 404 || e.status == 405 || e.status == 501) null else throw e
     }
 
-    override suspend fun currentEndpoints(installationId: String): Map<String, String> =
-        client.decode<JsonObject>("GET", installation(installationId))["endpoints"].obj.orEmpty()
-            .mapNotNull { (key, id) -> id.str?.takeIf { it.isNotEmpty() }?.let { key to it } }.toMap()
+    override suspend fun currentSetup(installationId: String): CurrentSetup {
+        val answer = client.decode<JsonObject>("GET", installation(installationId))
+        fun texts(key: String) = answer[key].obj.orEmpty().mapNotNull { (field, value) -> value.str?.takeIf { it.isNotEmpty() }?.let { field to it } }.toMap()
+        return CurrentSetup(texts("endpoints"), texts("values"))
+    }
 
     // A change of policy may send none of these: the list is read again whenever it opens too.
     override fun changesEndpoints(event: AgentEvent): Boolean = event.type == AgentEvent.HELLO || event.type == "tunnels.changed" ||

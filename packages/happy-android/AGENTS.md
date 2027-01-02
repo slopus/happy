@@ -5736,7 +5736,10 @@ words are `strings_plugins.xml` in every locale.
   installation's page. Its value is the secret's ID, which is never shown or
   typed. `EndpointsSource` follows the secrets' and tunnels' events and reads
   again each time the sheet opens. The one it is connected through comes
-  picked and is nothing to save by itself. A server without the route gets
+  picked, and plain text fields come prefilled, when it is set up again with
+  the same method (`SetupFields`); neither is an edit by itself. Saving
+  replaces the whole setup, so it sends all the form shows and waits until
+  what is saved has been read. A server without the route gets
   the text field. Adding an endpoint is done in Happy Desktop, which the
   sheet says.
 - **Policies:** each installation the reader may see has a Policies row
