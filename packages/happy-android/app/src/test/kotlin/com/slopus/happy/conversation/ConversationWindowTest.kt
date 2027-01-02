@@ -6,6 +6,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -41,19 +42,27 @@ class ConversationWindowTest {
     private fun message(n: Int) = """{"id":"m$n","role":"user","createdAt":$n,"content":[{"type":"text","text":"Message $n"}],"metadata":{},"status":"accepted","delivery":"queue","mode":$MODE,"runId":null}"""
     private fun runs(range: IntRange) = range.joinToString(",") { run(it) }
 
+    /** A message waiting when the chat opened, and whether the agent has taken it since, into a run after the fiftieth. */
+    private var waiting = false
+    private var taken = false
+    private val u1 get() = """{"id":"u1","role":"user","createdAt":101,"content":[{"type":"text","text":"Go"}],"metadata":{},"status":"${if (taken) "accepted" else "pending"}","delivery":"queue","mode":$MODE,"runId":${if (taken) "\"r51\"" else "null"}}"""
+    private val newest get() = if (taken) """,{"id":"r51","status":"running","startedAt":51,"messages":[$u1]}""" else ""
+    private val started = ConversationSignal.Event("run.started", kotlinx.serialization.json.Json.parseToJsonElement("""{"agentId":"a1","run":{"id":"r51","status":"running","startedAt":51},"acceptedMessageIds":["u1"]}""") as kotlinx.serialization.json.JsonObject)
+
     private val request: AgentRequest = { method, path, _, _ ->
         requests += "$method $path"
         val query = path.substringAfter('?', "")
         fun ok(text: String) = TransportResponse(200, body = text.toByteArray())
         when {
-            path.endsWith("/bootstrap") -> ok("""{"agent":{"id":"a1","workspaceId":"w1","status":"idle","title":"Long"},"draft":{"value":null,"updatedAt":null},"pending":[]}""")
+            path.endsWith("/bootstrap") -> ok("""{"agent":{"id":"a1","workspaceId":"w1","status":"idle","title":"Long"},"draft":{"value":null,"updatedAt":null},"pending":[${if (waiting && !taken) u1 else ""}]}""")
             "around=gone" in query -> TransportResponse(404, body = """{"error":"Not found.","code":"not_found"}""".toByteArray())
             "around=m10" in query -> ok("""{"runs":[${runs(3..8)}],"hasMore":true,"hasMoreBefore":true,"hasMoreAfter":true}""")
             "around=m80" in query -> ok("""{"runs":[${runs(37..43)}],"hasMore":true,"hasMoreBefore":true,"hasMoreAfter":true}""")
+            "around=m79" in query -> ok("""{"runs":[${runs(40..50)}$newest],"hasMore":true,"hasMoreBefore":true,"hasMoreAfter":false}""")
             "after=m16" in query -> ok("""{"runs":[${runs(9..12)}],"hasMore":true}""")
-            "after=m24" in query -> ok("""{"runs":[${runs(13..50)}],"hasMore":false}""")
-            "after=m100" in query -> ok("""{"runs":[],"hasMore":false}""")
-            "/messages" in path -> ok("""{"runs":[${runs(41..50)}],"hasMore":true}""")
+            "after=m24" in query -> ok("""{"runs":[${runs(13..50)}$newest],"hasMore":false}""")
+            "after=m100" in query -> ok("""{"runs":[${newest.removePrefix(",")}],"hasMore":false}""")
+            "/messages" in path -> ok("""{"runs":[${runs(41..50)}$newest],"hasMore":true}""")
             path.endsWith("/send") -> TransportResponse(202, body = "{}".toByteArray())
             else -> ok("{}")
         }
@@ -73,6 +82,54 @@ class ConversationWindowTest {
     ).also { it.start() }
 
     private fun ConversationState.ids() = rows.mapNotNull { (it as? ConversationRow.User)?.messageId }
+
+    /** Every state shown on the way, not only the last: a key twice in one of them ends the app. */
+    private fun TestScope.shown(chat: Conversation): List<List<String>> = ArrayList<List<String>>().also { seen ->
+        CoroutineScope(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler) + Job().also { jobs += it })
+            .launch { chat.state.collect { state -> seen += state.rows.map { it.key } } }
+    }
+
+    private fun assertOnce(shown: List<List<String>>) {
+        assertEquals("u1:user", shown.last().first())
+        for (keys in shown) assertEquals(keys.distinct(), keys)
+    }
+
+    @Test fun `a message taken while the reader was at a window shows once as they come down to it`() = runTest {
+        waiting = true
+        val chat = conversation()
+        val shown = shown(chat)
+        chat.goTo("m10")
+        advanceUntilIdle()
+        taken = true
+        signals.emit(started)
+        repeat(2) { chat.loadNewer(); advanceUntilIdle() }
+        assertOnce(shown)
+    }
+
+    @Test fun `a window that brings the run a message was taken into, before its event, shows it once`() = runTest {
+        waiting = true
+        val chat = conversation()
+        advanceUntilIdle()
+        val shown = shown(chat)
+        taken = true
+        chat.goTo("m79")
+        advanceUntilIdle()
+        signals.emit(started)
+        advanceUntilIdle()
+        assertOnce(shown)
+    }
+
+    @Test fun `a message sent and taken before its copy is read stays on screen`() = runTest {
+        val chat = conversation()
+        advanceUntilIdle()
+        assertTrue(chat.sendAs("u1", "Go"))
+        advanceUntilIdle()
+        val shown = shown(chat)
+        signals.emit(started)
+        advanceUntilIdle()
+        assertOnce(shown)
+        for (keys in shown) assertTrue("u1:user" in keys)
+    }
 
     @Test fun `a message held is brought on screen at once`() = runTest {
         val chat = conversation()

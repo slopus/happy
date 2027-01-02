@@ -959,10 +959,7 @@ class Conversation(
         if (runs.isNotEmpty() || pending.isNotEmpty()) return
         unchecked = !kept.checked
         for (run in kept.runs) putRun(run)
-        for (message in kept.pending) {
-            messages[message.id] = message
-            pending += message.id
-        }
+        showWaiting(kept.pending)
         agent = agent ?: kept.agent
         mode = picked ?: mode ?: kept.mode
         publish { it.copy(loaded = true, hasMore = kept.hasMore, commands = kept.slashCommands ?: it.commands, syncedAt = kept.syncedAt ?: it.syncedAt) }
@@ -1047,6 +1044,16 @@ class Conversation(
         run.messages.forEach { messages[it.id] = it }
     }
 
+    /** [waiting] for the agent to take. One a run already holds was taken since: its copy there is the newer. */
+    private fun showWaiting(waiting: List<Message>) {
+        val taken = runs.flatMapTo(HashSet()) { it.second }
+        for (message in waiting) {
+            if (!taken.add(message.id)) continue
+            messages[message.id] = message
+            pending += message.id
+        }
+    }
+
     private fun showAcknowledgement(message: Message) {
         if (message.id in messages) return
         messages[message.id] = message
@@ -1093,10 +1100,7 @@ class Conversation(
         }
         followHistory(read.runs)
         pending.clear()
-        for (message in start.pending) {
-            messages[message.id] = message
-            pending += message.id
-        }
+        showWaiting(start.pending)
         acknowledgements.forEach(::showAcknowledgement)
         outgoing.filter { it.id in messages }.forEach { confirmed(it.id) }
         running = start.agent.isWorking
@@ -3016,11 +3020,19 @@ class Conversation(
         }
     }
 
-    /** The rows past the runs: what the agent hasn't taken yet, then what is on its way. */
+    /**
+     * The rows past the runs: what the agent hasn't taken yet, then what is on its way. Each once, and not one a
+     * run already holds: reads, events and what this phone kept can disagree on where a message is, and a list
+     * ends the app on a key it has twice.
+     */
     private fun unsettled(): List<ConversationRow> {
         val rows = ArrayList<ConversationRow>()
-        for (id in pending) messages[id]?.let { rows += sentAt(builder.rows(it, agentId, agent?.parentAgentId, false)) }
+        if (pending.isEmpty() && outgoing.isEmpty()) return rows
+        val taken = runs.flatMapTo(HashSet()) { it.second }
+        for (id in pending) if (taken.add(id)) messages[id]?.let { rows += sentAt(builder.rows(it, agentId, agent?.parentAgentId, false)) }
         for (send in outgoing) {
+            // The agent has it, waiting or taken; until its copy is read, this one is all there is to show.
+            if (send.id in taken && send.id in messages) continue
             val action = send.action
             if (action != null) {
                 if (action.mark != null) rows += ConversationRow.SelfNote("${send.id}:action", send.id, null, "", null, action)

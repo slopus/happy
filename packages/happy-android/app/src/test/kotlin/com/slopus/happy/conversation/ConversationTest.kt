@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -608,6 +609,59 @@ class ConversationTest {
 
     private fun userMessage(id: String, text: String, runId: String) =
         """{"id":"$id","role":"user","createdAt":1,"content":[{"type":"text","text":"$text"}],"metadata":{},"status":"accepted","delivery":"queue","mode":${FakeAgent.MODE},"runId":"$runId"}"""
+
+    /** The bootstrap was read before the agent took the message, the history after: both hold it, and a list ends the app on a key it has twice. */
+    @Test fun `a message taken between the two reads shows once, in its run, also when it was kept twice`() = runTest {
+        val agent = FakeAgent()
+        val waiting = userMessage("u1", "Go", "r1").replace("\"accepted\"", "\"pending\"").replace("\"runId\":\"r1\"", "\"runId\":null")
+        agent.bootstrap = agent.bootstrap.replace("\"pending\":[]", "\"pending\":[$waiting]")
+        agent.page = """{"runs":[{"id":"r1","status":"running","startedAt":1,"messages":[${userMessage("u1", "Go", "r1")}]}],"hasMore":false}"""
+        var file: JsonObject? = null
+        val keeper = object : ConversationKeeper {
+            override fun read() = file
+            override fun write(value: JsonObject) { file = value }
+        }
+        val chat = conversation(agent, keeper = keeper)
+        advanceUntilIdle()
+        assertEquals(listOf("u1:user"), chat.state.value.rows.map { it.key })
+        assertEquals("accepted", KeptConversation.parse(file)!!.runs.single().messages.single().status)
+        assertTrue(KeptConversation.parse(file)!!.pending.isEmpty())
+
+        // What an earlier build kept with it in both is put right as it is read.
+        val kept = KeptConversation.parse(file)!!
+        file = kept.copy(pending = kept.runs.single().messages).json()
+        agent.gate = CompletableDeferred()
+        val reopened = conversation(agent, keeper = keeper)
+        advanceUntilIdle()
+        assertEquals(listOf("u1:user"), reopened.state.value.rows.map { it.key })
+    }
+
+    /** The app ended after the agent's answer was kept and before the send left the outbox. */
+    @Test fun `a send still in the outbox that was kept as waiting shows once`() = runTest {
+        val folder = kotlin.io.path.createTempDirectory("kept-and-queued").toFile()
+        try {
+            val outbox = CloudOutbox(folder)
+            outbox.enqueue(CloudSend("a1", "u1", "Go", 1L), null, emptyList(), emptyList(), emptyList())
+            fun waiting(id: String) = userMessage(id, "Go", "r1").replace("\"accepted\"", "\"pending\"").replace("\"runId\":\"r1\"", "\"runId\":null")
+            val kept = Json.parseToJsonElement("""{"version":5,"runs":[],"pending":[${waiting("u1")},${waiting("u2")}],"hasMore":false}""").jsonObject
+            val lane = StandardTestDispatcher(testScheduler)
+            val chat = Conversation(
+                // Offline: only what this phone has.
+                api = ConversationApi { _, _, _, _ -> kotlinx.coroutines.awaitCancellation() },
+                signals = signals, scope = CoroutineScope(lane + SupervisorJob().also { jobs += it }), agentId = "a1",
+                lane = lane, io = lane, disk = lane, now = { 1000L }, outbox = outbox, record = {}, errorShown = { _, _ -> },
+                keeper = object : ConversationKeeper {
+                    override fun read() = kept
+                    override fun write(value: JsonObject) = Unit
+                },
+            ).also { it.start() }
+            // The outbox is read on its own thread, which advanceUntilIdle doesn't wait for.
+            chat.state.first { it.loaded }
+            assertEquals(listOf("u2:user", "u1:user"), chat.state.value.rows.map { it.key })
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
 
     @Test fun `a message the protocol doesn't allow is one placeholder where it was, and its neighbours read`() = runTest {
         val agent = FakeAgent()
