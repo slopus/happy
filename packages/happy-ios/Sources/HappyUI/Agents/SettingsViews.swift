@@ -305,6 +305,8 @@ struct SettingsRow {
     var isCode = false
     /// Quieter, for a row that can't be used here.
     var dimmed = false
+    /// The one picked of several, to VoiceOver; its `valueView` shows it.
+    var selected = false
     /// What VoiceOver adds about it: why a dimmed row does nothing.
     var hint: String?
     /// What a hold on it offers (signing an account out), and VoiceOver's
@@ -604,6 +606,7 @@ final class SettingsCardView: UIView {
             accessibilityLabel = row.spoken ?? [row.title, row.subtitle, shownValue].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
             accessibilityHint = row.hint
             accessibilityTraits = row.accessory == .toggle ? [] : row.action != nil ? .button : row.dimmed ? .notEnabled : .staticText
+            if row.selected { accessibilityTraits.insert(.selected) }
             if row.menu.isEmpty {
                 removeInteraction(menuInteraction)
             } else if !interactions.contains(where: { $0 === menuInteraction }) {

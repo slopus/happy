@@ -250,7 +250,9 @@ final class PluginConfigureViewController: SettingsPageViewController {
         let id = installationId
         switch method {
         case .fields(_, let label, let fields):
-            let form = FieldsFormViewController(title: label, fields: fields.map(FieldsFormViewController.Field.init), footer: Strings.Plugins.setupHint,
+            let endpoints = fields.contains { $0.kind == .endpoint }
+                ? PluginEndpointsModel(client: session.client, store: session.store, installationId: id, own: installation?.isPrivate == true) : nil
+            let form = FieldsFormViewController(title: label, fields: fields.map { .init($0, endpoints: endpoints) }, footer: Strings.Plugins.setupHint,
                                                action: Strings.Plugins.connect, failure: Strings.Plugins.setupFailed, words: Strings.Plugins.words) { [weak self] values in
                 guard let self else { throw CancellationError() }
                 try await SettingsAnalytics.change(.pluginConfigure, on: .pluginConfigure) {

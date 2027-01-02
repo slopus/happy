@@ -4557,6 +4557,25 @@ extension PortugueseText {
     public var native_plugins_groupsFailed: String { "Não foi possível mudar o que os agentes podem fazer" }
     public var native_plugins_groupsNeedSetup: String { "Conecte primeiro e depois escolha o que os agentes podem fazer." }
     public var native_plugins_done: String { "Concluído" }
+    public var native_plugins_endpoints_choose: String { "Escolha um endpoint" }
+    public var native_plugins_endpoints_loading: String { "Carregando endpoints…" }
+    public var native_plugins_endpoints_loadFailed: String { "Não foi possível carregar os endpoints." }
+    public var native_plugins_endpoints_search: String { "Buscar endpoints" }
+    public var native_plugins_endpoints_noResults: String { "Nenhum endpoint corresponde à sua busca." }
+    public var native_plugins_endpoints_none: String { "Nenhum endpoint ainda" }
+    public var native_plugins_endpoints_about: String { "Um endpoint é um endereço ao qual o plugin se conecta, como o seu servidor Prometheus. Se ele precisar de credenciais, elas ficam no servidor." }
+    public var native_plugins_endpoints_add: String { "Para adicionar um, abra o Happy Desktop: adicione uma rota em Configurações › Túneis ou um segredo de endpoint em Configurações › Segredos. Ele aparecerá aqui automaticamente." }
+    public func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String {
+        "via \(tunnel) · Online"
+    }
+    public func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String {
+        "via \(tunnel) · Offline"
+    }
+    public var native_plugins_endpoints_direct: String { "Direto" }
+    public var native_plugins_endpoints_personal: String { "É só seu e não pode ser usado para a equipe" }
+    public var native_plugins_endpoints_severalHosts: String { "Abrange vários hosts e não pode ser escolhido" }
+    public var native_plugins_endpoints_tunnelRemoved: String { "O túnel dele foi removido" }
+    public var native_plugins_endpoints_unusable: String { "Não pode ser usado aqui" }
     public var native_plugins_words_let: String { "Alguns campos foram recusados." }
     public var native_plugins_words_AgentClientError: String { "Este servidor ainda não consegue fazer logins assim." }
     public var native_plugins_status: String { "Indisponível" }
