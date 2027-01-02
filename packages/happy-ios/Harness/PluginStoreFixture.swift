@@ -23,7 +23,43 @@ enum PluginStoreFixture {
         var methods: String = "[]"
     }
 
-    static let entries: [Entry] = [
+    /// Which endpoints Prometheus's setup may pick (`-endpoints <mode>`),
+    /// which lists Prometheus too: `all` (each kind of row), `many` (enough
+    /// to search), `empty`, `fail`, `slow` (never answers) or `none` (a
+    /// server without the list).
+    static let endpoints: String? = {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.firstIndex(of: "-endpoints").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
+    }()
+
+    static var endpointOptions: String {
+        func option(_ id: String, _ name: String, _ host: String, port: Int = 443, tunnel: (String, Bool)? = nil, reason: String? = nil) -> String {
+            let through = tunnel.map { #"{"id":"t-\#($0.0)","name":"\#($0.0)","online":\#($0.1)}"# } ?? "null"
+            return #"{"secretId":"\#(id)","name":"\#(name)","host":"\#(host)","port":\#(port),"owner":"team","tunnel":\#(through),"usable":\#(reason == nil),"reason":\#(quoted(reason))}"#
+        }
+        var options: [String] = []
+        if endpoints != "empty" {
+            options = [
+                option("s-cloud", "Grafana Cloud", "prometheus-prod-13.grafana.net"),
+                option("s-lab", "Lab Prometheus", "lab.tunnel", port: 9090, tunnel: ("Lab", false)),
+                option("s-office", "Office Prometheus", "prometheus.tunnel", tunnel: ("Office", true)),
+                option("s-wide", "All of example.com", "*.example.com", reason: "several_hosts"),
+                option("s-mine", "My Prometheus", "metrics.example.net", reason: "personal"),
+                option("s-old", "Old data center", "old.tunnel", reason: "tunnel_removed"),
+            ]
+        }
+        if endpoints == "many" { options = (1...12).map { option("s-\($0)", "Cluster \($0)", "prometheus-\($0).tunnel", tunnel: ("Region \($0 % 3 + 1)", $0 % 4 != 0)) } + options }
+        return #"{"options":[\#(options.joined(separator: ","))]}"#
+    }
+
+    static let entries: [Entry] = base + (endpoints == nil ? [] : [
+        Entry(id: "prometheus", name: "Prometheus", tagline: "Ask about your metrics in plain words", category: ("developer", "Developer tools", 1),
+              pricing: ("free", nil), about: "Queries, alerts and targets from your Prometheus server.",
+              groups: [("query", "Query metrics", "search-outline", "Run PromQL and read series.", ["Run a query"])],
+              auth: #"{"required":true,"methods":[{"id":"endpoint","label":"Endpoint","type":"fields","fields":[{"key":"secret_id","label":"Endpoint","help":"Where your Prometheus answers.","required":true,"secret":false,"multiline":false,"kind":"endpoint"},{"key":"base_path","label":"Base path","help":"Only when Prometheus is served under a path.","required":false,"secret":false,"multiline":false}]}]}"#),
+    ])
+
+    private static let base: [Entry] = [
         Entry(id: "image", name: "Image", tagline: "Make and edit pictures right in the chat", category: ("create", "Create", 0),
               pricing: ("payPerUse", "Varies by model and size"),
               about: "Ask for a picture and get it in the conversation, four at a time. Edit one by **saying what to change**: restyle it, swap the background, fix one detail.",

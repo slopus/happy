@@ -4557,6 +4557,25 @@ extension SimplifiedChineseText {
     public var native_plugins_groupsFailed: String { "无法更改智能体的权限" }
     public var native_plugins_groupsNeedSetup: String { "请先连接，然后选择智能体可以做什么。" }
     public var native_plugins_done: String { "完成" }
+    public var native_plugins_endpoints_choose: String { "选择端点" }
+    public var native_plugins_endpoints_loading: String { "正在加载端点…" }
+    public var native_plugins_endpoints_loadFailed: String { "无法加载端点。" }
+    public var native_plugins_endpoints_search: String { "搜索端点" }
+    public var native_plugins_endpoints_noResults: String { "没有匹配的端点。" }
+    public var native_plugins_endpoints_none: String { "还没有端点" }
+    public var native_plugins_endpoints_about: String { "端点是插件要连接的地址，例如你的 Prometheus 服务器。所需的凭据保存在服务器上。" }
+    public var native_plugins_endpoints_add: String { "要添加端点，请打开 Happy Desktop：在“设置 › 隧道”中添加路由，或在“设置 › 密钥”中添加端点机密。添加后会自动显示在这里。" }
+    public func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String {
+        "通过 \(tunnel) · 在线"
+    }
+    public func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String {
+        "通过 \(tunnel) · 离线"
+    }
+    public var native_plugins_endpoints_direct: String { "直接连接" }
+    public var native_plugins_endpoints_personal: String { "仅属于你，无法供团队使用" }
+    public var native_plugins_endpoints_severalHosts: String { "涵盖多个主机，无法选择" }
+    public var native_plugins_endpoints_tunnelRemoved: String { "其隧道已被移除" }
+    public var native_plugins_endpoints_unusable: String { "无法在此处使用" }
     public var native_plugins_words_let: String { "部分字段被拒绝。" }
     public var native_plugins_words_AgentClientError: String { "此服务器暂不支持这种登录方式。" }
     public var native_plugins_status: String { "不可用" }

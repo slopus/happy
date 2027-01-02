@@ -1,4 +1,5 @@
 #if canImport(UIKit)
+import HappyCore
 import HappyLayout
 import UIKit
 
@@ -10,7 +11,9 @@ protocol FieldsRefusal: Error {
 /// A form of a few values sent once: a plugin's fields method, a team's
 /// own provider. A field for each, its help under it, and what the server
 /// refused about it in its place. Secret values are typed into secure
-/// fields, sent once and kept nowhere here. Connect, in the bar, takes them
+/// fields, sent once and kept nowhere here. An endpoint's field is a row
+/// that opens the list of them, or is typed too on a server without the
+/// list. Connect, in the bar, takes them
 /// once every required one is filled; saved, the page goes back.
 final class FieldsFormViewController: SettingsPageViewController, UITextFieldDelegate {
     typealias Save = @MainActor ([String: String]) async throws -> Void
@@ -23,6 +26,8 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         var secret = false
         var keyboard: UIKeyboardType = .default
         var placeholder: String?
+        /// Picked from these instead of typed, while the server lists them.
+        var endpoints: PluginEndpointsModel?
     }
 
     /// Names a field may be filled from, read from the server once the
@@ -73,6 +78,10 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
     /// nothing doesn't read again.
     private var choicesAsked: [String: String]?
     private var choicesTask: Task<Void, Never>?
+    /// The endpoint picked here for a field, by key: its secret's ID.
+    private var endpointPicks: [String: String] = [:]
+    private var endpointWatches: [Watch] = []
+    private var focused = false
 
     init(title: String, fields: [Field], footer: String? = nil, choices: Choices? = nil, action: String, failure: String, words: @escaping (any Error) -> String, save: @escaping Save) {
         self.fields = fields
@@ -89,7 +98,7 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         super.viewDidLoad()
         view.accessibilityIdentifier = "fields-form"
         scroll.keyboardDismissMode = .interactive
-        for (index, field) in fields.enumerated() {
+        for field in fields {
             let input = UITextField()
             input.font = SettingsCardView.RowView.titleFont
             input.textColor = UIColor(Palette.settingsText)
@@ -102,7 +111,6 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
             input.autocorrectionType = .no
             input.spellCheckingType = .no
             input.clearButtonMode = .whileEditing
-            input.returnKeyType = index == fields.count - 1 ? .done : .next
             input.accessibilityIdentifier = "form-field-\(field.key)"
             input.accessibilityLabel = field.label
             input.delegate = self
@@ -112,12 +120,16 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         }
         navigationItem.rightBarButtonItem = UIBarButtonItem(title: action, style: .done, target: self, action: #selector(connect))
         navigationItem.rightBarButtonItem?.accessibilityIdentifier = "form-connect"
-        updateConnect()
+        endpointWatches = fields.compactMap { field in field.endpoints?.watch { [weak self] in self?.endpointsChanged() } }
+        endpointsChanged()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        if let first = fields.first, let input = inputs[first.key], !input.isFirstResponder { input.becomeFirstResponder() }
+        // Once: back from picking an endpoint, the keyboard stays down.
+        guard !focused else { return }
+        focused = true
+        if let first = fields.first, let input = typed(first.key), !input.isFirstResponder { input.becomeFirstResponder() }
     }
 
     deinit { choicesTask?.cancel() }
@@ -125,8 +137,13 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
     override func makeRows() -> [[SettingsRow]] {
         var cards: [[SettingsRow]] = fields.enumerated().map { index, field in
             var card = [SettingsRow(id: "field-\(field.key)", title: "", accessory: .none, action: { [weak self] in self?.inputs[field.key]?.becomeFirstResponder() })]
-            // What the server refused about it, in red under the field.
-            if let refusal = refused[field.key] {
+            if let endpoints = field.endpoints, endpoints.state != .unsupported {
+                card = [endpointRow(field, endpoints)]
+                if let refusal = refused[field.key] {
+                    card.append(SettingsRow(id: "refused-\(field.key)", title: refusal, accessory: .none, destructive: true, wrapsText: true))
+                }
+            } else if let refusal = refused[field.key] {
+                // What the server refused about it, in red under the field.
                 card[0].subtitle = refusal
                 card[0].subtitleLines = 0
                 card[0].destructive = true
@@ -138,6 +155,70 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         }
         if let choices { cards.append(choiceRows(choices)) }
         return cards
+    }
+
+    // MARK: Endpoints
+
+    /// The field's text input, unless it is picked rather than typed.
+    private func typed(_ key: String) -> UITextField? {
+        guard let field = fields.first(where: { $0.key == key }) else { return nil }
+        if let endpoints = field.endpoints, endpoints.state != .unsupported { return nil }
+        return inputs[key]
+    }
+
+    /// What `field` has: picked here, else what it is set up with; nil once it isn't listed.
+    private func endpoint(_ field: Field) -> PluginEndpoint? {
+        guard let endpoints = field.endpoints, let id = endpointPicks[field.key] ?? endpoints.current[field.key] else { return nil }
+        return endpoints.state.options?.first { $0.id == id }
+    }
+
+    private func endpointsChanged() {
+        let inputs = fields.compactMap { typed($0.key) }
+        for input in self.inputs.values { input.isHidden = !inputs.contains(input) }
+        for input in inputs { input.returnKeyType = input === inputs.last ? .done : .next }
+        reload()
+        updateConnect()
+    }
+
+    /// The endpoint picked, or what to do; a tap opens the list, or reads it again once that failed.
+    private func endpointRow(_ field: Field, _ endpoints: PluginEndpointsModel) -> SettingsRow {
+        typealias Text = Strings.Plugins.Endpoints
+        var row = SettingsRow(id: "field-\(field.key)", title: Text.choose)
+        switch endpoints.state {
+        case .loading, .unsupported:
+            row.title = Text.loading
+            row.accessory = .none
+            row.dimmed = true
+            let spinner = UIActivityIndicatorView(style: .medium)
+            spinner.startAnimating()
+            row.valueView = spinner
+        case .failed:
+            row.title = Text.loadFailed
+            row.subtitle = Strings.Plugins.tryAgain
+            row.accessory = .none
+            row.action = { endpoints.retry() }
+        case .loaded:
+            if let picked = endpoint(field) {
+                row.title = picked.name
+                row.subtitle = Text.detail(picked)
+                row.subtitleLines = 0
+            }
+            row.action = { [weak self] in self?.openEndpoints(field, endpoints) }
+        }
+        if saving { row.action = nil }
+        return row
+    }
+
+    private func openEndpoints(_ field: Field, _ endpoints: PluginEndpointsModel) {
+        view.endEditing(true)
+        let picker = EndpointPickerViewController(title: field.label, endpoints: endpoints, selected: endpoint(field)?.id) { [weak self] id in
+            guard let self else { return }
+            endpointPicks[field.key] = id
+            refused[field.key] = nil
+            reload()
+            updateConnect()
+        }
+        navigationController?.pushViewController(picker, animated: true)
     }
 
     /// Load models, or its spinner, then each choice with its check, or
@@ -227,7 +308,11 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
     }
 
     private var values: [String: String] {
-        inputs.mapValues { ($0.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        var values = inputs.mapValues { ($0.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        for field in fields where typed(field.key) == nil {
+            values[field.key] = endpoint(field).flatMap { $0.usable ? $0.id : nil } ?? ""
+        }
+        return values
     }
 
     private var complete: Bool {
@@ -246,7 +331,7 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         guard let index = fields.firstIndex(where: { inputs[$0.key] === textField }) else { return false }
-        if index + 1 < fields.count { inputs[fields[index + 1].key]?.becomeFirstResponder() }
+        if let next = fields[(index + 1)...].lazy.compactMap({ self.typed($0.key) }).first { next.becomeFirstResponder() }
         else if complete { connect() }
         return false
     }
@@ -259,6 +344,7 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
         let button = navigationItem.rightBarButtonItem
         navigationItem.rightBarButtonItem = UIBarButtonItem(customView: spinner)
         for input in inputs.values { input.isEnabled = false }
+        reload()
         var values = values.filter { !$0.value.isEmpty }
         // Picked choices go with what was typed, one a line.
         if let key = choices?.key, !picked.isEmpty {
@@ -273,12 +359,16 @@ final class FieldsFormViewController: SettingsPageViewController, UITextFieldDel
                 saving = false
                 navigationItem.rightBarButtonItem = button
                 for input in inputs.values { input.isEnabled = true }
+                reload()
                 if let refusal = error as? FieldsRefusal, !refusal.fields.isEmpty {
                     refused = refusal.fields
                     reload()
                     // A refused secret is typed again, not edited.
                     for (key, _) in refusal.fields where fields.first(where: { $0.key == key })?.secret == true { inputs[key]?.text = "" }
-                    if let key = fields.first(where: { refused[$0.key] != nil })?.key { inputs[key]?.becomeFirstResponder() }
+                    if let key = fields.first(where: { refused[$0.key] != nil })?.key {
+                        if let input = typed(key) { input.becomeFirstResponder() }
+                        else { UIAccessibility.post(notification: .announcement, argument: refused[key]) }
+                    }
                 } else {
                     Alerts.show(failure, words(error), on: self)
                 }

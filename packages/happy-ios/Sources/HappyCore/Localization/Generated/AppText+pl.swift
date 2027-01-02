@@ -4557,6 +4557,25 @@ extension PolishText {
     public var native_plugins_groupsFailed: String { "Nie udało się zmienić uprawnień agentów" }
     public var native_plugins_groupsNeedSetup: String { "Najpierw połącz, a potem wybierz, co mogą robić agenci." }
     public var native_plugins_done: String { "Gotowe" }
+    public var native_plugins_endpoints_choose: String { "Wybierz punkt końcowy" }
+    public var native_plugins_endpoints_loading: String { "Wczytywanie punktów końcowych…" }
+    public var native_plugins_endpoints_loadFailed: String { "Nie udało się wczytać punktów końcowych." }
+    public var native_plugins_endpoints_search: String { "Szukaj punktów końcowych" }
+    public var native_plugins_endpoints_noResults: String { "Żadne punkty końcowe nie pasują do wyszukiwania." }
+    public var native_plugins_endpoints_none: String { "Brak punktów końcowych" }
+    public var native_plugins_endpoints_about: String { "Punkt końcowy to adres, z którym łączy się wtyczka, na przykład Twój serwer Prometheus. Potrzebne dane logowania pozostają na serwerze." }
+    public var native_plugins_endpoints_add: String { "Aby go dodać, otwórz Happy Desktop: dodaj trasę w Ustawienia › Tunele albo sekret punktu końcowego w Ustawienia › Sekrety. Pojawi się tu automatycznie." }
+    public func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String {
+        "przez \(tunnel) · Online"
+    }
+    public func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String {
+        "przez \(tunnel) · Offline"
+    }
+    public var native_plugins_endpoints_direct: String { "Bezpośrednio" }
+    public var native_plugins_endpoints_personal: String { "Należy tylko do Ciebie i nie można go użyć dla zespołu" }
+    public var native_plugins_endpoints_severalHosts: String { "Obejmuje kilka hostów i nie można go wybrać" }
+    public var native_plugins_endpoints_tunnelRemoved: String { "Jego tunel został usunięty" }
+    public var native_plugins_endpoints_unusable: String { "Nie można go tu użyć" }
     public var native_plugins_words_let: String { "Niektóre pola zostały odrzucone." }
     public var native_plugins_words_AgentClientError: String { "Ten serwer nie obsługuje jeszcze takich logowań." }
     public var native_plugins_status: String { "Niedostępne" }

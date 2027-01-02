@@ -4557,6 +4557,25 @@ extension RussianText {
     public var native_plugins_groupsFailed: String { "Не удалось изменить, что разрешено агентам" }
     public var native_plugins_groupsNeedSetup: String { "Сначала подключитесь, затем выберите, что разрешено агентам." }
     public var native_plugins_done: String { "Готово" }
+    public var native_plugins_endpoints_choose: String { "Выберите эндпоинт" }
+    public var native_plugins_endpoints_loading: String { "Загрузка эндпоинтов…" }
+    public var native_plugins_endpoints_loadFailed: String { "Не удалось загрузить эндпоинты." }
+    public var native_plugins_endpoints_search: String { "Поиск эндпоинтов" }
+    public var native_plugins_endpoints_noResults: String { "Нет эндпоинтов по вашему запросу." }
+    public var native_plugins_endpoints_none: String { "Эндпоинтов пока нет" }
+    public var native_plugins_endpoints_about: String { "Эндпоинт — это адрес, к которому подключается плагин, например ваш сервер Prometheus. Если нужны учётные данные, они хранятся на сервере." }
+    public var native_plugins_endpoints_add: String { "Чтобы добавить эндпоинт, откройте Happy Desktop: добавьте маршрут в разделе «Настройки › Туннели» или секрет эндпоинта в разделе «Настройки › Секреты». Он появится здесь сам." }
+    public func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String {
+        "через \(tunnel) · В сети"
+    }
+    public func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String {
+        "через \(tunnel) · Не в сети"
+    }
+    public var native_plugins_endpoints_direct: String { "Напрямую" }
+    public var native_plugins_endpoints_personal: String { "Только ваш, для команды использовать нельзя" }
+    public var native_plugins_endpoints_severalHosts: String { "Охватывает несколько хостов, выбрать нельзя" }
+    public var native_plugins_endpoints_tunnelRemoved: String { "Его туннель удалён" }
+    public var native_plugins_endpoints_unusable: String { "Здесь использовать нельзя" }
     public var native_plugins_words_let: String { "Некоторые поля отклонены." }
     public var native_plugins_words_AgentClientError: String { "Этот сервер пока не поддерживает такой вход." }
     public var native_plugins_status: String { "Недоступно" }

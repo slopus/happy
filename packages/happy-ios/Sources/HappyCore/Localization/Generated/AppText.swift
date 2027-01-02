@@ -8147,6 +8147,36 @@ public protocol AppText: Sendable {
     var native_plugins_groupsNeedSetup: String { get }
     /// native.plugins.done: Done
     var native_plugins_done: String { get }
+    /// native.plugins.endpoints.choose: Choose an endpoint
+    var native_plugins_endpoints_choose: String { get }
+    /// native.plugins.endpoints.loading: Loading endpoints…
+    var native_plugins_endpoints_loading: String { get }
+    /// native.plugins.endpoints.loadFailed: Couldn’t load the endpoints.
+    var native_plugins_endpoints_loadFailed: String { get }
+    /// native.plugins.endpoints.search: Search endpoints
+    var native_plugins_endpoints_search: String { get }
+    /// native.plugins.endpoints.noResults: No endpoints match your search.
+    var native_plugins_endpoints_noResults: String { get }
+    /// native.plugins.endpoints.none: No endpoints yet
+    var native_plugins_endpoints_none: String { get }
+    /// native.plugins.endpoints.about: An endpoint is an address the plugin connects to, such as your Prometheus server, with any credential it needs kept on the server.
+    var native_plugins_endpoints_about: String { get }
+    /// native.plugins.endpoints.add: To add one, open Happy Desktop: add a route in Settings › Tunnels, or an endpoint secret in Settings › Secrets. It appears here by itself.
+    var native_plugins_endpoints_add: String { get }
+    /// native.plugins.endpoints.tunnelOnline: via ${tunnel} · Online
+    func native_plugins_endpoints_tunnelOnline(tunnel: String) -> String
+    /// native.plugins.endpoints.tunnelOffline: via ${tunnel} · Offline
+    func native_plugins_endpoints_tunnelOffline(tunnel: String) -> String
+    /// native.plugins.endpoints.direct: Direct
+    var native_plugins_endpoints_direct: String { get }
+    /// native.plugins.endpoints.personal: Only yours, so it can’t be used for the team
+    var native_plugins_endpoints_personal: String { get }
+    /// native.plugins.endpoints.severalHosts: Covers several hosts, so it can’t be picked
+    var native_plugins_endpoints_severalHosts: String { get }
+    /// native.plugins.endpoints.tunnelRemoved: Its tunnel was removed
+    var native_plugins_endpoints_tunnelRemoved: String { get }
+    /// native.plugins.endpoints.unusable: Can’t be used here
+    var native_plugins_endpoints_unusable: String { get }
     /// native.plugins.words.let: Some fields were refused.
     var native_plugins_words_let: String { get }
     /// native.plugins.words.AgentClientError: This server can’t do sign-ins like this yet.
@@ -12532,7 +12562,7 @@ extension TranslationCatalog {
     /// `values`; nil when one that chooses the words is missing.
     static let index: [String: Lookup] = {
         var index: [String: Lookup] = [:]
-        index.reserveCapacity(5446)
+        index.reserveCapacity(5461)
         fill0(&index)
         fill1(&index)
         fill2(&index)
@@ -16656,7 +16686,25 @@ extension TranslationCatalog {
         index["native.plugins.groupsFailed"] = { text, _ in text.native_plugins_groupsFailed }
         index["native.plugins.groupsNeedSetup"] = { text, _ in text.native_plugins_groupsNeedSetup }
         index["native.plugins.done"] = { text, _ in text.native_plugins_done }
+        index["native.plugins.endpoints.choose"] = { text, _ in text.native_plugins_endpoints_choose }
+        index["native.plugins.endpoints.loading"] = { text, _ in text.native_plugins_endpoints_loading }
+        index["native.plugins.endpoints.loadFailed"] = { text, _ in text.native_plugins_endpoints_loadFailed }
+        index["native.plugins.endpoints.search"] = { text, _ in text.native_plugins_endpoints_search }
+        index["native.plugins.endpoints.noResults"] = { text, _ in text.native_plugins_endpoints_noResults }
+        index["native.plugins.endpoints.none"] = { text, _ in text.native_plugins_endpoints_none }
+        index["native.plugins.endpoints.about"] = { text, _ in text.native_plugins_endpoints_about }
+        index["native.plugins.endpoints.add"] = { text, _ in text.native_plugins_endpoints_add }
+        index["native.plugins.endpoints.tunnelOnline"] = { text, values in text.native_plugins_endpoints_tunnelOnline(tunnel: values.text("tunnel")) }
+        index["native.plugins.endpoints.tunnelOffline"] = { text, values in text.native_plugins_endpoints_tunnelOffline(tunnel: values.text("tunnel")) }
+        index["native.plugins.endpoints.direct"] = { text, _ in text.native_plugins_endpoints_direct }
+        index["native.plugins.endpoints.personal"] = { text, _ in text.native_plugins_endpoints_personal }
+        index["native.plugins.endpoints.severalHosts"] = { text, _ in text.native_plugins_endpoints_severalHosts }
+        index["native.plugins.endpoints.tunnelRemoved"] = { text, _ in text.native_plugins_endpoints_tunnelRemoved }
+        index["native.plugins.endpoints.unusable"] = { text, _ in text.native_plugins_endpoints_unusable }
         index["native.plugins.words.let"] = { text, _ in text.native_plugins_words_let }
+    }
+
+    private static func fill18(_ index: inout [String: Lookup]) {
         index["native.plugins.words.AgentClientError"] = { text, _ in text.native_plugins_words_AgentClientError }
         index["native.plugins.status"] = { text, _ in text.native_plugins_status }
         index["native.plugins.status.active"] = { text, _ in text.native_plugins_status_active }
@@ -16672,9 +16720,6 @@ extension TranslationCatalog {
         index["native.policies.unavailable"] = { text, _ in text.native_policies_unavailable }
         index["native.policies.hidden"] = { text, _ in text.native_policies_hidden }
         index["native.policies.gone"] = { text, _ in text.native_policies_gone }
-    }
-
-    private static func fill18(_ index: inout [String: Lookup]) {
         index["native.policies.policy"] = { text, _ in text.native_policies_policy }
         index["native.policies.allow"] = { text, _ in text.native_policies_allow }
         index["native.policies.deny"] = { text, _ in text.native_policies_deny }
@@ -16878,6 +16923,9 @@ extension TranslationCatalog {
         index["native.providers.loadModels"] = { text, _ in text.native_providers_loadModels }
         index["native.providers.loadingModels"] = { text, _ in text.native_providers_loadingModels }
         index["native.providers.customModelsFooter"] = { text, _ in text.native_providers_customModelsFooter }
+    }
+
+    private static func fill19(_ index: inout [String: Lookup]) {
         index["native.providers.noModels"] = { text, _ in text.native_providers_noModels }
         index["native.providers.contextWindow"] = { text, values in text.native_providers_contextWindow(formatted: values.text("formatted")) }
         index["native.providers.customFooter"] = { text, _ in text.native_providers_customFooter }
@@ -16893,9 +16941,6 @@ extension TranslationCatalog {
         index["native.providers.setupToken"] = { text, _ in text.native_providers_setupToken }
         index["native.providers.setupTokenHint"] = { text, _ in text.native_providers_setupTokenHint }
         index["native.providers.apiKey"] = { text, _ in text.native_providers_apiKey }
-    }
-
-    private static func fill19(_ index: inout [String: Lookup]) {
         index["native.providers.checking"] = { text, _ in text.native_providers_checking }
         index["native.providers.chatGPTConnected"] = { text, _ in text.native_providers_chatGPTConnected }
         index["native.providers.claudeConnected"] = { text, _ in text.native_providers_claudeConnected }
@@ -17090,6 +17135,9 @@ extension TranslationCatalog {
         index["native.settings.linkTitle"] = { text, _ in text.native_settings_linkTitle }
         index["native.settings.linkScanStep"] = { text, _ in text.native_settings_linkScanStep }
         index["native.settings.linkScanBody"] = { text, _ in text.native_settings_linkScanBody }
+    }
+
+    private static func fill20(_ index: inout [String: Lookup]) {
         index["native.settings.experiments"] = { text, _ in text.native_settings_experiments }
         index["native.settings.turnOn"] = { text, _ in text.native_settings_turnOn }
         index["native.settings.relay"] = { text, _ in text.native_settings_relay }
@@ -17105,9 +17153,6 @@ extension TranslationCatalog {
         index["native.setupSteps.cancel"] = { text, _ in text.native_setupSteps_cancel }
         index["native.setupSteps.continued"] = { text, _ in text.native_setupSteps_continued }
         index["native.setupSteps.waitingFor"] = { text, values in text.native_setupSteps_waitingFor(computer: values.text("computer")) }
-    }
-
-    private static func fill20(_ index: inout [String: Lookup]) {
         index["native.setupSteps.connecting"] = { text, values in text.native_setupSteps_connecting(computer: values.text("computer")) }
         index["native.setupSteps.found.apiKey"] = { text, values in text.native_setupSteps_found_apiKey(service: values.text("service")) }
         index["native.setupSteps.plan"] = { text, values in text.native_setupSteps_plan(service: values.text("service")) }
@@ -17302,6 +17347,9 @@ extension TranslationCatalog {
         index["native.start.text_3"] = { text, _ in text.native_start_text_3 }
         index["native.start.text_4"] = { text, _ in text.native_start_text_4 }
         index["native.start.text_5"] = { text, _ in text.native_start_text_5 }
+    }
+
+    private static func fill21(_ index: inout [String: Lookup]) {
         index["native.start.text_6"] = { text, _ in text.native_start_text_6 }
         index["native.start.text_7"] = { text, _ in text.native_start_text_7 }
         index["native.start.text_8"] = { text, _ in text.native_start_text_8 }
@@ -17317,9 +17365,6 @@ extension TranslationCatalog {
         index["native.supportUs.restoreUnavailable"] = { text, _ in text.native_supportUs_restoreUnavailable }
         index["native.supportUs.statusUnavailable"] = { text, _ in text.native_supportUs_statusUnavailable }
         index["native.supportUs.manage"] = { text, _ in text.native_supportUs_manage }
-    }
-
-    private static func fill21(_ index: inout [String: Lookup]) {
         index["native.supportUs.appStore"] = { text, _ in text.native_supportUs_appStore }
         index["native.supportUs.manageFooter"] = { text, _ in text.native_supportUs_manageFooter }
         index["native.supportUs.linkFailed"] = { text, _ in text.native_supportUs_linkFailed }
@@ -17523,6 +17568,9 @@ extension TranslationCatalog {
         index["native.vaults.share"] = { text, _ in text.native_vaults_share }
         index["native.vaults.downloadZip"] = { text, _ in text.native_vaults_downloadZip }
         index["native.vaults.history"] = { text, _ in text.native_vaults_history }
+    }
+
+    private static func fill22(_ index: inout [String: Lookup]) {
         index["native.vaults.uploadNewVersion"] = { text, _ in text.native_vaults_uploadNewVersion }
         index["native.vaults.delete"] = { text, _ in text.native_vaults_delete }
         index["native.vaults.restore"] = { text, _ in text.native_vaults_restore }
@@ -17538,9 +17586,6 @@ extension TranslationCatalog {
         index["native.vaults.untitledFolder"] = { text, _ in text.native_vaults_untitledFolder }
         index["native.vaults.failedTitle"] = { text, _ in text.native_vaults_failedTitle }
         index["native.vaults.nameTaken"] = { text, values in text.native_vaults_nameTaken(name: values.text("name")) }
-    }
-
-    private static func fill22(_ index: inout [String: Lookup]) {
         index["native.vaults.artifactSuffixRefused"] = { text, _ in text.native_vaults_artifactSuffixRefused }
         index["native.vaults.invalidName"] = { text, _ in text.native_vaults_invalidName }
         index["native.vaults.changedElsewhere"] = { text, _ in text.native_vaults_changedElsewhere }
@@ -17804,6 +17849,9 @@ extension TranslationCatalog {
             guard let count = values.number("count") else { return nil }
             return text.native_teams_permissionCount(count: count)
         }
+    }
+
+    private static func fill23(_ index: inout [String: Lookup]) {
         index["native.workspaceChanges.files"] = { text, values in
             guard let count = values.number("count") else { return nil }
             return text.native_workspaceChanges_files(count: count)
@@ -17837,9 +17885,6 @@ extension TranslationCatalog {
         index["native.modelLook.normals"] = { text, _ in text.native_modelLook_normals }
         index["native.modelLook.studio"] = { text, _ in text.native_modelLook_studio }
         index["native.modelLook.soft"] = { text, _ in text.native_modelLook_soft }
-    }
-
-    private static func fill23(_ index: inout [String: Lookup]) {
         index["native.modelLook.dramatic"] = { text, _ in text.native_modelLook_dramatic }
         index["native.modelLook.rim"] = { text, _ in text.native_modelLook_rim }
         index["native.modelLook.headlight"] = { text, _ in text.native_modelLook_headlight }
@@ -18025,6 +18070,9 @@ extension TranslationCatalog {
         index["native.agentDefaults.read"] = { text, _ in text.native_agentDefaults_read }
         index["native.agentDefaults.noWrites"] = { text, _ in text.native_agentDefaults_noWrites }
         index["native.agentDefaults.fullAccess"] = { text, _ in text.native_agentDefaults_fullAccess }
+    }
+
+    private static func fill24(_ index: inout [String: Lookup]) {
         index["native.agentDefaults.notApplied"] = { text, _ in text.native_agentDefaults_notApplied }
         index["native.agentDefaults.agySandbox"] = { text, _ in text.native_agentDefaults_agySandbox }
         index["native.agentDefaults.mostCapable"] = { text, _ in text.native_agentDefaults_mostCapable }
@@ -18040,9 +18088,6 @@ extension TranslationCatalog {
         index["native.settingsPages.checkingPushNotificationPermissions"] = { text, _ in text.native_settingsPages_checkingPushNotificationPermissions }
         index["native.settingsPages.pushNotificationPermissionsAre"] = { text, _ in text.native_settingsPages_pushNotificationPermissionsAre }
         index["native.settingsPages.thisDeviceCanReceive"] = { text, _ in text.native_settingsPages_thisDeviceCanReceive }
-    }
-
-    private static func fill24(_ index: inout [String: Lookup]) {
         index["native.settingsPages.theSystemPromptCan"] = { text, _ in text.native_settingsPages_theSystemPromptCan }
         index["native.settingsPages.iosHasStoppedPrompting"] = { text, _ in text.native_settingsPages_iosHasStoppedPrompting }
         index["native.settingsPages.pushNotificationPermissionsAre_2"] = { text, _ in text.native_settingsPages_pushNotificationPermissionsAre_2 }
@@ -18228,6 +18273,9 @@ extension TranslationCatalog {
         index["native.toolTitle.archiveWorkspace"] = { text, _ in text.native_toolTitle_archiveWorkspace }
         index["native.toolTitle.readBranchMetadata"] = { text, _ in text.native_toolTitle_readBranchMetadata }
         index["native.toolTitle.listProjects"] = { text, _ in text.native_toolTitle_listProjects }
+    }
+
+    private static func fill25(_ index: inout [String: Lookup]) {
         index["native.toolTitle.listQuests"] = { text, _ in text.native_toolTitle_listQuests }
         index["native.toolTitle.setProjectAvatar"] = { text, _ in text.native_toolTitle_setProjectAvatar }
         index["native.toolTitle.runWorkflow"] = { text, _ in text.native_toolTitle_runWorkflow }
@@ -18243,9 +18291,6 @@ extension TranslationCatalog {
         index["native.toolTitle.listScheduledMessages"] = { text, _ in text.native_toolTitle_listScheduledMessages }
         index["native.toolTitle.cancelScheduledMessage"] = { text, _ in text.native_toolTitle_cancelScheduledMessage }
         index["native.toolTitle.readAnswer"] = { text, _ in text.native_toolTitle_readAnswer }
-    }
-
-    private static func fill25(_ index: inout [String: Lookup]) {
         index["native.toolTitle.cancelQuestion"] = { text, _ in text.native_toolTitle_cancelQuestion }
         index["native.toolTitle.checkPresence"] = { text, _ in text.native_toolTitle_checkPresence }
         index["native.toolTitle.listPresenceStates"] = { text, _ in text.native_toolTitle_listPresenceStates }
@@ -18479,6 +18524,9 @@ extension TranslationCatalog {
             guard let count = values.number("count") else { return nil }
             return text.native_chat_queued(count: count)
         }
+    }
+
+    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.pipelines.readWrite"] = { text, _ in text.native_pipelines_readWrite }
         index["native.pipelines.readOnly"] = { text, _ in text.native_pipelines_readOnly }
         index["native.pipelines.startedByAgent"] = { text, _ in text.native_pipelines_startedByAgent }
@@ -18494,9 +18542,6 @@ extension TranslationCatalog {
         index["native.entityIcons.icons"] = { text, _ in text.native_entityIcons_icons }
         index["native.entityIcons.upload"] = { text, _ in text.native_entityIcons_upload }
         index["native.entityIcons.renameFailed"] = { text, values in text.native_entityIcons_renameFailed(name: values.text("name")) }
-    }
-
-    private static func fill26(_ index: inout [String: Lookup]) {
         index["native.entityIcons.tabMinimal"] = { text, _ in text.native_entityIcons_tabMinimal }
         index["native.entityIcons.tabEmoji"] = { text, _ in text.native_entityIcons_tabEmoji }
         index["native.entityIcons.searchEmoji"] = { text, _ in text.native_entityIcons_searchEmoji }
@@ -18697,6 +18742,9 @@ extension TranslationCatalog {
         index["native.serverDocuments.changePicture"] = { text, _ in text.native_serverDocuments_changePicture }
         index["native.serverDocuments.rename"] = { text, _ in text.native_serverDocuments_rename }
         index["native.serverDocuments.renameFailed"] = { text, _ in text.native_serverDocuments_renameFailed }
+    }
+
+    private static func fill27(_ index: inout [String: Lookup]) {
         index["native.serverDocuments.createFailed"] = { text, _ in text.native_serverDocuments_createFailed }
         index["native.serverDocuments.lost"] = { text, _ in text.native_serverDocuments_lost }
         index["native.serverDocuments.lostBody"] = { text, _ in text.native_serverDocuments_lostBody }
@@ -18712,9 +18760,6 @@ extension TranslationCatalog {
         index["native.serverDocuments.chatDocument"] = { text, _ in text.native_serverDocuments_chatDocument }
         index["native.serverDocuments.chatList"] = { text, _ in text.native_serverDocuments_chatList }
         index["native.serverDocuments.chatDocumentRead"] = { text, _ in text.native_serverDocuments_chatDocumentRead }
-    }
-
-    private static func fill27(_ index: inout [String: Lookup]) {
         index["native.serverDocuments.chatListRead"] = { text, _ in text.native_serverDocuments_chatListRead }
         index["native.serverDocuments.askSummarize"] = { text, _ in text.native_serverDocuments_askSummarize }
         index["native.serverDocuments.askKeyPoints"] = { text, _ in text.native_serverDocuments_askKeyPoints }
