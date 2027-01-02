@@ -2708,6 +2708,8 @@
   "native.plugins.groupsFailed": "无法更改智能体的权限",
   "native.plugins.groupsNeedSetup": "请先连接，然后选择智能体可以做什么。",
   "native.plugins.done": "完成",
+  "native.plugins.change": "更改",
+  "native.plugins.currentFailed": "无法加载当前设置。",
   "native.plugins.endpoints.choose": "选择端点",
   "native.plugins.endpoints.loading": "正在加载端点…",
   "native.plugins.endpoints.loadFailed": "无法加载端点。",

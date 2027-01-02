@@ -265,15 +265,20 @@ final class PluginsTests: XCTestCase {
         } catch let error as AgentClientError { XCTAssertEqual(error.status, 500) }
     }
 
-    func testAnInstallationSaysItsCurrentEndpoints() async throws {
+    func testAnInstallationSaysWhatItIsSetUpWith() async throws {
         let server = ProvidersServer()
         let client = AgentClient(transport: server, token: "t")
-        await server.answer("GET /v0/plugins/installations/i1", 200, #"{"installation":{"id":"i1","plugin":"prometheus"},"connections":[],"endpoints":{"secret_id":"s1"}}"#)
-        let set = try await client.currentPluginEndpoints("i1")
-        XCTAssertEqual(set, ["secret_id": "s1"])
+        await server.answer("GET /v0/plugins/installations/i1", 200, #"{"installation":{"id":"i1","plugin":"prometheus"},"connections":[],"endpoints":{"secret_id":"s1"},"values":{"base_path":"/prometheus"}}"#)
+        let set = try await client.currentPluginSetup("i1")
+        XCTAssertEqual(set, ["secret_id": "s1", "base_path": "/prometheus"])
         await server.answer("GET /v0/plugins/installations/i1", 200, #"{"installation":{"id":"i1","plugin":"prometheus"},"connections":[]}"#)
-        let older = try await client.currentPluginEndpoints("i1")
+        let older = try await client.currentPluginSetup("i1")
         XCTAssertEqual(older, [:])
+        await server.answer("GET /v0/plugins/installations/i1", 500, #"{"error":"Boom.","code":"internal"}"#)
+        do {
+            _ = try await client.currentPluginSetup("i1")
+            XCTFail("a failed read was taken for nothing set, which would clear it")
+        } catch let error as AgentClientError { XCTAssertEqual(error.status, 500) }
     }
 
     func testConnectTakesOnlyAnHttpsPage() async throws {

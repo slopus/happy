@@ -2748,6 +2748,8 @@
   "native.plugins.groupsFailed": "Was Agents dürfen, konnte nicht geändert werden",
   "native.plugins.groupsNeedSetup": "Verbinde zuerst und wähle dann, was Agents dürfen.",
   "native.plugins.done": "Fertig",
+  "native.plugins.change": "Ändern",
+  "native.plugins.currentFailed": "Die aktuellen Einstellungen konnten nicht geladen werden.",
   "native.plugins.endpoints.choose": "Endpunkt auswählen",
   "native.plugins.endpoints.loading": "Endpunkte werden geladen…",
   "native.plugins.endpoints.loadFailed": "Die Endpunkte konnten nicht geladen werden.",

@@ -2707,6 +2707,8 @@
   "native.plugins.groupsFailed": "에이전트가 할 수 있는 일을 변경할 수 없습니다",
   "native.plugins.groupsNeedSetup": "먼저 연결한 다음, 에이전트가 할 수 있는 일을 선택하십시오.",
   "native.plugins.done": "완료",
+  "native.plugins.change": "변경",
+  "native.plugins.currentFailed": "현재 설정을 불러올 수 없습니다.",
   "native.plugins.endpoints.choose": "엔드포인트 선택",
   "native.plugins.endpoints.loading": "엔드포인트 불러오는 중…",
   "native.plugins.endpoints.loadFailed": "엔드포인트를 불러올 수 없습니다.",

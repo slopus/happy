@@ -4557,6 +4557,8 @@ extension TraditionalChineseText {
     public var native_plugins_groupsFailed: String { "無法變更代理可以做的事" }
     public var native_plugins_groupsNeedSetup: String { "請先連接，再選擇代理可以做的事。" }
     public var native_plugins_done: String { "完成" }
+    public var native_plugins_change: String { "變更" }
+    public var native_plugins_currentFailed: String { "無法載入目前的設定。" }
     public var native_plugins_endpoints_choose: String { "選擇端點" }
     public var native_plugins_endpoints_loading: String { "正在載入端點…" }
     public var native_plugins_endpoints_loadFailed: String { "無法載入端點。" }

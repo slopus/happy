@@ -2845,6 +2845,8 @@
   "native.plugins.groupsFailed": "Nie udało się zmienić uprawnień agentów",
   "native.plugins.groupsNeedSetup": "Najpierw połącz, a potem wybierz, co mogą robić agenci.",
   "native.plugins.done": "Gotowe",
+  "native.plugins.change": "Zmień",
+  "native.plugins.currentFailed": "Nie udało się wczytać bieżących ustawień.",
   "native.plugins.endpoints.choose": "Wybierz punkt końcowy",
   "native.plugins.endpoints.loading": "Wczytywanie punktów końcowych…",
   "native.plugins.endpoints.loadFailed": "Nie udało się wczytać punktów końcowych.",

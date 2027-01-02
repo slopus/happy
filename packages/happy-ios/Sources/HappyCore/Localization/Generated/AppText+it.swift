@@ -4557,6 +4557,8 @@ extension ItalianText {
     public var native_plugins_groupsFailed: String { "Impossibile cambiare cosa possono fare gli agenti" }
     public var native_plugins_groupsNeedSetup: String { "Prima collega, poi scegli cosa possono fare gli agenti." }
     public var native_plugins_done: String { "Fatto" }
+    public var native_plugins_change: String { "Modifica" }
+    public var native_plugins_currentFailed: String { "Impossibile caricare le impostazioni attuali." }
     public var native_plugins_endpoints_choose: String { "Scegli un endpoint" }
     public var native_plugins_endpoints_loading: String { "Caricamento degli endpoint…" }
     public var native_plugins_endpoints_loadFailed: String { "Impossibile caricare gli endpoint." }

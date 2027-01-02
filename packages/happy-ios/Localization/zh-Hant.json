@@ -2708,6 +2708,8 @@
   "native.plugins.groupsFailed": "無法變更代理可以做的事",
   "native.plugins.groupsNeedSetup": "請先連接，再選擇代理可以做的事。",
   "native.plugins.done": "完成",
+  "native.plugins.change": "變更",
+  "native.plugins.currentFailed": "無法載入目前的設定。",
   "native.plugins.endpoints.choose": "選擇端點",
   "native.plugins.endpoints.loading": "正在載入端點…",
   "native.plugins.endpoints.loadFailed": "無法載入端點。",

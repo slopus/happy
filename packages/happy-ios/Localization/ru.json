@@ -2852,6 +2852,8 @@
   "native.plugins.groupsFailed": "Не удалось изменить, что разрешено агентам",
   "native.plugins.groupsNeedSetup": "Сначала подключитесь, затем выберите, что разрешено агентам.",
   "native.plugins.done": "Готово",
+  "native.plugins.change": "Изменить",
+  "native.plugins.currentFailed": "Не удалось загрузить текущие настройки.",
   "native.plugins.endpoints.choose": "Выберите эндпоинт",
   "native.plugins.endpoints.loading": "Загрузка эндпоинтов…",
   "native.plugins.endpoints.loadFailed": "Не удалось загрузить эндпоинты.",

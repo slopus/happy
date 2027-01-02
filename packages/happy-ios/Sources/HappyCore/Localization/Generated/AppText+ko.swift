@@ -4557,6 +4557,8 @@ extension KoreanText {
     public var native_plugins_groupsFailed: String { "에이전트가 할 수 있는 일을 변경할 수 없습니다" }
     public var native_plugins_groupsNeedSetup: String { "먼저 연결한 다음, 에이전트가 할 수 있는 일을 선택하십시오." }
     public var native_plugins_done: String { "완료" }
+    public var native_plugins_change: String { "변경" }
+    public var native_plugins_currentFailed: String { "현재 설정을 불러올 수 없습니다." }
     public var native_plugins_endpoints_choose: String { "엔드포인트 선택" }
     public var native_plugins_endpoints_loading: String { "엔드포인트 불러오는 중…" }
     public var native_plugins_endpoints_loadFailed: String { "엔드포인트를 불러올 수 없습니다." }

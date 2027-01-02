@@ -4557,6 +4557,8 @@ extension PolishText {
     public var native_plugins_groupsFailed: String { "Nie udało się zmienić uprawnień agentów" }
     public var native_plugins_groupsNeedSetup: String { "Najpierw połącz, a potem wybierz, co mogą robić agenci." }
     public var native_plugins_done: String { "Gotowe" }
+    public var native_plugins_change: String { "Zmień" }
+    public var native_plugins_currentFailed: String { "Nie udało się wczytać bieżących ustawień." }
     public var native_plugins_endpoints_choose: String { "Wybierz punkt końcowy" }
     public var native_plugins_endpoints_loading: String { "Wczytywanie punktów końcowych…" }
     public var native_plugins_endpoints_loadFailed: String { "Nie udało się wczytać punktów końcowych." }

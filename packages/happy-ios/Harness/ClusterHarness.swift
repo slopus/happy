@@ -820,6 +820,9 @@ actor ClusterServer: AgentTransport {
         return #"{"state":"notInstalled","installationId":null}"#
     }
 
+    /// Prometheus is set up with an endpoint and a base path (`-endpointset`).
+    private static let endpointSet = ProcessInfo.processInfo.arguments.contains("-endpointset")
+
     /// Each installation's tool groups that are off (`default-tools`).
     private var groupsOff: [String: Set<String>] = [:]
 
@@ -941,7 +944,7 @@ actor ClusterServer: AgentTransport {
         self.production = production
         self.nameless = nameless
         if !installed { installations = [] }
-        if PluginStoreFixture.endpoints != nil { installations.append(.init(id: "p1", plugin: "prometheus", ordinal: 1, label: nil, status: "not_configured", authMethod: nil)) }
+        if PluginStoreFixture.endpoints != nil { installations.append(.init(id: "p1", plugin: "prometheus", ordinal: 1, label: nil, status: Self.endpointSet ? "active" : "not_configured", authMethod: Self.endpointSet ? "endpoint" : nil)) }
         // The store's mockup: GitHub waiting for a sign-in, three ready.
         if store {
             installations = [
@@ -1384,12 +1387,15 @@ actor ClusterServer: AgentTransport {
                 installations.remove(at: index)
                 return ok(#"{"deleted":true,"secretsDeleted":1,"cleanedUpOutside":true}"#)
             case ("GET", nil) where installations[index].plugin == "prometheus":
-                let set = ProcessInfo.processInfo.arguments.contains("-endpointset") ? #"{"secret_id":"s-office"}"# : "{}"
-                return ok(#"{"installation":\#(installations[index].json),"connections":[],"endpoints":\#(set)}"#)
+                let set = Self.endpointSet ? #""endpoints":{"secret_id":"s-office"},"values":{"base_path":"/prometheus"}"# : #""endpoints":{},"values":{}"#
+                return ok(#"{"installation":\#(installations[index].json),"connections":[],\#(set)}"#)
             case ("POST", "configure"):
                 let values = sent?["values"]?.objectValue ?? [:]
                 if values["secret_id"]?.stringValue == "s-lab" {
-                    return ok(#"{"code":"invalid_fields","error":"Some fields were refused.","fields":{"secret_id":"The tunnel Lab is offline. Start happy-tunnel there, then connect again."}}"#, status: 422)
+                    return refuse(502, "provider_unavailable", "The tunnel Lab is offline. Start happy-tunnel on its machine, then connect again.")
+                }
+                if values["secret_id"]?.stringValue == "s-cloud" {
+                    return ok(#"{"code":"invalid_fields","error":"Some fields were refused.","fields":{"secret_id":"A policy doesn’t let plugins use this endpoint."}}"#, status: 422)
                 }
                 if values["token"]?.stringValue?.hasPrefix("bad") == true {
                     return ok(#"{"code":"invalid_fields","error":"Some fields were refused.","fields":{"token":"GitHub didn’t accept this token. Check that it hasn’t expired."}}"#, status: 422)

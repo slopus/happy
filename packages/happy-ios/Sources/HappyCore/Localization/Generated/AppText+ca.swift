@@ -4557,6 +4557,8 @@ extension CatalanText {
     public var native_plugins_groupsFailed: String { "No s’ha pogut canviar què poden fer els agents" }
     public var native_plugins_groupsNeedSetup: String { "Primer connecta i després tria què poden fer els agents." }
     public var native_plugins_done: String { "Fet" }
+    public var native_plugins_change: String { "Canvia" }
+    public var native_plugins_currentFailed: String { "No s’ha pogut carregar la configuració actual." }
     public var native_plugins_endpoints_choose: String { "Tria un punt final" }
     public var native_plugins_endpoints_loading: String { "S’estan carregant els punts finals…" }
     public var native_plugins_endpoints_loadFailed: String { "No s’han pogut carregar els punts finals." }
