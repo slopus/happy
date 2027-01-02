@@ -526,11 +526,18 @@ class PluginScreensTest {
     private val prometheus = PluginsState.Loaded(StoreFixtures.withPrometheus())
     private val saves = mutableListOf<Map<String, String>>()
 
-    /** Prometheus's setup, its endpoints as [choices] says when it is drawn. */
-    private fun endpointSetup(acts: PluginActs = PluginActs(), state: PluginsState = prometheus, choices: () -> SetupFields) = rule.setHappyContent {
-        PluginSetupScreen(state, "prometheus", "i-prometheus", null, acts, false, {}, { _, v, _ -> saves += v }, {}, {}, {}, setup = choices())
+    /** Prometheus's setup with its endpoint method picked, its fields starting from what [choices] says when it is drawn. */
+    private fun endpointSetup(acts: PluginActs = PluginActs(), state: PluginsState = prometheus, choices: () -> SetupFields) {
+        prometheusSetup(acts, state, choices)
+        rule.node(PluginSetupTags.method("endpoint")).performClick()
+        rule.waitForIdle()
     }
 
+    private fun prometheusSetup(acts: PluginActs = PluginActs(), state: PluginsState = prometheus, choices: () -> SetupFields) = rule.setHappyContent {
+        PluginSetupScreen(state, "prometheus", "i-prometheus", null, acts, false, {}, { m, v, _ -> savedWith += m?.id; saves += v }, {}, {}, {}, setup = choices())
+    }
+
+    private val savedWith = mutableListOf<String?>()
     private val endpointField get() = rule.node(PluginActionTags.field("secret_id"))
     private fun option(id: String) = rule.node(EndpointPickerTags.option(id))
     private fun text(words: String) = rule.onNodeWithText(words, useUnmergedTree = true)
@@ -631,8 +638,10 @@ class PluginScreensTest {
 
     @Test
     fun aRefusedEndpointSaysWhyUntilAnotherIsPicked() {
-        val acts = PluginActs().apply { refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("secret_id" to "The tunnel Lab is offline.")) }
+        val acts = PluginActs()
         endpointSetup(acts) { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints), CurrentSetup(mapOf("secret_id" to "s-lab")), "endpoint") }
+        acts.refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("secret_id" to "The tunnel Lab is offline."))
+        rule.waitForIdle()
         rule.node(PluginActionTags.fieldError("secret_id")).assertTextEquals("The tunnel Lab is offline.")
         assertEquals("The tunnel Lab is offline.", endpointField.fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Error])
         endpointField.performClick()
@@ -651,6 +660,7 @@ class PluginScreensTest {
                 setup = SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints)),
             )
         }
+        rule.node(PluginActionTags.method("endpoint")).performClick()
         rule.node(PluginActionTags.SAVE).assertIsNotEnabled()
         endpointField.performClick()
         rule.waitForIdle()
@@ -748,9 +758,68 @@ class PluginScreensTest {
         rule.setHappyContent {
             PluginInstallationScreen(connected, "i-prometheus", emptyList(), PluginActs(), false, { _, _ -> }, { _, _, v -> configured += v }, { _, _ -> }, {}, {}, setup = setUp())
         }
+        rule.node(PluginActionTags.method("endpoint")).performClick()
         basePath.assertTextEquals("/prometheus")
         basePath.performTextClearance()
         rule.node(PluginActionTags.SAVE).performClick()
         assertEquals(listOf(mapOf("secret_id" to "s-office", "base_path" to "")), configured)
+    }
+
+    /** A public or a private Prometheus: one card each, its own form and guide under them, and only the picked form is sent. */
+    @Test
+    fun publicAndPrivateAreTwoFormsThatShareNothing() {
+        val acts = PluginActs()
+        prometheusSetup(acts) { SetupFields(EndpointsState.Loaded(StoreFixtures.endpoints)) }
+        for (words in listOf("Public HTTPS address", "Endpoint secret or Happy tunnel", "Connect a public Prometheus")) text(words).assertExists()
+        rule.node(PluginActionTags.field("url")).performScrollTo().performTextInput("http://prometheus.example.com")
+        rule.node(PluginActionTags.field("token")).performScrollTo().performTextInput("t0ken")
+        acts.refusal = com.slopus.happy.plugins.PluginRefusal.Fields(mapOf("url" to "Enter an https:// address."))
+        rule.waitForIdle()
+        rule.node(PluginActionTags.fieldError("url")).assertExists()
+
+        rule.node(PluginSetupTags.method("endpoint")).performScrollTo().performClick()
+        rule.waitForIdle()
+        for (gone in listOf("url", "token", "username", "password")) rule.onAllNodesWithTag(PluginActionTags.field(gone), useUnmergedTree = true).assertCountEquals(0)
+        text("Connect through a Happy tunnel").assertExists()
+        rule.onNodeWithText("Done").assertExists()
+        pick("s-office")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals(listOf<String?>("endpoint"), savedWith)
+        assertEquals(listOf(mapOf("secret_id" to "s-office")), saves)
+
+        // Back: what was typed is still there, what was said of it is not.
+        rule.node(PluginSetupTags.method("url")).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithTag(PluginActionTags.fieldError("url"), useUnmergedTree = true).assertCountEquals(0)
+        rule.node(PluginActionTags.field("url")).assertTextEquals("http://prometheus.example.com")
+        rule.onNodeWithText("Save").performClick()
+        assertEquals("url", savedWith.last())
+        assertEquals(mapOf("url" to "http://prometheus.example.com", "token" to "t0ken"), saves.last())
+    }
+
+    /** Two methods with a field of the same key: what is typed, or saved, in one never shows in the other. */
+    @Test
+    fun aFieldTwoMethodsShareKeepsToItsOwn() {
+        fun method(id: String) = com.slopus.happy.plugins.PluginAuthMethod.Fields(
+            id, "Method $id", listOf(com.slopus.happy.plugins.PluginField("host", "Host", "", required = true, secret = false, multiline = false)),
+        )
+        val shared = StoreFixtures.withPrometheus(InstallationStatus.Active).let { snapshot ->
+            snapshot.copy(
+                plugins = snapshot.plugins.map { if (it.key == "prometheus") it.copy(authMethods = listOf(method("a"), method("b"))) else it },
+                installations = snapshot.installations.map { if (it.id == "i-prometheus") it.copy(authMethod = "a") else it },
+            )
+        }
+        prometheusSetup(state = PluginsState.Loaded(shared)) { SetupFields(EndpointsState.Unsupported, CurrentSetup(texts = mapOf("host" to "saved")), "a") }
+        val host = { rule.node(PluginActionTags.field("host")) }
+        host().assertTextEquals("saved")
+        host().performTextReplacement("typed")
+        rule.node(PluginSetupTags.method("b")).performClick()
+        rule.waitForIdle()
+        rule.onAllNodesWithText("typed").assertCountEquals(0)
+        rule.onAllNodesWithText("saved").assertCountEquals(0)
+        rule.onNodeWithText("Done").assertExists()
+        rule.node(PluginSetupTags.method("a")).performClick()
+        rule.waitForIdle()
+        host().assertTextEquals("typed")
     }
 }

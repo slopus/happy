@@ -25,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -151,12 +152,19 @@ fun PluginSetupScreen(
     // Only the person's own pick is kept: the default is read again each time, since the page opens before its plugins are read.
     var chosen by rememberSaveable(installationId) { mutableStateOf<String?>(null) }
     LaunchedEffect(next) { if (next != null) chosen = next.methodId }
+    val choose = { id: String ->
+        // What was refused in one form isn't about another's fields.
+        if (id != chosen && acts.refusal is PluginRefusal.Fields) acts.refusal = null
+        chosen = id
+    }
     val picked = chosen?.takeIf { id -> methods.any { it.id == id } }
         ?: installation?.authMethod?.takeIf { id -> methods.any { it.id == id } }
         ?: store?.methods?.firstOrNull { it.recommended }?.id?.takeIf { id -> methods.any { it.id == id } }
         ?: pickable.firstOrNull()?.id
     val method = methods.firstOrNull { it.id == picked }
-    val values = remember(installationId) { mutableStateMapOf<String, String>() }
+    // Each method's form keeps its own: switching takes nothing along, and coming back finds what was typed.
+    val typedIn = remember(installationId) { mutableMapOf<String, MutableMap<String, String>>() }
+    val values = typedIn.getOrPut(method?.id.orEmpty()) { mutableStateMapOf() }
     val switches = remember(installationId) { mutableStateMapOf<String, Boolean>() }
     var groupsChanged by rememberSaveable(installationId) { mutableStateOf(false) }
     val storeGroups = store?.toolGroups.orEmpty()
@@ -219,7 +227,7 @@ fun PluginSetupScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         pickable.forEach { each ->
                             val about = store?.method(each.id)
-                            MethodCard(each.id, each.label, about?.summary, about?.recommended == true, each.id == (method?.continues ?: picked)) { chosen = each.id }
+                            MethodCard(each.id, each.label, about?.summary, about?.recommended == true, each.id == (method?.continues ?: picked)) { choose(each.id) }
                         }
                     }
                 }
@@ -228,12 +236,12 @@ fun PluginSetupScreen(
                     is PluginAuthMethod.OAuth -> {
                         Step(++step, stringResource(R.string.plugins_step_connect))
                         ConnectCard(plugin.name, method, connected, acts.pending == PluginActionTags.method(method.id), acts.pending == null) { onConnect(method) }
-                        if (!connected) CopySignInLink(method, acts, { onCopyLink(method) }, method.after?.let { form -> { chosen = form } })
+                        if (!connected) CopySignInLink(method, acts, { onCopyLink(method) }, method.after?.let { form -> { choose(form) } })
                         if (signingIn && !connected) Text(stringResource(R.string.plugins_signed_in_browser), style = StoreSpec.note, color = colors.textSecondary, modifier = Modifier.padding(top = 8.dp))
                     }
                     is PluginAuthMethod.Fields -> {
                         Step(++step, stringResource(R.string.plugins_step_fields))
-                        FieldsForm(method, values, acts, start)
+                        key(method.id) { FieldsForm(method, values, acts, start) }
                         if (connected) Connected(plugin.name, Modifier.padding(top = 12.dp))
                     }
                     null -> Unit
